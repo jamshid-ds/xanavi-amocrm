@@ -143,7 +143,7 @@ npm install
 **Terminal 1 - Backend:**
 ```bash
 source venv/bin/activate  # If not already activated
-./venv/bin/python backend/main.py
+python -m backend.main
 ```
 
 The backend will start on `http://localhost:5007`

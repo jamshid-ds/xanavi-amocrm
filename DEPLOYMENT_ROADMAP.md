@@ -225,14 +225,19 @@ pip install -r requirements.txt
 # Copy database
 # ... main.db faylni server'ga ko'chiring ...
 
-# Frontend setup
+# Install Python dependencies
+source venv/bin/activate
+pip install -r requirements.txt
+
+# Install Frontend dependencies
 cd frontend
 npm install
+cd ..
 
 # Start services
-cd ..
 # Backend (terminal 1):
-./venv/bin/python backend/main.py
+source venv/bin/activate
+python -m backend.main
 
 # Frontend (terminal 2):
 cd frontend && npm run dev
