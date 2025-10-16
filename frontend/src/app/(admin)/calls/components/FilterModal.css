@@ -1,0 +1,204 @@
+/* Keep default selection colors, but respect dark mode for backgrounds */
+
+/* GREEN CHECKBOXES */
+.filter-modal-content .form-check-input {
+  border-color: rgba(40, 167, 69, 0.3) !important;
+  cursor: pointer;
+}
+
+.filter-modal-content .form-check-input:checked {
+  background-color: #28a745 !important;
+  border-color: #28a745 !important;
+}
+
+.filter-modal-content .form-check-input:focus {
+  border-color: #28a745 !important;
+  box-shadow: 0 0 0 0.2rem rgba(40, 167, 69, 0.25) !important;
+}
+
+.filter-modal-content .form-check-label {
+  cursor: pointer;
+  user-select: none;
+}
+
+/* ACCORDION SMOOTH ANIMATION */
+.filter-modal-content .accordion-button {
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+.filter-modal-content .accordion-button:not(.collapsed) {
+  box-shadow: none !important;
+}
+
+.filter-modal-content .accordion-collapse {
+  transition: height 0.35s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+.filter-modal-content .accordion-body {
+  transition: all 0.2s ease !important;
+}
+
+/* Accordion header hover effect */
+.filter-modal-content .accordion-button:hover {
+  background-color: #239b3d !important;
+}
+
+/* Icon rotation animation */
+.filter-modal-content .accordion-button .iconify {
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.rdrCalendarWrapper {
+  background: var(--bs-body-bg) !important;
+  border-radius: 4px;
+  color: var(--bs-body-color) !important;
+}
+
+.rdrMonth {
+  background: var(--bs-body-bg) !important;
+}
+
+.rdrMonths {
+  background: var(--bs-body-bg) !important;
+}
+
+.rdrDateRangeWrapper {
+  background: var(--bs-body-bg) !important;
+}
+
+.rdrDefinedRangesWrapper {
+  background: var(--bs-body-bg) !important;
+  border-right: 1px solid var(--bs-border-color) !important;
+}
+
+.rdrDateDisplayWrapper {
+  background: var(--bs-body-bg) !important;
+}
+
+.rdrDateDisplayItem {
+  background-color: var(--bs-body-bg) !important;
+  border: 1px solid var(--bs-border-color) !important;
+  border-radius: 4px;
+}
+
+.rdrMonthAndYearWrapper {
+  background: var(--bs-body-bg) !important;
+  padding-bottom: 10px;
+}
+
+.rdrMonthAndYearPickers select {
+  color: var(--bs-body-color) !important;
+  background: var(--bs-body-bg) !important;
+  border-color: var(--bs-border-color) !important;
+}
+
+.rdrMonthAndYearPickers {
+  background: var(--bs-body-bg) !important;
+}
+
+.rdrDay {
+  color: var(--bs-body-color) !important;
+}
+
+.rdrDayDisabled {
+  color: var(--bs-secondary-color) !important;
+}
+
+.rdrDayNumber span {
+  color: var(--bs-body-color) !important;
+}
+
+.rdrDayPassive {
+  background: var(--bs-body-bg) !important;
+}
+
+.rdrDayPassive .rdrDayNumber span {
+  color: var(--bs-secondary-color) !important;
+}
+
+.rdrDayToday .rdrDayNumber span:after {
+  background: var(--bs-body-color) !important;
+}
+
+.rdrDayDisabled .rdrDayNumber span {
+  color: var(--bs-secondary-color) !important;
+}
+
+.rdrDayDisabled {
+  background-color: var(--bs-body-bg) !important;
+}
+
+.rdrNextPrevButton {
+  background: var(--bs-body-bg);
+  border-radius: 4px;
+}
+
+.rdrPprevButton i {
+  border-color: var(--bs-body-color);
+}
+
+.rdrNextButton i {
+  border-color: var(--bs-body-color);
+}
+
+/* Predefined ranges (This week, Last week, etc.) - only override backgrounds */
+.rdrStaticRange {
+  background: var(--bs-body-bg) !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--bs-border-color) !important;
+}
+
+.rdrStaticRangeLabel {
+  background: var(--bs-body-bg) !important;
+  color: var(--bs-body-color) !important;
+}
+
+.rdrStaticRangeSelected .rdrStaticRangeLabel {
+  background: var(--bs-body-bg) !important;
+}
+
+.rdrInputRange {
+  background: var(--bs-body-bg) !important;
+}
+
+.rdrInputRangeInput {
+  border: 1px solid var(--bs-border-color) !important;
+  border-radius: 4px;
+  color: var(--bs-body-color) !important;
+  background: var(--bs-body-bg) !important;
+}
+
+/* Fix white backgrounds in dark mode */
+.rdrDayInPreview {
+  background: var(--bs-body-bg) !important;
+}
+
+.rdrDayStartPreview {
+  background: var(--bs-body-bg) !important;
+}
+
+.rdrDayEndPreview {
+  background: var(--bs-body-bg) !important;
+}
+
+.rdrWeekDays {
+  background: var(--bs-body-bg) !important;
+}
+
+.rdrWeekDay {
+  color: var(--bs-body-color) !important;
+}
+
+/* Ensure date display area respects theme */
+.rdrDateInput {
+  background: var(--bs-body-bg) !important;
+}
+
+.rdrDateDisplayItemActive {
+  border-color: var(--bs-border-color) !important;
+}
+
+/* Override any remaining white backgrounds */
+.rdrDateRangePickerWrapper {
+  background: var(--bs-body-bg) !important;
+}

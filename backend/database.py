@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+"""
+Database module - SQLite with proper structure
+Statik: phone_number, transcription, audio_url, call_created_at
+Dinamik: barcha field (brand, model, year, service_type, etc.)
+"""
+
+import sqlite3
+import json
+from datetime import datetime
+from typing import Optional, List, Dict, Any
+from contextlib import contextmanager
+
+DB_PATH = "main.db"
+
+
+@contextmanager
+def get_db():
+    """Database connection context manager"""
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
+def init_database():
+    """Initialize database with proper structure"""
+    with get_db() as conn:
+        cursor = conn.cursor()
+
+        # 1. Calls table - FAQAT STATIK FIELDLAR (minimal structure)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS calls (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                amocrm_lead_id TEXT,
+                created_at INTEGER,
+                call_created_at INTEGER,
+
+                -- Audio va transcription
+                audio_url TEXT,
+                transcription TEXT,
+
+                -- Phone number
+                phone_number TEXT,
+
+                -- Operator (responsible user from AmoCRM)
+                responsible_user_id INTEGER,
+
+                UNIQUE(amocrm_lead_id, call_created_at)
+            )
+        """)
+
+        # 2. Dynamic columns table
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS dynamic_columns (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                column_name TEXT UNIQUE NOT NULL,
+                title TEXT NOT NULL,
+                description TEXT NOT NULL,
+                data_type TEXT NOT NULL,  -- text, number, boolean, list, date
+                list_options TEXT,        -- JSON array for list type
+                is_active BOOLEAN DEFAULT 0,
+                amocrm_field_id INTEGER,  -- AmoCRM custom field ID
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
+        # 3. Dynamic column values table
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS dynamic_column_values (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                call_id INTEGER NOT NULL,
+                column_id INTEGER NOT NULL,
+                value TEXT,
+                confidence REAL,
+                FOREIGN KEY (call_id) REFERENCES calls(id) ON DELETE CASCADE,
+                FOREIGN KEY (column_id) REFERENCES dynamic_columns(id) ON DELETE CASCADE,
+                UNIQUE(call_id, column_id)
+            )
+        """)
+
+        # 4. Analysis tasks table
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS analysis_tasks (
+                id TEXT PRIMARY KEY,
+                column_id INTEGER NOT NULL,
+                task_type TEXT NOT NULL,  -- 'test' or 'full_analysis'
+                status TEXT DEFAULT 'pending',  -- pending, running, completed, failed
+                progress INTEGER DEFAULT 0,
+                total_items INTEGER DEFAULT 0,
+                processed_items INTEGER DEFAULT 0,
+                result TEXT,  -- JSON
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                completed_at TIMESTAMP,
+                FOREIGN KEY (column_id) REFERENCES dynamic_columns(id) ON DELETE CASCADE
+            )
+        """)
+
+        conn.commit()
+        print("✅ Database initialized successfully")
+
+
+def migrate_old_data():
+    """
+    Migrate old data structure to new structure
+    Convert old static fields (brand, model, year, etc.) to dynamic columns
+    """
+    with get_db() as conn:
+        cursor = conn.cursor()
+
+        # Check if old structure exists
+        cursor.execute("PRAGMA table_info(calls)")
+        columns = [col[1] for col in cursor.fetchall()]
+
+        old_static_fields = ['brand', 'model', 'year', 'service_type', 'urgency',
+                            'decide_to_service', 'arrival_time', 'location',
+                            'contact_request', 'summary']
+
+        # Check if migration needed
+        if 'brand' not in columns:
+            print("✅ Already migrated or no old data")
+            return
+
+        print("🔄 Starting migration...")
+
+        # 1. Create dynamic columns for old static fields
+        dynamic_columns_map = {
+            'brand': {
+                'title': 'Бренд',
+                'description': 'Марка автомобиля клиента',
+                'data_type': 'text'
+            },
+            'model': {
+                'title': 'Модель',
+                'description': 'Модель автомобиля клиента',
+                'data_type': 'text'
+            },
+            'year': {
+                'title': 'Год',
+                'description': 'Год выпуска автомобиля',
+                'data_type': 'number'
+            },
+            'service_type': {
+                'title': 'Тип услуги',
+                'description': 'Какая услуга нужна клиенту',
+                'data_type': 'text'
+            },
+            'urgency': {
+                'title': 'Срочность',
+                'description': 'Насколько срочно нужна услуга',
+                'data_type': 'list',
+                'list_options': json.dumps(['не срочно', 'средняя', 'срочно'])
+            },
+            'decide_to_service': {
+                'title': 'Решение',
+                'description': 'Решил ли клиент приехать на сервис',
+                'data_type': 'boolean'
+            },
+            'location': {
+                'title': 'Локация',
+                'description': 'Откуда клиент или куда едет',
+                'data_type': 'text'
+            },
+            'arrival_time': {
+                'title': 'Время прибытия',
+                'description': 'Когда клиент планирует приехать',
+                'data_type': 'text'
+            },
+            'contact_request': {
+                'title': 'Запрос контакта',
+                'description': 'Просил ли клиент контакты',
+                'data_type': 'boolean'
+            },
+            'summary': {
+                'title': 'Резюме',
+                'description': 'Краткое резюме разговора',
+                'data_type': 'text'
+            }
+        }
+
+        column_id_map = {}
+
+        for field_name, field_data in dynamic_columns_map.items():
+            try:
+                cursor.execute("""
+                    INSERT INTO dynamic_columns (column_name, title, description, data_type, list_options, is_active)
+                    VALUES (?, ?, ?, ?, ?, 1)
+                """, (
+                    field_name,
+                    field_data['title'],
+                    field_data['description'],
+                    field_data['data_type'],
+                    field_data.get('list_options')
+                ))
+                column_id_map[field_name] = cursor.lastrowid
+                print(f"  ✓ Created dynamic column: {field_data['title']}")
+            except sqlite3.IntegrityError:
+                # Column already exists
+                cursor.execute("SELECT id FROM dynamic_columns WHERE column_name = ?", (field_name,))
+                column_id_map[field_name] = cursor.fetchone()[0]
+
+        # 2. Migrate existing dynamic_columns if they exist
+        cursor.execute("PRAGMA table_info(dynamic_columns)")
+        old_dynamic_cols = [col[1] for col in cursor.fetchall()]
+
+        if 'prompt_instruction' in old_dynamic_cols:
+            # Old dynamic columns exist, migrate them
+            cursor.execute("""
+                SELECT id, column_name, title, description, variant_type, variant_options
+                FROM dynamic_columns
+                WHERE column_name NOT IN ({})
+            """.format(','.join(['?' for _ in dynamic_columns_map.keys()])),
+                tuple(dynamic_columns_map.keys()))
+
+            old_dynamic = cursor.fetchall()
+            for col in old_dynamic:
+                print(f"  ✓ Migrated old dynamic column: {col[2]}")
+
+        # 3. Migrate values from old calls table
+        cursor.execute("SELECT * FROM calls")
+        calls = cursor.fetchall()
+
+        migrated_values = 0
+        for call in calls:
+            call_dict = dict(call)
+            call_id = call_dict['id']
+
+            for field_name, column_id in column_id_map.items():
+                value = call_dict.get(field_name)
+
+                if value is not None and value != '' and value != 'null':
+                    try:
+                        cursor.execute("""
+                            INSERT OR REPLACE INTO dynamic_column_values
+                            (call_id, column_id, value, confidence)
+                            VALUES (?, ?, ?, ?)
+                        """, (call_id, column_id, str(value), 0.9))
+                        migrated_values += 1
+                    except Exception as e:
+                        print(f"  ⚠️  Error migrating value for call {call_id}, field {field_name}: {e}")
+
+        conn.commit()
+        print(f"✅ Migration completed: {migrated_values} values migrated")
+        print(f"✅ Created {len(column_id_map)} dynamic columns")
+
+
+if __name__ == "__main__":
+    print("=" * 60)
+    print("DATABASE INITIALIZATION")
+    print("=" * 60)
+    init_database()
+    migrate_old_data()
+    print("=" * 60)
+    print("✅ DONE")

@@ -1,0 +1,423 @@
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useSearchParams, useNavigate } from 'react-router-dom';
+import { Grid, _ } from 'gridjs-react';
+import { h } from 'gridjs';
+import { Card, CardBody, CardHeader, CardTitle, Badge } from 'react-bootstrap';
+import { getOperatorsAnalytics } from '@/services/api';
+import { useTranslation } from 'react-i18next';
+import PageHeader from '@/components/layout/PageHeader';
+
+const OperatorsTable = ({ onViewChange, currentView, viewOptions }) => {
+  const { t, i18n } = useTranslation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const cardBodyRef = useRef(null);
+
+  const [operatorsData, setOperatorsData] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  // Read filters from URL
+  const searchQuery = searchParams.get('search') || '';
+  const timeFilter = searchParams.get('time_filter') || 'all_time';
+
+  // Helper function to get date range from time filter
+  const getDateRangeFromFilter = (filterKey) => {
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+    switch (filterKey) {
+      case 'today':
+        return { start: today, end: now };
+      case 'yesterday':
+        const yesterday = new Date(today);
+        yesterday.setDate(yesterday.getDate() - 1);
+        const yesterdayEnd = new Date(today);
+        return { start: yesterday, end: yesterdayEnd };
+      case 'this_week':
+        // Last 7 days
+        const weekStart = new Date(now);
+        weekStart.setDate(weekStart.getDate() - 7);
+        return { start: weekStart, end: now };
+      case 'last_week':
+        // 7-14 days ago
+        const lastWeekEnd = new Date(now);
+        lastWeekEnd.setDate(lastWeekEnd.getDate() - 7);
+        const lastWeekStart = new Date(lastWeekEnd);
+        lastWeekStart.setDate(lastWeekStart.getDate() - 7);
+        return { start: lastWeekStart, end: lastWeekEnd };
+      case 'this_month':
+        // Last 30 days
+        const monthStart = new Date(now);
+        monthStart.setDate(monthStart.getDate() - 30);
+        return { start: monthStart, end: now };
+      case 'last_month':
+        // 30-60 days ago
+        const lastMonthEnd = new Date(now);
+        lastMonthEnd.setDate(lastMonthEnd.getDate() - 30);
+        const lastMonthStart = new Date(lastMonthEnd);
+        lastMonthStart.setDate(lastMonthStart.getDate() - 30);
+        return { start: lastMonthStart, end: lastMonthEnd };
+      case 'this_year':
+        // Last 365 days
+        const yearStart = new Date(now);
+        yearStart.setDate(yearStart.getDate() - 365);
+        return { start: yearStart, end: now };
+      case 'all_time':
+      default:
+        return null;
+    }
+  };
+
+  // Update URL parameters
+  const updateURLParams = useCallback((updates) => {
+    setSearchParams(prev => {
+      const newParams = new URLSearchParams(prev);
+
+      Object.entries(updates).forEach(([key, value]) => {
+        if (value === null || value === undefined || value === '') {
+          newParams.delete(key);
+        } else {
+          newParams.set(key, String(value));
+        }
+      });
+
+      return newParams;
+    });
+  }, [setSearchParams]);
+
+  // Fetch operators analytics
+  const fetchOperatorsAnalytics = async () => {
+    try {
+      setLoading(true);
+      const params = {};
+
+      // Add date range filter
+      if (timeFilter && timeFilter !== 'all_time') {
+        const dateRange = getDateRangeFromFilter(timeFilter);
+        if (dateRange) {
+          params.start_date = Math.floor(dateRange.start.getTime() / 1000);
+          params.end_date = Math.floor(dateRange.end.getTime() / 1000);
+          console.log('🔍 Fetching with dates:', params.start_date, '-', params.end_date);
+        }
+      }
+
+      console.log('📊 Fetching operators analytics with params:', params);
+      const data = await getOperatorsAnalytics(params);
+      console.log('📊 Received operators data:', data);
+      setOperatorsData(data.operators);
+    } catch (error) {
+      console.error('Error fetching operators analytics:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Fetch when URL params change
+  useEffect(() => {
+    fetchOperatorsAnalytics();
+  }, [searchParams]);
+
+  // Handle search from PageHeader
+  const handleSearch = useCallback((query) => {
+    updateURLParams({ search: query });
+  }, [updateURLParams]);
+
+  // Handle time filter change
+  const handleTimeFilterChange = useCallback((filterKey) => {
+    updateURLParams({ time_filter: filterKey });
+  }, [updateURLParams]);
+
+  // Handle export to Excel
+  const handleExport = async () => {
+    try {
+      // Dynamically import xlsx
+      const XLSX = await import('xlsx');
+
+      // Prepare data for Excel
+      const headers = ['Operator', 'Total Calls'];
+
+      // Add dynamic metric columns
+      if (operatorsData.length > 0 && operatorsData[0].metrics) {
+        operatorsData[0].metrics.forEach(metric => {
+          headers.push(metric.column_title);
+        });
+      }
+
+      const excelData = [headers];
+
+      operatorsData.forEach(operator => {
+        const row = [
+          operator.operator_name,
+          operator.total_calls,
+        ];
+
+        // Add metric values
+        operator.metrics.forEach(metric => {
+          row.push(metric.value);
+        });
+
+        excelData.push(row);
+      });
+
+      // Create workbook and worksheet
+      const wb = XLSX.utils.book_new();
+      const ws = XLSX.utils.aoa_to_sheet(excelData);
+
+      // Set column widths
+      const colWidths = headers.map((header, idx) => {
+        if (idx === 0) return { wch: 25 }; // Operator name
+        if (idx === 1) return { wch: 12 }; // Total Calls
+        return { wch: 20 }; // Dynamic columns
+      });
+      ws['!cols'] = colWidths;
+
+      // Add worksheet to workbook
+      XLSX.utils.book_append_sheet(wb, ws, 'Operators');
+
+      // Generate Excel file and download
+      XLSX.writeFile(wb, `operators_export_${new Date().toISOString().split('T')[0]}.xlsx`);
+
+    } catch (error) {
+      console.error('Error exporting operators:', error);
+      alert('Failed to export operators. Please try again.');
+    }
+  };
+
+  // Filter operators by search query (must be before handleRowClick)
+  const filteredOperators = useMemo(() => {
+    if (!searchQuery.trim()) return operatorsData;
+
+    const query = searchQuery.toLowerCase();
+    return operatorsData.filter(op =>
+      op.operator_name.toLowerCase().includes(query)
+    );
+  }, [operatorsData, searchQuery]);
+
+  // Handle row click to navigate to Calls view filtered by operator
+  const handleRowClick = useCallback((operator) => {
+    // Build URL with view=calls, operator filter, and current time filter
+    const params = new URLSearchParams();
+    params.set('view', 'calls');
+    params.set('operator_id', operator.operator_id);
+    if (timeFilter && timeFilter !== 'all_time') {
+      params.set('time_filter', timeFilter);
+    }
+    navigate(`/calls?${params.toString()}`);
+  }, [navigate, timeFilter]);
+
+  // Add row click listener to Grid.js table
+  useEffect(() => {
+    const cardBody = cardBodyRef.current;
+    if (!cardBody || operatorsData.length === 0) return;
+
+    const handleTableClick = (e) => {
+      const row = e.target.closest('tr');
+      if (!row) return;
+
+      // Skip header row
+      if (row.querySelector('th')) return;
+
+      const tbody = row.parentElement;
+      if (!tbody || tbody.tagName !== 'TBODY') return;
+
+      // Get row index
+      const rowIndex = Array.from(tbody.children).indexOf(row);
+
+      if (rowIndex >= 0 && rowIndex < filteredOperators.length) {
+        handleRowClick(filteredOperators[rowIndex]);
+      }
+    };
+
+    cardBody.addEventListener('click', handleTableClick);
+
+    return () => {
+      cardBody.removeEventListener('click', handleTableClick);
+    };
+  }, [operatorsData, filteredOperators, handleRowClick]);
+
+  // Build column definitions for Grid.js
+  const getGridColumns = useCallback(() => {
+    if (operatorsData.length === 0) return [];
+
+    const columns = [
+      {
+        name: t('operators.name') || 'Operator',
+        width: '180px',
+        formatter: (cell) => {
+          return h('div', {
+            className: 'cell-truncate',
+            title: cell,
+            style: 'font-weight: 600; color: #495057;'
+          }, cell);
+        }
+      },
+      {
+        name: t('operators.totalCalls') || 'Total Calls',
+        width: '120px',
+        formatter: (cell) => {
+          return h('div', {
+            className: 'text-center',
+            style: 'font-weight: 500;'
+          }, cell);
+        }
+      },
+    ];
+
+    // Add dynamic metric columns
+    if (operatorsData.length > 0 && operatorsData[0].metrics) {
+      operatorsData[0].metrics.forEach(metric => {
+        columns.push({
+          name: metric.column_title,
+          width: '150px',
+          formatter: (cell) => {
+            // Format based on type
+            let displayValue = cell;
+            let style = {};
+
+            if (typeof cell === 'number') {
+              // Number (average)
+              displayValue = cell.toFixed(1);
+              style = { fontWeight: '600', color: '#28a745' };
+            } else if (typeof cell === 'string' && cell.includes('%')) {
+              // Percentage
+              const percentage = parseInt(cell);
+              style = {
+                fontWeight: '600',
+                color: percentage >= 80 ? '#28a745' : percentage >= 50 ? '#ffc107' : '#dc3545'
+              };
+            }
+
+            return h('div', {
+              className: 'cell-truncate',
+              title: displayValue,
+              style: Object.entries(style).map(([k, v]) => `${k}: ${v}`).join('; ')
+            }, displayValue);
+          }
+        });
+      });
+    }
+
+    return columns;
+  }, [operatorsData, t]);
+
+  // Format operator data for Grid.js
+  const formatOperatorData = useCallback((operator) => {
+    const row = [
+      operator.operator_name,
+      operator.total_calls,
+    ];
+
+    // Add metric values
+    operator.metrics.forEach(metric => {
+      row.push(metric.value);
+    });
+
+    return row;
+  }, []);
+
+  // Format operators data for Grid.js
+  const gridData = useMemo(() => {
+    return filteredOperators.map(formatOperatorData);
+  }, [filteredOperators, formatOperatorData]);
+
+  // Memoize grid columns to prevent re-renders
+  const gridColumns = useMemo(() => getGridColumns(), [getGridColumns]);
+
+  if (loading) {
+    return (
+      <Card>
+        <CardBody>
+          <div className="text-center py-4">
+            <div className="spinner-border text-primary" role="status">
+              <span className="visually-hidden">{t('common.loading') || 'Loading...'}</span>
+            </div>
+            <p className="mt-2 text-muted">{t('operators.loading') || 'Loading operators...'}</p>
+          </div>
+        </CardBody>
+      </Card>
+    );
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <div>
+          <CardTitle as="h5">{t('operators.title')}</CardTitle>
+          <p className="text-muted mb-0">
+            {t('operators.total')}: {operatorsData.length} {t('operators.total')}
+          </p>
+        </div>
+      </CardHeader>
+      <CardBody ref={cardBodyRef}>
+        {/* Page Header with Search, Time Filter and Export - Always visible */}
+        <PageHeader
+          onSearch={handleSearch}
+          onTimeFilterChange={handleTimeFilterChange}
+          onExport={handleExport}
+          searchPlaceholder={t('operators.searchPlaceholder') || 'Search operators...'}
+          showTimeFilter={true}
+          showExport={true}
+          showOperatorFilter={false}
+          showManagerFilter={false}
+          showViewSwitcher={false}
+          initialTimeFilter={timeFilter}
+        />
+
+        {operatorsData.length > 0 ? (
+          <Grid
+            key={`${i18n.language}-${operatorsData.length}`}
+            columns={gridColumns}
+            data={gridData}
+            pagination={false}
+            search={false}
+            sort={true}
+            fixedHeader={false}
+            className={{
+              table: 'table table-bordered table-hover'
+            }}
+          />
+        ) : (
+          <div className="text-center py-4">
+            <p className="text-muted">{t('operators.noData') || 'No operators data available'}</p>
+          </div>
+        )}
+      </CardBody>
+
+      {/* CSS for table styling */}
+      <style>{`
+        .gridjs-table tbody tr {
+          cursor: pointer;
+          transition: background-color 0.2s ease;
+        }
+        .gridjs-table tbody tr:hover {
+          background-color: rgba(0, 123, 255, 0.05);
+        }
+        .gridjs-table td {
+          padding: 6px 8px !important;
+          text-align: left !important;
+          vertical-align: middle !important;
+          max-height: 48px !important;
+        }
+        .gridjs-table th {
+          padding: 8px 8px !important;
+          text-align: left !important;
+        }
+        .gridjs-table .text-center {
+          text-align: center !important;
+        }
+        .cell-truncate {
+          display: -webkit-box;
+          -webkit-line-clamp: 2;
+          -webkit-box-orient: vertical;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          line-height: 1.4em;
+          max-height: 2.8em;
+          word-break: break-word;
+        }
+      `}</style>
+    </Card>
+  );
+};
+
+export default OperatorsTable;

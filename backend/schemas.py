@@ -1,0 +1,224 @@
+#!/usr/bin/env python3
+"""
+Pydantic schemas for request/response validation
+"""
+
+from pydantic import BaseModel, Field
+from typing import Optional, List, Dict, Any
+from datetime import datetime
+from enum import Enum
+
+
+class DataType(str, Enum):
+    """Dynamic column data types"""
+    text = "text"
+    number = "number"
+    boolean = "boolean"
+    list = "list"
+    date = "date"
+
+
+class TimeRange(str, Enum):
+    """Time ranges for analysis"""
+    one_day = "1day"
+    three_days = "3days"
+    one_week = "1week"
+    one_month = "1month"
+    all = "all"
+
+
+# ============================================================================
+# Calls
+# ============================================================================
+
+class CallResponse(BaseModel):
+    """Call with dynamic columns"""
+    id: int
+    amocrm_lead_id: Optional[str] = None
+    created_at: Optional[str] = None
+    call_created_at: Optional[int] = None
+    audio_url: Optional[str] = None
+    transcription: Optional[str] = None
+
+    # Statik fields
+    phone_number: Optional[str] = None
+    responsible_user_id: Optional[int] = None
+    token_count: Optional[str] = None  # Format: "1209 (120 so'm)"
+
+    # Dinamik columnlar
+    dynamic_columns: Dict[str, Any] = {}
+
+
+class CallCreate(BaseModel):
+    """Create new call - Only static fields, all analysis fields are dynamic"""
+    amocrm_lead_id: str
+    created_at: Optional[int] = None
+    call_created_at: Optional[int] = None
+    audio_url: Optional[str] = None
+    transcription: str
+    phone_number: Optional[str] = None
+
+
+class PaginatedCallsResponse(BaseModel):
+    """Paginated calls response"""
+    data: List[CallResponse]
+    total: int
+    page: int
+    limit: int
+    total_pages: int
+
+
+# ============================================================================
+# Dynamic Columns
+# ============================================================================
+
+class ColumnCreate(BaseModel):
+    """Create dynamic column"""
+    title: str = Field(..., min_length=1, max_length=255)
+    description: str = Field(..., min_length=1)
+    data_type: DataType
+    list_options: Optional[List[str]] = None
+
+
+class ColumnUpdate(BaseModel):
+    """Update column (faqat description)"""
+    description: str = Field(..., min_length=1)
+
+
+class ColumnResponse(BaseModel):
+    """Dynamic column response"""
+    id: int
+    column_name: str
+    title: str
+    description: str
+    data_type: str
+    list_options: Optional[List[str]] = None
+    is_active: bool
+    created_at: str
+    amocrm_field_id: Optional[int] = None  # AmoCRM custom field ID
+    analyzed_calls: int = 0  # Nechta call analiz qilingan
+
+
+# ============================================================================
+# Test Workflow
+# ============================================================================
+
+class TestCallResult(BaseModel):
+    """Single test call result"""
+    call_id: int
+    phone_number: Optional[str] = None
+    transcription_preview: str  # First 150 chars
+    extracted_value: Any
+    confidence: float
+
+
+class TestResponse(BaseModel):
+    """Test on 3 random calls"""
+    test_calls: List[TestCallResult]
+
+
+# ============================================================================
+# Analysis
+# ============================================================================
+
+class AnalyzeRequest(BaseModel):
+    """Start full analysis"""
+    time_range: TimeRange
+
+
+class AnalyzeResponse(BaseModel):
+    """Analysis started response"""
+    task_id: str
+    status: str
+    time_range: str
+    estimated_calls: int
+
+
+class TaskResponse(BaseModel):
+    """Task progress"""
+    id: str  # Changed from task_id to match DB
+    status: str  # pending, running, completed, failed
+    progress: int = 0  # 0-100
+    processed_items: int = 0
+    total_items: int = 0
+    result: Optional[Dict[str, Any]] = None
+
+
+# ============================================================================
+# Statistics
+# ============================================================================
+
+class StatsResponse(BaseModel):
+    """Statistics response"""
+    total: Dict[str, int] = {
+        "incoming": 0,
+        "outgoing": 0,
+        "attended": 0
+    }
+    weekly: Dict[str, int] = {
+        "incoming": 0,
+        "outgoing": 0,
+        "attended": 0
+    }
+    total_calls: int = 0
+    analyzed_calls: int = 0
+    total_columns: int = 0
+    total_active_columns: int = 0
+    total_analyzed_values: int = 0
+    weekly_calls: List[int] = []  # Last 7 days (Mon-Sun) call counts
+    monthly_calls: List[int] = []  # Last 4 weeks call counts
+    weekly_incoming: int = 0  # Clients with decision=True this week
+    weekly_incoming_daily: List[int] = []  # Daily incoming counts (Mon-Sun)
+    weekly_conversion: int = 0  # Weekly conversion % (Mon-Sun)
+    monthly_conversion: int = 0  # Monthly conversion % (last 30 days)
+    conversion_trend: List[int] = []  # 10 points, each 3 days, conversion %
+
+
+# ============================================================================
+# Authentication
+# ============================================================================
+
+class LoginRequest(BaseModel):
+    """Login request"""
+    email: str
+    password: str
+
+
+class LoginResponse(BaseModel):
+    """Login response"""
+    token: str
+    email: str
+    name: str = "Admin User"
+
+
+# ============================================================================
+# Operators
+# ============================================================================
+
+class OperatorResponse(BaseModel):
+    """Operator (user) from AmoCRM"""
+    id: int
+    name: str
+    email: Optional[str] = None
+    lang: Optional[str] = None
+
+
+class OperatorMetric(BaseModel):
+    """Single metric for an operator"""
+    column_name: str
+    column_title: str
+    data_type: str
+    value: Any  # Can be number (avg), string (percentage or top values), None
+
+
+class OperatorAnalytics(BaseModel):
+    """Analytics for a single operator"""
+    operator_id: int
+    operator_name: str
+    total_calls: int
+    metrics: List[OperatorMetric]
+
+
+class OperatorsAnalyticsResponse(BaseModel):
+    """Response with all operators analytics"""
+    operators: List[OperatorAnalytics]
