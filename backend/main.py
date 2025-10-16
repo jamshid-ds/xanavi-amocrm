@@ -599,8 +599,26 @@ async def get_call_audio(call_id: int, background_tasks: BackgroundTasks):
         if response.status_code != 200:
             raise HTTPException(status_code=404, detail="Failed to download audio from AmoCRM")
 
-        # Create temp file with proper extension
-        temp_file = tempfile.NamedTemporaryFile(suffix=".mp3", delete=False)
+        # Detect content type from response headers
+        content_type = response.headers.get('Content-Type', 'audio/mpeg')
+
+        # Map content type to file extension
+        ext_map = {
+            'audio/mpeg': '.mp3',
+            'audio/mp3': '.mp3',
+            'audio/wav': '.wav',
+            'audio/x-wav': '.wav',
+            'audio/ogg': '.ogg',
+            'audio/webm': '.webm',
+            'audio/mp4': '.mp4',
+            'audio/x-m4a': '.m4a',
+        }
+
+        file_ext = ext_map.get(content_type, '.mp3')
+        print(f"🎵 Downloading audio: {content_type} → {file_ext}")
+
+        # Create temp file with detected extension
+        temp_file = tempfile.NamedTemporaryFile(suffix=file_ext, delete=False)
         for chunk in response.iter_content(chunk_size=8192):
             temp_file.write(chunk)
         temp_file.close()
@@ -618,14 +636,18 @@ async def get_call_audio(call_id: int, background_tasks: BackgroundTasks):
 
         background_tasks.add_task(delete_after_delay, temp_file.name)
 
-        # Return audio file
+        # Return audio file with proper headers
         return FileResponse(
             temp_file.name,
-            media_type="audio/mpeg",
+            media_type=content_type,
             headers={
+                "Accept-Ranges": "bytes",
                 "Cache-Control": "no-cache, no-store, must-revalidate",
                 "Pragma": "no-cache",
-                "Expires": "0"
+                "Expires": "0",
+                "Access-Control-Allow-Origin": "*",
+                "Access-Control-Allow-Methods": "GET, OPTIONS",
+                "Access-Control-Allow-Headers": "Range"
             }
         )
 
