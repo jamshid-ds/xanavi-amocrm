@@ -250,6 +250,71 @@ Required scopes for AmoCRM token:
 - `notifications` - Push notifications
 - `push_notifications` - Real-time updates
 
+## HTTPS Setup (Production)
+
+For production deployment with SSL/HTTPS:
+
+### 1. Install Nginx and Certbot
+
+```bash
+sudo apt update
+sudo apt install nginx certbot python3-certbot-nginx -y
+```
+
+### 2. Copy Nginx Configuration
+
+```bash
+sudo cp nginx.conf /etc/nginx/sites-available/xanavi-ai
+sudo ln -s /etc/nginx/sites-available/xanavi-ai /etc/nginx/sites-enabled/
+sudo nginx -t
+sudo systemctl restart nginx
+```
+
+### 3. Update Cloudflare DNS
+
+Set DNS to **DNS only** (disable proxy) for SSL certificate:
+```
+A    @           YOUR_SERVER_IP    DNS only
+A    www         YOUR_SERVER_IP    DNS only
+A    api         YOUR_SERVER_IP    DNS only
+```
+
+### 4. Install SSL Certificate
+
+```bash
+sudo certbot --nginx -d xanavi-ai.uz -d www.xanavi-ai.uz -d api.xanavi-ai.uz
+```
+
+### 5. Update Frontend Environment
+
+```bash
+cd frontend
+nano .env
+```
+
+Set:
+```env
+VITE_API_URL=https://api.xanavi-ai.uz/api
+```
+
+Restart frontend:
+```bash
+pkill -f "vite"
+npm run dev
+```
+
+### 6. Access
+
+- **Frontend:** https://xanavi-ai.uz
+- **Backend API:** https://api.xanavi-ai.uz/api
+
+### 7. SSL Auto-Renewal
+
+Certbot automatically renews certificates. Test renewal:
+```bash
+sudo certbot renew --dry-run
+```
+
 ## Troubleshooting
 
 ### Backend won't start
