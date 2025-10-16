@@ -231,7 +231,7 @@ pip install -r requirements.txt
 
 # Install Frontend dependencies
 cd frontend
-npm install
+npm install --legacy-peer-deps
 cd ..
 
 # Start services
@@ -395,12 +395,13 @@ cd /path/to/amocrm
 git pull origin main
 
 # Restart backend
-pkill -f "python backend/main.py"
-nohup ./venv/bin/python backend/main.py > backend.log 2>&1 &
+pkill -f "backend.main"
+source venv/bin/activate
+nohup python -m backend.main > backend.log 2>&1 &
 
 # Restart frontend (if needed)
 cd frontend
-npm install  # if package.json changed
+npm install --legacy-peer-deps  # if package.json changed
 # ... restart dev server ...
 
 echo "✅ Deployed successfully"

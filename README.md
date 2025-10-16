@@ -133,8 +133,10 @@ python init_clean_db.py
 
 ```bash
 cd frontend
-npm install
+npm install --legacy-peer-deps
 ```
+
+**Note:** The `--legacy-peer-deps` flag is required due to peer dependency conflicts with older packages (google-maps-react).
 
 ## Running the Application
 
