@@ -460,7 +460,8 @@ const CallsTable = ({ onViewChange, currentView, viewOptions }) => {
           height: 60,
           barGap: 2,
           responsive: false,
-          backend: 'WebAudio'
+          backend: 'MediaElement',  // Use HTML5 audio for better format support (8kHz, MPEG v2.5)
+          mediaControls: false
         });
 
         // Load audio from backend proxy
