@@ -464,7 +464,8 @@ const CallsTable = ({ onViewChange, currentView, viewOptions }) => {
         });
 
         // Load audio from backend proxy
-        const audioUrl = `http://localhost:8000/api/calls/${modalContent.callId}/audio`;
+        const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5007/api';
+        const audioUrl = `${API_BASE_URL.replace('/api', '')}/api/calls/${modalContent.callId}/audio`;
         await ws.load(audioUrl);
 
         // Set up play/pause handler
