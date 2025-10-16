@@ -17,7 +17,7 @@ const useSignIn = () => {
     showNotification
   } = useNotificationContext();
   const loginFormSchema = yup.object({
-    email: yup.string().email('Please enter a valid email').required('Please enter your email'),
+    email: yup.string().required('Please enter your username'),
     password: yup.string().required('Please enter your password')
   });
   const {
@@ -26,8 +26,8 @@ const useSignIn = () => {
   } = useForm({
     resolver: yupResolver(loginFormSchema),
     defaultValues: {
-      email: 'xanavi',
-      password: '00002025'
+      email: '',
+      password: ''
     }
   });
   const redirectUser = () => {

@@ -1,6 +1,7 @@
 import DarkLogo from '@/assets/images/logo-dark.png';
 import LightLogo from '@/assets/images/logo-light.png';
 import TextFormInput from '@/components/from/TextFormInput';
+import PasswordFormInput from '@/components/from/PasswordFormInput';
 import { useEffect } from 'react';
 import { Card, CardBody, Col, Row } from 'react-bootstrap';
 import { Link } from 'react-router-dom';
@@ -29,15 +30,15 @@ const SignIn = () => {
                     <h4 className="fw-bold text-dark mb-2">Welcome Back!</h4>
                     <p className="text-muted">Sign in to your account to continue</p>
                   </div>
-                  <form onSubmit={login} className="mt-4">
+                  <form onSubmit={login} className="mt-4" autoComplete="off">
                     <div className="mb-3">
-                      <TextFormInput control={control} name="email" placeholder="Enter your email" className="form-control" label="Email Address" />
+                      <TextFormInput control={control} name="email" placeholder="Enter your username" className="form-control" label="Username" containerClass="mb-3" />
                     </div>
                     <div className="mb-3">
                       <Link to="/auth/reset-password" className="float-end text-muted  ms-1">
                         Forgot password?
                       </Link>
-                      <TextFormInput control={control} name="password" placeholder="Enter your password" className="form-control" label="Password" />
+                      <PasswordFormInput control={control} name="password" placeholder="Enter your password" className="form-control" label="Password" containerClass="mb-3" />
                     </div>
 
                     <div className="form-check mb-3">
