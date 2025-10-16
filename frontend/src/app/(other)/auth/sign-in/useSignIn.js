@@ -26,8 +26,8 @@ const useSignIn = () => {
   } = useForm({
     resolver: yupResolver(loginFormSchema),
     defaultValues: {
-      email: 'user@demo.com',
-      password: '123456'
+      email: 'xanavi',
+      password: '00002025'
     }
   });
   const redirectUser = () => {
