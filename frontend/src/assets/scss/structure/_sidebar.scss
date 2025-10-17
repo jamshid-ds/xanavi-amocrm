@@ -106,7 +106,7 @@
                  }
  
                  &.active {
-                     background-color: $sidebar-item-hover-bg;
+                     background-color: #10b981;
                      font-weight: $font-weight-medium;
                  }
  
@@ -417,7 +417,7 @@
      &:hover,
      &:focus {
          color: $sidebar-item-hover-color;
-         background-color: $sidebar-item-hover-bg;
+         background-color: #10b981;
      }
  }
  

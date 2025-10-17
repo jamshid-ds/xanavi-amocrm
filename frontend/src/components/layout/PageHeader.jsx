@@ -33,14 +33,14 @@ const PageHeader = ({
   }, [initialTimeFilter]);
 
   const timeFilters = [
-    { key: 'today', label: 'Today' },
-    { key: 'yesterday', label: 'Yesterday' },
-    { key: 'this_week', label: 'This week' },
-    { key: 'last_week', label: 'Last week' },
-    { key: 'this_month', label: 'This month' },
-    { key: 'last_month', label: 'Last month' },
-    { key: 'this_year', label: 'This year' },
-    { key: 'all_time', label: 'All time' }
+    { key: 'today', label: t('timeFilters.today') },
+    { key: 'yesterday', label: t('timeFilters.yesterday') },
+    { key: 'this_week', label: t('timeFilters.thisWeek') },
+    { key: 'last_week', label: t('timeFilters.lastWeek') },
+    { key: 'this_month', label: t('timeFilters.thisMonth') },
+    { key: 'last_month', label: t('timeFilters.lastMonth') },
+    { key: 'this_year', label: t('timeFilters.thisYear') },
+    { key: 'all_time', label: t('timeFilters.allTime') }
   ];
 
   const handleSearchChange = (e) => {
@@ -130,7 +130,7 @@ const PageHeader = ({
           }}
         >
           <IconifyIcon icon="mingcute:filter-2-line" width={16} height={16} />
-          Filter
+          {t('common.filter')}
         </Button>
       )}
 
@@ -195,7 +195,7 @@ const PageHeader = ({
               }}
             >
               <IconifyIcon icon="solar:user-id-outline" width={16} height={16} />
-              {selectedOperator?.name || 'All Operators'}
+              {selectedOperator?.name || t('operators.allOperators')}
               <IconifyIcon icon="mingcute:down-line" width={14} height={14} />
             </Dropdown.Toggle>
             <Dropdown.Menu style={{ maxHeight: '300px', overflowY: 'auto' }}>
@@ -203,7 +203,7 @@ const PageHeader = ({
                 active={selectedOperatorId === null}
                 onClick={() => handleOperatorSelect(null)}
               >
-                All Operators
+                {t('operators.allOperators')}
               </Dropdown.Item>
               <Dropdown.Divider />
               {operators.map(operator => (
@@ -236,11 +236,11 @@ const PageHeader = ({
                 minWidth: '140px'
               }}
             >
-              All Managers
+              {t('filters.allManagers')}
               <IconifyIcon icon="mingcute:down-line" width={14} height={14} />
             </Dropdown.Toggle>
             <Dropdown.Menu>
-              <Dropdown.Item>All Managers</Dropdown.Item>
+              <Dropdown.Item>{t('filters.allManagers')}</Dropdown.Item>
               <Dropdown.Item>Manager 1</Dropdown.Item>
               <Dropdown.Item>Manager 2</Dropdown.Item>
             </Dropdown.Menu>
@@ -299,7 +299,7 @@ const PageHeader = ({
             }}
           >
             <IconifyIcon icon="mingcute:download-line" width={16} height={16} />
-            Export
+            {t('common.export')}
           </Button>
         )}
       </div>

@@ -40,6 +40,7 @@ const CallsTable = ({ onViewChange, currentView, viewOptions }) => {
   const currentPage = parseInt(searchParams.get('page')) || 1;
   const timeFilter = searchParams.get('time_filter') || 'all_time';
   const operatorId = searchParams.get('operator_id') ? parseInt(searchParams.get('operator_id')) : null;
+  const hiddenColumns = searchParams.get('hidden_columns') || '';
 
   // Helper function to get date range from time filter
   const getDateRangeFromFilter = (filterKey) => {
@@ -112,6 +113,32 @@ const CallsTable = ({ onViewChange, currentView, viewOptions }) => {
     fetchOperators();
     setLoading(false);
   }, []);
+
+  // Initialize activeFilters from URL when columns are loaded
+  useEffect(() => {
+    if (columns.length > 0 && hiddenColumns) {
+      const hiddenList = hiddenColumns.split(',').filter(Boolean);
+      const columnVisibility = {};
+
+      // Set all columns to visible by default
+      columns.forEach(col => {
+        columnVisibility[col.column_name] = true;
+      });
+
+      // Set static columns to visible
+      columnVisibility['id'] = true;
+      columnVisibility['phone_number'] = true;
+      columnVisibility['creation_date'] = true;
+      columnVisibility['transcription'] = true;
+
+      // Set hidden columns to false
+      hiddenList.forEach(colName => {
+        columnVisibility[colName] = false;
+      });
+
+      setActiveFilters({ columnVisibility });
+    }
+  }, [columns, hiddenColumns]);
 
   // Update URL parameters
   const updateURLParams = useCallback((updates) => {
@@ -316,21 +343,35 @@ const CallsTable = ({ onViewChange, currentView, viewOptions }) => {
   const handleApplyFilter = (filters) => {
     setActiveFilters(filters);
 
+    const updates = {};
+
     // Update time_filter URL param if dateMode is provided
     if (filters.dateMode) {
       if (filters.dateMode === 'custom' && filters.dateRange) {
         // For custom date range, use start_date and end_date params
-        updateURLParams({
-          time_filter: 'custom',
-          start_date: Math.floor(filters.dateRange.start.getTime() / 1000),
-          end_date: Math.floor(filters.dateRange.end.getTime() / 1000),
-          page: 1
-        });
+        updates.time_filter = 'custom';
+        updates.start_date = Math.floor(filters.dateRange.start.getTime() / 1000);
+        updates.end_date = Math.floor(filters.dateRange.end.getTime() / 1000);
+        updates.page = 1;
       } else {
         // For quick filters (today, yesterday, etc.), just use time_filter
-        updateURLParams({ time_filter: filters.dateMode, page: 1 });
+        updates.time_filter = filters.dateMode;
+        updates.page = 1;
       }
     }
+
+    // Update columns visibility to URL if provided
+    if (filters.columnVisibility) {
+      // Get list of hidden columns
+      const hiddenList = Object.entries(filters.columnVisibility)
+        .filter(([_, isVisible]) => isVisible === false)
+        .map(([colName, _]) => colName);
+
+      // If there are hidden columns, add to URL, otherwise remove param
+      updates.hidden_columns = hiddenList.length > 0 ? hiddenList.join(',') : null;
+    }
+
+    updateURLParams(updates);
   };
 
   // Handle row click to show transcription chat
@@ -816,6 +857,7 @@ const CallsTable = ({ onViewChange, currentView, viewOptions }) => {
         columns={columns}
         onApplyFilter={handleApplyFilter}
         currentTimeFilter={timeFilter}
+        initialColumnVisibility={activeFilters?.columnVisibility}
       />
 
       {/* Transcription Chat Modal */}

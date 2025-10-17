@@ -234,7 +234,9 @@
     "showing": "Ko'rsatilmoqda",
     "to": "dan",
     "of": "jami",
-    "results": "natija"
+    "results": "natija",
+    "apply": "Qo'llash",
+    "from": "Dan"
   },
   "breadcrumb": {
     "dashboard": "Boshqaruv paneli",
@@ -248,6 +250,26 @@
     "totalCalls": "Jami qo'ng'iroqlar",
     "loading": "Operatorlar yuklanmoqda...",
     "noData": "Operatorlar ma'lumoti yo'q",
-    "searchPlaceholder": "Operatorlarni qidirish..."
+    "searchPlaceholder": "Operatorlarni qidirish...",
+    "allOperators": "Barcha operatorlar"
+  },
+  "timeFilters": {
+    "today": "Bugun",
+    "yesterday": "Kecha",
+    "thisWeek": "Bu hafta",
+    "lastWeek": "O'tgan hafta",
+    "thisMonth": "Bu oy",
+    "lastMonth": "O'tgan oy",
+    "thisYear": "Bu yil",
+    "allTime": "Barcha vaqt",
+    "custom": "Maxsus"
+  },
+  "filters": {
+    "dateRange": "Sana oralig'i",
+    "columns": "Ustunlar",
+    "phoneNumber": "Telefon raqami",
+    "creationDate": "Yaratilgan sana",
+    "transcription": "Transkripsiya",
+    "allManagers": "Barcha menejerlar"
   }
 }

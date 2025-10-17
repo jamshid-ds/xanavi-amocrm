@@ -66,14 +66,14 @@ const Calls = () => {
                   padding: '10px 20px',
                   borderRadius: '8px',
                   border: 'none',
-                  backgroundColor: currentView === view.key ? '#28a745' : '#6c757d',
+                  backgroundColor: currentView === view.key ? '#10b981' : 'var(--bs-body-bg)',
                   color: '#ffffff',
                   fontSize: '14px',
                   fontWeight: '500',
                   cursor: 'pointer',
                   transition: 'all 0.2s ease',
                   opacity: currentView === view.key ? 1 : 0.7,
-                  boxShadow: currentView === view.key ? '0 2px 4px rgba(40, 167, 69, 0.3)' : 'none'
+                  boxShadow: currentView === view.key ? '0 2px 4px rgba(16, 185, 129, 0.3)' : 'none'
                 }}
                 onMouseEnter={(e) => {
                   if (currentView !== view.key) {

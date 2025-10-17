@@ -6,15 +6,48 @@ import 'react-date-range/dist/styles.css';
 import 'react-date-range/dist/theme/default.css';
 import './FilterDropdown.css';
 
-const FilterDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, currentTimeFilter = 'today' }) => {
-  const { t } = useTranslation();
+// Import date-fns locales for calendar
+import { enUS, ru } from 'date-fns/locale';
+
+const FilterDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, currentTimeFilter = 'today', initialColumnVisibility = null }) => {
+  const { t, i18n } = useTranslation();
   const dropdownRef = useRef(null);
   const dateRangeSubmenuRef = useRef(null);
   const quickFiltersSubmenuRef = useRef(null);
+  const columnsSubmenuRef = useRef(null);
+
+  // Timeout refs for cleanup
+  const hoverTimeoutRef = useRef(null);
+  const quickFiltersTimeoutRef = useRef(null);
+
+  // Map i18n language to date-fns locale
+  const getDateLocale = () => {
+    const localeMap = {
+      'en': enUS,
+      'ru': ru,
+      'uz': ru  // Use Russian locale for Uzbek as date-fns doesn't have Uzbek locale
+    };
+    return localeMap[i18n.language] || enUS;
+  };
 
   // Hover states
   const [hoveredItem, setHoveredItem] = useState(null); // 'date_range' | 'columns'
   const [showQuickFilters, setShowQuickFilters] = useState(false);
+
+  // Clear any pending hover timeouts
+  const clearHoverTimeout = () => {
+    if (hoverTimeoutRef.current) {
+      clearTimeout(hoverTimeoutRef.current);
+      hoverTimeoutRef.current = null;
+    }
+  };
+
+  const clearQuickFiltersTimeout = () => {
+    if (quickFiltersTimeoutRef.current) {
+      clearTimeout(quickFiltersTimeoutRef.current);
+      quickFiltersTimeoutRef.current = null;
+    }
+  };
 
   // Date range state
   const [dateRange, setDateRange] = useState([
@@ -32,40 +65,53 @@ const FilterDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, curre
   // Initialize column visibility
   useEffect(() => {
     if (columns && columns.length > 0) {
-      const initialVisibility = {};
-      columns.forEach(col => {
-        initialVisibility[col.column_name] = true;
-      });
+      let initialVisibility = {};
+
+      // If initialColumnVisibility is provided from URL, use it
+      if (initialColumnVisibility) {
+        initialVisibility = { ...initialColumnVisibility };
+      } else {
+        // Otherwise, set all columns to visible by default
+        columns.forEach(col => {
+          initialVisibility[col.column_name] = true;
+        });
+        // Set static columns to visible
+        initialVisibility['id'] = true;
+        initialVisibility['phone_number'] = true;
+        initialVisibility['creation_date'] = true;
+        initialVisibility['transcription'] = true;
+      }
+
       setColumnVisibility(initialVisibility);
       setTempColumnVisibility(initialVisibility);
     }
-  }, [columns]);
+  }, [columns, initialColumnVisibility]);
 
   // Quick filter labels
   const getQuickFilterLabel = (key) => {
     const labels = {
-      'today': 'Today',
-      'yesterday': 'Yesterday',
-      'this_week': 'This week',
-      'last_week': 'Last week',
-      'this_month': 'This month',
-      'last_month': 'Last month',
-      'this_year': 'This year',
-      'all_time': 'All time',
-      'custom': 'Custom'
+      'today': t('timeFilters.today'),
+      'yesterday': t('timeFilters.yesterday'),
+      'this_week': t('timeFilters.thisWeek'),
+      'last_week': t('timeFilters.lastWeek'),
+      'this_month': t('timeFilters.thisMonth'),
+      'last_month': t('timeFilters.lastMonth'),
+      'this_year': t('timeFilters.thisYear'),
+      'all_time': t('timeFilters.allTime'),
+      'custom': t('timeFilters.custom')
     };
-    return labels[key] || 'Today';
+    return labels[key] || t('timeFilters.today');
   };
 
   // Quick filters list
   const quickFilters = [
-    { key: 'today', label: 'Today' },
-    { key: 'yesterday', label: 'Yesterday' },
-    { key: 'this_week', label: 'This week' },
-    { key: 'last_week', label: 'Last week' },
-    { key: 'this_month', label: 'This month' },
-    { key: 'last_month', label: 'Last month' },
-    { key: 'this_year', label: 'This year' }
+    { key: 'today', label: t('timeFilters.today') },
+    { key: 'yesterday', label: t('timeFilters.yesterday') },
+    { key: 'this_week', label: t('timeFilters.thisWeek') },
+    { key: 'last_week', label: t('timeFilters.lastWeek') },
+    { key: 'this_month', label: t('timeFilters.thisMonth') },
+    { key: 'last_month', label: t('timeFilters.lastMonth') },
+    { key: 'this_year', label: t('timeFilters.thisYear') }
   ];
 
   // Position calculation
@@ -158,6 +204,21 @@ const FilterDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, curre
     });
   };
 
+  // Clear all column filters (set all to visible)
+  const clearColumns = () => {
+    const allVisible = {};
+    columns.forEach(col => {
+      allVisible[col.column_name] = true;
+    });
+    // Also set static columns to visible
+    allVisible['id'] = true;
+    allVisible['phone_number'] = true;
+    allVisible['creation_date'] = true;
+    allVisible['transcription'] = true;
+
+    setTempColumnVisibility(allVisible);
+  };
+
   // Apply column changes
   const applyColumns = () => {
     setColumnVisibility(tempColumnVisibility);
@@ -179,7 +240,8 @@ const FilterDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, curre
       if (dropdownRef.current && !dropdownRef.current.contains(event.target) &&
           anchorEl && !anchorEl.contains(event.target) &&
           (!dateRangeSubmenuRef.current || !dateRangeSubmenuRef.current.contains(event.target)) &&
-          (!quickFiltersSubmenuRef.current || !quickFiltersSubmenuRef.current.contains(event.target))) {
+          (!quickFiltersSubmenuRef.current || !quickFiltersSubmenuRef.current.contains(event.target)) &&
+          (!columnsSubmenuRef.current || !columnsSubmenuRef.current.contains(event.target))) {
         onClose();
       }
     };
@@ -189,6 +251,18 @@ const FilterDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, curre
       return () => document.removeEventListener('mousedown', handleClickOutside);
     }
   }, [show, onClose, anchorEl]);
+
+  // Cleanup timeouts on unmount or when hiding
+  useEffect(() => {
+    if (!show) {
+      clearHoverTimeout();
+      clearQuickFiltersTimeout();
+    }
+    return () => {
+      clearHoverTimeout();
+      clearQuickFiltersTimeout();
+    };
+  }, [show]);
 
   if (!show) return null;
 
@@ -210,10 +284,14 @@ const FilterDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, curre
         {/* Date Range Item */}
         <div
           className="filter-dropdown-item"
-          onMouseEnter={() => setHoveredItem('date_range')}
+          onMouseEnter={() => {
+            clearHoverTimeout(); // Cancel any pending close
+            setHoveredItem('date_range');
+          }}
           onMouseLeave={() => {
             // Keep open if hovering submenu
-            setTimeout(() => {
+            clearHoverTimeout();
+            hoverTimeoutRef.current = setTimeout(() => {
               if (!dateRangeSubmenuRef.current?.matches(':hover') &&
                   !quickFiltersSubmenuRef.current?.matches(':hover')) {
                 setHoveredItem(null);
@@ -223,7 +301,7 @@ const FilterDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, curre
           }}
         >
           <IconifyIcon icon="solar:calendar-outline" width={18} height={18} />
-          <span>Date Range</span>
+          <span>{t('filters.dateRange')}</span>
           <IconifyIcon icon="solar:alt-arrow-right-outline" width={16} height={16} className="arrow" />
         </div>
 
@@ -231,11 +309,13 @@ const FilterDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, curre
         <div
           className="filter-dropdown-item"
           onMouseEnter={() => {
+            clearHoverTimeout(); // Cancel any pending close
             setHoveredItem('columns');
             setShowQuickFilters(false);
           }}
           onMouseLeave={() => {
-            setTimeout(() => {
+            clearHoverTimeout();
+            hoverTimeoutRef.current = setTimeout(() => {
               if (!document.querySelector('.columns-submenu:hover')) {
                 setHoveredItem(null);
               }
@@ -243,7 +323,7 @@ const FilterDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, curre
           }}
         >
           <IconifyIcon icon="solar:layers-outline" width={18} height={18} />
-          <span>Columns</span>
+          <span>{t('filters.columns')}</span>
           <IconifyIcon icon="solar:alt-arrow-right-outline" width={16} height={16} className="arrow" />
         </div>
       </div>
@@ -259,9 +339,13 @@ const FilterDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, curre
             left: `${position.left + 200}px`,
             zIndex: 1051
           }}
-          onMouseEnter={() => setHoveredItem('date_range')}
+          onMouseEnter={() => {
+            clearHoverTimeout();
+            setHoveredItem('date_range');
+          }}
           onMouseLeave={() => {
-            setTimeout(() => {
+            clearHoverTimeout();
+            hoverTimeoutRef.current = setTimeout(() => {
               if (!quickFiltersSubmenuRef.current?.matches(':hover')) {
                 setHoveredItem(null);
                 setShowQuickFilters(false);
@@ -272,9 +356,13 @@ const FilterDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, curre
           {/* Current Filter Display */}
           <div
             className="current-filter-display"
-            onMouseEnter={() => setShowQuickFilters(true)}
+            onMouseEnter={() => {
+              clearQuickFiltersTimeout();
+              setShowQuickFilters(true);
+            }}
             onMouseLeave={() => {
-              setTimeout(() => {
+              clearQuickFiltersTimeout();
+              quickFiltersTimeoutRef.current = setTimeout(() => {
                 if (!quickFiltersSubmenuRef.current?.matches(':hover')) {
                   setShowQuickFilters(false);
                 }
@@ -289,12 +377,12 @@ const FilterDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, curre
           <div className="date-pickers-row">
             <div className="date-picker-item">
               <IconifyIcon icon="solar:calendar-outline" width={16} height={16} />
-              <span>From</span>
+              <span>{t('common.from')}</span>
               <IconifyIcon icon="solar:alt-arrow-down-outline" width={14} height={14} />
             </div>
             <div className="date-picker-item disabled">
               <IconifyIcon icon="solar:calendar-outline" width={16} height={16} />
-              <span>To</span>
+              <span>{t('common.to')}</span>
               <IconifyIcon icon="solar:alt-arrow-up-outline" width={14} height={14} />
             </div>
           </div>
@@ -313,6 +401,7 @@ const FilterDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, curre
               direction="horizontal"
               showMonthAndYearPickers={true}
               showSelectionPreview={true}
+              locale={getDateLocale()}
             />
           </div>
         </div>
@@ -329,8 +418,14 @@ const FilterDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, curre
             left: `${position.left + 600}px`,
             zIndex: 1052
           }}
-          onMouseEnter={() => setShowQuickFilters(true)}
-          onMouseLeave={() => setShowQuickFilters(false)}
+          onMouseEnter={() => {
+            clearQuickFiltersTimeout();
+            setShowQuickFilters(true);
+          }}
+          onMouseLeave={() => {
+            clearQuickFiltersTimeout();
+            setShowQuickFilters(false);
+          }}
         >
           {quickFilters.map(filter => (
             <div
@@ -347,23 +442,31 @@ const FilterDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, curre
       {/* Columns Submenu */}
       {hoveredItem === 'columns' && (
         <div
+          ref={columnsSubmenuRef}
           className="filter-submenu columns-submenu"
           style={{
             position: 'fixed',
-            top: `${position.top + 40}px`,
+            top: `${position.top}px`,
             left: `${position.left + 200}px`,
+            maxHeight: `${window.innerHeight - position.top - 60}px`, // 60px padding from bottom
             zIndex: 1051
           }}
-          onMouseEnter={() => setHoveredItem('columns')}
-          onMouseLeave={() => {
-            // Don't close immediately - keep open while user is using it
-            setTimeout(() => {
-              if (!document.querySelector('.columns-submenu:hover')) {
-                setHoveredItem(null);
-              }
-            }, 100);
+          onMouseEnter={() => {
+            clearHoverTimeout();
+            setHoveredItem('columns');
           }}
+          onClick={(e) => e.stopPropagation()} // Prevent closing on click inside
         >
+          {/* Header with Clear button */}
+          <div className="columns-header">
+            <span style={{ fontSize: '14px', fontWeight: '500', color: 'var(--bs-body-color)' }}>
+              {t('filters.columns')}
+            </span>
+            <span className="columns-clear-btn" onClick={clearColumns}>
+              Clear
+            </span>
+          </div>
+
           <div className="columns-list">
             {/* Static columns */}
             <div className="column-checkbox-item" onClick={(e) => e.stopPropagation()}>
@@ -383,7 +486,7 @@ const FilterDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, curre
                 checked={tempColumnVisibility['phone_number'] !== false}
                 onChange={() => toggleColumn('phone_number')}
               />
-              <label htmlFor="col-phone">Phone Number</label>
+              <label htmlFor="col-phone">{t('filters.phoneNumber')}</label>
             </div>
 
             <div className="column-checkbox-item" onClick={(e) => e.stopPropagation()}>
@@ -393,7 +496,7 @@ const FilterDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, curre
                 checked={tempColumnVisibility['creation_date'] !== false}
                 onChange={() => toggleColumn('creation_date')}
               />
-              <label htmlFor="col-date">Creation Date</label>
+              <label htmlFor="col-date">{t('filters.creationDate')}</label>
             </div>
 
             {/* Dynamic columns */}
@@ -416,17 +519,17 @@ const FilterDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, curre
                 checked={tempColumnVisibility['transcription'] !== false}
                 onChange={() => toggleColumn('transcription')}
               />
-              <label htmlFor="col-transcription">Transcription</label>
+              <label htmlFor="col-transcription">{t('filters.transcription')}</label>
             </div>
           </div>
 
           {/* Apply/Cancel Buttons */}
           <div className="columns-actions">
             <button className="cancel-btn" onClick={cancelColumns}>
-              Cancel
+              {t('common.cancel')}
             </button>
             <button className="apply-btn" onClick={applyColumns}>
-              Apply
+              {t('common.apply')}
             </button>
           </div>
         </div>

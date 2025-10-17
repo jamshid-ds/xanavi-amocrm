@@ -234,7 +234,9 @@
     "showing": "Showing",
     "to": "to",
     "of": "of",
-    "results": "results"
+    "results": "results",
+    "apply": "Apply",
+    "from": "From"
   },
   "breadcrumb": {
     "dashboard": "Dashboard",
@@ -248,6 +250,26 @@
     "totalCalls": "Total Calls",
     "loading": "Loading operators...",
     "noData": "No operators data available",
-    "searchPlaceholder": "Search operators..."
+    "searchPlaceholder": "Search operators...",
+    "allOperators": "All Operators"
+  },
+  "timeFilters": {
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "thisWeek": "This week",
+    "lastWeek": "Last week",
+    "thisMonth": "This month",
+    "lastMonth": "Last month",
+    "thisYear": "This year",
+    "allTime": "All time",
+    "custom": "Custom"
+  },
+  "filters": {
+    "dateRange": "Date Range",
+    "columns": "Columns",
+    "phoneNumber": "Phone Number",
+    "creationDate": "Creation Date",
+    "transcription": "Transcription",
+    "allManagers": "All Managers"
   }
 }

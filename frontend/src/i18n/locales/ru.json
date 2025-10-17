@@ -234,7 +234,9 @@
     "showing": "Показано",
     "to": "по",
     "of": "из",
-    "results": "результатов"
+    "results": "результатов",
+    "apply": "Применить",
+    "from": "От"
   },
   "breadcrumb": {
     "dashboard": "Панель управления",
@@ -248,6 +250,26 @@
     "totalCalls": "Всего звонков",
     "loading": "Загрузка операторов...",
     "noData": "Нет данных по операторам",
-    "searchPlaceholder": "Поиск операторов..."
+    "searchPlaceholder": "Поиск операторов...",
+    "allOperators": "Все операторы"
+  },
+  "timeFilters": {
+    "today": "Сегодня",
+    "yesterday": "Вчера",
+    "thisWeek": "Эта неделя",
+    "lastWeek": "Прошлая неделя",
+    "thisMonth": "Этот месяц",
+    "lastMonth": "Прошлый месяц",
+    "thisYear": "Этот год",
+    "allTime": "Все время",
+    "custom": "Произвольный"
+  },
+  "filters": {
+    "dateRange": "Диапазон дат",
+    "columns": "Колонки",
+    "phoneNumber": "Номер телефона",
+    "creationDate": "Дата создания",
+    "transcription": "Транскрипция",
+    "allManagers": "Все менеджеры"
   }
 }
