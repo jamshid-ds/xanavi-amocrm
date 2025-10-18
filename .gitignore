@@ -45,3 +45,5 @@ npm-debug.log*
 tmp/
 temp/
 *.tmp
+
+main.db
