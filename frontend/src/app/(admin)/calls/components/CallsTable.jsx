@@ -374,6 +374,15 @@ const CallsTable = ({ onViewChange, currentView, viewOptions }) => {
     updateURLParams(updates);
   };
 
+  // Handle reset filters
+  const handleResetFilters = useCallback(() => {
+    // Clear all filters and reset to defaults
+    setActiveFilters(null);
+
+    // Reset URL to just view=calls
+    setSearchParams({ view: 'calls' });
+  }, [setSearchParams]);
+
   // Handle row click to show transcription chat
   const handleRowClick = useCallback((call) => {
     setModalContent({
@@ -753,10 +762,17 @@ const CallsTable = ({ onViewChange, currentView, viewOptions }) => {
           <CardTitle as="h5">{t('calls.title')}</CardTitle>
           <p className="text-muted mb-0">
             {t('calls.total')}: {totalCalls} {t('calls.calls')} | {columns.length} {t('columns.activeColumns')}
-            {activeFilters && (
-              <Badge bg="primary" className="ms-2">
+            {(activeFilters || timeFilter !== 'all_time' || searchQuery || operatorId) && (
+              <Badge
+                bg="primary"
+                className="ms-2"
+                style={{ cursor: 'pointer' }}
+                onClick={handleResetFilters}
+                title={t('calls.resetFilters') || 'Reset all filters'}
+              >
                 <i className="bx bx-filter-alt me-1"></i>
                 {t('calls.filterActive')}
+                <i className="bx bx-x ms-1"></i>
               </Badge>
             )}
           </p>
@@ -792,20 +808,21 @@ const CallsTable = ({ onViewChange, currentView, viewOptions }) => {
               </div>
             ) : calls.length > 0 ? (
               <>
-                <Grid
-                  key={`${i18n.language}-${columns.length}`}
-                  ref={gridRef}
-                  columns={gridColumns}
-                  data={gridData}
-                  pagination={false}
-                  search={false}
-                  sort={false}
-                  fixedHeader={true}
-                  height="600px"
-                  className={{
-                    table: 'table table-bordered table-hover'
-                  }}
-                />
+                <div style={{ maxHeight: '600px', overflow: 'auto' }}>
+                  <Grid
+                    key={`${i18n.language}-${columns.length}`}
+                    ref={gridRef}
+                    columns={gridColumns}
+                    data={gridData}
+                    pagination={false}
+                    search={false}
+                    sort={false}
+                    fixedHeader={false}
+                    className={{
+                      table: 'table table-bordered table-hover'
+                    }}
+                  />
+                </div>
 
                 {/* Custom Pagination */}
                 <div className="d-flex justify-content-between align-items-center mt-3">
@@ -858,6 +875,10 @@ const CallsTable = ({ onViewChange, currentView, viewOptions }) => {
         onApplyFilter={handleApplyFilter}
         currentTimeFilter={timeFilter}
         initialColumnVisibility={activeFilters?.columnVisibility}
+        currentDateRange={timeFilter === 'custom' ? {
+          start: new Date(parseInt(searchParams.get('start_date')) * 1000),
+          end: new Date(parseInt(searchParams.get('end_date')) * 1000)
+        } : getDateRangeFromFilter(timeFilter)}
       />
 
       {/* Transcription Chat Modal */}
@@ -983,6 +1004,7 @@ const CallsTable = ({ onViewChange, currentView, viewOptions }) => {
         .gridjs-table tbody tr {
           cursor: pointer;
           transition: background-color 0.2s ease;
+          height: 48px !important;
         }
         .gridjs-table tbody tr:hover {
           background-color: rgba(0, 123, 255, 0.05);
@@ -991,6 +1013,7 @@ const CallsTable = ({ onViewChange, currentView, viewOptions }) => {
           padding: 6px 8px !important;
           text-align: left !important;
           vertical-align: middle !important;
+          height: 48px !important;
           max-height: 48px !important;
         }
         .gridjs-table th {

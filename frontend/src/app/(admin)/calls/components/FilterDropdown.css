@@ -81,21 +81,23 @@
   padding: 10px 12px;
   border-radius: 8px;
   display: flex;
-  align-items: center;
-  gap: 6px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
   font-size: 13px;
   font-weight: 500;
-  cursor: pointer;
 }
 
-.date-picker-item:hover {
-  background: #059669;
+.date-picker-item .date-label {
+  font-size: 11px;
+  opacity: 0.9;
+  font-weight: 400;
 }
 
-.date-picker-item.disabled {
-  background: rgba(100, 100, 100, 0.2);
-  opacity: 0.6;
-  cursor: not-allowed;
+.date-picker-item .date-value {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
 }
 
 /* Calendar Section */

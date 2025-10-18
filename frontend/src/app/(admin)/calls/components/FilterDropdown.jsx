@@ -9,7 +9,7 @@ import './FilterDropdown.css';
 // Import date-fns locales for calendar
 import { enUS, ru } from 'date-fns/locale';
 
-const FilterDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, currentTimeFilter = 'today', initialColumnVisibility = null }) => {
+const FilterDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, currentTimeFilter = 'today', initialColumnVisibility = null, currentDateRange = null }) => {
   const { t, i18n } = useTranslation();
   const dropdownRef = useRef(null);
   const dateRangeSubmenuRef = useRef(null);
@@ -49,14 +49,25 @@ const FilterDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, curre
     }
   };
 
-  // Date range state
+  // Date range state - initialize with current range if provided
   const [dateRange, setDateRange] = useState([
     {
-      startDate: new Date(),
-      endDate: new Date(),
+      startDate: currentDateRange?.start || new Date(),
+      endDate: currentDateRange?.end || new Date(),
       key: 'selection'
     }
   ]);
+
+  // Update dateRange when currentDateRange prop changes
+  useEffect(() => {
+    if (currentDateRange) {
+      setDateRange([{
+        startDate: currentDateRange.start,
+        endDate: currentDateRange.end,
+        key: 'selection'
+      }]);
+    }
+  }, [currentDateRange]);
 
   // Column visibility state
   const [columnVisibility, setColumnVisibility] = useState({});
@@ -376,14 +387,24 @@ const FilterDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, curre
           {/* From/To Date Pickers */}
           <div className="date-pickers-row">
             <div className="date-picker-item">
-              <IconifyIcon icon="solar:calendar-outline" width={16} height={16} />
-              <span>{t('common.from')}</span>
-              <IconifyIcon icon="solar:alt-arrow-down-outline" width={14} height={14} />
+              <span className="date-label">{t('common.from')}</span>
+              <span className="date-value">
+                {dateRange[0].startDate.toLocaleDateString(i18n.language, {
+                  day: '2-digit',
+                  month: '2-digit',
+                  year: 'numeric'
+                })}
+              </span>
             </div>
-            <div className="date-picker-item disabled">
-              <IconifyIcon icon="solar:calendar-outline" width={16} height={16} />
-              <span>{t('common.to')}</span>
-              <IconifyIcon icon="solar:alt-arrow-up-outline" width={14} height={14} />
+            <div className="date-picker-item">
+              <span className="date-label">{t('common.to')}</span>
+              <span className="date-value">
+                {dateRange[0].endDate.toLocaleDateString(i18n.language, {
+                  day: '2-digit',
+                  month: '2-digit',
+                  year: 'numeric'
+                })}
+              </span>
             </div>
           </div>
 

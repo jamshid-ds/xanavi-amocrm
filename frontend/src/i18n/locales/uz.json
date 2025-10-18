@@ -82,6 +82,7 @@
     "filter": "Filter",
     "filterTitle": "Qo'ng'iroqlarni filtrlash",
     "filterActive": "Filter faol",
+    "resetFilters": "Barcha filterlarni tozalash",
     "dateRange": "Sana oralig'i",
     "selectDateRange": "Sana oralig'ini tanlang",
     "booleanFilters": "Boolean filterlar",

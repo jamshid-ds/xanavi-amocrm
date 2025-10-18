@@ -82,6 +82,7 @@
     "filter": "Фильтр",
     "filterTitle": "Фильтр звонков",
     "filterActive": "Фильтр активен",
+    "resetFilters": "Сбросить все фильтры",
     "dateRange": "Диапазон дат",
     "selectDateRange": "Выберите диапазон дат",
     "booleanFilters": "Булевые фильтры",

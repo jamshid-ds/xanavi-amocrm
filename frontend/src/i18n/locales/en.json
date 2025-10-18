@@ -82,6 +82,7 @@
     "filter": "Filter",
     "filterTitle": "Filter Calls",
     "filterActive": "Filter Active",
+    "resetFilters": "Reset all filters",
     "dateRange": "Date Range",
     "selectDateRange": "Select date range",
     "booleanFilters": "Boolean Filters",

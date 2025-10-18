@@ -1,0 +1,42 @@
+{
+  "id": 20771325,
+  "name": "Сделка #20771325",
+  "price": 0,
+  "responsible_user_id": 11131742,
+  "group_id": 0,
+  "status_id": 68410834,
+  "pipeline_id": 8252154,
+  "loss_reason_id": null,
+  "created_by": 0,
+  "updated_by": 11832182,
+  "created_at": 1756984955,
+  "updated_at": 1756989614,
+  "closed_at": null,
+  "closest_task_at": null,
+  "is_deleted": false,
+  "custom_fields_values": null,
+  "score": null,
+  "account_id": 31787838,
+  "labor_cost": null,
+  "is_price_computed": true,
+  "_links": {
+    "self": {
+      "href": "https://xanavi.amocrm.ru/api/v4/leads/20771325?with=contacts%2Cnotes&page=1&limit=250"
+    }
+  },
+  "_embedded": {
+    "tags": [],
+    "companies": [],
+    "contacts": [
+      {
+        "id": 22769337,
+        "is_main": true,
+        "_links": {
+          "self": {
+            "href": "https://xanavi.amocrm.ru/api/v4/contacts/22769337?with=contacts%2Cnotes&page=1&limit=250"
+          }
+        }
+      }
+    ]
+  }
+}
