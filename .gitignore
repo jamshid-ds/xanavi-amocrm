@@ -19,6 +19,7 @@ frontend/.env.production
 # Database
 *.db-journal
 *.db-wal
+chroma_db/
 
 # IDEs
 .vscode/
