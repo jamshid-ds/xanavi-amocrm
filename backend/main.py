@@ -784,23 +784,36 @@ async def get_call_audio(call_id: int, background_tasks: BackgroundTasks):
     """
     Proxy audio from AmoCRM
     Downloads temporarily and deletes after 10 seconds of serving
+    Only for phone calls, not Instagram chats
     """
     with get_db() as conn:
         cursor = conn.cursor()
 
-        cursor.execute("SELECT audio_url FROM calls WHERE id = ?", (call_id,))
+        cursor.execute("SELECT audio_url, source_type FROM calls WHERE id = ?", (call_id,))
         result = cursor.fetchone()
 
-        if not result or not result[0]:
-            raise HTTPException(status_code=404, detail="Audio not found")
+        if not result:
+            print(f"❌ Call {call_id} not found")
+            raise HTTPException(status_code=404, detail="Call not found")
 
-        audio_url = result[0]
+        audio_url, source_type = result[0], result[1] if len(result) > 1 else 'call'
+
+        # Instagram chats don't have audio
+        if source_type == 'instagram':
+            print(f"❌ Call {call_id} is Instagram chat (no audio)")
+            raise HTTPException(status_code=404, detail="Instagram chats do not have audio")
+
+        if not audio_url:
+            print(f"❌ Call {call_id} has no audio URL")
+            raise HTTPException(status_code=404, detail="Audio URL not found")
 
     # Download audio to temp file
+    print(f"🎵 Downloading audio for call {call_id} from: {audio_url[:50]}...")
     try:
         response = requests.get(audio_url, stream=True, timeout=30)
         if response.status_code != 200:
-            raise HTTPException(status_code=404, detail="Failed to download audio from AmoCRM")
+            print(f"❌ Failed to download audio: HTTP {response.status_code}")
+            raise HTTPException(status_code=404, detail=f"Failed to download audio from AmoCRM (HTTP {response.status_code})")
 
         # Detect content type from response headers
         content_type = response.headers.get('Content-Type', 'audio/mpeg')
@@ -855,7 +868,11 @@ async def get_call_audio(call_id: int, background_tasks: BackgroundTasks):
         )
 
     except requests.RequestException as e:
+        print(f"❌ Request error while downloading audio: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to fetch audio: {str(e)}")
+    except Exception as e:
+        print(f"❌ Unexpected error in audio endpoint: {e}")
+        raise HTTPException(status_code=500, detail=f"Unexpected error: {str(e)}")
 
 
 @app.post("/api/calls", response_model=CallResponse, status_code=201)

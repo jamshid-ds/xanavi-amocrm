@@ -474,10 +474,30 @@ const CallsTable = () => {
           mediaControls: false
         });
 
-        // Load audio from backend proxy
+        // Load audio from backend proxy with timeout
         const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5007/api';
         const audioUrl = `${API_BASE_URL.replace('/api', '')}/api/calls/${modalContent.callId}/audio`;
-        await ws.load(audioUrl);
+
+        console.log('🎵 Loading audio from:', audioUrl);
+
+        // Add timeout for audio loading (30 seconds)
+        const loadTimeout = setTimeout(() => {
+          if (ws && !ws.isPlaying()) {
+            console.error('⏱️ Audio loading timeout');
+            ws.destroy();
+            setAudioLoading(false);
+            alert('Audio yuklanishda xatolik: Timeout (30s)');
+          }
+        }, 30000);
+
+        try {
+          await ws.load(audioUrl);
+          clearTimeout(loadTimeout);
+          console.log('✅ Audio loaded successfully');
+        } catch (error) {
+          clearTimeout(loadTimeout);
+          throw error;
+        }
 
         // Set up play/pause handler
         ws.on('play', () => setIsPlaying(true));
@@ -540,8 +560,23 @@ const CallsTable = () => {
         setWavesurfer(ws);
         setAudioLoading(false);
       } catch (error) {
-        console.error('Error loading audio:', error);
+        console.error('❌ Error loading audio:', error);
         setAudioLoading(false);
+
+        // Show user-friendly error message
+        let errorMessage = 'Audio yuklanishda xatolik';
+        if (error.message) {
+          if (error.message.includes('404')) {
+            errorMessage = 'Audio topilmadi (404)';
+          } else if (error.message.includes('Failed to fetch')) {
+            errorMessage = 'Server bilan bog\'lanishda xatolik';
+          } else if (error.message.includes('NetworkError')) {
+            errorMessage = 'Internet ulanishida muammo';
+          } else {
+            errorMessage = `Audio xatosi: ${error.message}`;
+          }
+        }
+        alert(errorMessage);
       }
     };
 
