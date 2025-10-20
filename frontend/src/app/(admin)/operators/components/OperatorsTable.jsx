@@ -6,6 +6,7 @@ import { Card, CardBody, CardHeader, Badge, Button, Row, Col } from 'react-boots
 import { getOperatorsAnalytics } from '@/services/api';
 import { useTranslation } from 'react-i18next';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
+import { Tooltip } from 'bootstrap';
 
 const OperatorsTable = () => {
   const { t, i18n } = useTranslation();
@@ -311,8 +312,18 @@ const OperatorsTable = () => {
       operatorsData[0].metrics.forEach(metric => {
         const isVisible = activeFilters?.columnVisibility?.[metric.column_name] !== false;
         if (isVisible) {
+          // Create column header with tooltip
+          const columnHeader = metric.summary
+            ? h('span', {
+                'data-bs-toggle': 'tooltip',
+                'data-bs-placement': 'top',
+                'title': metric.summary,
+                'style': 'cursor: help; border-bottom: 1px dotted #999;'
+              }, metric.column_title)
+            : metric.column_title;
+
           columns.push({
-            name: metric.column_title,
+            name: columnHeader,
             width: '150px',
             formatter: (cell) => {
               // Format based on type
@@ -380,6 +391,22 @@ const OperatorsTable = () => {
 
   // Memoize grid columns to prevent re-renders
   const gridColumns = useMemo(() => getGridColumns(), [getGridColumns]);
+
+  // Initialize Bootstrap tooltips for column headers
+  useEffect(() => {
+    let tooltipList = [];
+
+    // Wait for Grid.js to render
+    const timer = setTimeout(() => {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]');
+      tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new Tooltip(tooltipTriggerEl));
+    }, 100);
+
+    return () => {
+      clearTimeout(timer);
+      tooltipList.forEach(tooltip => tooltip.dispose());
+    };
+  }, [gridData, gridColumns]);
 
   if (loading) {
     return (

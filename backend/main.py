@@ -24,10 +24,13 @@ from backend.schemas import (
     LoginRequest, LoginResponse,
     OperatorResponse, OperatorAnalytics, OperatorMetric, OperatorsAnalyticsResponse,
     QualityAssessmentResponse, PaginatedQualityAssessmentsResponse
-) 
+)
 from backend.database import get_db
 from backend.ai_service import get_ai_service
 from backend.instagram_sync import get_instagram_sync
+
+import google.generativeai as genai
+import os
 
 # Scheduler for background tasks
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -464,7 +467,7 @@ async def get_operators_analytics(start_date: Optional[int] = None, end_date: Op
 
         # Get all active columns
         cursor.execute("""
-            SELECT id, column_name, title, data_type
+            SELECT id, column_name, title, data_type, summary
             FROM dynamic_columns
             WHERE is_active = 1
             ORDER BY created_at
@@ -507,6 +510,7 @@ async def get_operators_analytics(start_date: Optional[int] = None, end_date: Op
                 column_name = column[1]
                 column_title = column[2]
                 data_type = column[3]
+                column_summary = column[4] if len(column) > 4 else None
 
                 # Get all values for this operator and column
                 cursor.execute(f"""
@@ -570,6 +574,7 @@ async def get_operators_analytics(start_date: Optional[int] = None, end_date: Op
                 metrics.append(OperatorMetric(
                     column_name=column_name,
                     column_title=column_title,
+                    summary=column_summary,
                     data_type=data_type,
                     value=aggregated_value
                 ))
@@ -1151,6 +1156,29 @@ async def create_column(column: ColumnCreate):
         if column.list_options:
             list_options_json = json.dumps(column.list_options)
 
+        # Generate 3-4 word summary using Gemini
+        summary = None
+        try:
+            genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
+            model = genai.GenerativeModel("gemini-2.0-flash-exp")
+
+            prompt = f"""Generate a very short 3-4 word summary for this data field.
+
+Field Title: {column.title}
+Field Description: {column.description}
+Data Type: {column.data_type.value}
+
+Return ONLY the 3-4 word summary, nothing else. Make it concise and descriptive.
+Examples: "Customer satisfaction level", "Vehicle brand name", "Service completion date"
+"""
+
+            response = model.generate_content(prompt)
+            summary = response.text.strip()[:100]  # Limit to 100 chars
+            print(f"✨ Generated summary: '{summary}'")
+        except Exception as e:
+            print(f"⚠️  Failed to generate summary: {e}")
+            summary = column.title[:50]  # Fallback to title
+
         # Create field in AmoCRM first
         amocrm_sync = get_amocrm_sync()
         amocrm_field_id = amocrm_sync.create_custom_field(
@@ -1166,13 +1194,13 @@ async def create_column(column: ColumnCreate):
                 detail="Failed to create field in AmoCRM"
             )
 
-        # Insert to local database with amocrm_field_id
+        # Insert to local database with amocrm_field_id and summary
         cursor.execute("""
             INSERT INTO dynamic_columns (
-                column_name, title, description, data_type, list_options, is_active, amocrm_field_id
-            ) VALUES (?, ?, ?, ?, ?, 0, ?)
+                column_name, title, description, summary, data_type, list_options, is_active, amocrm_field_id
+            ) VALUES (?, ?, ?, ?, ?, ?, 0, ?)
         """, (
-            column_name, column.title, column.description,
+            column_name, column.title, column.description, summary,
             column.data_type.value, list_options_json, amocrm_field_id
         ))
 

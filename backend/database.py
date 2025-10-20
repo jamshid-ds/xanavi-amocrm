@@ -62,6 +62,7 @@ def init_database():
                 column_name TEXT UNIQUE NOT NULL,
                 title TEXT NOT NULL,
                 description TEXT NOT NULL,
+                summary TEXT,              -- Short 3-4 word description for tooltip
                 data_type TEXT NOT NULL,  -- text, number, boolean, list, date
                 list_options TEXT,        -- JSON array for list type
                 is_active BOOLEAN DEFAULT 0,

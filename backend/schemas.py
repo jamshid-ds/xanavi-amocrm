@@ -92,6 +92,7 @@ class ColumnResponse(BaseModel):
     column_name: str
     title: str
     description: str
+    summary: Optional[str] = None  # Short 3-4 word description for tooltip
     data_type: str
     list_options: Optional[List[str]] = None
     is_active: bool
@@ -208,6 +209,7 @@ class OperatorMetric(BaseModel):
     """Single metric for an operator"""
     column_name: str
     column_title: str
+    summary: Optional[str] = None  # Short 3-4 word description for tooltip
     data_type: str
     value: Any  # Can be number (avg), string (percentage or top values), None
 

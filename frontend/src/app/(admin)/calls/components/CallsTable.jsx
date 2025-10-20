@@ -2,11 +2,12 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { Grid } from 'gridjs-react';
 import { h } from 'gridjs';
-import { Card, CardBody, CardHeader, Badge, Button, Modal, Row, Col } from 'react-bootstrap';
+import { Card, CardBody, CardHeader, Badge, Button, Modal, Row, Col, Tooltip as BSTooltip } from 'react-bootstrap';
 import { getCalls, getColumns, exportCalls, getOperators } from '@/services/api';
 import { useTranslation } from 'react-i18next';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import WaveSurfer from 'wavesurfer.js';
+import { Tooltip } from 'bootstrap';
 
 const CallsTable = () => {
   const { t, i18n } = useTranslation();
@@ -660,8 +661,18 @@ const CallsTable = () => {
     columns.forEach(column => {
       const isVisible = activeFilters?.columnVisibility?.[column.column_name] !== false;
       if (isVisible) {
+        // Create column header with tooltip
+        const columnHeader = column.summary
+          ? h('span', {
+              'data-bs-toggle': 'tooltip',
+              'data-bs-placement': 'top',
+              'title': column.summary,
+              'style': 'cursor: help; border-bottom: 1px dotted #999;'
+            }, column.title)
+          : column.title;
+
         gridColumns.push({
-          name: column.title,
+          name: columnHeader,
           width: '120px',
           formatter: (cell) => {
             const text = String(cell || '-');
@@ -753,6 +764,22 @@ const CallsTable = () => {
 
   // Memoize grid columns to prevent re-renders
   const gridColumns = useMemo(() => getGridColumns(), [getGridColumns]);
+
+  // Initialize Bootstrap tooltips for column headers
+  useEffect(() => {
+    let tooltipList = [];
+
+    // Wait for Grid.js to render
+    const timer = setTimeout(() => {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]');
+      tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new Tooltip(tooltipTriggerEl));
+    }, 100);
+
+    return () => {
+      clearTimeout(timer);
+      tooltipList.forEach(tooltip => tooltip.dispose());
+    };
+  }, [gridData, gridColumns]);
 
   if (loading) {
     return (
