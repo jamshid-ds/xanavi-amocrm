@@ -489,7 +489,8 @@ const CallsTable = () => {
           }
         }
 
-        const audioUrl = `${API_BASE_URL.replace('/api', '')}/api/calls/${modalContent.callId}/audio`;
+        // API_BASE_URL already includes /api, so just append the endpoint
+        const audioUrl = `${API_BASE_URL}/calls/${modalContent.callId}/audio`;
 
         console.log('🎵 Loading audio from:', audioUrl);
 
