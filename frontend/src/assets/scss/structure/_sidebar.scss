@@ -565,3 +565,98 @@
          }
      }
  }
+
+// Custom Pin/Unpin sidebar - only changes width, not structure
+.wrapper:not(.sidebar-pinned) {
+    .app-sidebar {
+        width: $sidebar-width-sm !important;
+        min-width: $sidebar-width-sm !important;
+
+        .logo-box {
+            .logo-lg {
+                display: none !important;
+            }
+
+            .logo-sm {
+                display: inline-block !important;
+            }
+        }
+
+        .navbar-nav {
+            .nav-link {
+                justify-content: center !important;
+
+                .nav-text,
+                .menu-arrow {
+                    display: none !important;
+                }
+            }
+        }
+
+        .menu-title {
+            display: none !important;
+        }
+    }
+
+    .app-topbar {
+        padding-left: $sidebar-width-sm !important;
+        transition: padding-left 0.3s ease-in-out;
+    }
+
+    .page-content {
+        margin-left: $sidebar-width-sm !important;
+        transition: margin-left 0.3s ease-in-out;
+    }
+}
+
+.wrapper.sidebar-pinned {
+    .app-sidebar {
+        width: $sidebar-width !important;
+        min-width: $sidebar-width !important;
+
+        .logo-box {
+            .logo-lg {
+                display: inline-block !important;
+            }
+
+            .logo-sm {
+                display: none !important;
+            }
+        }
+
+        .navbar-nav {
+            .nav-link {
+                justify-content: flex-start !important;
+
+                .nav-text,
+                .menu-arrow {
+                    display: flex !important;
+                }
+            }
+        }
+
+        .menu-title {
+            display: block !important;
+            height: 36px !important;
+            opacity: 0.6 !important;
+            padding: $sidebar-item-padding-y calc($sidebar-item-padding-x * 1.25) !important;
+        }
+    }
+
+    .app-topbar {
+        padding-left: $sidebar-width !important;
+        transition: padding-left 0.3s ease-in-out;
+    }
+
+    .page-content {
+        margin-left: $sidebar-width !important;
+        transition: margin-left 0.3s ease-in-out;
+    }
+}
+
+// Smooth transitions for pin/unpin
+.wrapper {
+    .app-sidebar {
+        transition: width 0.3s ease-in-out, min-width 0.3s ease-in-out !important;
+    }
+}

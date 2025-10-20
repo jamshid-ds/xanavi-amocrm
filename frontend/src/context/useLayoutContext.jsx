@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { toggleDocumentAttribute } from '@/utils/layout';
 import useQueryParams from '@/hooks/useQueryParams';
 import useLocalStorage from '@/hooks/useLocalStorage';
+
 const ThemeContext = createContext(undefined);
 const useLayoutContext = () => {
   const context = useContext(ThemeContext);
@@ -23,22 +24,10 @@ const LayoutProvider = ({
     topbarTheme: queryParams['topbar_theme'] ? queryParams['topbar_theme'] : 'light',
     menu: {
       theme: queryParams['menu_theme'] ? queryParams['menu_theme'] : 'light',
-      size: 'sm-hover' // Always use small sidenav
+      size: 'custom-pin' // Custom value, our CSS handles everything
     }
   };
   const [settings, setSettings] = useLocalStorage('__REBACK_NEXT_CONFIG__', INIT_STATE, override);
-
-  // Force menu size to always be sm-hover
-  useEffect(() => {
-    if (settings.menu.size !== 'sm-hover') {
-      updateSettings({
-        menu: {
-          ...settings.menu,
-          size: 'sm-hover'
-        }
-      });
-    }
-  }, []);
   const [offcanvasStates, setOffcanvasStates] = useState({
     showThemeCustomizer: false,
     showActivityStream: false,
@@ -75,15 +64,10 @@ const LayoutProvider = ({
     });
   };
 
-  // change menu theme - locked to sm-hover
+  // change menu size - now controlled by pin state in SidebarContext
   const changeMenuSize = newSize => {
-    // Always keep small sidenav, ignore changes
-    updateSettings({
-      menu: {
-        ...settings.menu,
-        size: 'sm-hover'
-      }
-    });
+    // Size is now controlled by pin button, ignore this
+    // Do nothing
   };
 
   // toggle theme customizer offcanvas

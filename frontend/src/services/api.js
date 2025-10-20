@@ -15,6 +15,17 @@ export const getStats = async () => {
   return response.data;
 };
 
+// Dashboard
+export const getDashboard = async (startDate = null, endDate = null) => {
+  const params = {};
+  if (startDate && endDate) {
+    params.start_date = startDate;
+    params.end_date = endDate;
+  }
+  const response = await api.get('/dashboard', { params });
+  return response.data;
+};
+
 // Calls
 export const getCalls = async (params = {}) => {
   const response = await api.get('/calls', { params });
@@ -77,6 +88,17 @@ export const getOperators = async () => {
 
 export const getOperatorsAnalytics = async (params = {}) => {
   const response = await api.get('/operators/analytics', { params });
+  return response.data;
+};
+
+// Quality Assessments
+export const getQualityAssessments = async (params = {}) => {
+  const response = await api.get('/quality-assessments', { params });
+  return response.data;
+};
+
+export const getQualityAssessment = async (callId) => {
+  const response = await api.get(`/quality-assessments/${callId}`);
   return response.data;
 };
 

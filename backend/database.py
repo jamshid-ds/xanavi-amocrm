@@ -42,11 +42,14 @@ def init_database():
                 audio_url TEXT,
                 transcription TEXT,
 
-                -- Phone number
+                -- Phone number or Instagram username
                 phone_number TEXT,
 
                 -- Operator (responsible user from AmoCRM)
                 responsible_user_id INTEGER,
+
+                -- Source type: 'call' or 'instagram'
+                source_type TEXT DEFAULT 'call',
 
                 UNIQUE(amocrm_lead_id, call_created_at)
             )
@@ -96,6 +99,85 @@ def init_database():
                 completed_at TIMESTAMP,
                 FOREIGN KEY (column_id) REFERENCES dynamic_columns(id) ON DELETE CASCADE
             )
+        """)
+
+        # 5. Instagram chats table
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS instagram_chats (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                lead_id INTEGER UNIQUE NOT NULL,
+                chat_id TEXT NOT NULL,
+                contact_id INTEGER,
+                contact_name TEXT,
+                instagram_username TEXT,
+
+                -- Tracking
+                last_message_id TEXT,
+                last_message_at INTEGER,
+                last_analyzed_message_id TEXT,
+                analyzed_at INTEGER,
+
+                -- Metadata
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
+        # Index for faster lookups
+        cursor.execute("""
+            CREATE INDEX IF NOT EXISTS idx_instagram_chats_lead
+            ON instagram_chats(lead_id)
+        """)
+
+        cursor.execute("""
+            CREATE INDEX IF NOT EXISTS idx_instagram_chats_updated
+            ON instagram_chats(updated_at)
+        """)
+
+        # 6. Call quality scores table (5 blocks, 100 points total)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS call_quality_scores (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                call_id INTEGER NOT NULL UNIQUE,
+
+                -- Total score (0-100)
+                total_score INTEGER,
+
+                -- Individual block scores
+                opening_score INTEGER,           -- 0-10
+                discovery_score INTEGER,         -- 0-25
+                presentation_score INTEGER,      -- 0-30
+                objection_score INTEGER,         -- 0-20
+                closing_score INTEGER,           -- 0-15
+
+                -- Detailed JSON data for each block (scores breakdown, evidence, coaching)
+                opening_data TEXT,
+                discovery_data TEXT,
+                presentation_data TEXT,
+                objection_data TEXT,
+                closing_data TEXT,
+
+                -- Top insights
+                top_strengths TEXT,              -- JSON array
+                top_improvements TEXT,           -- JSON array
+
+                -- Metadata
+                analyzed_at INTEGER,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+                FOREIGN KEY (call_id) REFERENCES calls(id) ON DELETE CASCADE
+            )
+        """)
+
+        # Index for quality scores
+        cursor.execute("""
+            CREATE INDEX IF NOT EXISTS idx_quality_scores_call
+            ON call_quality_scores(call_id)
+        """)
+
+        cursor.execute("""
+            CREATE INDEX IF NOT EXISTS idx_quality_scores_total
+            ON call_quality_scores(total_score DESC)
         """)
 
         conn.commit()

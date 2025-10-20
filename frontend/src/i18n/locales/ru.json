@@ -4,6 +4,7 @@
     "dashboard": "Панель управления",
     "calls": "Звонки",
     "columns": "Умные поля",
+    "quality_assessment": "Оценка качества",
     "operators": "Операторы",
     "analytics": "Аналитика",
     "help": "Помощь",
@@ -65,7 +66,10 @@
     "commissions": "Комиссии",
     "affiliates": "Партнеры",
     "refunds": "Возвраты",
-    "billPayments": "Оплата счетов"
+    "billPayments": "Оплата счетов",
+    "numberFields": "Числовые поля",
+    "booleanFields": "Булевые поля",
+    "listFields": "Списки"
   },
   "calls": {
     "title": "Все звонки",

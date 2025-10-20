@@ -2,6 +2,8 @@ import LeftSideBarToggle from './components/LeftSideBarToggle';
 import ProfileDropdown from './components/ProfileDropdown';
 import ThemeModeToggle from './components/ThemeModeToggle';
 import LanguageToggle from './components/LanguageToggle';
+import CallsFilters from './components/CallsFilters';
+import OperatorsFilters from './components/OperatorsFilters';
 import { Container } from 'react-bootstrap';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import Notifications from './components/Notifications';
@@ -12,6 +14,8 @@ const page = () => {
           <div className="navbar-header">
             <div className="d-flex align-items-center gap-2">
               <LeftSideBarToggle />
+              <CallsFilters />
+              <OperatorsFilters />
             </div>
             <div className="d-flex align-items-center gap-2">
               <LanguageToggle />

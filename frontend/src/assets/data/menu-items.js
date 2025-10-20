@@ -20,10 +20,22 @@ export const MENU_ITEMS = [
     url: '/calls'
   },
   {
+    key: 'operators',
+    label: 'menu.operators',
+    icon: 'solar:user-id-outline',
+    url: '/operators'
+  },
+  {
     key: 'columns',
     label: 'menu.columns',
     icon: 'mingcute:inbox-line',
     url: '/columns'
+  },
+  {
+    key: 'quality-assessment',
+    label: 'menu.quality_assessment',
+    icon: 'solar:star-outline',
+    url: '/quality-assessment'
   },
   {
     key: 'analytics',

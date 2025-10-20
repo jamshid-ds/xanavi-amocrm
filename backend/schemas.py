@@ -44,6 +44,7 @@ class CallResponse(BaseModel):
     phone_number: Optional[str] = None
     responsible_user_id: Optional[int] = None
     token_count: Optional[str] = None  # Format: "1209 (120 so'm)"
+    source_type: Optional[str] = "call"  # 'call' or 'instagram'
 
     # Dinamik columnlar
     dynamic_columns: Dict[str, Any] = {}
@@ -222,3 +223,42 @@ class OperatorAnalytics(BaseModel):
 class OperatorsAnalyticsResponse(BaseModel):
     """Response with all operators analytics"""
     operators: List[OperatorAnalytics]
+
+
+# ============================================================================
+# Quality Assessment
+# ============================================================================
+
+class QualityAssessmentResponse(BaseModel):
+    """Quality assessment for a single call"""
+    id: int
+    call_id: int
+    total_score: int  # 0-100
+    opening_score: int  # 0-10
+    discovery_score: int  # 0-25
+    presentation_score: int  # 0-30
+    objection_score: int  # 0-20
+    closing_score: int  # 0-15
+
+    # Call info
+    phone_number: Optional[str] = None
+    created_at: Optional[str] = None
+    analyzed_at: int
+
+    # Detailed data (optional, for modal/details)
+    opening_data: Optional[Dict[str, Any]] = None
+    discovery_data: Optional[Dict[str, Any]] = None
+    presentation_data: Optional[Dict[str, Any]] = None
+    objection_data: Optional[Dict[str, Any]] = None
+    closing_data: Optional[Dict[str, Any]] = None
+    top_strengths: Optional[List[str]] = None
+    top_improvements: Optional[List[str]] = None
+
+
+class PaginatedQualityAssessmentsResponse(BaseModel):
+    """Paginated quality assessments response"""
+    data: List[QualityAssessmentResponse]
+    total: int
+    page: int
+    limit: int
+    total_pages: int

@@ -1,24 +1,20 @@
-import { useState, useEffect, useRef, useCallback, useMemo, memo } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Grid, _ } from 'gridjs-react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useSearchParams, Link } from 'react-router-dom';
+import { Grid } from 'gridjs-react';
 import { h } from 'gridjs';
-import { Card, CardBody, CardHeader, CardTitle, Badge, Button, Modal } from 'react-bootstrap';
+import { Card, CardBody, CardHeader, Badge, Button, Modal, Row, Col } from 'react-bootstrap';
 import { getCalls, getColumns, exportCalls, getOperators } from '@/services/api';
 import { useTranslation } from 'react-i18next';
-import FilterDropdown from './FilterDropdown';
-import PageHeader from '@/components/layout/PageHeader';
-import filterIcon from '@/assets/images/filter-icon.png';
+import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import WaveSurfer from 'wavesurfer.js';
 
-const CallsTable = ({ onViewChange, currentView, viewOptions }) => {
+const CallsTable = () => {
   const { t, i18n } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [columns, setColumns] = useState([]);
   const [operators, setOperators] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [showFilterDropdown, setShowFilterDropdown] = useState(false);
-  const [filterButtonRef, setFilterButtonRef] = useState(null);
   const [showContentModal, setShowContentModal] = useState(false);
   const [modalContent, setModalContent] = useState({ title: '', content: '' });
   const [activeFilters, setActiveFilters] = useState(null);
@@ -211,21 +207,6 @@ const CallsTable = ({ onViewChange, currentView, viewOptions }) => {
     }
   }, [searchParams, columns]);
 
-  // Handle search from PageHeader
-  const handleSearch = useCallback((query) => {
-    updateURLParams({ search: query, page: 1 });
-  }, [updateURLParams]);
-
-  // Handle time filter change
-  const handleTimeFilterChange = useCallback((filterKey) => {
-    updateURLParams({ time_filter: filterKey, page: 1 });
-  }, [updateURLParams]);
-
-  // Handle operator change
-  const handleOperatorChange = useCallback((operatorId) => {
-    updateURLParams({ operator_id: operatorId, page: 1 });
-  }, [updateURLParams]);
-
   // Handle page change
   const handlePageChange = useCallback((newPage) => {
     updateURLParams({ page: newPage });
@@ -293,9 +274,14 @@ const CallsTable = ({ onViewChange, currentView, viewOptions }) => {
           timeZone: 'Asia/Tashkent'
         });
 
+        // Format contact based on source type
+        const contactDisplay = call.source_type === 'instagram'
+          ? (call.phone_number ? `@${call.phone_number}` : 'N/A')
+          : (call.phone_number || 'N/A');
+
         const row = [
           call.id,
-          call.phone_number || 'N/A',
+          contactDisplay,
           formattedDate
         ];
 
@@ -339,41 +325,6 @@ const CallsTable = ({ onViewChange, currentView, viewOptions }) => {
     }
   };
 
-  // Handle filter apply
-  const handleApplyFilter = (filters) => {
-    setActiveFilters(filters);
-
-    const updates = {};
-
-    // Update time_filter URL param if dateMode is provided
-    if (filters.dateMode) {
-      if (filters.dateMode === 'custom' && filters.dateRange) {
-        // For custom date range, use start_date and end_date params
-        updates.time_filter = 'custom';
-        updates.start_date = Math.floor(filters.dateRange.start.getTime() / 1000);
-        updates.end_date = Math.floor(filters.dateRange.end.getTime() / 1000);
-        updates.page = 1;
-      } else {
-        // For quick filters (today, yesterday, etc.), just use time_filter
-        updates.time_filter = filters.dateMode;
-        updates.page = 1;
-      }
-    }
-
-    // Update columns visibility to URL if provided
-    if (filters.columnVisibility) {
-      // Get list of hidden columns
-      const hiddenList = Object.entries(filters.columnVisibility)
-        .filter(([_, isVisible]) => isVisible === false)
-        .map(([colName, _]) => colName);
-
-      // If there are hidden columns, add to URL, otherwise remove param
-      updates.hidden_columns = hiddenList.length > 0 ? hiddenList.join(',') : null;
-    }
-
-    updateURLParams(updates);
-  };
-
   // Handle reset filters
   const handleResetFilters = useCallback(() => {
     // Clear all filters and reset to defaults
@@ -385,11 +336,17 @@ const CallsTable = ({ onViewChange, currentView, viewOptions }) => {
 
   // Handle row click to show transcription chat
   const handleRowClick = useCallback((call) => {
+    // Format contact based on source type
+    const contactDisplay = call.source_type === 'instagram'
+      ? (call.phone_number ? `@${call.phone_number}` : 'N/A')
+      : (call.phone_number || 'N/A');
+
     setModalContent({
-      title: `${t('calls.transcription')} - ${call.phone_number || 'N/A'}`,
+      title: `${t('calls.transcription')} - ${contactDisplay}`,
       content: call.transcription || 'No transcription',
       isChat: true,
-      callId: call.id  // Store call ID for audio
+      callId: call.id,  // Store call ID for audio
+      sourceType: call.source_type  // Store source type to check if audio exists
     });
     setShowContentModal(true);
   }, [t]);
@@ -440,7 +397,9 @@ const CallsTable = ({ onViewChange, currentView, viewOptions }) => {
       if (!trimmedLine) return;
 
       // Check for speaker prefix
-      if (trimmedLine.startsWith('Оператор:') || trimmedLine.startsWith('Operator:')) {
+      if (trimmedLine.startsWith('Оператор:') || trimmedLine.startsWith('Operator:') ||
+          trimmedLine.startsWith('Менеджер:') || trimmedLine.startsWith('Manager:') ||
+          trimmedLine.startsWith('Бот:') || trimmedLine.startsWith('Bot:')) {
         // Save previous message
         if (currentSpeaker && currentText.length > 0) {
           messages.push({
@@ -449,7 +408,7 @@ const CallsTable = ({ onViewChange, currentView, viewOptions }) => {
           });
         }
         currentSpeaker = 'operator';
-        currentText = [trimmedLine.replace(/^(Оператор:|Operator:)\s*/, '')];
+        currentText = [trimmedLine.replace(/^(Оператор:|Operator:|Менеджер:|Manager:|Бот:|Bot:)\s*/, '')];
       } else if (trimmedLine.startsWith('Клиент:') || trimmedLine.startsWith('Client:')) {
         // Save previous message
         if (currentSpeaker && currentText.length > 0) {
@@ -487,7 +446,8 @@ const CallsTable = ({ onViewChange, currentView, viewOptions }) => {
 
   // Initialize wavesurfer when modal opens with audio
   useEffect(() => {
-    if (!showContentModal || !modalContent.callId || !waveformRef.current) {
+    // Skip if modal is closed, no callId, no waveformRef, or source is Instagram (no audio)
+    if (!showContentModal || !modalContent.callId || !waveformRef.current || modalContent.sourceType === 'instagram') {
       return;
     }
 
@@ -501,13 +461,13 @@ const CallsTable = ({ onViewChange, currentView, viewOptions }) => {
         // Create wavesurfer instance
         ws = WaveSurfer.create({
           container: waveformRef.current,
-          waveColor: '#ffffff',
-          progressColor: '#4a90e2',
-          cursorColor: '#4a90e2',
+          waveColor: 'rgba(100, 116, 139, 0.3)',  // Lighter neutral color
+          progressColor: '#3b82f6',  // Primary blue
+          cursorColor: '#3b82f6',
           barWidth: 2,
-          barRadius: 3,
-          cursorWidth: 2,
-          height: 60,
+          barRadius: 2,
+          cursorWidth: 1,
+          height: 50,  // Smaller height
           barGap: 2,
           responsive: false,
           backend: 'MediaElement',  // Use HTML5 audio for better format support (8kHz, MPEG v2.5)
@@ -609,7 +569,7 @@ const CallsTable = ({ onViewChange, currentView, viewOptions }) => {
       currentTimeRef.current = 0;
       setDuration(0);
     };
-  }, [showContentModal, modalContent.callId]);
+  }, [showContentModal, modalContent.callId, modalContent.sourceType]);
 
   // Handle play/pause
   const handlePlayPause = () => {
@@ -704,9 +664,14 @@ const CallsTable = ({ onViewChange, currentView, viewOptions }) => {
       timeZone: 'Asia/Tashkent'
     });
 
+    // Format contact based on source type
+    const contactDisplay = call.source_type === 'instagram'
+      ? (call.phone_number ? `@${call.phone_number}` : 'N/A')
+      : (call.phone_number || 'N/A');
+
     const row = [
       call.id,
-      call.phone_number || 'N/A',
+      contactDisplay,
       formattedDate,
     ];
 
@@ -756,47 +721,62 @@ const CallsTable = ({ onViewChange, currentView, viewOptions }) => {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <div>
-          <CardTitle as="h5">{t('calls.title')}</CardTitle>
-          <p className="text-muted mb-0">
-            {t('calls.total')}: {totalCalls} {t('calls.calls')} | {columns.length} {t('columns.activeColumns')}
-            {(activeFilters || timeFilter !== 'all_time' || searchQuery || operatorId) && (
-              <Badge
-                bg="primary"
-                className="ms-2"
-                style={{ cursor: 'pointer' }}
-                onClick={handleResetFilters}
-                title={t('calls.resetFilters') || 'Reset all filters'}
-              >
-                <i className="bx bx-filter-alt me-1"></i>
-                {t('calls.filterActive')}
-                <i className="bx bx-x ms-1"></i>
-              </Badge>
-            )}
-          </p>
-        </div>
-      </CardHeader>
-      <CardBody ref={cardBodyRef}>
-        {/* Page Header with Search, Filter, Time Filter, and Export - Always visible */}
-        <PageHeader
-          onSearch={handleSearch}
-          onFilterClick={(event) => {
-            setFilterButtonRef(event.currentTarget);
-            setShowFilterDropdown(true);
-          }}
-          onTimeFilterChange={handleTimeFilterChange}
-          onExport={handleExport}
-          searchPlaceholder={t('common.search')}
-          showFilter={true}
-          showTimeFilter={true}
-          showExport={true}
-          showOperatorFilter={false}
-          showManagerFilter={false}
-          showViewSwitcher={false}
-          initialTimeFilter={timeFilter}
-        />
+    <>
+      {/* Breadcrumb */}
+      <Row className="mb-3">
+        <Col xs={12}>
+          <ol className="breadcrumb mb-0">
+            <li className="breadcrumb-item">
+              <IconifyIcon icon="mingcute:home-3-line" width={16} height={16} />
+            </li>
+            <li className="breadcrumb-item">
+              <Link to="/dashboards">{t('menu.dashboard')}</Link>
+            </li>
+            <li className="breadcrumb-item active">{t('menu.calls')}</li>
+          </ol>
+        </Col>
+      </Row>
+
+      <Card>
+        <CardHeader>
+          <div className="d-flex justify-content-between align-items-center">
+            {/* Stats - Left side */}
+            <div>
+              <p className="text-muted mb-0">
+                All calls: {t('calls.total')}: {totalCalls} {t('calls.calls')} / {operators.length} active speakers
+                {(activeFilters || timeFilter !== 'all_time' || searchQuery || operatorId) && (
+                  <Badge
+                    bg="primary"
+                    className="ms-2"
+                    style={{ cursor: 'pointer' }}
+                    onClick={handleResetFilters}
+                    title={t('calls.resetFilters') || 'Reset all filters'}
+                  >
+                    <i className="bx bx-filter-alt me-1"></i>
+                    {t('calls.filterActive')}
+                    <i className="bx bx-x ms-1"></i>
+                  </Badge>
+                )}
+              </p>
+            </div>
+
+            {/* Export button - Right side */}
+            <Button
+              variant="outline-secondary"
+              size="sm"
+              onClick={handleExport}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px'
+              }}
+            >
+              <IconifyIcon icon="solar:download-outline" width={18} height={18} />
+              Export
+            </Button>
+          </div>
+        </CardHeader>
+        <CardBody ref={cardBodyRef}>
 
         {columns.length > 0 ? (
           <>
@@ -866,90 +846,78 @@ const CallsTable = ({ onViewChange, currentView, viewOptions }) => {
         )}
       </CardBody>
 
-      {/* Filter Dropdown */}
-      <FilterDropdown
-        show={showFilterDropdown}
-        onClose={() => setShowFilterDropdown(false)}
-        anchorEl={filterButtonRef}
-        columns={columns}
-        onApplyFilter={handleApplyFilter}
-        currentTimeFilter={timeFilter}
-        initialColumnVisibility={activeFilters?.columnVisibility}
-        currentDateRange={timeFilter === 'custom' ? {
-          start: new Date(parseInt(searchParams.get('start_date')) * 1000),
-          end: new Date(parseInt(searchParams.get('end_date')) * 1000)
-        } : getDateRangeFromFilter(timeFilter)}
-      />
-
       {/* Transcription Chat Modal */}
       <Modal show={showContentModal} onHide={handleModalClose} size="lg" centered>
         <Modal.Header closeButton style={{ borderBottom: 'none', paddingBottom: '10px' }}>
           <div style={{ width: '100%' }}>
             <Modal.Title>{modalContent.title}</Modal.Title>
 
-            {/* Audio Player */}
-            {modalContent.callId && (
+            {/* Audio Player - Only show for phone calls, not Instagram chats */}
+            {modalContent.callId && modalContent.sourceType !== 'instagram' && (
               <div className="audio-player-container" style={{ marginTop: '15px' }}>
                 <div className="audio-controls" style={{
-                  background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-                  borderRadius: '12px',
-                  padding: '15px',
+                  background: 'var(--bs-body-bg)',
+                  border: '1px solid var(--bs-border-color)',
+                  borderRadius: '8px',
+                  padding: '12px',
                   display: 'flex',
-                  flexDirection: 'column',
-                  gap: '8px'
+                  alignItems: 'center',
+                  gap: '12px'
                 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    {/* Play/Pause Button */}
-                    <button
-                      onClick={handlePlayPause}
-                      disabled={audioLoading || !wavesurfer}
-                      style={{
-                        width: '50px',
-                        height: '50px',
-                        borderRadius: '50%',
-                        border: 'none',
-                        background: '#ffffff',
-                        color: '#667eea',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        cursor: audioLoading || !wavesurfer ? 'not-allowed' : 'pointer',
-                        fontSize: '20px',
-                        opacity: audioLoading || !wavesurfer ? 0.6 : 1,
-                        flexShrink: 0
-                      }}
-                    >
-                      {audioLoading ? (
-                        <div className="spinner-border spinner-border-sm text-primary" role="status">
-                          <span className="visually-hidden">Loading...</span>
-                        </div>
-                      ) : isPlaying ? (
-                        '⏸'
-                      ) : (
-                        '▶'
-                      )}
-                    </button>
+                  {/* Play/Pause Button */}
+                  <button
+                    onClick={handlePlayPause}
+                    disabled={audioLoading || !wavesurfer}
+                    className="audio-play-btn"
+                    style={{
+                      width: '36px',
+                      height: '36px',
+                      borderRadius: '6px',
+                      border: '1px solid var(--bs-border-color)',
+                      background: 'var(--bs-primary)',
+                      color: '#ffffff',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: audioLoading || !wavesurfer ? 'not-allowed' : 'pointer',
+                      fontSize: '14px',
+                      opacity: audioLoading || !wavesurfer ? 0.6 : 1,
+                      flexShrink: 0,
+                      transition: 'all 0.2s'
+                    }}
+                  >
+                    {audioLoading ? (
+                      <div className="spinner-border spinner-border-sm" role="status" style={{ width: '16px', height: '16px' }}>
+                        <span className="visually-hidden">Loading...</span>
+                      </div>
+                    ) : isPlaying ? (
+                      '⏸'
+                    ) : (
+                      '▶'
+                    )}
+                  </button>
 
-                    {/* Waveform Container */}
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div
-                        ref={waveformRef}
-                        style={{
-                          width: '100%',
-                          opacity: audioLoading ? 0.5 : 1
-                        }}
-                      />
-                    </div>
+                  {/* Waveform Container */}
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div
+                      ref={waveformRef}
+                      style={{
+                        width: '100%',
+                        opacity: audioLoading ? 0.5 : 1
+                      }}
+                    />
                   </div>
 
                   {/* Time Display */}
                   <div
                     ref={timeDisplayRef}
                     style={{
-                      color: '#ffffff',
-                      fontSize: '13px',
+                      color: 'var(--bs-body-color)',
+                      fontSize: '12px',
                       fontWeight: '500',
-                      paddingLeft: '5px'
+                      minWidth: '80px',
+                      textAlign: 'right',
+                      opacity: 0.7
                     }}
                   >
                     0:00 / 0:00
@@ -1004,20 +972,20 @@ const CallsTable = ({ onViewChange, currentView, viewOptions }) => {
         .gridjs-table tbody tr {
           cursor: pointer;
           transition: background-color 0.2s ease;
-          height: 48px !important;
+          height: 38px !important;
         }
         .gridjs-table tbody tr:hover {
           background-color: rgba(0, 123, 255, 0.05);
         }
         .gridjs-table td {
-          padding: 6px 8px !important;
+          padding: 4px 10px !important;
           text-align: left !important;
           vertical-align: middle !important;
-          height: 48px !important;
-          max-height: 48px !important;
+          height: 38px !important;
+          max-height: 38px !important;
         }
         .gridjs-table th {
-          padding: 8px 8px !important;
+          padding: 6px 10px !important;
           text-align: left !important;
         }
         .cell-truncate {
@@ -1048,8 +1016,16 @@ const CallsTable = ({ onViewChange, currentView, viewOptions }) => {
           border-color: #b6d4fe;
           color: #084298;
         }
+        .audio-play-btn:not(:disabled):hover {
+          opacity: 0.85;
+          transform: scale(1.05);
+        }
+        .audio-play-btn:not(:disabled):active {
+          transform: scale(0.95);
+        }
       `}</style>
-    </Card>
+      </Card>
+    </>
   );
 };
 

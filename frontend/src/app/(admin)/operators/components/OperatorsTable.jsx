@@ -1,13 +1,13 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { Grid, _ } from 'gridjs-react';
 import { h } from 'gridjs';
-import { Card, CardBody, CardHeader, CardTitle, Badge } from 'react-bootstrap';
+import { Card, CardBody, CardHeader, Badge, Button, Row, Col } from 'react-bootstrap';
 import { getOperatorsAnalytics } from '@/services/api';
 import { useTranslation } from 'react-i18next';
-import PageHeader from '@/components/layout/PageHeader';
+import IconifyIcon from '@/components/wrapper/IconifyIcon';
 
-const OperatorsTable = ({ onViewChange, currentView, viewOptions }) => {
+const OperatorsTable = () => {
   const { t, i18n } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -15,10 +15,12 @@ const OperatorsTable = ({ onViewChange, currentView, viewOptions }) => {
 
   const [operatorsData, setOperatorsData] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [activeFilters, setActiveFilters] = useState(null);
 
   // Read filters from URL
   const searchQuery = searchParams.get('search') || '';
   const timeFilter = searchParams.get('time_filter') || 'all_time';
+  const hiddenColumns = searchParams.get('hidden_columns') || '';
 
   // Helper function to get date range from time filter
   const getDateRangeFromFilter = (filterKey) => {
@@ -68,23 +70,6 @@ const OperatorsTable = ({ onViewChange, currentView, viewOptions }) => {
     }
   };
 
-  // Update URL parameters
-  const updateURLParams = useCallback((updates) => {
-    setSearchParams(prev => {
-      const newParams = new URLSearchParams(prev);
-
-      Object.entries(updates).forEach(([key, value]) => {
-        if (value === null || value === undefined || value === '') {
-          newParams.delete(key);
-        } else {
-          newParams.set(key, String(value));
-        }
-      });
-
-      return newParams;
-    });
-  }, [setSearchParams]);
-
   // Fetch operators analytics
   const fetchOperatorsAnalytics = async () => {
     try {
@@ -112,20 +97,44 @@ const OperatorsTable = ({ onViewChange, currentView, viewOptions }) => {
     }
   };
 
+  // Initialize activeFilters from URL when operators data is loaded
+  useEffect(() => {
+    if (operatorsData.length > 0 && hiddenColumns) {
+      const hiddenList = hiddenColumns.split(',').filter(Boolean);
+      const columnVisibility = {};
+
+      // Set static columns to visible by default
+      columnVisibility['operator_name'] = true;
+      columnVisibility['total_calls'] = true;
+
+      // Set all metric columns to visible by default
+      if (operatorsData[0].metrics) {
+        operatorsData[0].metrics.forEach(metric => {
+          columnVisibility[metric.column_name] = true;
+        });
+      }
+
+      // Set hidden columns to false
+      hiddenList.forEach(colName => {
+        columnVisibility[colName] = false;
+      });
+
+      setActiveFilters({ columnVisibility });
+    }
+  }, [operatorsData, hiddenColumns]);
+
   // Fetch when URL params change
   useEffect(() => {
     fetchOperatorsAnalytics();
   }, [searchParams]);
 
-  // Handle search from PageHeader
-  const handleSearch = useCallback((query) => {
-    updateURLParams({ search: query });
-  }, [updateURLParams]);
-
-  // Handle time filter change
-  const handleTimeFilterChange = useCallback((filterKey) => {
-    updateURLParams({ time_filter: filterKey });
-  }, [updateURLParams]);
+  // Handle reset filters
+  const handleResetFilters = useCallback(() => {
+    // Clear all filters and reset to defaults
+    setActiveFilters(null);
+    // Reset URL params
+    setSearchParams({});
+  }, [setSearchParams]);
 
   // Handle export to Excel
   const handleExport = async () => {
@@ -134,26 +143,51 @@ const OperatorsTable = ({ onViewChange, currentView, viewOptions }) => {
       const XLSX = await import('xlsx');
 
       // Prepare data for Excel
-      const headers = ['Operator', 'Total Calls'];
+      const headers = [];
 
-      // Add dynamic metric columns
+      // Add operator name header if visible
+      const isOperatorNameVisible = activeFilters?.columnVisibility?.['operator_name'] !== false;
+      if (isOperatorNameVisible) {
+        headers.push('Operator');
+      }
+
+      // Add total calls header if visible
+      const isTotalCallsVisible = activeFilters?.columnVisibility?.['total_calls'] !== false;
+      if (isTotalCallsVisible) {
+        headers.push('Total Calls');
+      }
+
+      // Add dynamic metric columns (only visible ones)
       if (operatorsData.length > 0 && operatorsData[0].metrics) {
         operatorsData[0].metrics.forEach(metric => {
-          headers.push(metric.column_title);
+          const isVisible = activeFilters?.columnVisibility?.[metric.column_name] !== false;
+          if (isVisible) {
+            headers.push(metric.column_title);
+          }
         });
       }
 
       const excelData = [headers];
 
       operatorsData.forEach(operator => {
-        const row = [
-          operator.operator_name,
-          operator.total_calls,
-        ];
+        const row = [];
 
-        // Add metric values
+        // Add operator name if visible
+        if (isOperatorNameVisible) {
+          row.push(operator.operator_name);
+        }
+
+        // Add total calls if visible
+        if (isTotalCallsVisible) {
+          row.push(operator.total_calls);
+        }
+
+        // Add metric values (only visible ones)
         operator.metrics.forEach(metric => {
-          row.push(metric.value);
+          const isVisible = activeFilters?.columnVisibility?.[metric.column_name] !== false;
+          if (isVisible) {
+            row.push(metric.value);
+          }
         });
 
         excelData.push(row);
@@ -239,8 +273,12 @@ const OperatorsTable = ({ onViewChange, currentView, viewOptions }) => {
   const getGridColumns = useCallback(() => {
     if (operatorsData.length === 0) return [];
 
-    const columns = [
-      {
+    const columns = [];
+
+    // Add operator name if visible
+    const isOperatorNameVisible = activeFilters?.columnVisibility?.['operator_name'] !== false;
+    if (isOperatorNameVisible) {
+      columns.push({
         name: t('operators.name') || 'Operator',
         width: '180px',
         formatter: (cell) => {
@@ -250,8 +288,13 @@ const OperatorsTable = ({ onViewChange, currentView, viewOptions }) => {
             style: 'font-weight: 600; color: #495057;'
           }, cell);
         }
-      },
-      {
+      });
+    }
+
+    // Add total calls if visible
+    const isTotalCallsVisible = activeFilters?.columnVisibility?.['total_calls'] !== false;
+    if (isTotalCallsVisible) {
+      columns.push({
         name: t('operators.totalCalls') || 'Total Calls',
         width: '120px',
         formatter: (cell) => {
@@ -260,60 +303,75 @@ const OperatorsTable = ({ onViewChange, currentView, viewOptions }) => {
             style: 'font-weight: 500;'
           }, cell);
         }
-      },
-    ];
+      });
+    }
 
-    // Add dynamic metric columns
+    // Add dynamic metric columns (only visible ones)
     if (operatorsData.length > 0 && operatorsData[0].metrics) {
       operatorsData[0].metrics.forEach(metric => {
-        columns.push({
-          name: metric.column_title,
-          width: '150px',
-          formatter: (cell) => {
-            // Format based on type
-            let displayValue = cell;
-            let style = {};
+        const isVisible = activeFilters?.columnVisibility?.[metric.column_name] !== false;
+        if (isVisible) {
+          columns.push({
+            name: metric.column_title,
+            width: '150px',
+            formatter: (cell) => {
+              // Format based on type
+              let displayValue = cell;
+              let style = {};
 
-            if (typeof cell === 'number') {
-              // Number (average)
-              displayValue = cell.toFixed(1);
-              style = { fontWeight: '600', color: '#28a745' };
-            } else if (typeof cell === 'string' && cell.includes('%')) {
-              // Percentage
-              const percentage = parseInt(cell);
-              style = {
-                fontWeight: '600',
-                color: percentage >= 80 ? '#28a745' : percentage >= 50 ? '#ffc107' : '#dc3545'
-              };
+              if (typeof cell === 'number') {
+                // Number (average)
+                displayValue = cell.toFixed(1);
+                style = { fontWeight: '600', color: '#28a745' };
+              } else if (typeof cell === 'string' && cell.includes('%')) {
+                // Percentage
+                const percentage = parseInt(cell);
+                style = {
+                  fontWeight: '600',
+                  color: percentage >= 80 ? '#28a745' : percentage >= 50 ? '#ffc107' : '#dc3545'
+                };
+              }
+
+              return h('div', {
+                className: 'cell-truncate',
+                title: displayValue,
+                style: Object.entries(style).map(([k, v]) => `${k}: ${v}`).join('; ')
+              }, displayValue);
             }
-
-            return h('div', {
-              className: 'cell-truncate',
-              title: displayValue,
-              style: Object.entries(style).map(([k, v]) => `${k}: ${v}`).join('; ')
-            }, displayValue);
-          }
-        });
+          });
+        }
       });
     }
 
     return columns;
-  }, [operatorsData, t]);
+  }, [operatorsData, activeFilters, t]);
 
   // Format operator data for Grid.js
   const formatOperatorData = useCallback((operator) => {
-    const row = [
-      operator.operator_name,
-      operator.total_calls,
-    ];
+    const row = [];
 
-    // Add metric values
+    // Add operator name if visible
+    const isOperatorNameVisible = activeFilters?.columnVisibility?.['operator_name'] !== false;
+    if (isOperatorNameVisible) {
+      row.push(operator.operator_name);
+    }
+
+    // Add total calls if visible
+    const isTotalCallsVisible = activeFilters?.columnVisibility?.['total_calls'] !== false;
+    if (isTotalCallsVisible) {
+      row.push(operator.total_calls);
+    }
+
+    // Add metric values (only visible ones)
     operator.metrics.forEach(metric => {
-      row.push(metric.value);
+      const isVisible = activeFilters?.columnVisibility?.[metric.column_name] !== false;
+      if (isVisible) {
+        row.push(metric.value);
+      }
     });
 
     return row;
-  }, []);
+  }, [activeFilters]);
 
   // Format operators data for Grid.js
   const gridData = useMemo(() => {
@@ -339,49 +397,81 @@ const OperatorsTable = ({ onViewChange, currentView, viewOptions }) => {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <div>
-          <CardTitle as="h5">{t('operators.title')}</CardTitle>
-          <p className="text-muted mb-0">
-            {t('operators.total')}: {operatorsData.length} {t('operators.total')}
-          </p>
-        </div>
-      </CardHeader>
-      <CardBody ref={cardBodyRef}>
-        {/* Page Header with Search, Time Filter and Export - Always visible */}
-        <PageHeader
-          onSearch={handleSearch}
-          onTimeFilterChange={handleTimeFilterChange}
-          onExport={handleExport}
-          searchPlaceholder={t('operators.searchPlaceholder') || 'Search operators...'}
-          showTimeFilter={true}
-          showExport={true}
-          showOperatorFilter={false}
-          showManagerFilter={false}
-          showViewSwitcher={false}
-          initialTimeFilter={timeFilter}
-        />
+    <>
+      {/* Breadcrumb */}
+      <Row className="mb-3">
+        <Col xs={12}>
+          <ol className="breadcrumb mb-0">
+            <li className="breadcrumb-item">
+              <IconifyIcon icon="mingcute:home-3-line" width={16} height={16} />
+            </li>
+            <li className="breadcrumb-item">
+              <Link to="/dashboards">{t('menu.dashboard')}</Link>
+            </li>
+            <li className="breadcrumb-item active">{t('menu.operators')}</li>
+          </ol>
+        </Col>
+      </Row>
 
-        {operatorsData.length > 0 ? (
-          <Grid
-            key={`${i18n.language}-${operatorsData.length}`}
-            columns={gridColumns}
-            data={gridData}
-            pagination={false}
-            search={false}
-            sort={true}
-            fixedHeader={false}
-            className={{
-              table: 'table table-bordered table-hover'
-            }}
-          />
-        ) : (
-          <div className="text-center py-4">
-            <p className="text-muted">{t('operators.noData') || 'No operators data available'}</p>
+      <Card>
+        <CardHeader>
+          <div className="d-flex justify-content-between align-items-center">
+            {/* Stats - Left side */}
+            <div>
+              <p className="text-muted mb-0">
+                {t('operators.total')}: {operatorsData.length} {t('operators.operators')}
+                {(searchQuery || timeFilter !== 'all_time' || hiddenColumns) && (
+                  <Badge
+                    bg="primary"
+                    className="ms-2"
+                    style={{ cursor: 'pointer' }}
+                    onClick={handleResetFilters}
+                    title={t('calls.resetFilters') || 'Reset all filters'}
+                  >
+                    <i className="bx bx-filter-alt me-1"></i>
+                    {t('calls.filterActive')}
+                    <i className="bx bx-x ms-1"></i>
+                  </Badge>
+                )}
+              </p>
+            </div>
+
+            {/* Export button - Right side */}
+            <Button
+              variant="outline-secondary"
+              size="sm"
+              onClick={handleExport}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px'
+              }}
+            >
+              <IconifyIcon icon="solar:download-outline" width={18} height={18} />
+              Export
+            </Button>
           </div>
-        )}
-      </CardBody>
+        </CardHeader>
+        <CardBody ref={cardBodyRef}>
+          {operatorsData.length > 0 ? (
+            <Grid
+              key={`${i18n.language}-${operatorsData.length}-${hiddenColumns}`}
+              columns={gridColumns}
+              data={gridData}
+              pagination={false}
+              search={false}
+              sort={true}
+              fixedHeader={false}
+              className={{
+                table: 'table table-bordered table-hover'
+              }}
+            />
+          ) : (
+            <div className="text-center py-4">
+              <p className="text-muted">{t('operators.noData') || 'No operators data available'}</p>
+            </div>
+          )}
+        </CardBody>
 
       {/* CSS for table styling */}
       <style>{`
@@ -416,7 +506,8 @@ const OperatorsTable = ({ onViewChange, currentView, viewOptions }) => {
           word-break: break-word;
         }
       `}</style>
-    </Card>
+      </Card>
+    </>
   );
 };
 

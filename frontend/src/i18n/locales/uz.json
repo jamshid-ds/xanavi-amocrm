@@ -4,6 +4,7 @@
     "dashboard": "Boshqaruv paneli",
     "calls": "Qo'ng'iroqlar",
     "columns": "Aqlli ustunlar",
+    "quality_assessment": "Sifat baholash",
     "operators": "Operatorlar",
     "analytics": "Tahlillar",
     "help": "Yordam",
@@ -65,7 +66,10 @@
     "commissions": "Komissiyalar",
     "affiliates": "Hamkorlar",
     "refunds": "Qaytarishlar",
-    "billPayments": "To'lovlar"
+    "billPayments": "To'lovlar",
+    "numberFields": "Raqamli maydonlar",
+    "booleanFields": "Boolean maydonlar",
+    "listFields": "Ro'yxatlar"
   },
   "calls": {
     "title": "Barcha qo'ng'iroqlar",

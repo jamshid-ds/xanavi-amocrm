@@ -5,7 +5,6 @@ All columns converted to searchable text
 """
 
 import chromadb
-from chromadb.config import Settings
 from typing import List, Dict, Any, Optional
 import json
 
@@ -15,10 +14,10 @@ class VectorDB:
 
     def __init__(self, persist_directory: str = "./chroma_db"):
         """Initialize ChromaDB client"""
-        self.client = chromadb.Client(Settings(
-            persist_directory=persist_directory,
-            anonymized_telemetry=False
-        ))
+        # Use PersistentClient for local storage (modern API)
+        self.client = chromadb.PersistentClient(
+            path=persist_directory
+        )
 
         # Get or create collection
         try:

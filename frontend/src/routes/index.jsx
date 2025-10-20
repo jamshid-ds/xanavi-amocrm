@@ -2,9 +2,11 @@ import { lazy } from 'react';
 import { Navigate } from 'react-router-dom';
 const Dashboards = lazy(() => import('@/app/(admin)/dashboards/page'));
 const Calls = lazy(() => import('@/app/(admin)/calls/page'));
+const Operators = lazy(() => import('@/app/(admin)/operators/page'));
 const Columns = lazy(() => import('@/app/(admin)/columns/page'));
 const CoachDemo = lazy(() => import('@/app/(admin)/coach-demo/page'));
 const CallsEvaluation = lazy(() => import('@/app/(admin)/calls-evaluation/page'));
+const QualityAssessment = lazy(() => import('@/app/(admin)/quality-assessment/page'));
 
 // Base UI Routes
 const Accordions = lazy(() => import('@/app/(admin)/base-ui/accordion/page'));
@@ -79,6 +81,10 @@ const generalRoutes = [{
   name: 'Calls',
   element: <Calls />
 }, {
+  path: '/operators',
+  name: 'Operators',
+  element: <Operators />
+}, {
   path: '/columns',
   name: 'Columns',
   element: <Columns />
@@ -90,6 +96,10 @@ const generalRoutes = [{
   path: '/calls-evaluation',
   name: 'Calls Evaluation',
   element: <CallsEvaluation />
+}, {
+  path: '/quality-assessment',
+  name: 'Quality Assessment',
+  element: <QualityAssessment />
 }];
 export const authRoutes = [{
   name: 'Sign In',

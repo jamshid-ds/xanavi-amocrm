@@ -22,16 +22,25 @@ from backend.schemas import (
     TaskResponse, StatsResponse,
     TimeRange,
     LoginRequest, LoginResponse,
-    OperatorResponse, OperatorAnalytics, OperatorMetric, OperatorsAnalyticsResponse
-)
+    OperatorResponse, OperatorAnalytics, OperatorMetric, OperatorsAnalyticsResponse,
+    QualityAssessmentResponse, PaginatedQualityAssessmentsResponse
+) 
 from backend.database import get_db
 from backend.ai_service import get_ai_service
+from backend.instagram_sync import get_instagram_sync
+
+# Scheduler for background tasks
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from apscheduler.triggers.cron import CronTrigger
 
 app = FastAPI(
     title="Call Analysis API",
     description="AI-powered call analysis with dynamic columns",
     version="2.0.0"
 )
+
+# Background scheduler
+scheduler = AsyncIOScheduler()
 
 # CORS
 app.add_middleware(
@@ -41,6 +50,25 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# ============================================================================
+# BACKGROUND JOBS - Instagram Daily Sync
+# ============================================================================
+
+def run_instagram_sync_job():
+    """Background job: Instagram daily sync (00:00)"""
+    print(f"\n{'='*80}")
+    print(f"🕐 Scheduled Instagram Sync Started - {datetime.now()}")
+    print(f"{'='*80}\n")
+
+    try:
+        instagram_sync = get_instagram_sync()
+        instagram_sync.run_daily_sync()
+    except Exception as e:
+        print(f"❌ Instagram sync failed: {e}")
+        import traceback
+        traceback.print_exc()
 
 
 # ============================================================================
@@ -230,6 +258,170 @@ async def get_stats():
 
 
 # ============================================================================
+# DASHBOARD
+# ============================================================================
+
+@app.get("/api/dashboard")
+async def get_dashboard(start_date: Optional[int] = None, end_date: Optional[int] = None):
+    """
+    Dynamic dashboard statistics
+    Returns aggregated stats for all active columns grouped by data type
+    """
+    with get_db() as conn:
+        cursor = conn.cursor()
+
+        # Build WHERE clause for date filtering
+        where_clause = ""
+        params = []
+        if start_date and end_date:
+            where_clause = "call_created_at >= ? AND call_created_at <= ?"
+            params = [start_date, end_date]
+
+        # Get total calls
+        if where_clause:
+            cursor.execute(f"SELECT COUNT(*) FROM calls WHERE {where_clause}", params)
+        else:
+            cursor.execute("SELECT COUNT(*) FROM calls")
+        total_calls = cursor.fetchone()[0]
+
+        # Get active columns from DB
+        cursor.execute("""
+            SELECT id, column_name, title, data_type
+            FROM dynamic_columns
+            WHERE is_active = 1
+            ORDER BY created_at
+        """)
+        active_columns = cursor.fetchall()
+
+        # Initialize result
+        result = {
+            "total_calls": total_calls,
+            "columns": {
+                "number": [],
+                "boolean": [],
+                "list": [],
+                "text": []
+            }
+        }
+
+        # Aggregate each column by type
+        for col in active_columns:
+            col_id = col['id']
+            col_name = col['column_name']
+            col_title = col['title']
+            col_type = col['data_type']
+
+            if col_type == 'number':
+                # Min, Max, Avg
+                query = f"""
+                    SELECT
+                        COUNT(*) as count,
+                        MIN(CAST(value AS REAL)) as min_val,
+                        MAX(CAST(value AS REAL)) as max_val,
+                        AVG(CAST(value AS REAL)) as avg_val
+                    FROM dynamic_column_values dcv
+                    JOIN calls c ON dcv.call_id = c.id
+                    WHERE dcv.column_id = ?
+                      AND dcv.value IS NOT NULL
+                      AND dcv.value != ''
+                      {f'AND {where_clause}' if where_clause else ''}
+                """
+                cursor.execute(query, [col_id] + params)
+                res = cursor.fetchone()
+
+                if res and res['count'] > 0:
+                    result['columns']['number'].append({
+                        "id": col_id,
+                        "name": col_name,
+                        "title": col_title,
+                        "analyzed_count": res['count'],
+                        "stats": {
+                            "min": round(res['min_val'], 2) if res['min_val'] else 0,
+                            "max": round(res['max_val'], 2) if res['max_val'] else 0,
+                            "avg": round(res['avg_val'], 2) if res['avg_val'] else 0
+                        }
+                    })
+
+            elif col_type == 'boolean':
+                # Boolean values distribution (same as list)
+                query = f"""
+                    SELECT
+                        value,
+                        COUNT(*) as count
+                    FROM dynamic_column_values dcv
+                    JOIN calls c ON dcv.call_id = c.id
+                    WHERE dcv.column_id = ?
+                      AND dcv.value IS NOT NULL
+                      AND dcv.value != ''
+                      {f'AND {where_clause}' if where_clause else ''}
+                    GROUP BY value
+                    ORDER BY count DESC
+                """
+                cursor.execute(query, [col_id] + params)
+                results = cursor.fetchall()
+
+                total_analyzed = sum(r['count'] for r in results)
+                distribution = []
+                for row in results:
+                    distribution.append({
+                        "value": row['value'],
+                        "count": row['count'],
+                        "percent": round(row['count'] / total_analyzed * 100, 1) if total_analyzed > 0 else 0
+                    })
+
+                if total_analyzed > 0:
+                    result['columns']['boolean'].append({
+                        "id": col_id,
+                        "name": col_name,
+                        "title": col_title,
+                        "analyzed_count": total_analyzed,
+                        "stats": {
+                            "distribution": distribution
+                        }
+                    })
+
+            elif col_type == 'list':
+                # Distribution of options
+                query = f"""
+                    SELECT
+                        value,
+                        COUNT(*) as count
+                    FROM dynamic_column_values dcv
+                    JOIN calls c ON dcv.call_id = c.id
+                    WHERE dcv.column_id = ?
+                      AND dcv.value IS NOT NULL
+                      AND dcv.value != ''
+                      {f'AND {where_clause}' if where_clause else ''}
+                    GROUP BY value
+                    ORDER BY count DESC
+                """
+                cursor.execute(query, [col_id] + params)
+                results = cursor.fetchall()
+
+                total_analyzed = sum(r['count'] for r in results)
+                distribution = []
+                for row in results:
+                    distribution.append({
+                        "value": row['value'],
+                        "count": row['count'],
+                        "percent": round(row['count'] / total_analyzed * 100, 1) if total_analyzed > 0 else 0
+                    })
+
+                if total_analyzed > 0:
+                    result['columns']['list'].append({
+                        "id": col_id,
+                        "name": col_name,
+                        "title": col_title,
+                        "analyzed_count": total_analyzed,
+                        "stats": {
+                            "distribution": distribution
+                        }
+                    })
+
+        return result
+
+
+# ============================================================================
 # OPERATORS
 # ============================================================================
 
@@ -412,7 +604,13 @@ async def get_calls(
     """
     from datetime import datetime
     import math
-    from backend.vector_db import get_vector_db
+
+    # Try to import vector DB, fallback to SQL search if not available
+    try:
+        from backend.vector_db import get_vector_db
+        vector_db_available = True
+    except Exception:
+        vector_db_available = False
 
     offset = (page - 1) * limit
 
@@ -438,24 +636,29 @@ async def get_calls(
         if search and search.strip():
             print(f"🔍 Searching for: '{search}'")
 
-            # Use vector search for semantic matching
-            vdb = get_vector_db()
-            call_ids = vdb.search(search.strip(), limit=200)  # Limit to top 200 relevant results
+            # Try vector search if available
+            if vector_db_available:
+                try:
+                    vdb = get_vector_db()
+                    call_ids = vdb.search(search.strip(), limit=200)  # Limit to top 200 relevant results
+                    print(f"📊 Vector search returned {len(call_ids)} results")
+                except Exception as e:
+                    print(f"⚠️  Vector search failed: {e}, using SQL LIKE fallback")
+                    vector_db_available = False
 
-            print(f"📊 Vector search returned {len(call_ids)} results")
-
-            if call_ids:
+            # Fallback to SQL LIKE search
+            if not vector_db_available or not call_ids:
+                if not call_ids and vector_db_available:
+                    print(f"⚠️  No vector results, using SQL LIKE fallback")
+                where_clauses.append("(phone_number LIKE ? OR transcription LIKE ?)")
+                search_pattern = f"%{search.strip()}%"
+                params.extend([search_pattern, search_pattern])
+            elif call_ids:
                 # Filter by vector search results
                 # Keep the order from vector search (most relevant first)
                 placeholders = ','.join(['?'] * len(call_ids))
                 where_clauses.append(f"id IN ({placeholders})")
                 params.extend(call_ids)
-            else:
-                # No vector results, try SQL LIKE fallback
-                print(f"⚠️  No vector results, using SQL LIKE fallback")
-                where_clauses.append("(phone_number LIKE ? OR transcription LIKE ?)")
-                search_pattern = f"%{search.strip()}%"
-                params.extend([search_pattern, search_pattern])
 
         # Combine WHERE clauses
         where_clause = ""
@@ -682,6 +885,182 @@ async def create_call(call: CallCreate, background_tasks: BackgroundTasks):
     background_tasks.add_task(auto_analyze_call, call_id, call.transcription) # type: ignore
 
     return await get_call(call_id) # type: ignore
+
+
+# ============================================================================
+# QUALITY ASSESSMENTS
+# ============================================================================
+
+@app.get("/api/quality-assessments", response_model=PaginatedQualityAssessmentsResponse)
+async def get_quality_assessments(
+    page: int = 1,
+    limit: int = 50,
+    operator_id: Optional[int] = None
+):
+    """
+    Get paginated quality assessments for calls
+    Optionally filter by operator
+    """
+    from datetime import datetime
+    import math
+    import json
+
+    offset = (page - 1) * limit
+
+    with get_db() as conn:
+        cursor = conn.cursor()
+
+        # Build WHERE clause
+        where_clauses = []
+        params = []
+
+        # Operator filter
+        if operator_id is not None:
+            where_clauses.append("c.responsible_user_id = ?")
+            params.append(operator_id)
+
+        where_clause = ""
+        if where_clauses:
+            where_clause = "WHERE " + " AND ".join(where_clauses)
+
+        # Get total count
+        count_query = f"""
+            SELECT COUNT(*)
+            FROM call_quality_scores cqs
+            JOIN calls c ON cqs.call_id = c.id
+            {where_clause}
+        """
+        cursor.execute(count_query, params)
+        total = cursor.fetchone()[0]
+
+        # Get quality assessments with call info
+        query = f"""
+            SELECT
+                cqs.id,
+                cqs.call_id,
+                cqs.total_score,
+                cqs.opening_score,
+                cqs.discovery_score,
+                cqs.presentation_score,
+                cqs.objection_score,
+                cqs.closing_score,
+                cqs.opening_data,
+                cqs.discovery_data,
+                cqs.presentation_data,
+                cqs.objection_data,
+                cqs.closing_data,
+                cqs.top_strengths,
+                cqs.top_improvements,
+                cqs.analyzed_at,
+                c.phone_number,
+                c.created_at,
+                c.call_created_at
+            FROM call_quality_scores cqs
+            JOIN calls c ON cqs.call_id = c.id
+            {where_clause}
+            ORDER BY cqs.analyzed_at DESC
+            LIMIT ? OFFSET ?
+        """
+
+        cursor.execute(query, params + [limit, offset])
+        assessments = cursor.fetchall()
+
+        result = []
+        for assessment in assessments:
+            assessment_dict = dict(assessment)
+
+            # Convert Unix timestamp to ISO 8601 with timezone (Tashkent UTC+5)
+            timestamp = assessment_dict['created_at'] or assessment_dict['call_created_at']
+            if timestamp:
+                from datetime import timezone, timedelta
+                tashkent_tz = timezone(timedelta(hours=5))
+                dt = datetime.fromtimestamp(timestamp, tz=tashkent_tz)
+                assessment_dict['created_at'] = dt.isoformat()
+            else:
+                assessment_dict['created_at'] = None
+
+            # Parse JSON fields
+            for field in ['opening_data', 'discovery_data', 'presentation_data',
+                         'objection_data', 'closing_data', 'top_strengths', 'top_improvements']:
+                if assessment_dict[field]:
+                    assessment_dict[field] = json.loads(assessment_dict[field])
+                else:
+                    assessment_dict[field] = None
+
+            result.append(QualityAssessmentResponse(**assessment_dict))
+
+        total_pages = math.ceil(total / limit) if limit > 0 else 0
+
+        return PaginatedQualityAssessmentsResponse(
+            data=result,
+            total=total,
+            page=page,
+            limit=limit,
+            total_pages=total_pages
+        )
+
+
+@app.get("/api/quality-assessments/{call_id}", response_model=QualityAssessmentResponse)
+async def get_quality_assessment(call_id: int):
+    """Get quality assessment for a specific call"""
+    from datetime import datetime
+    import json
+
+    with get_db() as conn:
+        cursor = conn.cursor()
+
+        cursor.execute("""
+            SELECT
+                cqs.id,
+                cqs.call_id,
+                cqs.total_score,
+                cqs.opening_score,
+                cqs.discovery_score,
+                cqs.presentation_score,
+                cqs.objection_score,
+                cqs.closing_score,
+                cqs.opening_data,
+                cqs.discovery_data,
+                cqs.presentation_data,
+                cqs.objection_data,
+                cqs.closing_data,
+                cqs.top_strengths,
+                cqs.top_improvements,
+                cqs.analyzed_at,
+                c.phone_number,
+                c.created_at,
+                c.call_created_at
+            FROM call_quality_scores cqs
+            JOIN calls c ON cqs.call_id = c.id
+            WHERE cqs.call_id = ?
+        """, (call_id,))
+
+        assessment = cursor.fetchone()
+
+        if not assessment:
+            raise HTTPException(status_code=404, detail="Quality assessment not found")
+
+        assessment_dict = dict(assessment)
+
+        # Convert Unix timestamp to ISO 8601 with timezone (Tashkent UTC+5)
+        timestamp = assessment_dict['created_at'] or assessment_dict['call_created_at']
+        if timestamp:
+            from datetime import timezone, timedelta
+            tashkent_tz = timezone(timedelta(hours=5))
+            dt = datetime.fromtimestamp(timestamp, tz=tashkent_tz)
+            assessment_dict['created_at'] = dt.isoformat()
+        else:
+            assessment_dict['created_at'] = None
+
+        # Parse JSON fields
+        for field in ['opening_data', 'discovery_data', 'presentation_data',
+                     'objection_data', 'closing_data', 'top_strengths', 'top_improvements']:
+            if assessment_dict[field]:
+                assessment_dict[field] = json.loads(assessment_dict[field])
+            else:
+                assessment_dict[field] = None
+
+        return QualityAssessmentResponse(**assessment_dict)
 
 
 # ============================================================================
@@ -1068,7 +1447,13 @@ def auto_analyze_call(call_id: int, transcription: str):
     """
     import json
     from backend.amocrm_sync import get_amocrm_sync
-    from backend.vector_db import get_vector_db
+
+    # Try to import vector DB, not critical if unavailable
+    try:
+        from backend.vector_db import get_vector_db
+        vector_db_available = True
+    except Exception:
+        vector_db_available = False
 
     with get_db() as conn:
         cursor = conn.cursor()
@@ -1129,6 +1514,16 @@ def auto_analyze_call(call_id: int, transcription: str):
 
         conn.commit()
         print(f"✅ Auto-analyzed call {call_id} for {len(columns)} columns (tokens: {token_stats.get('total_tokens', 0)})")
+
+        # Quality assessment (async, non-blocking)
+        try:
+            from backend.quality_assessment import get_quality_service
+            quality_service = get_quality_service()
+            assessment = quality_service.analyze_call(call_id, transcription)
+            if assessment:
+                quality_service.save_assessment(call_id, assessment)
+        except Exception as e:
+            print(f"  ⚠️  Quality assessment skipped: {e}")
 
         # Sync to AmoCRM immediately
         sync_call_to_amocrm(call_id)
@@ -1191,7 +1586,11 @@ def sync_call_to_vector_db(call_id: int):
     """
     Sync call to Vector DB with ALL columns as searchable text
     """
-    from backend.vector_db import get_vector_db
+    try:
+        from backend.vector_db import get_vector_db
+    except Exception:
+        # Vector DB not available, skip sync
+        return
 
     with get_db() as conn:
         cursor = conn.cursor()
@@ -1225,13 +1624,16 @@ def sync_call_to_vector_db(call_id: int):
         }
 
         # Add to vector DB
-        vdb = get_vector_db()
-        success = vdb.add_call(call_id, call_data)
+        try:
+            vdb = get_vector_db()
+            success = vdb.add_call(call_id, call_data)
 
-        if success:
-            print(f"  📊 Synced call {call_id} to Vector DB")
-        else:
-            print(f"  ⚠️  Failed to sync call {call_id} to Vector DB")
+            if success:
+                print(f"  📊 Synced call {call_id} to Vector DB")
+            else:
+                print(f"  ⚠️  Failed to sync call {call_id} to Vector DB")
+        except Exception as e:
+            print(f"  ⚠️  Vector DB sync skipped: {e}")
 
 
 def run_full_analysis(task_id: str, column_id: int, time_range: str):
@@ -1439,12 +1841,20 @@ def sync_calls_to_vector_db():
     Auto-sync all calls to Vector DB on startup
     Only syncs calls that are not yet in vector DB
     """
-    from backend.vector_db import get_vector_db
+    try:
+        from backend.vector_db import get_vector_db
+    except Exception as e:
+        print(f"⚠️  Vector DB not available: {e}")
+        return
 
     print("🔄 Syncing calls to Vector DB...")
 
-    vdb = get_vector_db()
-    initial_count = vdb.get_count()
+    try:
+        vdb = get_vector_db()
+        initial_count = vdb.get_count()
+    except Exception as e:
+        print(f"⚠️  Vector DB initialization failed: {e}")
+        return
 
     with get_db() as conn:
         cursor = conn.cursor()
@@ -1529,6 +1939,34 @@ async def startup_event():
         import traceback
         traceback.print_exc()
 
+    # Start Instagram daily sync scheduler
+    try:
+        scheduler.add_job(
+            run_instagram_sync_job,
+            trigger=CronTrigger(hour=0, minute=0),  # Daily at 00:00
+            id="instagram_daily_sync",
+            name="Instagram Daily Sync",
+            replace_existing=True
+        )
+        scheduler.start()
+        print("✅ Instagram scheduler started (daily at 00:00)")
+
+        # Run once immediately on startup for testing
+        async def initial_instagram_sync():
+            """Run Instagram sync once on startup"""
+            await asyncio.sleep(3)  # Wait 3 seconds after startup
+            try:
+                await asyncio.to_thread(run_instagram_sync_job)
+            except Exception as e:
+                print(f"❌ Initial Instagram sync failed: {e}")
+
+        asyncio.create_task(initial_instagram_sync())
+
+    except Exception as e:
+        print(f"❌ Failed to start Instagram scheduler: {e}")
+        import traceback
+        traceback.print_exc()
+
     # Auto-sync calls to Vector DB in background (don't block startup)
     async def background_vector_sync():
         """Sync vector DB in background after startup"""
@@ -1543,10 +1981,11 @@ async def startup_event():
 
 @app.on_event("shutdown")
 async def shutdown_event():
-    """Stop call updater on shutdown"""
+    """Stop call updater and schedulers on shutdown"""
     from backend.call_updater import get_updater
     import asyncio
 
+    # Stop call updater
     updater = get_updater()
     updater.stop()
 
@@ -1559,6 +1998,13 @@ async def shutdown_event():
             pass
 
     print("🛑 Call updater stopped")
+
+    # Stop Instagram scheduler
+    try:
+        scheduler.shutdown()
+        print("🛑 Instagram scheduler stopped")
+    except Exception as e:
+        print(f"❌ Error stopping Instagram scheduler: {e}")
 
 
 if __name__ == "__main__":
