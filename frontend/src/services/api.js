@@ -1,6 +1,19 @@
 import axios from 'axios';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5007/api';
+// Detect API URL dynamically
+let API_BASE_URL = import.meta.env.VITE_API_URL;
+
+if (!API_BASE_URL) {
+  const hostname = window.location.hostname;
+  if (hostname === 'localhost' || hostname === '127.0.0.1') {
+    API_BASE_URL = 'http://localhost:8000/api';
+  } else {
+    // Production: use api subdomain
+    API_BASE_URL = 'http://api.xanavi-ai.uz:8000/api';
+  }
+}
+
+console.log('📡 API Base URL:', API_BASE_URL);
 
 const api = axios.create({
   baseURL: API_BASE_URL,

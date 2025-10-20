@@ -475,7 +475,20 @@ const CallsTable = () => {
         });
 
         // Load audio from backend proxy with timeout
-        const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5007/api';
+        // Use environment variable or detect from current URL
+        let API_BASE_URL = import.meta.env.VITE_API_URL;
+
+        // If not set, detect from current domain
+        if (!API_BASE_URL) {
+          const hostname = window.location.hostname;
+          if (hostname === 'localhost' || hostname === '127.0.0.1') {
+            API_BASE_URL = 'http://localhost:8000/api';
+          } else {
+            // Production: use api subdomain
+            API_BASE_URL = 'http://api.xanavi-ai.uz:8000/api';
+          }
+        }
+
         const audioUrl = `${API_BASE_URL.replace('/api', '')}/api/calls/${modalContent.callId}/audio`;
 
         console.log('🎵 Loading audio from:', audioUrl);
