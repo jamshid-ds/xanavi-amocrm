@@ -667,7 +667,13 @@ const CallsTable = () => {
         console.error('❌ Error loading audio:', error);
         setAudioLoading(false);
 
-        // Show user-friendly error message
+        // Ignore abort errors (when modal is closed or ESC is pressed)
+        if (error.name === 'AbortError' || error.message?.includes('aborted') || error.message?.includes('abort')) {
+          console.log('Audio loading was cancelled');
+          return;
+        }
+
+        // Show user-friendly error message for real errors
         let errorMessage = 'Audio yuklanishda xatolik';
         if (error.message) {
           if (error.message.includes('404')) {
