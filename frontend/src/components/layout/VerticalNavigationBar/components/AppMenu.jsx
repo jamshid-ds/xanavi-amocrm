@@ -113,7 +113,7 @@ const MenuItemLink = ({
     disabled: item.isDisabled
   })}>
       {item.icon && <span className="nav-icon">
-          <IconWrapper icon={item.icon} />
+          <IconifyIcon icon={item.icon} />
         </span>}
       <span className="nav-text ">{t(getTranslationKey(item))}</span>
       {item.badge && <span className={`badge badge-pill text-end bg-${item.badge.variant}`}>{item.badge.text}</span>}
