@@ -1,9 +1,9 @@
 /* Main Dropdown Container */
 .filter-dropdown {
-  background: var(--bs-body-bg);
-  border: 1px solid var(--bs-border-color);
+  background: #14191f;
+  border: 1px solid rgba(255, 255, 255, 0.05);
   border-radius: 8px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
   min-width: 180px;
   overflow: hidden;
 }
@@ -20,7 +20,7 @@
 }
 
 .filter-dropdown-item:hover {
-  background-color: rgba(59, 130, 246, 0.1);
+  background-color: #1e2330;
 }
 
 .filter-dropdown-item .arrow {
@@ -34,10 +34,10 @@
 
 /* Submenu */
 .filter-submenu {
-  background: var(--bs-body-bg);
-  border: 1px solid var(--bs-border-color);
+  background: #14191f;
+  border: 1px solid rgba(255, 255, 255, 0.05);
   border-radius: 12px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
   overflow: hidden;
 }
 
@@ -105,7 +105,7 @@
   margin-top: 8px;
 }
 
-/* FORCE DARK THEME - react-date-range - MAXIMUM SPECIFICITY */
+/* MINIMAL DARK THEME - react-date-range */
 .date-range-submenu .rdrCalendarWrapper,
 .date-range-submenu .rdrDateRangeWrapper,
 .date-range-submenu .rdrDateRangePickerWrapper,
@@ -118,13 +118,13 @@
 .date-range-submenu .rdrDays,
 .date-range-submenu > div,
 .date-range-submenu > div > div {
-  background: #1f2937 !important;
-  background-color: #1f2937 !important;
+  background: #14191f !important;
+  background-color: #14191f !important;
 }
 
 /* Force dark theme on all rdr- classes */
 .date-range-submenu div[class*="rdr"] {
-  background-color: #1f2937 !important;
+  background-color: #14191f !important;
 }
 
 /* Passive days and special day types */
@@ -147,9 +147,9 @@
 }
 
 .date-range-submenu .rdrMonthAndYearPickers select {
-  color: #e5e7eb !important;
-  background: #374151 !important;
-  border: 1px solid #4b5563 !important;
+  color: #b8c5d0 !important;
+  background: #1e2330 !important;
+  border: 1px solid rgba(255, 255, 255, 0.05) !important;
   border-radius: 6px;
   padding: 3px 6px;
   font-size: 13px;
@@ -157,25 +157,25 @@
 }
 
 .date-range-submenu .rdrWeekDay {
-  color: #9ca3af !important;
+  color: #8c9aa8 !important;
   font-size: 11px;
   font-weight: 500;
 }
 
 .date-range-submenu .rdrDay {
   background: transparent !important;
-  color: #9ca3af !important;
+  color: #8c9aa8 !important;
 }
 
 .date-range-submenu .rdrDayNumber span {
-  color: #9ca3af !important;
+  color: #8c9aa8 !important;
   font-size: 13px;
   font-weight: 500;
 }
 
 .date-range-submenu .rdrDayPassive .rdrDayNumber span {
-  color: #6b7280 !important;
-  opacity: 0.4;
+  color: #8c9aa8 !important;
+  opacity: 0.3;
 }
 
 .date-range-submenu .rdrDayToday .rdrDayNumber span:after {
@@ -214,16 +214,16 @@
 }
 
 .date-range-submenu .rdrNextPrevButton {
-  background: #374151 !important;
+  background: #1e2330 !important;
   border-radius: 6px;
 }
 
 .date-range-submenu .rdrPprevButton i {
-  border-color: transparent #e5e7eb transparent transparent !important;
+  border-color: transparent #b8c5d0 transparent transparent !important;
 }
 
 .date-range-submenu .rdrNextButton i {
-  border-color: transparent transparent transparent #e5e7eb !important;
+  border-color: transparent transparent transparent #b8c5d0 !important;
 }
 
 .date-range-submenu .rdrDateDisplayWrapper,
@@ -246,11 +246,11 @@
 }
 
 .filter-submenu-item:hover {
-  background-color: rgba(59, 130, 246, 0.1);
+  background-color: #1e2330;
 }
 
 .filter-submenu-item.active {
-  background-color: rgba(16, 185, 129, 0.1);
+  background-color: #1e2330;
   color: #10b981;
   font-weight: 500;
 }
@@ -268,7 +268,7 @@
   justify-content: space-between;
   align-items: center;
   padding: 12px 16px 8px 16px;
-  border-bottom: 1px solid var(--bs-border-color);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
   flex-shrink: 0;
 }
 
@@ -302,7 +302,7 @@
 }
 
 .column-checkbox-item:hover {
-  background-color: rgba(16, 185, 129, 0.08);
+  background-color: #1e2330;
 }
 
 .column-checkbox-item input[type="checkbox"] {
@@ -326,8 +326,8 @@
   display: flex;
   gap: 8px;
   padding: 12px;
-  border-top: 1px solid var(--bs-border-color);
-  background: var(--bs-body-bg);
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  background: #14191f;
   flex-shrink: 0;
   margin-top: auto;
 }
@@ -353,12 +353,12 @@
 }
 
 .columns-actions .cancel-btn {
-  background: rgba(100, 100, 100, 0.1);
+  background: #1e2330;
   color: var(--bs-body-color);
 }
 
 .columns-actions .cancel-btn:hover {
-  background: rgba(100, 100, 100, 0.2);
+  background: #242a38;
 }
 
 /* Scrollbar */
@@ -375,6 +375,52 @@
 .filter-dropdown,
 .filter-submenu {
   animation: fadeIn 0.15s ease-in-out;
+}
+
+/* Source Type Filter Styles */
+.source-type-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 0;
+}
+
+.source-type-item {
+  display: flex;
+  align-items: center;
+}
+
+.source-type-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+  width: 100%;
+  margin: 0;
+}
+
+.source-type-checkbox:hover {
+  background-color: #1e2330;
+}
+
+.source-type-checkbox input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+  accent-color: #10b981;
+  flex-shrink: 0;
+}
+
+.source-type-label {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  user-select: none;
+  font-size: 14px;
+  color: var(--bs-body-color);
 }
 
 @keyframes fadeIn {

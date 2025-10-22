@@ -16,19 +16,19 @@ export const MENU_ITEMS = [
   {
     key: 'calls',
     label: 'menu.calls',
-    icon: 'solar:phone-calling-rounded-outline',
+    icon: 'custom:transactions',
     url: '/calls'
   },
   {
     key: 'operators',
     label: 'menu.operators',
-    icon: 'solar:user-id-outline',
+    icon: 'custom:operators',
     url: '/operators'
   },
   {
     key: 'columns',
     label: 'menu.columns',
-    icon: 'mingcute:inbox-line',
+    icon: 'custom:smart-fields',
     url: '/columns'
   },
   {
@@ -40,7 +40,7 @@ export const MENU_ITEMS = [
   {
     key: 'analytics',
     label: 'menu.analytics',
-    icon: 'mingcute:chart-bar-line',
+    icon: 'custom:analytics',
     url: '/analytics'
   },
 
@@ -53,19 +53,19 @@ export const MENU_ITEMS = [
   {
     key: 'help',
     label: 'menu.help',
-    icon: 'mingcute:question-line',
+    icon: 'custom:help',
     url: '/help'
   },
   {
     key: 'settings',
     label: 'menu.settings',
-    icon: 'mingcute:settings-3-line',
+    icon: 'custom:settings',
     url: '/settings'
   },
   {
     key: 'logout',
     label: 'menu.logout',
-    icon: 'solar:logout-outline',
+    icon: 'custom:logout',
     url: '/auth/sign-in'
   },
 // ====================Authentication===============

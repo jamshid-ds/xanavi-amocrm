@@ -43,6 +43,7 @@ class CallResponse(BaseModel):
     # Statik fields
     phone_number: Optional[str] = None
     responsible_user_id: Optional[int] = None
+    operator_name: Optional[str] = None
     token_count: Optional[str] = None  # Format: "1209 (120 so'm)"
     source_type: Optional[str] = "call"  # 'call' or 'instagram'
 
@@ -92,7 +93,10 @@ class ColumnResponse(BaseModel):
     column_name: str
     title: str
     description: str
-    summary: Optional[str] = None  # Short 3-4 word description for tooltip
+    summary: Optional[str] = None  # Deprecated - use summary_en/ru/uz instead
+    summary_en: Optional[str] = None  # Short 3-4 word description for tooltip (English)
+    summary_ru: Optional[str] = None  # Short 3-4 word description for tooltip (Russian)
+    summary_uz: Optional[str] = None  # Short 3-4 word description for tooltip (Uzbek)
     data_type: str
     list_options: Optional[List[str]] = None
     is_active: bool
@@ -235,12 +239,12 @@ class QualityAssessmentResponse(BaseModel):
     """Quality assessment for a single call"""
     id: int
     call_id: int
-    total_score: int  # 0-100
-    opening_score: int  # 0-10
-    discovery_score: int  # 0-25
-    presentation_score: int  # 0-30
-    objection_score: int  # 0-20
-    closing_score: int  # 0-15
+    total_score: float  # 0-100
+    opening_score: float  # 0-10
+    discovery_score: float  # 0-25
+    presentation_score: float  # 0-30
+    objection_score: float  # 0-20
+    closing_score: float  # 0-15
 
     # Call info
     phone_number: Optional[str] = None

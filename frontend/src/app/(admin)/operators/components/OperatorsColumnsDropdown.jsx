@@ -152,7 +152,7 @@ const OperatorsColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFil
               checked={tempColumnVisibility[column.column_name] !== false}
               onChange={() => toggleColumn(column.column_name)}
             />
-            <label htmlFor={`col-${column.id}`}>{column.title}</label>
+            <label htmlFor={`col-${column.id}`}>{column.column_title}</label>
           </div>
         ))}
       </div>

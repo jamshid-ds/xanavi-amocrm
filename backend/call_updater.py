@@ -16,6 +16,7 @@ from dotenv import load_dotenv
 
 from backend.database import get_db
 from backend.ai_service import get_ai_service
+from backend.quality_assessment import get_quality_service
 
 load_dotenv()
 
@@ -263,9 +264,15 @@ class CallUpdater:
             # ULTRA-MINIMAL PROMPT (TOKEN OPTIMIZED!)
             # No JSON example - model knows format
             # Short field list only
-            combined_prompt = f"""Транскрибируй телефонный разговор в формате:
-Клиент: ...
-Оператор: ...
+            # WITH TIMESTAMPS for each dialogue line
+            combined_prompt = f"""Транскрибируй телефонный разговор с временными метками в формате:
+Клиент (MM:SS-MM:SS): ...
+Оператор (MM:SS-MM:SS): ...
+
+Для каждой реплики укажи время начала и конца в скобках после роли.
+Например:
+Клиент (00:05-00:12): Здравствуйте, сколько стоит этот товар?
+Оператор (00:12-00:18): Добрый день! Цена 500 тысяч сум.
 
 Извлеки поля:
 {chr(10).join([f"{i+1}. {f}" for i, f in enumerate(field_list)])}
@@ -559,7 +566,22 @@ JSON: {{"trans":"...","{ '","'.join([row[0] for row in columns_data]) }":"..."}}
                     conn.commit()
                     print(f"  ✅ Saved {len(column_values)} column values")
 
-            # 4. Sync to AmoCRM
+            # 4. Auto-analyze call quality (live)
+            if call_id and transcription and len(transcription) > 50:
+                try:
+                    print(f"  📊 Analyzing call quality...")
+                    quality_service = get_quality_service()
+                    assessment = quality_service.analyze_call(call_id, transcription)
+
+                    if assessment:
+                        quality_service.save_assessment(call_id, assessment)
+                        print(f"  ✅ Quality score: {assessment['total_score']}/100")
+                    else:
+                        print(f"  ⚠️  Quality analysis returned no results")
+                except Exception as e:
+                    print(f"  ⚠️  Quality analysis failed: {e}")
+
+            # 5. Sync to AmoCRM
             if transcription and column_values:
                 await self.sync_to_amocrm(call_id) # type: ignore
 
@@ -670,6 +692,16 @@ JSON: {{"trans":"...","{ '","'.join([row[0] for row in columns_data]) }":"..."}}
                 print(f"  ⚠️  Batch extraction error: {e}, falling back to individual...")
                 await self._auto_analyze_individual(call_id, transcription, columns, cursor)
                 conn.commit()
+
+            # Quality assessment for call quality scoring
+            try:
+                from backend.quality_assessment import get_quality_service
+                quality_service = get_quality_service()
+                assessment = quality_service.analyze_call(call_id, transcription)
+                if assessment:
+                    quality_service.save_assessment(call_id, assessment)
+            except Exception as e:
+                print(f"  ⚠️  Quality assessment error: {e}")
 
             # IMPORTANT: Sync to AmoCRM immediately after analysis
             await self.sync_to_amocrm(call_id)

@@ -164,7 +164,7 @@ const CreateColumnModal = ({ show, onHide, onSuccess }) => {
           <Button variant="secondary" onClick={onHide} disabled={loading}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" type="submit" disabled={loading}>
+          <Button variant="success" type="submit" disabled={loading}>
             {loading ? t('columns.creating') : t('columns.create')}
           </Button>
         </Modal.Footer>

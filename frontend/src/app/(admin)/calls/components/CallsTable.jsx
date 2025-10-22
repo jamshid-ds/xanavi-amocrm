@@ -8,6 +8,8 @@ import { useTranslation } from 'react-i18next';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import WaveSurfer from 'wavesurfer.js';
 import { Tooltip } from 'bootstrap';
+import ColumnsDropdown from './ColumnsDropdown';
+import SourceFilterDropdown from './SourceFilterDropdown';
 
 const CallsTable = () => {
   const { t, i18n } = useTranslation();
@@ -26,6 +28,10 @@ const CallsTable = () => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [audioLoading, setAudioLoading] = useState(false);
   const [duration, setDuration] = useState(0);
+  const [showColumnsDropdown, setShowColumnsDropdown] = useState(false);
+  const [columnsAnchorEl, setColumnsAnchorEl] = useState(null);
+  const [showSourceFilterDropdown, setShowSourceFilterDropdown] = useState(false);
+  const [sourceFilterAnchorEl, setSourceFilterAnchorEl] = useState(null);
   const gridRef = useRef(null);
   const cardBodyRef = useRef(null);
   const waveformRef = useRef(null);
@@ -190,6 +196,22 @@ const CallsTable = () => {
         }
       }
 
+      // Add source type filter
+      const sourceTypesParam = searchParams.get('source_types');
+      if (sourceTypesParam) {
+        params.source_types = sourceTypesParam;
+      }
+
+      // Add column filters
+      const columnFiltersParam = searchParams.get('column_filters');
+      if (columnFiltersParam) {
+        try {
+          params.column_filters = columnFiltersParam; // Send as JSON string
+        } catch (e) {
+          console.error('Error parsing column filters:', e);
+        }
+      }
+
       console.log('📊 Fetching calls with params:', params);
       const data = await getCalls(params);
       setCalls(data.data);
@@ -335,6 +357,64 @@ const CallsTable = () => {
     setSearchParams({ view: 'calls' });
   }, [setSearchParams]);
 
+  // Toggle columns dropdown
+  const toggleColumnsDropdown = (event) => {
+    setColumnsAnchorEl(event.currentTarget);
+    setShowColumnsDropdown(!showColumnsDropdown);
+  };
+
+  // Toggle source filter dropdown
+  const toggleSourceFilterDropdown = (event) => {
+    setSourceFilterAnchorEl(event.currentTarget);
+    setShowSourceFilterDropdown(!showSourceFilterDropdown);
+  };
+
+  // Handle columns filter apply
+  const handleApplyColumnsFilter = (filters) => {
+    setActiveFilters((prev) => ({ ...prev, ...filters }));
+
+    // Save hidden columns to URL
+    const hiddenCols = Object.entries(filters.columnVisibility || {})
+      .filter(([_, visible]) => !visible)
+      .map(([name, _]) => name)
+      .join(',');
+
+    const params = new URLSearchParams(searchParams);
+    if (hiddenCols) {
+      params.set('hidden_columns', hiddenCols);
+    } else {
+      params.delete('hidden_columns');
+    }
+
+    // Save column filters to URL
+    if (filters.columnFilters && Object.keys(filters.columnFilters).length > 0) {
+      params.set('column_filters', JSON.stringify(filters.columnFilters));
+    } else {
+      params.delete('column_filters');
+    }
+
+    setSearchParams(params);
+  };
+
+  // Handle source filter apply
+  const handleApplySourceFilter = (filters) => {
+    setActiveFilters((prev) => ({ ...prev, ...filters }));
+
+    // Save source types to URL
+    const selectedSources = Object.entries(filters.sourceTypes || {})
+      .filter(([_, selected]) => selected)
+      .map(([type, _]) => type)
+      .join(',');
+
+    const params = new URLSearchParams(searchParams);
+    if (selectedSources) {
+      params.set('source_types', selectedSources);
+    } else {
+      params.delete('source_types');
+    }
+    setSearchParams(params);
+  };
+
   // Handle row click to show transcription chat
   const handleRowClick = useCallback((call) => {
     // Format contact based on source type
@@ -392,34 +472,42 @@ const CallsTable = () => {
     const messages = [];
     let currentSpeaker = null;
     let currentText = [];
+    let currentTimestamp = null;
 
     lines.forEach(line => {
       const trimmedLine = line.trim();
       if (!trimmedLine) return;
 
-      // Check for speaker prefix
-      if (trimmedLine.startsWith('Оператор:') || trimmedLine.startsWith('Operator:') ||
-          trimmedLine.startsWith('Менеджер:') || trimmedLine.startsWith('Manager:') ||
-          trimmedLine.startsWith('Бот:') || trimmedLine.startsWith('Bot:')) {
+      // Check for speaker prefix (with optional markers like "Оператор (00:01-00:10):" or "Клиент (голос):")
+      // Match patterns: "Оператор:", "Клиент (голос):", "Оператор (00:01-00:10):", etc.
+      // Captures any text in parentheses (голос, timestamps, or other markers)
+      const operatorMatch = trimmedLine.match(/^(Оператор|Operator|Менеджер|Manager|Бот|Bot)((?:\s*\([^\)]+\))*)\s*:\s*(.*)$/);
+      const clientMatch = trimmedLine.match(/^(Клиент|Client)((?:\s*\([^\)]+\))*)\s*:\s*(.*)$/);
+
+      if (operatorMatch) {
         // Save previous message
         if (currentSpeaker && currentText.length > 0) {
           messages.push({
             speaker: currentSpeaker,
-            text: currentText.join(' ')
+            text: currentText.join(' '),
+            timestamp: currentTimestamp
           });
         }
         currentSpeaker = 'operator';
-        currentText = [trimmedLine.replace(/^(Оператор:|Operator:|Менеджер:|Manager:|Бот:|Bot:)\s*/, '')];
-      } else if (trimmedLine.startsWith('Клиент:') || trimmedLine.startsWith('Client:')) {
+        currentTimestamp = operatorMatch[2] ? operatorMatch[2].trim() : null; // Extract markers (голос, timestamp, etc.)
+        currentText = [operatorMatch[3]]; // The actual message text
+      } else if (clientMatch) {
         // Save previous message
         if (currentSpeaker && currentText.length > 0) {
           messages.push({
             speaker: currentSpeaker,
-            text: currentText.join(' ')
+            text: currentText.join(' '),
+            timestamp: currentTimestamp
           });
         }
         currentSpeaker = 'client';
-        currentText = [trimmedLine.replace(/^(Клиент:|Client:)\s*/, '')];
+        currentTimestamp = clientMatch[2] ? clientMatch[2].trim() : null; // Extract markers (голос, timestamp, etc.)
+        currentText = [clientMatch[3]]; // The actual message text
       } else {
         // Continue current message
         currentText.push(trimmedLine);
@@ -430,7 +518,8 @@ const CallsTable = () => {
     if (currentSpeaker && currentText.length > 0) {
       messages.push({
         speaker: currentSpeaker,
-        text: currentText.join(' ')
+        text: currentText.join(' '),
+        timestamp: currentTimestamp
       });
     }
 
@@ -654,25 +743,33 @@ const CallsTable = () => {
     const gridColumns = [
       { name: t('calls.id'), width: '60px' },
       { name: t('calls.phone'), width: '130px' },
+      { name: t('calls.operator'), width: '150px' },
       { name: t('calls.createdAt'), width: '160px' },
     ];
 
     // Add dynamic columns (only visible columns) with truncation
+    // Also store column summaries for tooltip initialization
+    const columnSummaries = [];
+
     columns.forEach(column => {
       const isVisible = activeFilters?.columnVisibility?.[column.column_name] !== false;
       if (isVisible) {
-        // Create column header with tooltip
-        const columnHeader = column.summary
-          ? h('span', {
-              'data-bs-toggle': 'tooltip',
-              'data-bs-placement': 'top',
-              'title': column.summary,
-              'style': 'cursor: help; border-bottom: 1px dotted #999;'
-            }, column.title)
-          : column.title;
+        // Select summary based on current language
+        const currentLang = i18n.language || 'en';
+        let summary = column.summary_en; // default to English
+        if (currentLang.startsWith('ru')) {
+          summary = column.summary_ru || column.summary_en;
+        } else if (currentLang.startsWith('uz')) {
+          summary = column.summary_uz || column.summary_en;
+        }
+
+        columnSummaries.push({
+          title: column.title,
+          summary: summary
+        });
 
         gridColumns.push({
-          name: columnHeader,
+          name: column.title,
           width: '120px',
           formatter: (cell) => {
             const text = String(cell || '-');
@@ -684,6 +781,9 @@ const CallsTable = () => {
         });
       }
     });
+
+    // Store summaries for useEffect
+    gridColumns.columnSummaries = columnSummaries;
 
     // Add token count before transcription
     gridColumns.push({
@@ -721,6 +821,7 @@ const CallsTable = () => {
       day: 'numeric',
       hour: '2-digit',
       minute: '2-digit',
+      hour12: false,
       timeZone: 'Asia/Tashkent'
     });
 
@@ -732,6 +833,7 @@ const CallsTable = () => {
     const row = [
       call.id,
       contactDisplay,
+      call.operator_name || '-',
       formattedDate,
     ];
 
@@ -765,15 +867,67 @@ const CallsTable = () => {
   // Memoize grid columns to prevent re-renders
   const gridColumns = useMemo(() => getGridColumns(), [getGridColumns]);
 
-  // Initialize Bootstrap tooltips for column headers
+  // Initialize tooltips for column headers
   useEffect(() => {
     let tooltipList = [];
+    let attempts = 0;
+    const maxAttempts = 5;
 
-    // Wait for Grid.js to render
-    const timer = setTimeout(() => {
-      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]');
-      tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new Tooltip(tooltipTriggerEl));
-    }, 100);
+    const initTooltips = () => {
+      attempts++;
+
+      if (!gridColumns.columnSummaries) {
+        return;
+      }
+
+      // Find all th elements in Grid.js table
+      const table = cardBodyRef.current?.querySelector('table');
+      if (!table) {
+        if (attempts < maxAttempts) {
+          setTimeout(initTooltips, 200);
+        }
+        return;
+      }
+
+      const thElements = table.querySelectorAll('thead th');
+
+      // Check if table is fully rendered (has data rows)
+      const rows = table.querySelectorAll('tbody tr');
+      if (rows.length === 0 && attempts < maxAttempts) {
+        setTimeout(initTooltips, 200);
+        return;
+      }
+
+      // Clear any existing tooltips
+      tooltipList.forEach(tooltip => tooltip.dispose());
+      tooltipList = [];
+
+      // Start from index 3 (skip ID, Phone, Created At)
+      const startIndex = 3;
+
+      gridColumns.columnSummaries.forEach((colInfo, index) => {
+        const thElement = thElements[startIndex + index];
+        if (thElement && colInfo.summary) {
+          // Add tooltip attributes
+          thElement.setAttribute('data-bs-toggle', 'tooltip');
+          thElement.setAttribute('data-bs-placement', 'top');
+          thElement.setAttribute('title', colInfo.summary);
+          thElement.style.borderBottom = '1px dotted #999';
+
+          // Initialize Bootstrap tooltip
+          const tooltip = new Tooltip(thElement, {
+            trigger: 'hover focus',
+            delay: { show: 200, hide: 100 }
+          });
+          tooltipList.push(tooltip);
+        }
+      });
+
+      console.log('✅ Initialized', tooltipList.length, 'tooltips');
+    };
+
+    // Start initialization after a short delay
+    const timer = setTimeout(initTooltips, 300);
 
     return () => {
       clearTimeout(timer);
@@ -798,26 +952,36 @@ const CallsTable = () => {
 
   return (
     <>
-      {/* Breadcrumb */}
-      <Row className="mb-3">
+      {/* Page Title */}
+      <Row>
         <Col xs={12}>
-          <ol className="breadcrumb mb-0">
-            <li className="breadcrumb-item">
-              <IconifyIcon icon="mingcute:home-3-line" width={16} height={16} />
-            </li>
-            <li className="breadcrumb-item">
-              <Link to="/dashboards">{t('menu.dashboard')}</Link>
-            </li>
-            <li className="breadcrumb-item active">{t('menu.calls')}</li>
-          </ol>
+          <div className="page-title-box">
+            <div>
+              <h4 className="mb-0">{t('menu.calls')}</h4>
+              <ol className="breadcrumb mb-0">
+                <li className="breadcrumb-item">
+                  <Link to="/dashboards">{t('menu.dashboard')}</Link>
+                </li>
+                <div
+                  className="mx-1"
+                  style={{
+                    height: 24,
+                  }}
+                >
+                  <IconifyIcon icon="bx:chevron-right" height={16} width={16} />
+                </div>
+                <li className="breadcrumb-item active">{t('menu.calls')}</li>
+              </ol>
+            </div>
+          </div>
         </Col>
       </Row>
 
       <Card>
         <CardHeader>
           <div className="d-flex justify-content-between align-items-center">
-            {/* Stats - Left side */}
-            <div>
+            {/* Stats and Columns Filter - Left side */}
+            <div className="d-flex align-items-center gap-2">
               <p className="text-muted mb-0">
                 All calls: {t('calls.total')}: {totalCalls} {t('calls.calls')} / {operators.length} active speakers
                 {(activeFilters || timeFilter !== 'all_time' || searchQuery || operatorId) && (
@@ -834,6 +998,56 @@ const CallsTable = () => {
                   </Badge>
                 )}
               </p>
+
+              {/* Columns Filter Button */}
+              <Button
+                variant="outline-secondary"
+                size="sm"
+                onClick={toggleColumnsDropdown}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  whiteSpace: 'nowrap',
+                  position: 'relative'
+                }}
+              >
+                <IconifyIcon icon="mdi:table-column" width={16} height={16} />
+                {t('filters.columns')}
+                {(() => {
+                  const hiddenCount = Object.values(activeFilters?.columnVisibility || {}).filter(v => !v).length;
+                  return hiddenCount > 0 && (
+                    <Badge
+                      bg="primary"
+                      pill
+                      style={{
+                        fontSize: '0.65rem',
+                        padding: '2px 6px',
+                        marginLeft: '4px'
+                      }}
+                    >
+                      {hiddenCount}
+                    </Badge>
+                  );
+                })()}
+              </Button>
+
+              {/* Source Filter Button */}
+              <Button
+                variant="outline-secondary"
+                size="sm"
+                onClick={toggleSourceFilterDropdown}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  whiteSpace: 'nowrap',
+                  position: 'relative'
+                }}
+              >
+                <IconifyIcon icon="mdi:filter-outline" width={16} height={16} />
+                {t('filters.filter')}
+              </Button>
             </div>
 
             {/* Export button - Right side */}
@@ -848,7 +1062,7 @@ const CallsTable = () => {
               }}
             >
               <IconifyIcon icon="solar:download-outline" width={18} height={18} />
-              Export
+              {t('common.export')}
             </Button>
           </div>
         </CardHeader>
@@ -921,6 +1135,28 @@ const CallsTable = () => {
           </div>
         )}
       </CardBody>
+      </Card>
+
+      {/* Source Filter Dropdown */}
+      <SourceFilterDropdown
+        show={showSourceFilterDropdown}
+        onClose={() => setShowSourceFilterDropdown(false)}
+        anchorEl={sourceFilterAnchorEl}
+        onApplyFilter={handleApplySourceFilter}
+        initialSourceTypes={activeFilters?.sourceTypes}
+      />
+
+      {/* Columns Dropdown */}
+      <ColumnsDropdown
+        show={showColumnsDropdown}
+        onClose={() => setShowColumnsDropdown(false)}
+        anchorEl={columnsAnchorEl}
+        columns={columns}
+        operators={operators}
+        onApplyFilter={handleApplyColumnsFilter}
+        initialColumnVisibility={activeFilters?.columnVisibility}
+        initialColumnFilters={activeFilters?.columnFilters}
+      />
 
       {/* Transcription Chat Modal */}
       <Modal show={showContentModal} onHide={handleModalClose} size="lg" centered>
@@ -950,7 +1186,7 @@ const CallsTable = () => {
                       height: '36px',
                       borderRadius: '6px',
                       border: '1px solid var(--bs-border-color)',
-                      background: 'var(--bs-primary)',
+                      background: 'var(--bs-success)',
                       color: '#ffffff',
                       display: 'flex',
                       alignItems: 'center',
@@ -1019,7 +1255,10 @@ const CallsTable = () => {
                       textAlign: 'left'
                     }}
                   >
-                    <strong>{message.speaker === 'operator' ? 'Оператор' : 'Клиент'}:</strong>
+                    <strong>
+                      {message.speaker === 'operator' ? 'Оператор' : 'Клиент'}
+                      {message.timestamp && ` ${message.timestamp}`}:
+                    </strong>
                     <div style={{ marginTop: '4px' }}>{message.text}</div>
                   </div>
                 </div>
@@ -1100,7 +1339,6 @@ const CallsTable = () => {
           transform: scale(0.95);
         }
       `}</style>
-      </Card>
     </>
   );
 };

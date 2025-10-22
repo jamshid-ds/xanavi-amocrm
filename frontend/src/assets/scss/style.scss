@@ -2,6 +2,15 @@
 // app.scss
 //
 
+// Custom Font
+@font-face {
+  font-family: 'CustomFont';
+  src: url('../fonts/font.otf') format('opentype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
 // Core files
 @import "bootstrap/scss/functions";
 @import "bootstrap/scss/variables";

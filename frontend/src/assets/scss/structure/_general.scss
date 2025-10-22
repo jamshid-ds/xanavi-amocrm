@@ -2,6 +2,11 @@
 // _general.scss
 //
 
+// Global Font
+body {
+     font-family: 'CustomFont', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
 .app-wrapper {
      height: 100%;
      margin: 0 auto;

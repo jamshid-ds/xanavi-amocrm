@@ -59,15 +59,15 @@ app.add_middleware(
 # BACKGROUND JOBS - Instagram Daily Sync
 # ============================================================================
 
-def run_instagram_sync_job():
-    """Background job: Instagram daily sync (00:00)"""
+async def run_instagram_sync_job():
+    """Background job: Instagram daily sync (00:00) - async for voice transcription"""
     print(f"\n{'='*80}")
     print(f"🕐 Scheduled Instagram Sync Started - {datetime.now()}")
     print(f"{'='*80}\n")
 
     try:
         instagram_sync = get_instagram_sync()
-        instagram_sync.run_daily_sync()
+        await instagram_sync.run_daily_sync()
     except Exception as e:
         print(f"❌ Instagram sync failed: {e}")
         import traceback
@@ -600,7 +600,9 @@ async def get_calls(
     search: Optional[str] = None,
     start_date: Optional[int] = None,
     end_date: Optional[int] = None,
-    operator_id: Optional[int] = None
+    operator_id: Optional[int] = None,
+    source_types: Optional[str] = None,
+    column_filters: Optional[str] = None
 ):
     """
     Get paginated calls with dynamic columns
@@ -636,6 +638,149 @@ async def get_calls(
             where_clauses.append("(call_created_at >= ? AND call_created_at <= ?)")
             params.extend([start_date, end_date])
 
+        # Source type filter
+        if source_types is not None and source_types.strip():
+            source_list = [s.strip() for s in source_types.split(',') if s.strip()]
+            if source_list:
+                placeholders = ','.join(['?'] * len(source_list))
+                where_clauses.append(f"source_type IN ({placeholders})")
+                params.extend(source_list)
+
+        # Column filters
+        if column_filters is not None and column_filters.strip():
+            try:
+                import json
+                filters_dict = json.loads(column_filters)
+
+                # Apply static column filters
+                if 'id' in filters_dict and filters_dict['id']:
+                    where_clauses.append("CAST(id AS TEXT) LIKE ?")
+                    params.append(f"%{filters_dict['id']}%")
+
+                if 'phone_number' in filters_dict and filters_dict['phone_number']:
+                    where_clauses.append("phone_number LIKE ?")
+                    params.append(f"%{filters_dict['phone_number']}%")
+
+                if 'creation_date' in filters_dict and filters_dict['creation_date']:
+                    # Filter by creation date (assumes YYYY-MM-DD format)
+                    # Convert date string to Unix timestamp range
+                    from datetime import datetime
+                    try:
+                        filter_date = datetime.strptime(filters_dict['creation_date'], '%Y-%m-%d')
+                        start_ts = int(filter_date.replace(hour=0, minute=0, second=0).timestamp())
+                        end_ts = int(filter_date.replace(hour=23, minute=59, second=59).timestamp())
+                        where_clauses.append("(call_created_at >= ? AND call_created_at <= ?)")
+                        params.extend([start_ts, end_ts])
+                    except ValueError:
+                        pass  # Invalid date format, skip
+
+                if 'transcription' in filters_dict and filters_dict['transcription']:
+                    where_clauses.append("transcription LIKE ?")
+                    params.append(f"%{filters_dict['transcription']}%")
+
+                # Operator name filter (convert operator name to user ID)
+                if 'operator_name' in filters_dict and filters_dict['operator_name']:
+                    from backend.amocrm_sync import get_amocrm_sync
+                    amocrm_sync = get_amocrm_sync()
+                    users = amocrm_sync.get_users()
+
+                    # Handle multiple operator names (comma-separated)
+                    operator_names = [name.strip() for name in filters_dict['operator_name'].split(',')]
+                    operator_ids = [user['id'] for user in users if user['name'] in operator_names]
+
+                    if operator_ids:
+                        placeholders = ','.join(['?' for _ in operator_ids])
+                        where_clauses.append(f"responsible_user_id IN ({placeholders})")
+                        params.extend(operator_ids)
+
+                # Dynamic column filters - need to join with dynamic_column_values table
+                # Get all dynamic column names
+                cursor.execute("SELECT id, column_name, data_type FROM dynamic_columns WHERE is_active = 1")
+                dynamic_columns = {row[1]: (row[0], row[2]) for row in cursor.fetchall()}
+
+                # Check which dynamic columns have filters
+                dynamic_filters = {}
+                for col_name, (col_id, data_type) in dynamic_columns.items():
+                    if col_name in filters_dict and filters_dict[col_name]:
+                        dynamic_filters[col_name] = {
+                            'id': col_id,
+                            'type': data_type,
+                            'value': filters_dict[col_name]
+                        }
+
+                # If there are dynamic filters, we need to add subqueries
+                for col_name, filter_info in dynamic_filters.items():
+                    col_id = filter_info['id']
+                    data_type = filter_info['type']
+                    filter_value = filter_info['value']
+
+                    # Create subquery for this filter
+                    if data_type == 'text':
+                        where_clauses.append(f"""
+                            id IN (
+                                SELECT call_id FROM dynamic_column_values
+                                WHERE column_id = ? AND value LIKE ?
+                            )
+                        """)
+                        params.extend([col_id, f"%{filter_value}%"])
+                    elif data_type == 'number':
+                        where_clauses.append(f"""
+                            id IN (
+                                SELECT call_id FROM dynamic_column_values
+                                WHERE column_id = ? AND CAST(value AS REAL) = ?
+                            )
+                        """)
+                        params.extend([col_id, float(filter_value)])
+                    elif data_type == 'boolean':
+                        # Boolean filter - exact match
+                        where_clauses.append(f"""
+                            id IN (
+                                SELECT call_id FROM dynamic_column_values
+                                WHERE column_id = ? AND value = ?
+                            )
+                        """)
+                        params.extend([col_id, filter_value])
+                    elif data_type == 'list':
+                        # List filter - support multiple selections (comma separated)
+                        if ',' in filter_value:
+                            # Multiple values - split and create OR conditions
+                            list_values = [v.strip() for v in filter_value.split(',')]
+                            placeholders = ','.join(['?' for _ in list_values])
+                            where_clauses.append(f"""
+                                id IN (
+                                    SELECT call_id FROM dynamic_column_values
+                                    WHERE column_id = ? AND value IN ({placeholders})
+                                )
+                            """)
+                            params.append(col_id)
+                            params.extend(list_values)
+                        else:
+                            # Single value
+                            where_clauses.append(f"""
+                                id IN (
+                                    SELECT call_id FROM dynamic_column_values
+                                    WHERE column_id = ? AND value = ?
+                                )
+                            """)
+                            params.extend([col_id, filter_value])
+                    elif data_type == 'date':
+                        # Filter by date value
+                        try:
+                            filter_date = datetime.strptime(filter_value, '%Y-%m-%d')
+                            # Match date values that contain this date
+                            where_clauses.append(f"""
+                                id IN (
+                                    SELECT call_id FROM dynamic_column_values
+                                    WHERE column_id = ? AND value LIKE ?
+                                )
+                            """)
+                            params.extend([col_id, f"%{filter_value}%"])
+                        except ValueError:
+                            pass  # Invalid date format, skip
+
+            except json.JSONDecodeError:
+                print(f"⚠️  Invalid column_filters JSON: {column_filters}")
+
         # Check if search is provided and not empty/whitespace
         call_ids = []
         if search and search.strip():
@@ -644,7 +789,7 @@ async def get_calls(
             # Try vector search if available
             if vector_db_available:
                 try:
-                    vdb = get_vector_db()
+                    vdb = get_vector_db() # type: ignore
                     call_ids = vdb.search(search.strip(), limit=200)  # Limit to top 200 relevant results
                     print(f"📊 Vector search returned {len(call_ids)} results")
                 except Exception as e:
@@ -702,6 +847,12 @@ async def get_calls(
         calls = cursor.fetchall()
         result = []
 
+        # Get operator names mapping
+        from backend.amocrm_sync import get_amocrm_sync
+        amocrm_sync = get_amocrm_sync()
+        users = amocrm_sync.get_users()
+        operator_names = {user['id']: user['name'] for user in users}
+
         for call in calls:
             call_dict = dict(call)
 
@@ -727,8 +878,14 @@ async def get_calls(
             dynamic_values = cursor.fetchall()
             dynamic_columns = {row[0]: row[1] for row in dynamic_values}
 
+            # Add operator name
+            operator_name = None
+            if call_dict.get('responsible_user_id'):
+                operator_name = operator_names.get(call_dict['responsible_user_id'])
+
             result.append(CallResponse(
                 **call_dict,
+                operator_name=operator_name,
                 dynamic_columns=dynamic_columns
             ))
 
@@ -1194,13 +1351,58 @@ Examples: "Customer satisfaction level", "Vehicle brand name", "Service completi
                 detail="Failed to create field in AmoCRM"
             )
 
-        # Insert to local database with amocrm_field_id and summary
+        # Generate multilingual summaries using AI
+        summary_en = column.title[:40]  # Default fallback
+        summary_ru = column.title[:40]
+        summary_uz = column.title[:40]
+
+        try:
+            multilang_prompt = f"""Create 3 very short tooltip descriptions (3-5 words each) for this field:
+
+Field Title: {column.title}
+Field Purpose: {column.description[:200]}
+
+Provide 3 translations on separate lines in this EXACT format:
+EN: [3-5 word English description]
+RU: [3-5 слова русское описание]
+UZ: [3-5 so'zli o'zbekcha tavsif]
+
+Keep each one concise and focused on what the field contains. Examples:
+EN: Customer satisfaction level
+RU: Уровень удовлетворенности
+UZ: Qoniqish darajasi"""
+
+            response = model.generate_content(multilang_prompt)
+            response_text = response.text.strip()
+
+            # Parse the response
+            import re
+            for line in response_text.split('\n'):
+                line = line.strip()
+                if line.startswith('EN:'):
+                    summary_en = line[3:].strip()[:50]
+                elif line.startswith('RU:'):
+                    summary_ru = line[3:].strip()[:50]
+                elif line.startswith('UZ:'):
+                    summary_uz = line[3:].strip()[:50]
+
+            print(f"✨ Generated multilingual summaries:")
+            print(f"   EN: {summary_en}")
+            print(f"   RU: {summary_ru}")
+            print(f"   UZ: {summary_uz}")
+        except Exception as e:
+            print(f"⚠️  Failed to generate multilingual summaries: {e}")
+            # Keep fallback values
+
+        # Insert to local database with amocrm_field_id and multilingual summaries
         cursor.execute("""
             INSERT INTO dynamic_columns (
-                column_name, title, description, summary, data_type, list_options, is_active, amocrm_field_id
-            ) VALUES (?, ?, ?, ?, ?, ?, 0, ?)
+                column_name, title, description, summary, summary_en, summary_ru, summary_uz,
+                data_type, list_options, is_active, amocrm_field_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
         """, (
             column_name, column.title, column.description, summary,
+            summary_en, summary_ru, summary_uz,
             column.data_type.value, list_options_json, amocrm_field_id
         ))
 
@@ -1986,8 +2188,17 @@ async def startup_event():
 
     # Start Instagram daily sync scheduler
     try:
+        # Wrapper to run async job from sync scheduler
+        def run_instagram_sync_job_wrapper():
+            """Wrapper to run async Instagram sync from scheduler"""
+            try:
+                asyncio.create_task(run_instagram_sync_job())
+            except RuntimeError:
+                # No event loop, create new one
+                asyncio.run(run_instagram_sync_job())
+
         scheduler.add_job(
-            run_instagram_sync_job,
+            run_instagram_sync_job_wrapper,
             trigger=CronTrigger(hour=0, minute=0),  # Daily at 00:00
             id="instagram_daily_sync",
             name="Instagram Daily Sync",
@@ -2001,7 +2212,7 @@ async def startup_event():
             """Run Instagram sync once on startup"""
             await asyncio.sleep(3)  # Wait 3 seconds after startup
             try:
-                await asyncio.to_thread(run_instagram_sync_job)
+                await run_instagram_sync_job()
             except Exception as e:
                 print(f"❌ Initial Instagram sync failed: {e}")
 

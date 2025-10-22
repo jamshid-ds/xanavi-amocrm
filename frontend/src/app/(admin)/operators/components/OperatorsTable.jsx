@@ -7,6 +7,7 @@ import { getOperatorsAnalytics } from '@/services/api';
 import { useTranslation } from 'react-i18next';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import { Tooltip } from 'bootstrap';
+import OperatorsColumnsDropdown from './OperatorsColumnsDropdown';
 
 const OperatorsTable = () => {
   const { t, i18n } = useTranslation();
@@ -17,6 +18,8 @@ const OperatorsTable = () => {
   const [operatorsData, setOperatorsData] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeFilters, setActiveFilters] = useState(null);
+  const [showColumnsDropdown, setShowColumnsDropdown] = useState(false);
+  const [columnsAnchorEl, setColumnsAnchorEl] = useState(null);
 
   // Read filters from URL
   const searchQuery = searchParams.get('search') || '';
@@ -136,6 +139,31 @@ const OperatorsTable = () => {
     // Reset URL params
     setSearchParams({});
   }, [setSearchParams]);
+
+  // Toggle columns dropdown
+  const toggleColumnsDropdown = (event) => {
+    setColumnsAnchorEl(event.currentTarget);
+    setShowColumnsDropdown(!showColumnsDropdown);
+  };
+
+  // Handle columns filter apply
+  const handleApplyColumnsFilter = (filters) => {
+    setActiveFilters((prev) => ({ ...prev, ...filters }));
+
+    // Save to URL
+    const hiddenCols = Object.entries(filters.columnVisibility || {})
+      .filter(([_, visible]) => !visible)
+      .map(([name, _]) => name)
+      .join(',');
+
+    const params = new URLSearchParams(searchParams);
+    if (hiddenCols) {
+      params.set('hidden_columns', hiddenCols);
+    } else {
+      params.delete('hidden_columns');
+    }
+    setSearchParams(params);
+  };
 
   // Handle export to Excel
   const handleExport = async () => {
@@ -308,22 +336,28 @@ const OperatorsTable = () => {
     }
 
     // Add dynamic metric columns (only visible ones)
+    const metricSummaries = [];
+
     if (operatorsData.length > 0 && operatorsData[0].metrics) {
       operatorsData[0].metrics.forEach(metric => {
         const isVisible = activeFilters?.columnVisibility?.[metric.column_name] !== false;
         if (isVisible) {
-          // Create column header with tooltip
-          const columnHeader = metric.summary
-            ? h('span', {
-                'data-bs-toggle': 'tooltip',
-                'data-bs-placement': 'top',
-                'title': metric.summary,
-                'style': 'cursor: help; border-bottom: 1px dotted #999;'
-              }, metric.column_title)
-            : metric.column_title;
+          // Select summary based on current language
+          const currentLang = i18n.language || 'en';
+          let summary = metric.summary_en; // default to English
+          if (currentLang.startsWith('ru')) {
+            summary = metric.summary_ru || metric.summary_en;
+          } else if (currentLang.startsWith('uz')) {
+            summary = metric.summary_uz || metric.summary_en;
+          }
+
+          metricSummaries.push({
+            title: metric.column_title,
+            summary: summary
+          });
 
           columns.push({
-            name: columnHeader,
+            name: metric.column_title,
             width: '150px',
             formatter: (cell) => {
               // Format based on type
@@ -353,6 +387,9 @@ const OperatorsTable = () => {
         }
       });
     }
+
+    // Store summaries for useEffect
+    columns.metricSummaries = metricSummaries;
 
     return columns;
   }, [operatorsData, activeFilters, t]);
@@ -392,15 +429,67 @@ const OperatorsTable = () => {
   // Memoize grid columns to prevent re-renders
   const gridColumns = useMemo(() => getGridColumns(), [getGridColumns]);
 
-  // Initialize Bootstrap tooltips for column headers
+  // Initialize tooltips for column headers
   useEffect(() => {
     let tooltipList = [];
+    let attempts = 0;
+    const maxAttempts = 5;
 
-    // Wait for Grid.js to render
-    const timer = setTimeout(() => {
-      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]');
-      tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new Tooltip(tooltipTriggerEl));
-    }, 100);
+    const initTooltips = () => {
+      attempts++;
+
+      if (!gridColumns.metricSummaries) {
+        return;
+      }
+
+      // Find all th elements in Grid.js table
+      const table = cardBodyRef.current?.querySelector('table');
+      if (!table) {
+        if (attempts < maxAttempts) {
+          setTimeout(initTooltips, 200);
+        }
+        return;
+      }
+
+      const thElements = table.querySelectorAll('thead th');
+
+      // Check if table is fully rendered (has data rows)
+      const rows = table.querySelectorAll('tbody tr');
+      if (rows.length === 0 && attempts < maxAttempts) {
+        setTimeout(initTooltips, 200);
+        return;
+      }
+
+      // Clear any existing tooltips
+      tooltipList.forEach(tooltip => tooltip.dispose());
+      tooltipList = [];
+
+      // Start from index 2 (skip Operator Name, Total Calls)
+      const startIndex = 2;
+
+      gridColumns.metricSummaries.forEach((metricInfo, index) => {
+        const thElement = thElements[startIndex + index];
+        if (thElement && metricInfo.summary) {
+          // Add tooltip attributes
+          thElement.setAttribute('data-bs-toggle', 'tooltip');
+          thElement.setAttribute('data-bs-placement', 'top');
+          thElement.setAttribute('title', metricInfo.summary);
+          thElement.style.borderBottom = '1px dotted #999';
+
+          // Initialize Bootstrap tooltip
+          const tooltip = new Tooltip(thElement, {
+            trigger: 'hover focus',
+            delay: { show: 200, hide: 100 }
+          });
+          tooltipList.push(tooltip);
+        }
+      });
+
+      console.log('✅ Initialized', tooltipList.length, 'tooltips');
+    };
+
+    // Start initialization after a short delay
+    const timer = setTimeout(initTooltips, 300);
 
     return () => {
       clearTimeout(timer);
@@ -425,26 +514,36 @@ const OperatorsTable = () => {
 
   return (
     <>
-      {/* Breadcrumb */}
-      <Row className="mb-3">
+      {/* Page Title */}
+      <Row>
         <Col xs={12}>
-          <ol className="breadcrumb mb-0">
-            <li className="breadcrumb-item">
-              <IconifyIcon icon="mingcute:home-3-line" width={16} height={16} />
-            </li>
-            <li className="breadcrumb-item">
-              <Link to="/dashboards">{t('menu.dashboard')}</Link>
-            </li>
-            <li className="breadcrumb-item active">{t('menu.operators')}</li>
-          </ol>
+          <div className="page-title-box">
+            <div>
+              <h4 className="mb-0">{t('menu.operators')}</h4>
+              <ol className="breadcrumb mb-0">
+                <li className="breadcrumb-item">
+                  <Link to="/dashboards">{t('menu.dashboard')}</Link>
+                </li>
+                <div
+                  className="mx-1"
+                  style={{
+                    height: 24,
+                  }}
+                >
+                  <IconifyIcon icon="bx:chevron-right" height={16} width={16} />
+                </div>
+                <li className="breadcrumb-item active">{t('menu.operators')}</li>
+              </ol>
+            </div>
+          </div>
         </Col>
       </Row>
 
       <Card>
         <CardHeader>
           <div className="d-flex justify-content-between align-items-center">
-            {/* Stats - Left side */}
-            <div>
+            {/* Stats and Columns Filter - Left side */}
+            <div className="d-flex align-items-center gap-2">
               <p className="text-muted mb-0">
                 {t('operators.total')}: {operatorsData.length} {t('operators.operators')}
                 {(searchQuery || timeFilter !== 'all_time' || hiddenColumns) && (
@@ -461,6 +560,22 @@ const OperatorsTable = () => {
                   </Badge>
                 )}
               </p>
+
+              {/* Columns Filter Button */}
+              <Button
+                variant="outline-secondary"
+                size="sm"
+                onClick={toggleColumnsDropdown}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                <IconifyIcon icon="mdi:table-column" width={16} height={16} />
+                {t('filters.columns')}
+              </Button>
             </div>
 
             {/* Export button - Right side */}
@@ -475,7 +590,7 @@ const OperatorsTable = () => {
               }}
             >
               <IconifyIcon icon="solar:download-outline" width={18} height={18} />
-              Export
+              {t('common.export')}
             </Button>
           </div>
         </CardHeader>
@@ -499,6 +614,17 @@ const OperatorsTable = () => {
             </div>
           )}
         </CardBody>
+      </Card>
+
+      {/* Columns Dropdown */}
+      <OperatorsColumnsDropdown
+        show={showColumnsDropdown}
+        onClose={() => setShowColumnsDropdown(false)}
+        anchorEl={columnsAnchorEl}
+        columns={operatorsData.length > 0 && operatorsData[0].metrics ? operatorsData[0].metrics : []}
+        onApplyFilter={handleApplyColumnsFilter}
+        initialColumnVisibility={activeFilters?.columnVisibility}
+      />
 
       {/* CSS for table styling */}
       <style>{`
@@ -533,7 +659,6 @@ const OperatorsTable = () => {
           word-break: break-word;
         }
       `}</style>
-      </Card>
     </>
   );
 };

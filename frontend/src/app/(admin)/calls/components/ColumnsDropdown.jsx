@@ -3,38 +3,52 @@ import { useTranslation } from 'react-i18next';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import './FilterDropdown.css';
 
-const ColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, initialColumnVisibility = null }) => {
+const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onApplyFilter, initialColumnVisibility = null, initialColumnFilters = null }) => {
   const { t } = useTranslation();
   const dropdownRef = useRef(null);
+  const submenuRef = useRef(null);
 
   // Column visibility state
   const [columnVisibility, setColumnVisibility] = useState({});
   const [tempColumnVisibility, setTempColumnVisibility] = useState({});
 
-  // Initialize column visibility
+  // Column filter values state
+  const [columnFilters, setColumnFilters] = useState({});
+  const [tempColumnFilters, setTempColumnFilters] = useState({});
+
+  // Submenu state
+  const [activeSubmenu, setActiveSubmenu] = useState(null); // { columnName, column, type, anchorEl }
+  const [submenuFilter, setSubmenuFilter] = useState('');
+  const [submenuListSelection, setSubmenuListSelection] = useState([]); // For multiple list selection
+
+  // Initialize column visibility and filters
   useEffect(() => {
     if (columns && columns.length > 0) {
       let initialVisibility = {};
+      let initialFilters = {};
 
-      // If initialColumnVisibility is provided from URL, use it
       if (initialColumnVisibility) {
         initialVisibility = { ...initialColumnVisibility };
       } else {
-        // Otherwise, set all columns to visible by default
         columns.forEach(col => {
           initialVisibility[col.column_name] = true;
         });
-        // Set static columns to visible
         initialVisibility['id'] = true;
         initialVisibility['phone_number'] = true;
         initialVisibility['creation_date'] = true;
         initialVisibility['transcription'] = true;
       }
 
+      if (initialColumnFilters) {
+        initialFilters = { ...initialColumnFilters };
+      }
+
       setColumnVisibility(initialVisibility);
       setTempColumnVisibility(initialVisibility);
+      setColumnFilters(initialFilters);
+      setTempColumnFilters(initialFilters);
     }
-  }, [columns, initialColumnVisibility]);
+  }, [columns, initialColumnVisibility, initialColumnFilters]);
 
   // Position calculation
   const getDropdownPosition = () => {
@@ -46,50 +60,201 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, init
     };
   };
 
-  // Toggle column visibility (temporary - not applied yet)
-  const toggleColumn = (columnName) => {
-    setTempColumnVisibility({
-      ...tempColumnVisibility,
-      [columnName]: !tempColumnVisibility[columnName]
-    });
+  // Get submenu position
+  const getSubmenuPosition = () => {
+    if (!activeSubmenu || !activeSubmenu.anchorEl) return { top: 0, left: 0 };
+    const rect = activeSubmenu.anchorEl.getBoundingClientRect();
+
+    // Estimate submenu height based on type
+    const { type, column } = activeSubmenu;
+    let estimatedHeight = 200; // Default height
+
+    if (type === 'list' && column && column.list_options) {
+      // List type: header (80px) + items (60px each) + actions (70px) + padding
+      estimatedHeight = Math.min(600, 80 + (column.list_options.length * 60) + 70 + 40);
+    } else if (type === 'boolean') {
+      // Boolean type: header (80px) + 2 options (70px each) + actions (70px) + padding
+      estimatedHeight = 320;
+    } else if (type === 'date') {
+      // Date type
+      estimatedHeight = 250;
+    } else {
+      // Text, number: header (80px) + input (80px) + actions (70px)
+      estimatedHeight = 230;
+    }
+
+    const windowHeight = window.innerHeight;
+    const topSpace = rect.top;
+    const bottomSpace = windowHeight - rect.top;
+
+    let topPosition = rect.top;
+
+    // If submenu would overflow below, center it or move up
+    if (estimatedHeight > bottomSpace) {
+      if (estimatedHeight > topSpace) {
+        // Not enough space on either side - center with margin
+        topPosition = Math.max(20, (windowHeight - estimatedHeight) / 2);
+      } else {
+        // Move submenu up to align bottom with row bottom
+        topPosition = rect.bottom - estimatedHeight;
+        // But ensure minimum top margin
+        topPosition = Math.max(20, topPosition);
+      }
+    }
+
+    return {
+      top: topPosition,
+      left: rect.right + 8
+    };
   };
 
-  // Clear all column filters (set all to visible)
+  // Toggle column visibility
+  const toggleColumn = (columnName) => {
+    const newVisibility = {
+      ...tempColumnVisibility,
+      [columnName]: !tempColumnVisibility[columnName]
+    };
+    setTempColumnVisibility(newVisibility);
+
+    // Clear filter if column is hidden
+    if (!newVisibility[columnName]) {
+      const newFilters = { ...tempColumnFilters };
+      delete newFilters[columnName];
+      setTempColumnFilters(newFilters);
+    }
+  };
+
+  // Open filter submenu
+  const openFilterSubmenu = (columnName, column, type, event) => {
+    event.stopPropagation();
+    const anchorEl = event.currentTarget.closest('.column-checkbox-item');
+    setActiveSubmenu({ columnName, column, type, anchorEl });
+
+    const currentFilter = tempColumnFilters[columnName] || '';
+
+    // For list type with multiple selection
+    if (type === 'list' && currentFilter) {
+      // Parse comma-separated values
+      setSubmenuListSelection(currentFilter.split(',').map(v => v.trim()));
+    } else {
+      setSubmenuListSelection([]);
+      setSubmenuFilter(currentFilter);
+    }
+  };
+
+  // Close filter submenu
+  const closeFilterSubmenu = () => {
+    setActiveSubmenu(null);
+    setSubmenuFilter('');
+    setSubmenuListSelection([]);
+  };
+
+  // Toggle list option selection
+  const toggleListOption = (option) => {
+    const { columnName } = activeSubmenu;
+    let newSelection;
+
+    if (submenuListSelection.includes(option)) {
+      newSelection = submenuListSelection.filter(o => o !== option);
+    } else {
+      newSelection = [...submenuListSelection, option];
+    }
+
+    setSubmenuListSelection(newSelection);
+
+    // Update filter immediately
+    if (newSelection.length > 0) {
+      setTempColumnFilters({
+        ...tempColumnFilters,
+        [columnName]: newSelection.join(', ')
+      });
+    } else {
+      // Remove filter if empty
+      const newFilters = { ...tempColumnFilters };
+      delete newFilters[columnName];
+      setTempColumnFilters(newFilters);
+    }
+  };
+
+  // Update text/number/date filter
+  const updateTextFilter = (value) => {
+    const { columnName } = activeSubmenu;
+    setSubmenuFilter(value);
+
+    if (value) {
+      setTempColumnFilters({
+        ...tempColumnFilters,
+        [columnName]: value
+      });
+    } else {
+      const newFilters = { ...tempColumnFilters };
+      delete newFilters[columnName];
+      setTempColumnFilters(newFilters);
+    }
+  };
+
+  // Update boolean filter
+  const updateBooleanFilter = (value) => {
+    const { columnName } = activeSubmenu;
+    setSubmenuFilter(value);
+
+    if (value) {
+      setTempColumnFilters({
+        ...tempColumnFilters,
+        [columnName]: value
+      });
+    } else {
+      const newFilters = { ...tempColumnFilters };
+      delete newFilters[columnName];
+      setTempColumnFilters(newFilters);
+    }
+  };
+
+  // Clear all filters
   const clearColumns = () => {
     const allVisible = {};
     columns.forEach(col => {
       allVisible[col.column_name] = true;
     });
-    // Also set static columns to visible
     allVisible['id'] = true;
     allVisible['phone_number'] = true;
     allVisible['creation_date'] = true;
     allVisible['transcription'] = true;
 
     setTempColumnVisibility(allVisible);
+    setTempColumnFilters({});
+    closeFilterSubmenu();
   };
 
-  // Apply column changes
+  // Apply all changes
   const applyColumns = () => {
     setColumnVisibility(tempColumnVisibility);
+    setColumnFilters(tempColumnFilters);
     onApplyFilter({
-      columnVisibility: tempColumnVisibility
+      columnVisibility: tempColumnVisibility,
+      columnFilters: tempColumnFilters
     });
+    closeFilterSubmenu();
     onClose();
   };
 
-  // Cancel column changes
+  // Cancel changes
   const cancelColumns = () => {
     setTempColumnVisibility(columnVisibility);
+    setTempColumnFilters(columnFilters);
+    closeFilterSubmenu();
     onClose();
   };
 
   // Close on outside click
   useEffect(() => {
     const handleClickOutside = (event) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target) &&
-          anchorEl && !anchorEl.contains(event.target)) {
-        onClose();
+      const clickedInDropdown = dropdownRef.current && dropdownRef.current.contains(event.target);
+      const clickedInSubmenu = submenuRef.current && submenuRef.current.contains(event.target);
+      const clickedInAnchor = anchorEl && anchorEl.contains(event.target);
+
+      if (!clickedInDropdown && !clickedInSubmenu && !clickedInAnchor) {
+        cancelColumns();
       }
     };
 
@@ -97,101 +262,376 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, init
       document.addEventListener('mousedown', handleClickOutside);
       return () => document.removeEventListener('mousedown', handleClickOutside);
     }
-  }, [show, onClose, anchorEl]);
+  }, [show, anchorEl, columnVisibility, columnFilters]);
+
+  // Render column row
+  const renderColumnRow = (columnName, label, column = null) => {
+    const isVisible = tempColumnVisibility[columnName] !== false;
+    const hasFilter = tempColumnFilters[columnName];
+    const dataType = column ? column.data_type : (columnName === 'creation_date' ? 'date' : 'text');
+
+    return (
+      <div
+        key={columnName}
+        className="column-checkbox-item"
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '12px',
+          padding: '8px 16px',
+          backgroundColor: 'transparent',
+          borderLeft: '3px solid transparent',
+          transition: 'all 0.2s'
+        }}
+      >
+        {/* Visibility Checkbox */}
+        <div
+          className={`custom-checkbox ${isVisible ? 'checked' : ''}`}
+          onClick={() => toggleColumn(columnName)}
+          style={{
+            width: '36px',
+            height: '36px',
+            borderRadius: '8px',
+            border: isVisible ? 'none' : '2px solid rgba(255,255,255,0.2)',
+            background: isVisible ? '#10b981' : 'transparent',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+            cursor: 'pointer',
+            transition: 'all 0.2s'
+          }}
+        >
+          {isVisible && (
+            <IconifyIcon icon="mdi:check" width={22} height={22} style={{ color: 'white' }} />
+          )}
+        </div>
+
+        {/* Column Label */}
+        <label
+          style={{
+            minWidth: '150px',
+            fontSize: '15px',
+            color: 'var(--bs-body-color)',
+            fontWeight: '500',
+            cursor: 'pointer',
+            margin: 0
+          }}
+          onClick={() => toggleColumn(columnName)}
+        >
+          {label}
+        </label>
+
+        {/* Filter Input/Display - Always show for filterable columns */}
+        {isVisible && columnName !== 'id' && columnName !== 'transcription' && (
+          <div
+            onClick={(e) => openFilterSubmenu(columnName, column, dataType, e)}
+            style={{
+              flex: 1,
+              padding: '10px 14px',
+              background: hasFilter ? '#10b981' : 'rgba(255,255,255,0.05)',
+              borderRadius: '8px',
+              fontSize: '14px',
+              color: hasFilter ? 'white' : 'rgba(255,255,255,0.3)',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              cursor: 'pointer',
+              border: hasFilter ? 'none' : '1px solid rgba(255,255,255,0.08)',
+              transition: 'all 0.2s'
+            }}
+          >
+            {hasFilter ? (
+              <>
+                {dataType === 'date' && (
+                  <IconifyIcon icon="mdi:calendar" width={16} height={16} style={{ flexShrink: 0 }} />
+                )}
+                <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {tempColumnFilters[columnName]}
+                </span>
+                {(dataType === 'date' || dataType === 'list') && (
+                  <IconifyIcon icon="mdi:chevron-down" width={18} height={18} style={{ flexShrink: 0, opacity: 0.8 }} />
+                )}
+              </>
+            ) : (
+              <>
+                <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {dataType === 'boolean' && column && column.list_options ?
+                    column.list_options.join(' / ') :
+                   dataType === 'boolean' ? 'yes / no' :
+                   dataType === 'date' ? 'dd/mm/yyyy' :
+                   dataType === 'list' ? 'list' :
+                   dataType === 'number' ? '0000' :
+                   'text'}
+                </span>
+                {(dataType === 'list' || dataType === 'boolean') && (
+                  <IconifyIcon icon="mdi:chevron-down" width={18} height={18} style={{ flexShrink: 0, opacity: 0.5 }} />
+                )}
+              </>
+            )}
+          </div>
+        )}
+
+        {/* Spacer for ID and Transcription */}
+        {isVisible && (columnName === 'id' || columnName === 'transcription') && <div style={{ flex: 1 }} />}
+      </div>
+    );
+  };
+
+  // Render filter submenu
+  const renderFilterSubmenu = () => {
+    if (!activeSubmenu) return null;
+
+    const { columnName, column, type } = activeSubmenu;
+    const position = getSubmenuPosition();
+
+    return (
+      <div
+        ref={submenuRef}
+        className="filter-submenu"
+        style={{
+          position: 'fixed',
+          top: `${position.top}px`,
+          left: `${position.left}px`,
+          zIndex: 1052,
+          minWidth: '320px',
+          maxWidth: '380px',
+          maxHeight: `${Math.min(600, window.innerHeight - position.top - 20)}px`,
+          overflowY: 'auto',
+          boxShadow: '0 8px 24px rgba(0,0,0,0.4)',
+          display: 'flex',
+          flexDirection: 'column'
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div style={{ padding: '20px', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+          <div style={{ fontSize: '16px', fontWeight: '600', color: 'var(--bs-body-color)', marginBottom: '6px' }}>
+            {column ? column.title : t(`filters.${columnName}`) || columnName}
+          </div>
+          <div style={{ fontSize: '13px', color: 'rgba(255,255,255,0.5)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+            {type === 'text' && <><IconifyIcon icon="mdi:text" width={14} /> Text filter</>}
+            {type === 'number' && <><IconifyIcon icon="mdi:numeric" width={14} /> Number filter</>}
+            {type === 'boolean' && <><IconifyIcon icon="mdi:checkbox-marked-circle-outline" width={14} /> Yes/No filter</>}
+            {type === 'list' && <><IconifyIcon icon="mdi:format-list-bulleted" width={14} /> Select option</>}
+            {type === 'date' && <><IconifyIcon icon="mdi:calendar" width={14} /> Date filter</>}
+          </div>
+        </div>
+
+        {/* Filter Input */}
+        <div style={{ padding: '20px', flex: 1, overflowY: 'auto' }}>
+          {(type === 'text' || type === 'number') && (
+            <div style={{ position: 'relative' }}>
+              <input
+                type={type === 'number' ? 'number' : 'text'}
+                className="form-control"
+                placeholder={type === 'number' ? 'Enter number...' : 'Enter text...'}
+                value={submenuFilter}
+                onChange={(e) => updateTextFilter(e.target.value)}
+                autoFocus
+                style={{
+                  background: '#1e2330',
+                  border: '2px solid rgba(255,255,255,0.1)',
+                  color: 'var(--bs-body-color)',
+                  borderRadius: '10px',
+                  padding: '12px 16px',
+                  fontSize: '14px',
+                  width: '100%',
+                  outline: 'none',
+                  transition: 'border-color 0.2s'
+                }}
+                onFocus={(e) => e.target.style.borderColor = '#10b981'}
+                onBlur={(e) => e.target.style.borderColor = 'rgba(255,255,255,0.1)'}
+              />
+            </div>
+          )}
+
+          {type === 'boolean' && column && column.list_options && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {column.list_options.map((option, index) => {
+                const isSelected = submenuFilter === option;
+                return (
+                  <div
+                    key={index}
+                    onClick={() => updateBooleanFilter(option)}
+                    style={{
+                      padding: '14px 16px',
+                      background: isSelected ? 'rgba(16, 185, 129, 0.15)' : '#1e2330',
+                      border: isSelected ? '2px solid #10b981' : '2px solid transparent',
+                      borderRadius: '10px',
+                      cursor: 'pointer',
+                      transition: 'all 0.2s',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '12px'
+                    }}
+                  >
+                    <div style={{
+                      width: '22px',
+                      height: '22px',
+                      borderRadius: '50%',
+                      border: isSelected ? 'none' : '2px solid rgba(255,255,255,0.3)',
+                      background: isSelected ? '#10b981' : 'transparent',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0
+                    }}>
+                      {isSelected && (
+                        <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: 'white' }} />
+                      )}
+                    </div>
+                    <span style={{ fontSize: '14px', fontWeight: isSelected ? '600' : '400' }}>
+                      {option}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {type === 'list' && column && column.list_options && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {column.list_options.map((option, index) => {
+                const isSelected = submenuListSelection.includes(option);
+                return (
+                  <div
+                    key={index}
+                    onClick={() => toggleListOption(option)}
+                    style={{
+                      padding: '14px 16px',
+                      background: isSelected ? 'rgba(16, 185, 129, 0.15)' : '#1e2330',
+                      border: isSelected ? '2px solid #10b981' : '2px solid transparent',
+                      borderRadius: '10px',
+                      cursor: 'pointer',
+                      transition: 'all 0.2s',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '12px'
+                    }}
+                  >
+                    {/* Checkbox */}
+                    <div
+                      style={{
+                        width: '24px',
+                        height: '24px',
+                        borderRadius: '6px',
+                        border: isSelected ? 'none' : '2px solid rgba(255,255,255,0.3)',
+                        background: isSelected ? '#10b981' : 'transparent',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                        transition: 'all 0.2s'
+                      }}
+                    >
+                      {isSelected && (
+                        <IconifyIcon icon="mdi:check" width={16} height={16} style={{ color: 'white' }} />
+                      )}
+                    </div>
+                    {/* Option Label */}
+                    <span style={{
+                      flex: 1,
+                      color: 'var(--bs-body-color)',
+                      fontWeight: isSelected ? '600' : '400',
+                      fontSize: '14px'
+                    }}>
+                      {option}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {type === 'date' && (
+            <div style={{ background: '#14191f', borderRadius: '8px', overflow: 'hidden' }}>
+              <input
+                type="date"
+                className="form-control"
+                value={submenuFilter}
+                onChange={(e) => updateTextFilter(e.target.value)}
+                style={{
+                  background: '#1e2330',
+                  border: '1px solid rgba(255,255,255,0.1)',
+                  color: 'var(--bs-body-color)',
+                  borderRadius: '8px',
+                  padding: '10px 12px',
+                  width: '100%'
+                }}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
 
   if (!show) return null;
 
   const position = getDropdownPosition();
 
   return (
-    <div
-      ref={dropdownRef}
-      className="filter-submenu columns-submenu"
-      style={{
-        position: 'fixed',
-        top: `${position.top}px`,
-        left: `${position.left}px`,
-        maxHeight: `${window.innerHeight - position.top - 60}px`,
-        zIndex: 1051
-      }}
-      onClick={(e) => e.stopPropagation()}
-    >
-      {/* Header with Clear button */}
-      <div className="columns-header">
-        <span style={{ fontSize: '14px', fontWeight: '500', color: 'var(--bs-body-color)' }}>
-          {t('filters.columns')}
-        </span>
-        <span className="columns-clear-btn" onClick={clearColumns}>
-          Clear
-        </span>
-      </div>
-
-      <div className="columns-list">
-        {/* Static columns */}
-        <div className="column-checkbox-item" onClick={(e) => e.stopPropagation()}>
-          <input
-            type="checkbox"
-            id="col-id"
-            checked={tempColumnVisibility['id'] !== false}
-            onChange={() => toggleColumn('id')}
-          />
-          <label htmlFor="col-id">ID</label>
+    <>
+      <div
+        ref={dropdownRef}
+        className="filter-submenu columns-submenu"
+        style={{
+          position: 'fixed',
+          top: `${position.top}px`,
+          left: `${position.left}px`,
+          maxHeight: `${window.innerHeight - position.top - 60}px`,
+          zIndex: 1051,
+          minWidth: '420px'
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="columns-header">
+          <span style={{ fontSize: '14px', fontWeight: '500', color: 'rgba(255,255,255,0.6)' }}>
+            {t('filters.filterByColumns')}
+          </span>
+          <span className="columns-clear-btn" onClick={clearColumns}>
+            Clear
+          </span>
         </div>
 
-        <div className="column-checkbox-item" onClick={(e) => e.stopPropagation()}>
-          <input
-            type="checkbox"
-            id="col-phone"
-            checked={tempColumnVisibility['phone_number'] !== false}
-            onChange={() => toggleColumn('phone_number')}
-          />
-          <label htmlFor="col-phone">{t('filters.phoneNumber')}</label>
+        {/* Columns List */}
+        <div className="columns-list">
+          {/* Static Columns */}
+          {renderColumnRow('id', 'ID')}
+          {renderColumnRow('phone_number', t('filters.phoneNumber'))}
+          {renderColumnRow('operator_name', t('calls.operator'), {
+            data_type: 'list',
+            list_options: operators.map(op => op.name)
+          })}
+          {renderColumnRow('creation_date', t('filters.creationDate'))}
+
+          {/* Dynamic Columns */}
+          {columns.map(column => renderColumnRow(column.column_name, column.title, column))}
+
+          {/* Transcription */}
+          {renderColumnRow('transcription', t('filters.transcription'))}
         </div>
 
-        <div className="column-checkbox-item" onClick={(e) => e.stopPropagation()}>
-          <input
-            type="checkbox"
-            id="col-date"
-            checked={tempColumnVisibility['creation_date'] !== false}
-            onChange={() => toggleColumn('creation_date')}
-          />
-          <label htmlFor="col-date">{t('filters.creationDate')}</label>
-        </div>
-
-        {/* Dynamic columns */}
-        {columns.map(column => (
-          <div key={column.id} className="column-checkbox-item" onClick={(e) => e.stopPropagation()}>
-            <input
-              type="checkbox"
-              id={`col-${column.id}`}
-              checked={tempColumnVisibility[column.column_name] !== false}
-              onChange={() => toggleColumn(column.column_name)}
-            />
-            <label htmlFor={`col-${column.id}`}>{column.title}</label>
-          </div>
-        ))}
-
-        <div className="column-checkbox-item" onClick={(e) => e.stopPropagation()}>
-          <input
-            type="checkbox"
-            id="col-transcription"
-            checked={tempColumnVisibility['transcription'] !== false}
-            onChange={() => toggleColumn('transcription')}
-          />
-          <label htmlFor="col-transcription">{t('filters.transcription')}</label>
+        {/* Footer Actions */}
+        <div className="columns-actions">
+          <button className="cancel-btn" onClick={cancelColumns}>
+            {t('common.cancel')}
+          </button>
+          <button className="apply-btn" onClick={applyColumns}>
+            {t('common.apply')}
+          </button>
         </div>
       </div>
 
-      {/* Apply/Cancel Buttons */}
-      <div className="columns-actions">
-        <button className="cancel-btn" onClick={cancelColumns}>
-          {t('common.cancel')}
-        </button>
-        <button className="apply-btn" onClick={applyColumns}>
-          {t('common.apply')}
-        </button>
-      </div>
-    </div>
+      {/* Filter Submenu */}
+      {renderFilterSubmenu()}
+    </>
   );
 };
 

@@ -45,23 +45,27 @@ html[data-bs-theme="dark"],
 }
 
 
-/* Color system - Dark Mode only */
+/* Color system - Dark Mode only - MINIMAL PALETTE */
 html[data-bs-theme="dark"],
 [data-bs-theme="dark"] {
 
-    --#{$prefix}border-color:                   #272f37;
+    --#{$prefix}border-color:                   rgba(255, 255, 255, 0.05);
 
     --#{$prefix}light:                           #{$body-tertiary-bg-dark};
     --#{$prefix}dark:                            #{$body-tertiary-color-dark};
-    
+
     --#{$prefix}light-rgb:                       #{to-rgb($body-tertiary-bg-dark)};
     --#{$prefix}dark-rgb:                        #{to-rgb($body-tertiary-color-dark)};
 
     // Heading Variable
     --#{$prefix}headings-color:                  #{$body-color-dark};
 
-    --#{$prefix}input-border-color:             #3a4551;
-    --#{$prefix}input-focus-border-color:       #4a5663;
+    --#{$prefix}input-border-color:             rgba(255, 255, 255, 0.05);
+    --#{$prefix}input-focus-border-color:       rgba(255, 255, 255, 0.1);
+
+    // All containers use the same color
+    --#{$prefix}card-bg:                         #14191f;
+    --#{$prefix}card-cap-bg:                     #14191f;
 }
 
 
@@ -88,11 +92,11 @@ html[data-sidebar-color="dark"] {
 /* Main sidebar Dark (Dark Mode Only) */
 html[data-bs-theme="dark"][data-sidebar-color="dark"],
 html[data-bs-theme="dark"][data-sidebar-color="light"] {
-    --#{$prefix}sidebar-bg:                               #1d2329;
-    --#{$prefix}sidebar-item-color:                       #afb9cf;
-    --#{$prefix}sidebar-item-hover-bg:                    #2a3139;
-    --#{$prefix}sidebar-item-hover-color:                 #{$white};
-    --#{$prefix}sidebar-border-color:                     #272f37;
+    --#{$prefix}sidebar-bg:                               #14191f;
+    --#{$prefix}sidebar-item-color:                       #8c9aa8;
+    --#{$prefix}sidebar-item-hover-bg:                    #1e2330;
+    --#{$prefix}sidebar-item-hover-color:                 #b8c5d0;
+    --#{$prefix}sidebar-border-color:                     rgba(255, 255, 255, 0.05);
 }
 
 
@@ -113,9 +117,20 @@ html[data-topbar-color="dark"] {
 
 
 /* Topbar Dark (Dark Mode Only) */
-html[data-bs-theme="dark"][data-topbar-color="dark"], 
+html[data-bs-theme="dark"][data-topbar-color="dark"],
 html[data-bs-theme="dark"][data-topbar-color="light"] {
-    --#{$prefix}topbar-bg:                                 #1d2329;
-    --#{$prefix}topbar-item-color:                         #afb9cf;
-    --#{$prefix}topbar-search-bg:                          #232a31;
+    --#{$prefix}topbar-bg:                                 #14191f;
+    --#{$prefix}topbar-item-color:                         #8c9aa8;
+    --#{$prefix}topbar-search-bg:                          #1e2330;
+}
+
+
+/* Table Colors - Dark Mode (Minimal, consistent) */
+html[data-bs-theme="dark"],
+[data-bs-theme="dark"] {
+    --#{$prefix}table-bg:                                  #14191f;
+    --#{$prefix}table-striped-bg:                          #14191f;
+    --#{$prefix}table-hover-bg:                            #1e2330;
+    --#{$prefix}table-active-bg:                           #1e2330;
+    --#{$prefix}table-border-color:                        rgba(255, 255, 255, 0.05);
 }

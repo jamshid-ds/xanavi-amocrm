@@ -15,6 +15,7 @@ from dotenv import load_dotenv
 
 from backend.database import get_db
 from backend.ai_service import get_ai_service
+from backend.quality_assessment import get_quality_service
 
 load_dotenv()
 
@@ -42,18 +43,24 @@ class InstagramSyncService:
 
     def get_inbox_chats(self) -> List[Dict]:
         """
-        Get Instagram chats from inbox
-        Returns list of chats with lead_id, chat_id, contact info
+        Get Instagram DIRECT MESSAGE chats from inbox (OPTIMIZED with pagination)
+        Filters out comments - only returns direct messages (category='main')
+        Returns list of chats with lead_id, chat_id, contact info, last_message_id
         """
         print("\n📥 Fetching Instagram chats from inbox...")
 
         url = f"{self.base_url}/ajax/v4/inbox/list"
-        params = {"page": 1, "limit": 250}
+        params = {
+            "page": 1,
+            "limit": 100,
+            "chat_source": "instagram_business"  # Filter Instagram only (server-side)
+        }
 
         all_chats = []
         seen_ids = set()
+        page = 1
 
-        while url and len(all_chats) < 100:  # Max 100 chats
+        while True:
             response = requests.get(url, headers=self.headers, params=params)
             self._rate_limit()
 
@@ -64,29 +71,37 @@ class InstagramSyncService:
             data = response.json()
             talks = data.get("_embedded", {}).get("talks", [])
 
-            # Filter Instagram only & unique
+            if not talks:
+                break  # No more chats
+
+            # Filter Instagram DIRECT MESSAGES only (not comments!)
             for talk in talks:
-                if talk.get("chat_source") == "instagram_business":
+                chat_source = talk.get("chat_source")
+                category = talk.get("category")
+
+                # Only Instagram Business + Direct Messages (category='main', not 'secondary' comments)
+                if chat_source == "instagram_business" and category == "main":
                     talk_id = talk["id"]
                     if talk_id not in seen_ids:
+                        last_msg = talk.get("last_message", {})
                         all_chats.append({
                             "lead_id": talk["entity"]["id"],
                             "chat_id": talk["chat_id"],
                             "contact_id": talk.get("contact_id"),
                             "contact_name": talk.get("contact", {}).get("name"),
-                            "last_message_at": talk.get("updated_at"),
+                            "last_message_at": talk.get("updated_at"),  # Timestamp of last activity
+                            "last_message_timestamp": last_msg.get("last_message_at"),  # For detecting new messages
                         })
                         seen_ids.add(talk_id)
 
             # Check for next page
-            next_link = data.get("_links", {}).get("next")
-            if next_link and len(talks) > 0:
-                url = next_link.get("href")
-                params = {}  # URL already has params
-            else:
-                break
+            if len(talks) < 100:
+                break  # Last page
 
-        print(f"✅ Found {len(all_chats)} Instagram chats")
+            page += 1
+            params["page"] = page
+
+        print(f"✅ Found {len(all_chats)} Instagram direct message chats (comments filtered out)")
         return all_chats
 
     def sync_chats_to_db(self, chats: List[Dict]):
@@ -105,18 +120,17 @@ class InstagramSyncService:
                 existing = cursor.fetchone()
 
                 if existing:
-                    # Update if newer
-                    if chat.get("last_message_at", 0) > existing[1]:
-                        cursor.execute("""
-                            UPDATE instagram_chats
-                            SET chat_id = ?, contact_name = ?, last_message_at = ?, updated_at = CURRENT_TIMESTAMP
-                            WHERE lead_id = ?
-                        """, (
-                            chat["chat_id"],
-                            chat["contact_name"],
-                            chat.get("last_message_at"),
-                            chat["lead_id"]
-                        ))
+                    # Always update (to refresh last_message_at and contact name)
+                    cursor.execute("""
+                        UPDATE instagram_chats
+                        SET chat_id = ?, contact_name = ?, last_message_at = ?, updated_at = CURRENT_TIMESTAMP
+                        WHERE lead_id = ?
+                    """, (
+                        chat["chat_id"],
+                        chat["contact_name"],
+                        chat.get("last_message_at"),
+                        chat["lead_id"]
+                    ))
                 else:
                     # Insert new
                     cursor.execute("""
@@ -150,7 +164,7 @@ class InstagramSyncService:
     def extract_instagram_messages(self, timeline: Dict) -> List[Dict]:
         """
         Extract Instagram DIRECT MESSAGES from timeline (not comments!)
-        Returns sorted list (oldest first) with: id, type, text, author, timestamp
+        Returns sorted list (oldest first) with: id, type, text, author, timestamp, voice data
         """
         items = timeline.get("_embedded", {}).get("items", [])
         messages = []
@@ -172,6 +186,17 @@ class InstagramSyncService:
                 message_data = data.get("message", {})
                 author_data = data.get("author", {})
 
+                # Detect message type (text, voice, picture, etc.)
+                msg_type = message_data.get("type", "text")
+                is_voice = msg_type == "voice"
+
+                # For voice messages, extract audio URL and duration
+                audio_url = None
+                audio_duration = 0
+                if is_voice:
+                    audio_url = message_data.get("media", "")
+                    audio_duration = message_data.get("media_duration", 0)
+
                 messages.append({
                     "id": item.get("id"),
                     "type": "incoming" if event_type == 89 else "outgoing",
@@ -180,6 +205,9 @@ class InstagramSyncService:
                     "author_username": author_data.get("origin_profile", ""),
                     "timestamp": item.get("date_create"),
                     "bot": author_data.get("bot", False),
+                    "is_voice": is_voice,
+                    "audio_url": audio_url,
+                    "audio_duration": audio_duration,
                 })
 
         # Sort by timestamp (oldest first for conversation flow)
@@ -187,9 +215,77 @@ class InstagramSyncService:
 
         return messages
 
-    def analyze_chat_with_ai(self, lead_id: int, messages: List[Dict]) -> Optional[Dict]:
+    async def transcribe_voice_message(self, audio_url: str, duration: int) -> Optional[str]:
+        """
+        Transcribe Instagram voice message using Gemini 2.5 Pro
+
+        Args:
+            audio_url: URL to m4a audio file
+            duration: Duration in seconds
+
+        Returns:
+            Transcribed text or None
+        """
+        try:
+            import base64
+            import requests
+            import tempfile
+            import google.generativeai as genai
+
+            # Download audio file
+            print(f"    📥 Downloading voice message ({duration}s)...")
+            response = requests.get(audio_url, stream=True, timeout=30)
+
+            if response.status_code != 200:
+                print(f"    ❌ Failed to download: {response.status_code}")
+                return None
+
+            # Save to temp file
+            temp_file = tempfile.NamedTemporaryFile(suffix=".m4a", delete=False)
+            for chunk in response.iter_content(chunk_size=8192):
+                temp_file.write(chunk)
+            temp_file.close()
+
+            # Read audio data
+            with open(temp_file.name, 'rb') as f:
+                audio_data = f.read()
+
+            # Check size (20MB limit)
+            file_size_mb = len(audio_data) / (1024 * 1024)
+            if file_size_mb > 20:
+                print(f"    ⚠️  Audio too large ({file_size_mb:.2f}MB)")
+                return None
+
+            # Transcribe with Gemini 2.5 Flash (faster & cheaper for voice)
+            print(f"    🎤 Transcribing with Gemini 2.5 Flash...")
+            model = genai.GenerativeModel("gemini-2.5-flash")
+
+            response = model.generate_content([
+                "Транскрибируй голосовое сообщение. Верни только текст без комментариев.",
+                {
+                    "mime_type": "audio/mp4",  # m4a is mp4 container
+                    "data": base64.b64encode(audio_data).decode('utf-8')
+                }
+            ],
+            generation_config={"temperature": 0})
+
+            transcription = response.text.strip()
+            print(f"    ✅ Transcribed: {transcription[:50]}...")
+
+            # Clean up temp file
+            import os
+            os.unlink(temp_file.name)
+
+            return transcription
+
+        except Exception as e:
+            print(f"    ❌ Transcription error: {e}")
+            return None
+
+    async def analyze_chat_with_ai(self, lead_id: int, messages: List[Dict]) -> Optional[Dict]:
         """
         Analyze Instagram chat with Gemini 2.5 Flash
+        Transcribes voice messages first, then analyzes
         Returns dict of {column_name: {value, confidence}}
         """
         if not messages:
@@ -197,12 +293,28 @@ class InstagramSyncService:
 
         print(f"\n🤖 Analyzing chat for lead {lead_id} with Gemini 2.5 Flash...")
 
-        # Build conversation transcript
+        # First, transcribe all voice messages
+        for msg in messages:
+            if msg.get("is_voice") and msg.get("audio_url"):
+                print(f"  🎙️  Voice message detected ({msg['audio_duration']}s)")
+                transcription = await self.transcribe_voice_message(
+                    msg["audio_url"],
+                    msg["audio_duration"]
+                )
+                if transcription:
+                    msg["text"] = transcription  # Update text with transcription
+                else:
+                    msg["text"] = "[Голосовое сообщение - не удалось распознать]"
+
+        # Build conversation transcript (now includes voice transcriptions!)
         transcript_lines = []
         for msg in messages:
             role = "Клиент" if msg["type"] == "incoming" else "Оператор"
             if msg.get("bot"):
                 role = "Бот"
+            # Add (голос) marker for voice messages
+            if msg.get("is_voice"):
+                role = f"{role} (голос)"
             transcript_lines.append(f"{role}: {msg['text']}")
 
         transcript = "\n".join(transcript_lines)
@@ -243,10 +355,18 @@ JSON: {{"{ '","'.join([row[0] for row in columns_data]) }":"..."}}
 
             response = model.generate_content(
                 prompt,
-                generation_config={"temperature": 0}
+                generation_config={
+                    "temperature": 0,
+                    "response_mime_type": "application/json"  # Force JSON output
+                }
             )
 
             response_text = response.text.strip()
+
+            # Check if response is empty
+            if not response_text:
+                print(f"  ⚠️  Empty response from Gemini")
+                return None
 
             # Remove markdown if present
             if response_text.startswith('```'):
@@ -256,6 +376,20 @@ JSON: {{"{ '","'.join([row[0] for row in columns_data]) }":"..."}}
 
             # Parse JSON
             columns_json = json.loads(response_text)
+
+            # Handle if response is a list (Gemini sometimes returns array)
+            if isinstance(columns_json, list):
+                if len(columns_json) > 0 and isinstance(columns_json[0], dict):
+                    print(f"  ℹ️  Got array format, using first element")
+                    columns_json = columns_json[0]
+                else:
+                    print(f"  ⚠️  Unexpected JSON format (empty or invalid array)")
+                    print(f"  📄 Response: {response_text[:200]}")
+                    return None
+            elif not isinstance(columns_json, dict):
+                print(f"  ⚠️  Unexpected JSON format (got {type(columns_json).__name__}, expected dict)")
+                print(f"  📄 Response: {response_text[:200]}")
+                return None
 
             # Convert to standard format
             column_values = {}
@@ -290,9 +424,8 @@ JSON: {{"{ '","'.join([row[0] for row in columns_data]) }":"..."}}
 
     def save_analysis_results(self, lead_id: int, column_values: Dict, last_message_id: str,
                             messages: List[Dict], chat_info: Dict):
-        """Save AI analysis results to database and calls table"""
-        if not column_values:
-            return
+        """Save chat transcription and AI analysis results to database"""
+        # Even if column_values is empty, we still want to save the transcription
 
         with get_db() as conn:
             cursor = conn.cursor()
@@ -301,12 +434,15 @@ JSON: {{"{ '","'.join([row[0] for row in columns_data]) }":"..."}}
             cursor.execute("SELECT id, column_name FROM dynamic_columns WHERE is_active = 1")
             column_id_map = {row[1]: row[0] for row in cursor.fetchall()}
 
-            # 1. Build transcript from messages
+            # 1. Build transcript from messages (include voice markers)
             transcript_lines = []
             for msg in messages:
                 role = "Клиент" if msg["type"] == "incoming" else "Оператор"
                 if msg.get("bot"):
                     role = "Бот"
+                # Add (голос) marker for voice messages
+                if msg.get("is_voice"):
+                    role = f"{role} (голос)"
                 transcript_lines.append(f"{role}: {msg['text']}")
             transcript = "\n".join(transcript_lines)
 
@@ -396,8 +532,23 @@ JSON: {{"{ '","'.join([row[0] for row in columns_data]) }":"..."}}
 
             print(f"  ✅ Saved to calls table (call_id={call_id}) with {len(column_values)} dynamic fields")
 
-    def process_chat(self, chat_db_row: Dict):
-        """Process single chat: get timeline, analyze if new messages"""
+            # 5. Auto-analyze call quality (live)
+            if call_id and transcript and len(transcript) > 50:
+                try:
+                    print(f"  📊 Analyzing call quality...")
+                    quality_service = get_quality_service()
+                    assessment = quality_service.analyze_call(call_id, transcript)
+
+                    if assessment:
+                        quality_service.save_assessment(call_id, assessment)
+                        print(f"  ✅ Quality score: {assessment['total_score']}/100")
+                    else:
+                        print(f"  ⚠️  Quality analysis returned no results")
+                except Exception as e:
+                    print(f"  ⚠️  Quality analysis failed: {e}")
+
+    async def process_chat(self, chat_db_row: Dict):
+        """Process single chat: get timeline, analyze if new messages (async for voice transcription)"""
         lead_id = chat_db_row["lead_id"]
         last_analyzed_msg_id = chat_db_row.get("last_analyzed_message_id")
 
@@ -416,7 +567,9 @@ JSON: {{"{ '","'.join([row[0] for row in columns_data]) }":"..."}}
             print("  ℹ️  No messages found")
             return
 
-        print(f"  📨 Found {len(messages)} messages")
+        # Count voice messages
+        voice_count = sum(1 for msg in messages if msg.get("is_voice"))
+        print(f"  📨 Found {len(messages)} messages ({voice_count} voice)")
 
         # Check if new messages
         latest_msg_id = messages[-1]["id"]
@@ -427,39 +580,86 @@ JSON: {{"{ '","'.join([row[0] for row in columns_data]) }":"..."}}
 
         print(f"  🆕 New messages detected, analyzing...")
 
-        # Analyze
-        column_values = self.analyze_chat_with_ai(lead_id, messages)
+        # Analyze (async - will transcribe voice messages)
+        column_values = await self.analyze_chat_with_ai(lead_id, messages)
 
+        # Save results (even if AI analysis failed, we want the transcription saved)
         if column_values:
             self.save_analysis_results(lead_id, column_values, latest_msg_id, messages, chat_db_row)
+        else:
+            # AI analysis failed, but save the chat without column values
+            print(f"  ⚠️  AI analysis failed, saving chat without extracted fields")
+            self.save_analysis_results(lead_id, {}, latest_msg_id, messages, chat_db_row)
 
-    def run_daily_sync(self):
-        """Main daily sync process"""
+    async def run_daily_sync(self):
+        """Main daily sync process (async for voice transcription)"""
         print(f"\n{'='*80}")
         print(f"🚀 INSTAGRAM DAILY SYNC - {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
         print(f"{'='*80}")
 
-        # Step 1: Get chats from inbox (weekly refresh)
+        # Step 1: Get ACTIVE chats from inbox API (OPTIMIZED - only active chats!)
         chats = self.get_inbox_chats()
-        if chats:
-            self.sync_chats_to_db(chats)
+        if not chats:
+            print("⚠️  No active Instagram chats found")
+            return
 
-        # Step 2: Get chats from database
+        # Step 2: Sync to database
+        self.sync_chats_to_db(chats)
+
+        # Step 3: Get last_analyzed_message_id and last_message_at for each chat from database
         with get_db() as conn:
             cursor = conn.cursor()
-            cursor.execute("""
-                SELECT lead_id, chat_id, contact_name, last_analyzed_message_id
-                FROM instagram_chats
-                ORDER BY updated_at DESC
-            """)
-            db_chats = [dict(row) for row in cursor.fetchall()]
+            chat_analysis_status = {}
+            for chat in chats:
+                cursor.execute("""
+                    SELECT last_analyzed_message_id, last_message_at
+                    FROM instagram_chats
+                    WHERE lead_id = ?
+                """, (chat["lead_id"],))
+                result = cursor.fetchone()
+                if result:
+                    chat_analysis_status[chat["lead_id"]] = {
+                        "last_analyzed_message_id": result["last_analyzed_message_id"],
+                        "last_message_at": result["last_message_at"]
+                    }
+                else:
+                    chat_analysis_status[chat["lead_id"]] = {
+                        "last_analyzed_message_id": None,
+                        "last_message_at": None
+                    }
 
-        print(f"\n📊 Processing {len(db_chats)} chats from database...")
+        # Step 4: Filter chats with NEW messages only (OPTIMIZED!)
+        # Compare last_message_timestamp from API with last_message_at from DB
+        chats_to_process = []
+        skipped_count = 0
 
-        # Step 3: Process each chat
-        for idx, chat in enumerate(db_chats, 1):
-            print(f"\n[{idx}/{len(db_chats)}]", end=" ")
-            self.process_chat(chat)
+        for chat in chats:
+            status = chat_analysis_status.get(chat["lead_id"], {})
+            last_analyzed_msg_id = status.get("last_analyzed_message_id")
+            db_last_msg_timestamp = status.get("last_message_at")
+            api_last_msg_timestamp = chat.get("last_message_timestamp")
+
+            # Process if:
+            # 1. Never analyzed before (last_analyzed_msg_id is None)
+            # 2. Has new messages (api timestamp is newer than DB timestamp)
+            if last_analyzed_msg_id is None or (api_last_msg_timestamp and api_last_msg_timestamp > (db_last_msg_timestamp or 0)):
+                chat["last_analyzed_message_id"] = last_analyzed_msg_id
+                chats_to_process.append(chat)
+            else:
+                skipped_count += 1
+
+        print(f"\n📊 Found {len(chats)} active chats")
+        print(f"   ✅ {len(chats_to_process)} chats with new messages to process")
+        print(f"   ⏭️  {skipped_count} chats skipped (no new messages)")
+
+        if not chats_to_process:
+            print("✅ All chats are up to date!")
+            return
+
+        # Step 5: Process ONLY chats with new messages (async)
+        for idx, chat in enumerate(chats_to_process, 1):
+            print(f"\n[{idx}/{len(chats_to_process)}]", end=" ")
+            await self.process_chat(chat)
 
         print(f"\n{'='*80}")
         print(f"✅ INSTAGRAM SYNC COMPLETED")
@@ -479,6 +679,7 @@ def get_instagram_sync() -> InstagramSyncService:
 
 
 if __name__ == "__main__":
-    # Run sync
+    # Run sync (async)
+    import asyncio
     sync = InstagramSyncService()
-    sync.run_daily_sync()
+    asyncio.run(sync.run_daily_sync())

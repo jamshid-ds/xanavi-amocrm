@@ -1,4 +1,5 @@
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
+import IconWrapper from '@/components/icons/IconWrapper';
 import { findAllParent, findMenuItem, getMenuItemFromURL } from '@/helpers/Manu';
 import clsx from 'clsx';
 import { Fragment, useCallback, useEffect, useState } from 'react';
@@ -77,7 +78,7 @@ const MenuItemWithChildren = ({
   return <li className={className}>
       <div onClick={toggleMenuItem} aria-expanded={open} role="button" className={clsx(linkClassName)}>
         {item.icon && <span className="nav-icon">
-            <IconifyIcon icon={item.icon} />
+            <IconWrapper icon={item.icon} />
           </span>}
         <span className="nav-text">{t(getTranslationKey(item))}</span>
         {!item.badge ? <IconifyIcon icon="bx:chevron-down" className="menu-arrow ms-auto" /> : <span className={`badge badge-pill text-end bg-${item.badge.variant}`}>{item.badge.text}</span>}
@@ -113,7 +114,7 @@ const MenuItemLink = ({
     disabled: item.isDisabled
   })}>
       {item.icon && <span className="nav-icon">
-          <IconifyIcon icon={item.icon} />
+          <IconWrapper icon={item.icon} />
         </span>}
       <span className="nav-text ">{t(getTranslationKey(item))}</span>
       {item.badge && <span className={`badge badge-pill text-end bg-${item.badge.variant}`}>{item.badge.text}</span>}

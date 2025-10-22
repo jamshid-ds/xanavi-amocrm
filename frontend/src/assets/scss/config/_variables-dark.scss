@@ -39,19 +39,20 @@ $light-border-subtle-dark:          $gray-700;
 $dark-border-subtle-dark:           $gray-500;
 // scss-docs-end theme-border-subtle-dark-variables
 
-$body-color-dark:                   #aab8c5;
-$body-bg-dark:                      #191e23;
+// Minimal color palette - only 3 shades
+$body-color-dark:                   #b8c5d0;  // Text color
+$body-bg-dark:                      #0a0e14;  // Main background (darkest)
 
-$body-secondary-color-dark:         #8391a2;
-$body-secondary-bg-dark:            #1d2329;
+$body-secondary-color-dark:         #8c9aa8;  // Secondary text
+$body-secondary-bg-dark:            #14191f;  // All containers (cards, tables, sidebar, topbar)
 
-$body-tertiary-color-dark:          #f1f1f1;
-$body-tertiary-bg-dark:             #242b33;
+$body-tertiary-color-dark:          #f1f1f1;  // Bright text
+$body-tertiary-bg-dark:             #1e2330;  // Hover/active states (lightest)
 
-$body-emphasis-color-dark:          #dee2e6;
+$body-emphasis-color-dark:          #e8ecf0;  // Emphasis text
 
-$border-color-dark:                 #272f37;
-$border-color-translucent-dark:     #8391a2;
+$border-color-dark:                 rgba(255, 255, 255, 0.05);  // Minimal borders
+$border-color-translucent-dark:     rgba(255, 255, 255, 0.05);
 
 $headings-color-dark:               $body-color-dark;
 $link-color-dark:                   #afb9cf;

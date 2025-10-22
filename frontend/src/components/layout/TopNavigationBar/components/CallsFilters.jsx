@@ -1,11 +1,8 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { useSearchParams, useLocation } from 'react-router-dom';
 import { Button, Form } from 'react-bootstrap';
 import { useTranslation } from 'react-i18next';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
-import { getColumns } from '@/services/api';
-import { useEffect } from 'react';
-import ColumnsDropdown from '@/app/(admin)/calls/components/ColumnsDropdown';
 import TimeFilterDropdown from '@/app/(admin)/calls/components/TimeFilterDropdown';
 
 const CallsFilters = () => {
@@ -13,56 +10,12 @@ const CallsFilters = () => {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const [columns, setColumns] = useState([]);
-  const [showColumnsDropdown, setShowColumnsDropdown] = useState(false);
   const [showTimeFilterDropdown, setShowTimeFilterDropdown] = useState(false);
-  const [columnsButtonRef, setColumnsButtonRef] = useState(null);
   const [timeFilterButtonRef, setTimeFilterButtonRef] = useState(null);
-  const [activeFilters, setActiveFilters] = useState(null);
 
   // Read filters from URL
   const searchQuery = searchParams.get('search') || '';
   const timeFilter = searchParams.get('time_filter') || 'all_time';
-  const hiddenColumns = searchParams.get('hidden_columns') || '';
-
-  // Fetch columns
-  useEffect(() => {
-    const fetchColumns = async () => {
-      try {
-        const columnsData = await getColumns();
-        setColumns(columnsData.filter(col => col.is_active));
-      } catch (error) {
-        console.error('Error fetching columns:', error);
-      }
-    };
-    fetchColumns();
-  }, []);
-
-  // Initialize activeFilters from URL when columns are loaded
-  useEffect(() => {
-    if (columns.length > 0 && hiddenColumns) {
-      const hiddenList = hiddenColumns.split(',').filter(Boolean);
-      const columnVisibility = {};
-
-      // Set all columns to visible by default
-      columns.forEach(col => {
-        columnVisibility[col.column_name] = true;
-      });
-
-      // Set static columns to visible
-      columnVisibility['id'] = true;
-      columnVisibility['phone_number'] = true;
-      columnVisibility['creation_date'] = true;
-      columnVisibility['transcription'] = true;
-
-      // Set hidden columns to false
-      hiddenList.forEach(colName => {
-        columnVisibility[colName] = false;
-      });
-
-      setActiveFilters({ columnVisibility });
-    }
-  }, [columns, hiddenColumns]);
 
   // Update URL parameters
   const updateURLParams = useCallback((updates) => {
@@ -85,26 +38,6 @@ const CallsFilters = () => {
   const handleSearch = useCallback((query) => {
     updateURLParams({ search: query, page: 1 });
   }, [updateURLParams]);
-
-  // Handle columns filter apply
-  const handleApplyColumnsFilter = (filters) => {
-    setActiveFilters(filters);
-
-    const updates = {};
-
-    // Update columns visibility to URL if provided
-    if (filters.columnVisibility) {
-      // Get list of hidden columns
-      const hiddenList = Object.entries(filters.columnVisibility)
-        .filter(([_, isVisible]) => isVisible === false)
-        .map(([colName, _]) => colName);
-
-      // If there are hidden columns, add to URL, otherwise remove param
-      updates.hidden_columns = hiddenList.length > 0 ? hiddenList.join(',') : null;
-    }
-
-    updateURLParams(updates);
-  };
 
   // Handle time filter apply
   const handleApplyTimeFilter = (filters) => {
@@ -210,24 +143,6 @@ const CallsFilters = () => {
         />
       </div>
 
-      {/* Columns button */}
-      <Button
-        variant="outline-secondary"
-        size="sm"
-        onClick={(event) => {
-          setColumnsButtonRef(event.currentTarget);
-          setShowColumnsDropdown(true);
-        }}
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '6px'
-        }}
-      >
-        <IconifyIcon icon="mingcute:inbox-line" width={16} height={16} />
-        Columns
-      </Button>
-
       {/* Time filter button */}
       <Button
         variant="outline-secondary"
@@ -245,16 +160,6 @@ const CallsFilters = () => {
         <IconifyIcon icon="solar:calendar-outline" width={16} height={16} />
         {getQuickFilterLabel(timeFilter)}
       </Button>
-
-      {/* Columns Dropdown */}
-      <ColumnsDropdown
-        show={showColumnsDropdown}
-        onClose={() => setShowColumnsDropdown(false)}
-        anchorEl={columnsButtonRef}
-        columns={columns}
-        onApplyFilter={handleApplyColumnsFilter}
-        initialColumnVisibility={activeFilters?.columnVisibility}
-      />
 
       {/* Time Filter Dropdown */}
       <TimeFilterDropdown
