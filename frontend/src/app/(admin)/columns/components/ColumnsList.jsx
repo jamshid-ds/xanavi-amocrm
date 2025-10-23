@@ -4,23 +4,11 @@ import { getColumns, deleteColumn } from '@/services/api';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import { useTranslation } from 'react-i18next';
 import deleteIcon from '@/assets/images/delete.png';
-import DataTypeFilterDropdown from './DataTypeFilterDropdown';
 
 const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreateButton = false }) => {
   const { t } = useTranslation();
   const [columns, setColumns] = useState([]);
   const [loading, setLoading] = useState(true);
-
-  // Data type filter state
-  const [showDataTypeFilter, setShowDataTypeFilter] = useState(false);
-  const [dataTypeFilterAnchorEl, setDataTypeFilterAnchorEl] = useState(null);
-  const [selectedDataTypes, setSelectedDataTypes] = useState({
-    text: true,
-    number: true,
-    boolean: true,
-    list: true,
-    date: true
-  });
 
   const fetchColumns = async () => {
     try {
@@ -52,22 +40,6 @@ const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreat
       alert('Failed to delete column');
     }
   };
-
-  // Toggle data type filter dropdown
-  const toggleDataTypeFilter = (event) => {
-    setDataTypeFilterAnchorEl(event.currentTarget);
-    setShowDataTypeFilter(!showDataTypeFilter);
-  };
-
-  // Handle data type filter apply
-  const handleApplyDataTypeFilter = (filters) => {
-    setSelectedDataTypes(filters.dataTypes);
-  };
-
-  // Filter columns by selected data types
-  const filteredColumns = columns.filter(column => {
-    return selectedDataTypes[column.data_type] === true;
-  });
 
   const getDataTypeBadge = (dataType) => {
     const badgeMap = {
@@ -102,30 +74,9 @@ const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreat
             <CardTitle as="h5">{t('columns.dynamicColumns')}</CardTitle>
             <p className="text-muted mb-0">
               {t('columns.total')}: {columns.length} ({columns.filter((c) => c.is_active).length} {t('columns.active')})
-              {filteredColumns.length < columns.length && (
-                <span className="ms-2">
-                  • {t('columns.filtered')}: {filteredColumns.length}
-                </span>
-              )}
             </p>
           </div>
           <div className="d-flex gap-2 align-items-center">
-            {/* Data Type Filter Button */}
-            <Button
-              variant="outline-secondary"
-              size="sm"
-              onClick={toggleDataTypeFilter}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                whiteSpace: 'nowrap'
-              }}
-            >
-              <IconifyIcon icon="mdi:filter-outline" width={16} height={16} />
-              {t('filters.dataType')}
-            </Button>
-
             {showCreateButton && (
               <Button variant="success" onClick={onCreate}>
                 <IconifyIcon icon="solar:add-circle-outline" className="me-1" />
@@ -139,10 +90,6 @@ const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreat
         {columns.length === 0 ? (
           <div className="text-center py-4">
             <p className="text-muted">{t('columns.noColumns')}</p>
-          </div>
-        ) : filteredColumns.length === 0 ? (
-          <div className="text-center py-4">
-            <p className="text-muted">{t('columns.noFilteredColumns')}</p>
           </div>
         ) : (
           <div className="table-responsive">
@@ -159,7 +106,7 @@ const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreat
                 </tr>
               </thead>
               <tbody>
-                {filteredColumns.map((column) => (
+                {columns.map((column) => (
                   <tr key={column.id}>
                     <td>{column.id}</td>
                     <td>
@@ -239,15 +186,6 @@ const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreat
           </div>
         )}
       </CardBody>
-
-      {/* Data Type Filter Dropdown */}
-      <DataTypeFilterDropdown
-        show={showDataTypeFilter}
-        onClose={() => setShowDataTypeFilter(false)}
-        anchorEl={dataTypeFilterAnchorEl}
-        onApplyFilter={handleApplyDataTypeFilter}
-        initialDataTypes={selectedDataTypes}
-      />
     </Card>
   );
 };
