@@ -508,52 +508,59 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
                   overflowY: 'auto',
                   padding: '4px'
                 }}>
-                  {/* Boolean columns - Radio buttons */}
-                  {columns.filter(col => col.data_type === 'boolean').map(column => (
-                    <div key={column.id} style={{
-                      padding: '12px',
-                      backgroundColor: '#f8f9fa',
-                      borderRadius: '6px',
-                      border: '1px solid #dee2e6'
-                    }}>
-                      <h6 style={{ fontSize: '14px', marginBottom: '10px', fontWeight: '500' }}>
-                        {column.title}
-                      </h6>
-                      <div style={{ display: 'flex', gap: '16px' }}>
-                        <Form.Check
-                          type="radio"
-                          id={`filter-${column.column_name}-all`}
-                          name={`filter-${column.column_name}`}
-                          label={t('common.all') || 'All'}
-                          checked={!columnFilters[column.column_name]}
-                          onChange={() => {
-                            const newFilters = { ...columnFilters };
-                            delete newFilters[column.column_name];
-                            setColumnFilters(newFilters);
-                          }}
-                          style={{ fontSize: '14px' }}
-                        />
-                        <Form.Check
-                          type="radio"
-                          id={`filter-${column.column_name}-true`}
-                          name={`filter-${column.column_name}`}
-                          label={t('common.yes') || 'Yes'}
-                          checked={columnFilters[column.column_name] === 'true'}
-                          onChange={() => setColumnFilters(prev => ({ ...prev, [column.column_name]: 'true' }))}
-                          style={{ fontSize: '14px' }}
-                        />
-                        <Form.Check
-                          type="radio"
-                          id={`filter-${column.column_name}-false`}
-                          name={`filter-${column.column_name}`}
-                          label={t('common.no') || 'No'}
-                          checked={columnFilters[column.column_name] === 'false'}
-                          onChange={() => setColumnFilters(prev => ({ ...prev, [column.column_name]: 'false' }))}
-                          style={{ fontSize: '14px' }}
-                        />
+                  {/* Boolean columns - Radio buttons with DB values */}
+                  {columns.filter(col => col.data_type === 'boolean').map(column => {
+                    // Parse list_options from DB (e.g., ["Да", "Нет"] or ["Ha", "Yo'q"])
+                    const boolOptions = column.list_options ? JSON.parse(column.list_options) : ['Yes', 'No'];
+                    const yesLabel = boolOptions[0] || 'Yes';
+                    const noLabel = boolOptions[1] || 'No';
+
+                    return (
+                      <div key={column.id} style={{
+                        padding: '12px',
+                        backgroundColor: '#f8f9fa',
+                        borderRadius: '6px',
+                        border: '1px solid #dee2e6'
+                      }}>
+                        <h6 style={{ fontSize: '14px', marginBottom: '10px', fontWeight: '500' }}>
+                          {column.title}
+                        </h6>
+                        <div style={{ display: 'flex', gap: '16px' }}>
+                          <Form.Check
+                            type="radio"
+                            id={`filter-${column.column_name}-all`}
+                            name={`filter-${column.column_name}`}
+                            label={t('common.all') || 'All'}
+                            checked={!columnFilters[column.column_name]}
+                            onChange={() => {
+                              const newFilters = { ...columnFilters };
+                              delete newFilters[column.column_name];
+                              setColumnFilters(newFilters);
+                            }}
+                            style={{ fontSize: '14px' }}
+                          />
+                          <Form.Check
+                            type="radio"
+                            id={`filter-${column.column_name}-true`}
+                            name={`filter-${column.column_name}`}
+                            label={yesLabel}
+                            checked={columnFilters[column.column_name] === yesLabel}
+                            onChange={() => setColumnFilters(prev => ({ ...prev, [column.column_name]: yesLabel }))}
+                            style={{ fontSize: '14px' }}
+                          />
+                          <Form.Check
+                            type="radio"
+                            id={`filter-${column.column_name}-false`}
+                            name={`filter-${column.column_name}`}
+                            label={noLabel}
+                            checked={columnFilters[column.column_name] === noLabel}
+                            onChange={() => setColumnFilters(prev => ({ ...prev, [column.column_name]: noLabel }))}
+                            style={{ fontSize: '14px' }}
+                          />
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
 
                   {/* List columns - Checkboxes for each option */}
                   {columns.filter(col => col.data_type === 'list').map(column => {
