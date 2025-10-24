@@ -4,14 +4,14 @@ uvicorn[standard]==0.24.0
 python-multipart==0.0.6
 
 # Authentication
-PyJWT==2.8.0
+PyJWT==2.10.1
 python-dotenv==1.0.0
 
 # Database
 # SQLite is built-in to Python
 
 # AI/ML
-google-generativeai==0.3.1
+google-generativeai==0.8.5
 
 # HTTP Client
 requests==2.31.0

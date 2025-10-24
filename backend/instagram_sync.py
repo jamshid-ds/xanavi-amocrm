@@ -385,16 +385,13 @@ JSON: {{"{ '","'.join([row[0] for row in columns_data]) }":"..."}}
         try:
             model = genai.GenerativeModel("gemini-2.0-flash-exp")  # Fast & cheap
 
-            # Prepare generation config
-            generation_config = {"temperature": 0}
-
-            # response_mime_type only available in newer versions (0.4.0+)
-            try:
-                generation_config["response_mime_type"] = "application/json"
-            except:
-                pass  # Fallback for older versions
-
-            response = model.generate_content(prompt, generation_config=generation_config)
+            response = model.generate_content(
+                prompt,
+                generation_config={
+                    "temperature": 0,
+                    "response_mime_type": "application/json"  # Force JSON output
+                }
+            )
 
             response_text = response.text.strip()
 
