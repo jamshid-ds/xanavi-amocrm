@@ -1,28 +1,335 @@
 import { useState, useEffect } from 'react';
-import { Row, Col, Card, CardBody, CardHeader, CardTitle, Badge } from 'react-bootstrap';
+import { Row, Col, Card, CardBody, Dropdown, Button } from 'react-bootstrap';
 import { useTranslation } from 'react-i18next';
-import { getDashboard } from '@/services/api';
+import { getDashboardStats, getColumns } from '@/services/api';
 import PageTitle from '@/components/PageTitle';
-import Footer from '@/components/layout/Footer';
+import IconifyIcon from '@/components/wrapper/IconifyIcon';
 
-const Dashboard = () => {
+const DashboardPage = () => {
   const { t } = useTranslation();
-  const [data, setData] = useState(null);
+  const [stats, setStats] = useState(null);
+  const [columns, setColumns] = useState([]);
+  const [selectedColumns, setSelectedColumns] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [dateRange, setDateRange] = useState('week'); // week, month, all
 
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const result = await getDashboard();
-        setData(result);
-      } catch (error) {
-        console.error('Error fetching dashboard:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchData();
+    fetchColumns();
   }, []);
+
+  useEffect(() => {
+    if (columns.length > 0 && selectedColumns.length === 0) {
+      // Select all by default
+      setSelectedColumns(columns.map(c => c.column_name));
+    }
+  }, [columns]);
+
+  useEffect(() => {
+    if (selectedColumns.length > 0) {
+      fetchStats();
+    }
+  }, [dateRange, selectedColumns]);
+
+  const fetchColumns = async () => {
+    try {
+      const data = await getColumns();
+      setColumns(data.filter(c => c.is_active));
+    } catch (error) {
+      console.error('Error fetching columns:', error);
+    }
+  };
+
+  const fetchStats = async () => {
+    setLoading(true);
+    try {
+      // Calculate date range
+      const end = Math.floor(Date.now() / 1000);
+      let start;
+      if (dateRange === 'week') {
+        start = end - (7 * 24 * 60 * 60);
+      } else if (dateRange === 'month') {
+        start = end - (30 * 24 * 60 * 60);
+      } else {
+        start = null;
+      }
+
+      const data = await getDashboardStats(start, end);
+      setStats(data);
+    } catch (error) {
+      console.error('Error fetching dashboard stats:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const toggleColumn = (columnName) => {
+    setSelectedColumns(prev =>
+      prev.includes(columnName)
+        ? prev.filter(c => c !== columnName)
+        : [...prev, columnName]
+    );
+  };
+
+  const exportToCSV = () => {
+    if (!stats) return;
+
+    const rows = [];
+
+    // Header
+    rows.push(['Column', 'Type', 'Metric', 'Value', 'Trend'].join(','));
+
+    // Number columns
+    stats.number_columns?.forEach(col => {
+      if (selectedColumns.includes(col.column_name)) {
+        rows.push([col.title, 'Number', 'Minimum', col.min, col.trends.min || '-'].join(','));
+        rows.push([col.title, 'Number', 'Maximum', col.max, col.trends.max || '-'].join(','));
+        rows.push([col.title, 'Number', 'Average', col.avg, col.trends.avg || '-'].join(','));
+        rows.push([col.title, 'Number', 'Std Dev', col.std, '-'].join(','));
+      }
+    });
+
+    // Boolean columns
+    stats.boolean_columns?.forEach(col => {
+      if (selectedColumns.includes(col.column_name)) {
+        rows.push([col.title, 'Boolean', 'Yes %', col.yes_percentage, col.yes_trend || '-'].join(','));
+        rows.push([col.title, 'Boolean', 'No %', col.no_percentage, col.no_trend || '-'].join(','));
+      }
+    });
+
+    // List columns
+    stats.list_columns?.forEach(col => {
+      if (selectedColumns.includes(col.column_name)) {
+        col.options.forEach(opt => {
+          rows.push([col.title, 'List', opt.label, `${opt.percentage}%`, opt.trend || '-'].join(','));
+        });
+      }
+    });
+
+    const csv = rows.join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `dashboard_stats_${Date.now()}.csv`;
+    a.click();
+  };
+
+  const renderTrendBadge = (value) => {
+    if (value === null || value === undefined) return null;
+
+    const isPositive = value > 0;
+    const isNegative = value < 0;
+    const isNeutral = value === 0;
+
+    let bgColor, icon;
+    if (isPositive) {
+      bgColor = '#00AA56'; // Green
+      icon = 'mdi:trending-up';
+    } else if (isNegative) {
+      bgColor = '#FF4444'; // Red
+      icon = 'mdi:trending-down';
+    } else {
+      bgColor = '#FFA500'; // Orange/Yellow
+      icon = 'mdi:minus';
+    }
+
+    return (
+      <span style={{
+        borderRadius: '25px',
+        opacity: 0.8,
+        background: bgColor,
+        padding: '4px 10px',
+        fontSize: '11px',
+        fontWeight: '600',
+        color: 'white',
+        display: 'flex',
+        alignItems: 'center',
+        gap: '4px'
+      }}>
+        <IconifyIcon icon={icon} width={12} /> {isNegative ? Math.abs(value) : value}%
+      </span>
+    );
+  };
+
+  const renderNumberColumn = (col) => (
+    <Card key={col.column_name} style={{ marginBottom: '24px' }}>
+      <CardBody>
+        <h5 style={{ marginBottom: '20px', fontSize: '16px', fontWeight: '600' }}>{col.title}</h5>
+
+        <Row>
+          {/* Minimum */}
+          <Col lg={3} md={6} style={{ marginBottom: '16px', borderRight: '1px solid rgba(255,255,255,0.1)' }}>
+            <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
+              <div style={{ fontSize: '12px', fontWeight: '600', marginBottom: '12px', opacity: 0.6 }}>Minimum</div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+                <div style={{ fontSize: '64px', fontWeight: '700', color: 'var(--bs-body-color)' }}>
+                  {col.min}
+                </div>
+                {col.trends?.min !== null && col.trends?.min !== undefined && (
+                  <div>
+                    {renderTrendBadge(col.trends.min)}
+                  </div>
+                )}
+              </div>
+            </div>
+          </Col>
+
+          {/* Maximum */}
+          <Col lg={3} md={6} style={{ marginBottom: '16px', borderRight: '1px solid rgba(255,255,255,0.1)' }}>
+            <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
+              <div style={{ fontSize: '12px', fontWeight: '600', marginBottom: '12px', opacity: 0.6 }}>Maximum</div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+                <div style={{ fontSize: '64px', fontWeight: '700', color: 'var(--bs-body-color)' }}>
+                  {col.max}
+                </div>
+                {col.trends?.max !== null && col.trends?.max !== undefined && (
+                  <div>
+                    {renderTrendBadge(col.trends.max)}
+                  </div>
+                )}
+              </div>
+            </div>
+          </Col>
+
+          {/* Average */}
+          <Col lg={3} md={6} style={{ marginBottom: '16px', borderRight: '1px solid rgba(255,255,255,0.1)' }}>
+            <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
+              <div style={{ fontSize: '12px', fontWeight: '600', marginBottom: '12px', opacity: 0.6 }}>Average</div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+                <div style={{ fontSize: '64px', fontWeight: '700', color: 'var(--bs-body-color)' }}>
+                  {col.avg}
+                </div>
+                {col.trends?.avg !== null && col.trends?.avg !== undefined && (
+                  <div>
+                    {renderTrendBadge(col.trends.avg)}
+                  </div>
+                )}
+              </div>
+            </div>
+          </Col>
+
+          {/* Standard Deviation */}
+          <Col lg={3} md={6} style={{ marginBottom: '16px' }}>
+            <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
+              <div style={{ fontSize: '12px', fontWeight: '600', marginBottom: '12px', opacity: 0.6 }}>Standart</div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+                <div style={{ fontSize: '64px', fontWeight: '700', color: 'var(--bs-body-color)' }}>
+                  {col.std}
+                </div>
+                {col.trends?.std !== null && col.trends?.std !== undefined && (
+                  <div>
+                    {renderTrendBadge(col.trends.std)}
+                  </div>
+                )}
+              </div>
+            </div>
+          </Col>
+        </Row>
+      </CardBody>
+    </Card>
+  );
+
+  const renderBooleanColumn = (col) => {
+    const yesVal = col.yes_percentage;
+    const noVal = col.no_percentage;
+
+    return (
+      <Col lg={4} md={6} key={col.column_name} style={{ marginBottom: '16px' }}>
+        <Card>
+          <CardBody>
+            <h6 style={{ fontSize: '14px', fontWeight: '600', marginBottom: '12px' }}>{col.title}</h6>
+
+            {/* Progress bar */}
+            <div style={{
+              display: 'flex',
+              height: '40px',
+              borderRadius: '8px',
+              overflow: 'hidden',
+              marginBottom: '12px'
+            }}>
+              <div style={{
+                width: `${yesVal}%`,
+                background: '#28a745',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: 'white',
+                fontSize: '14px',
+                fontWeight: '600'
+              }}>
+                {yesVal > 10 && `${yesVal}%`}
+              </div>
+              <div style={{
+                width: `${noVal}%`,
+                background: '#fd7e14',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: 'white',
+                fontSize: '14px',
+                fontWeight: '600'
+              }}>
+                {noVal > 10 && `${noVal}%`}
+              </div>
+            </div>
+
+            {/* Legend */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <div style={{ width: '12px', height: '12px', background: '#28a745', borderRadius: '2px' }} />
+                <span>{yesVal}%</span>
+                {col.yes_trend !== null && renderTrendBadge(col.yes_trend)}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <div style={{ width: '12px', height: '12px', background: '#fd7e14', borderRadius: '2px' }} />
+                <span>{noVal}%</span>
+                {col.no_trend !== null && renderTrendBadge(col.no_trend)}
+              </div>
+            </div>
+          </CardBody>
+        </Card>
+      </Col>
+    );
+  };
+
+  const renderListColumn = (col) => {
+    const colors = ['#84cc16', '#eab308', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4'];
+
+    return (
+      <Col lg={4} md={6} key={col.column_name} style={{ marginBottom: '16px' }}>
+        <Card>
+          <CardBody>
+            <h6 style={{ fontSize: '14px', fontWeight: '600', marginBottom: '12px' }}>{col.title}</h6>
+
+            {col.options.map((opt, idx) => (
+              <div key={idx} style={{ marginBottom: '8px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '4px' }}>
+                  <span>{opt.label}</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <span>{opt.percentage}%</span>
+                    {opt.trend !== null && renderTrendBadge(opt.trend)}
+                  </div>
+                </div>
+                <div style={{
+                  height: '8px',
+                  background: '#e9ecef',
+                  borderRadius: '4px',
+                  overflow: 'hidden'
+                }}>
+                  <div style={{
+                    width: `${opt.percentage}%`,
+                    height: '100%',
+                    background: colors[idx % colors.length],
+                    transition: 'width 0.3s ease'
+                  }} />
+                </div>
+              </div>
+            ))}
+          </CardBody>
+        </Card>
+      </Col>
+    );
+  };
 
   if (loading) {
     return (
@@ -34,193 +341,81 @@ const Dashboard = () => {
     );
   }
 
-  if (!data) {
-    return <div className="text-center py-5">No data available</div>;
-  }
-
   return (
     <>
-      <PageTitle subName="XANAVI" title={t('dashboard.title')} />
+      <PageTitle subName="Analytics" title="Dashboard" />
 
-      {/* Total Calls KPI */}
-      <Row className="mb-4">
-        <Col lg={12}>
-          <Card>
-            <CardBody>
-              <div className="d-flex align-items-center">
-                <div className="flex-grow-1">
-                  <h4 className="mb-0">{data.total_calls}</h4>
-                  <p className="text-muted mb-0">{t('dashboard.totalCalls')}</p>
-                </div>
-                <div className="avatar-sm">
-                  <span className="avatar-title bg-primary-subtle text-primary rounded-3">
-                    <i className="bx bx-phone fs-3"></i>
-                  </span>
-                </div>
-              </div>
-            </CardBody>
-          </Card>
-        </Col>
+      {/* Header */}
+      <div style={{
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: '24px'
+      }}>
+        <h4 style={{ margin: 0 }}>
+          Total: {stats?.total_calls || 0} calls
+        </h4>
+
+        <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+          {/* Columns Dropdown */}
+          <Dropdown>
+            <Dropdown.Toggle variant="outline-secondary" size="sm">
+              <IconifyIcon icon="mdi:view-column" width={16} style={{ marginRight: '6px' }} />
+              Columns ({selectedColumns.length})
+            </Dropdown.Toggle>
+            <Dropdown.Menu style={{ maxHeight: '400px', overflowY: 'auto' }}>
+              {columns.map(col => (
+                <Dropdown.Item
+                  key={col.column_name}
+                  as="div"
+                  onClick={() => toggleColumn(col.column_name)}
+                  style={{ cursor: 'pointer' }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <input
+                      type="checkbox"
+                      checked={selectedColumns.includes(col.column_name)}
+                      onChange={() => {}}
+                      style={{ pointerEvents: 'none' }}
+                    />
+                    <span>{col.title}</span>
+                  </div>
+                </Dropdown.Item>
+              ))}
+            </Dropdown.Menu>
+          </Dropdown>
+
+          {/* Date Range */}
+          <Dropdown>
+            <Dropdown.Toggle variant="outline-secondary" size="sm">
+              <IconifyIcon icon="mdi:calendar" width={16} style={{ marginRight: '6px' }} />
+              {dateRange === 'week' ? 'This week' : dateRange === 'month' ? 'This month' : 'All time'}
+            </Dropdown.Toggle>
+            <Dropdown.Menu>
+              <Dropdown.Item onClick={() => setDateRange('week')}>This week</Dropdown.Item>
+              <Dropdown.Item onClick={() => setDateRange('month')}>This month</Dropdown.Item>
+              <Dropdown.Item onClick={() => setDateRange('all')}>All time</Dropdown.Item>
+            </Dropdown.Menu>
+          </Dropdown>
+
+          {/* Export */}
+          <Button variant="primary" size="sm" onClick={exportToCSV}>
+            <IconifyIcon icon="mdi:download" width={16} style={{ marginRight: '6px' }} />
+            Export
+          </Button>
+        </div>
+      </div>
+
+      {/* Number Columns */}
+      {stats?.number_columns?.filter(col => selectedColumns.includes(col.column_name)).map(renderNumberColumn)}
+
+      {/* Boolean & List Columns */}
+      <Row>
+        {stats?.boolean_columns?.filter(col => selectedColumns.includes(col.column_name)).map(renderBooleanColumn)}
+        {stats?.list_columns?.filter(col => selectedColumns.includes(col.column_name)).map(renderListColumn)}
       </Row>
-
-      {/* NUMBER FIELDS */}
-      {data.columns.number && data.columns.number.length > 0 && (
-        <Row className="mb-4">
-          <Col lg={12}>
-            <Card>
-              <CardHeader>
-                <CardTitle as="h5">
-                  {t('dashboard.numberFields') || 'Number Fields'}
-                  <Badge bg="secondary" className="ms-2">{data.columns.number.length}</Badge>
-                </CardTitle>
-              </CardHeader>
-              <CardBody>
-                <Row>
-                  {data.columns.number.map((col) => (
-                    <Col lg={6} key={col.id} className="mb-3">
-                      <Card className="border">
-                        <CardBody>
-                          <h6 className="mb-3">{col.title}</h6>
-                          <p className="text-muted small mb-3">
-                            {col.analyzed_count} / {data.total_calls} calls analyzed
-                          </p>
-                          <div className="d-flex justify-content-between">
-                            <div className="text-center">
-                              <p className="text-muted mb-1">Min</p>
-                              <h5 className="text-primary mb-0">{col.stats.min}</h5>
-                            </div>
-                            <div className="text-center">
-                              <p className="text-muted mb-1">Max</p>
-                              <h5 className="text-success mb-0">{col.stats.max}</h5>
-                            </div>
-                            <div className="text-center">
-                              <p className="text-muted mb-1">Avg</p>
-                              <h5 className="text-info mb-0">{col.stats.avg}</h5>
-                            </div>
-                          </div>
-                        </CardBody>
-                      </Card>
-                    </Col>
-                  ))}
-                </Row>
-              </CardBody>
-            </Card>
-          </Col>
-        </Row>
-      )}
-
-      {/* BOOLEAN FIELDS */}
-      {data.columns.boolean && data.columns.boolean.length > 0 && (
-        <Row className="mb-4">
-          <Col lg={12}>
-            <Card>
-              <CardHeader>
-                <CardTitle as="h5">
-                  {t('dashboard.booleanFields') || 'Boolean Fields'}
-                  <Badge bg="secondary" className="ms-2">{data.columns.boolean.length}</Badge>
-                </CardTitle>
-              </CardHeader>
-              <CardBody>
-                <Row>
-                  {data.columns.boolean.map((col) => (
-                    <Col lg={6} key={col.id} className="mb-4">
-                      <div>
-                        <h6 className="mb-3">{col.title}</h6>
-                        <p className="text-muted small mb-3">
-                          {col.analyzed_count} / {data.total_calls} calls
-                        </p>
-                        <div
-                          className="d-flex align-items-center"
-                          style={{
-                            height: '48px',
-                            borderRadius: '8px',
-                            overflow: 'hidden'
-                          }}
-                        >
-                          {col.stats.distribution.map((item, idx) => (
-                            <div
-                              key={idx}
-                              style={{
-                                width: `${item.percent}%`,
-                                backgroundColor: idx === 0 ? '#10b981' : idx === 1 ? '#f59e0b' : '#ef4444',
-                                height: '100%',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                color: 'white',
-                                fontWeight: '600',
-                                fontSize: '16px'
-                              }}
-                            >
-                              {item.count.toLocaleString()}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    </Col>
-                  ))}
-                </Row>
-              </CardBody>
-            </Card>
-          </Col>
-        </Row>
-      )}
-
-      {/* LIST FIELDS */}
-      {data.columns.list && data.columns.list.length > 0 && (
-        <Row className="mb-4">
-          <Col lg={12}>
-            <Card>
-              <CardHeader>
-                <CardTitle as="h5">
-                  {t('dashboard.listFields') || 'List Fields'}
-                  <Badge bg="secondary" className="ms-2">{data.columns.list.length}</Badge>
-                </CardTitle>
-              </CardHeader>
-              <CardBody>
-                <Row>
-                  {data.columns.list.map((col) => (
-                    <Col lg={6} key={col.id} className="mb-4">
-                      <Card className="border">
-                        <CardBody>
-                          <h6 className="mb-3">{col.title}</h6>
-                          <p className="text-muted small mb-3">
-                            {col.analyzed_count} / {data.total_calls} calls
-                          </p>
-                          <div>
-                            {col.stats.distribution.map((item, idx) => (
-                              <div key={idx} className="mb-3">
-                                <div className="d-flex justify-content-between mb-1">
-                                  <span className="text-muted">{item.value}</span>
-                                  <span className="fw-semibold">{item.count} ({item.percent}%)</span>
-                                </div>
-                                <div className="progress" style={{ height: '24px' }}>
-                                  <div
-                                    className="progress-bar"
-                                    style={{
-                                      width: `${item.percent}%`,
-                                      backgroundColor: idx === 0 ? '#0d6efd' : idx === 1 ? '#6610f2' : idx === 2 ? '#6f42c1' : '#d63384'
-                                    }}
-                                  >
-                                  </div>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </CardBody>
-                      </Card>
-                    </Col>
-                  ))}
-                </Row>
-              </CardBody>
-            </Card>
-          </Col>
-        </Row>
-      )}
-
-      <Footer />
     </>
   );
 };
 
-export default Dashboard;
+export default DashboardPage;

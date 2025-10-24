@@ -290,3 +290,62 @@ class PaginatedQualityAssessmentsResponse(BaseModel):
     page: int
     limit: int
     total_pages: int
+
+
+# ============================================================================
+# Dashboard Analytics
+# ============================================================================
+
+class TrendData(BaseModel):
+    """Trend comparison with previous period"""
+    min: Optional[float] = None
+    max: Optional[float] = None
+    avg: Optional[float] = None
+    std: Optional[float] = None  # Trend for standard deviation
+
+
+class NumberColumnStats(BaseModel):
+    """Statistics for number column"""
+    column_name: str
+    title: str
+    min: float
+    max: float
+    avg: float
+    std: float
+    trends: TrendData
+
+
+class ListOptionStats(BaseModel):
+    """Statistics for single list option"""
+    label: str
+    count: int
+    percentage: float
+    trend: Optional[float] = None
+
+
+class ListColumnStats(BaseModel):
+    """Statistics for list column"""
+    column_name: str
+    title: str
+    options: List[ListOptionStats]
+
+
+class BooleanColumnStats(BaseModel):
+    """Statistics for boolean column"""
+    column_name: str
+    title: str
+    yes_count: int
+    no_count: int
+    yes_percentage: float
+    no_percentage: float
+    yes_trend: Optional[float] = None
+    no_trend: Optional[float] = None
+
+
+class DashboardStatsResponse(BaseModel):
+    """Dashboard statistics response"""
+    total_calls: int
+    date_range: Dict[str, int]  # {start: timestamp, end: timestamp}
+    number_columns: List[NumberColumnStats]
+    boolean_columns: List[BooleanColumnStats]
+    list_columns: List[ListColumnStats]

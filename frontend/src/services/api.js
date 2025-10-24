@@ -17,6 +17,16 @@ export const getDashboard = async (startDate = null, endDate = null) => {
   return response.data;
 };
 
+export const getDashboardStats = async (startDate = null, endDate = null) => {
+  const params = {};
+  if (startDate && endDate) {
+    params.start_date = startDate;
+    params.end_date = endDate;
+  }
+  const response = await httpClient.get('/dashboard/stats', { params });
+  return response.data;
+};
+
 // Calls
 export const getCalls = async (params = {}) => {
   const response = await httpClient.get('/calls', { params });

@@ -25,7 +25,9 @@ from backend.schemas import (
     TimeRange,
     RegisterRequest, RegisterResponse, LoginRequest, LoginResponse, UserResponse,
     OperatorResponse, OperatorAnalytics, OperatorMetric, OperatorsAnalyticsResponse,
-    QualityAssessmentResponse, PaginatedQualityAssessmentsResponse
+    QualityAssessmentResponse, PaginatedQualityAssessmentsResponse,
+    DashboardStatsResponse, NumberColumnStats, BooleanColumnStats, ListColumnStats,
+    TrendData, ListOptionStats
 )
 from backend.database import get_db
 from backend.ai_service import get_ai_service
@@ -401,6 +403,288 @@ async def get_stats(current_user: dict = Depends(get_current_user)):
             weekly_conversion=weekly_conversion,
             monthly_conversion=monthly_conversion,
             conversion_trend=conversion_trend
+        )
+
+
+@app.get("/api/dashboard/stats", response_model=DashboardStatsResponse)
+async def get_dashboard_stats(
+    start_date: Optional[int] = None,
+    end_date: Optional[int] = None,
+    current_user: dict = Depends(get_current_user)
+):
+    """
+    Dashboard analytics with trends
+    Returns statistics for number/boolean/list columns with previous period comparison
+    """
+    user_id = current_user['id']
+
+    # Run in thread pool to avoid blocking
+    loop = asyncio.get_event_loop()
+    return await loop.run_in_executor(
+        executor,
+        _calculate_dashboard_stats,
+        user_id,
+        start_date,
+        end_date
+    )
+
+
+def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date: Optional[int]):
+    """Calculate dashboard statistics with trends"""
+    import math
+    from datetime import datetime, timedelta
+
+    with get_db() as conn:
+        cursor = conn.cursor()
+
+        # Determine date range (default: last 7 days)
+        if not start_date or not end_date:
+            end_dt = datetime.now()
+            start_dt = end_dt - timedelta(days=7)
+            start_date = int(start_dt.timestamp())
+            end_date = int(end_dt.timestamp())
+
+        # Calculate previous period (same duration)
+        period_duration = end_date - start_date
+        prev_start = start_date - period_duration
+        prev_end = start_date
+
+        # Get total calls in current period
+        cursor.execute("""
+            SELECT COUNT(*) FROM calls
+            WHERE user_id = ? AND call_created_at >= ? AND call_created_at <= ?
+        """, (user_id, start_date, end_date))
+        total_calls = cursor.fetchone()[0]
+
+        # Get active columns
+        cursor.execute("""
+            SELECT id, column_name, title, data_type, list_options
+            FROM dynamic_columns
+            WHERE is_active = 1 AND user_id = ?
+            ORDER BY created_at
+        """, (user_id,))
+        columns = cursor.fetchall()
+
+        number_columns = []
+        boolean_columns = []
+        list_columns = []
+
+        for col in columns:
+            col_id, col_name, col_title, col_type, list_options = col
+
+            if col_type == 'number':
+                # Calculate current period stats
+                cursor.execute("""
+                    SELECT
+                        MIN(CAST(value AS REAL)) as min_val,
+                        MAX(CAST(value AS REAL)) as max_val,
+                        AVG(CAST(value AS REAL)) as avg_val,
+                        GROUP_CONCAT(CAST(value AS REAL)) as all_values
+                    FROM dynamic_column_values dcv
+                    JOIN calls c ON dcv.call_id = c.id
+                    WHERE dcv.column_id = ?
+                      AND c.user_id = ?
+                      AND c.call_created_at >= ?
+                      AND c.call_created_at <= ?
+                      AND dcv.value IS NOT NULL
+                      AND dcv.value != ''
+                """, (col_id, user_id, start_date, end_date))
+                current = cursor.fetchone()
+
+                # Calculate previous period stats
+                cursor.execute("""
+                    SELECT
+                        MIN(CAST(value AS REAL)) as min_val,
+                        MAX(CAST(value AS REAL)) as max_val,
+                        AVG(CAST(value AS REAL)) as avg_val,
+                        GROUP_CONCAT(CAST(value AS REAL)) as all_values
+                    FROM dynamic_column_values dcv
+                    JOIN calls c ON dcv.call_id = c.id
+                    WHERE dcv.column_id = ?
+                      AND c.user_id = ?
+                      AND c.call_created_at >= ?
+                      AND c.call_created_at < ?
+                      AND dcv.value IS NOT NULL
+                      AND dcv.value != ''
+                """, (col_id, user_id, prev_start, prev_end))
+                previous = cursor.fetchone()
+
+                if current and current[0] is not None:
+                    # Calculate standard deviation for current period
+                    values = [float(v) for v in current[3].split(',') if v]
+                    if len(values) > 1:
+                        mean = sum(values) / len(values)
+                        variance = sum((x - mean) ** 2 for x in values) / len(values)
+                        std = math.sqrt(variance)
+                    else:
+                        std = 0
+
+                    # Calculate standard deviation for previous period
+                    prev_std = 0
+                    if previous and previous[0] is not None and previous[3]:
+                        prev_values = [float(v) for v in previous[3].split(',') if v]
+                        if len(prev_values) > 1:
+                            prev_mean = sum(prev_values) / len(prev_values)
+                            prev_variance = sum((x - prev_mean) ** 2 for x in prev_values) / len(prev_values)
+                            prev_std = math.sqrt(prev_variance)
+
+                    # Calculate trends
+                    trends = TrendData()
+                    if previous and previous[0] is not None:
+                        if previous[0] != 0:
+                            trends.min = round(((current[0] - previous[0]) / previous[0]) * 100, 1)
+                        if previous[1] != 0:
+                            trends.max = round(((current[1] - previous[1]) / previous[1]) * 100, 1)
+                        if previous[2] != 0:
+                            trends.avg = round(((current[2] - previous[2]) / previous[2]) * 100, 1)
+                        if prev_std != 0:
+                            trends.std = round(((std - prev_std) / prev_std) * 100, 1)
+
+                    number_columns.append(NumberColumnStats(
+                        column_name=col_name,
+                        title=col_title,
+                        min=round(current[0], 2),
+                        max=round(current[1], 2),
+                        avg=round(current[2], 2),
+                        std=round(std, 2),
+                        trends=trends
+                    ))
+
+            elif col_type == 'boolean':
+                # Get current period distribution
+                cursor.execute("""
+                    SELECT value, COUNT(*) as count
+                    FROM dynamic_column_values dcv
+                    JOIN calls c ON dcv.call_id = c.id
+                    WHERE dcv.column_id = ?
+                      AND c.user_id = ?
+                      AND c.call_created_at >= ?
+                      AND c.call_created_at <= ?
+                      AND dcv.value IS NOT NULL
+                      AND dcv.value != ''
+                    GROUP BY value
+                """, (col_id, user_id, start_date, end_date))
+                current_dist = {row[0]: row[1] for row in cursor.fetchall()}
+
+                # Get previous period distribution
+                cursor.execute("""
+                    SELECT value, COUNT(*) as count
+                    FROM dynamic_column_values dcv
+                    JOIN calls c ON dcv.call_id = c.id
+                    WHERE dcv.column_id = ?
+                      AND c.user_id = ?
+                      AND c.call_created_at >= ?
+                      AND c.call_created_at < ?
+                      AND dcv.value IS NOT NULL
+                      AND dcv.value != ''
+                    GROUP BY value
+                """, (col_id, user_id, prev_start, prev_end))
+                prev_dist = {row[0]: row[1] for row in cursor.fetchall()}
+
+                if current_dist:
+                    # Determine yes/no values from list_options or actual values
+                    import json
+                    options = json.loads(list_options) if list_options else []
+                    yes_val = options[0] if len(options) > 0 else list(current_dist.keys())[0]
+                    no_val = options[1] if len(options) > 1 else (list(current_dist.keys())[1] if len(current_dist) > 1 else yes_val)
+
+                    yes_count = current_dist.get(yes_val, 0)
+                    no_count = current_dist.get(no_val, 0)
+                    total = yes_count + no_count
+
+                    yes_pct = round((yes_count / total) * 100, 1) if total > 0 else 0
+                    no_pct = round((no_count / total) * 100, 1) if total > 0 else 0
+
+                    # Calculate trends
+                    yes_trend = None
+                    no_trend = None
+                    if prev_dist:
+                        prev_yes = prev_dist.get(yes_val, 0)
+                        prev_no = prev_dist.get(no_val, 0)
+                        prev_total = prev_yes + prev_no
+
+                        if prev_total > 0:
+                            prev_yes_pct = (prev_yes / prev_total) * 100
+                            prev_no_pct = (prev_no / prev_total) * 100
+                            yes_trend = round(yes_pct - prev_yes_pct, 1)
+                            no_trend = round(no_pct - prev_no_pct, 1)
+
+                    boolean_columns.append(BooleanColumnStats(
+                        column_name=col_name,
+                        title=col_title,
+                        yes_count=yes_count,
+                        no_count=no_count,
+                        yes_percentage=yes_pct,
+                        no_percentage=no_pct,
+                        yes_trend=yes_trend,
+                        no_trend=no_trend
+                    ))
+
+            elif col_type == 'list':
+                # Get current period distribution
+                cursor.execute("""
+                    SELECT value, COUNT(*) as count
+                    FROM dynamic_column_values dcv
+                    JOIN calls c ON dcv.call_id = c.id
+                    WHERE dcv.column_id = ?
+                      AND c.user_id = ?
+                      AND c.call_created_at >= ?
+                      AND c.call_created_at <= ?
+                      AND dcv.value IS NOT NULL
+                      AND dcv.value != ''
+                    GROUP BY value
+                    ORDER BY count DESC
+                """, (col_id, user_id, start_date, end_date))
+                current_dist = {row[0]: row[1] for row in cursor.fetchall()}
+
+                # Get previous period distribution
+                cursor.execute("""
+                    SELECT value, COUNT(*) as count
+                    FROM dynamic_column_values dcv
+                    JOIN calls c ON dcv.call_id = c.id
+                    WHERE dcv.column_id = ?
+                      AND c.user_id = ?
+                      AND c.call_created_at >= ?
+                      AND c.call_created_at < ?
+                      AND dcv.value IS NOT NULL
+                      AND dcv.value != ''
+                    GROUP BY value
+                """, (col_id, user_id, prev_start, prev_end))
+                prev_dist = {row[0]: row[1] for row in cursor.fetchall()}
+
+                if current_dist:
+                    total = sum(current_dist.values())
+                    prev_total = sum(prev_dist.values())
+
+                    options = []
+                    for label, count in current_dist.items():
+                        pct = round((count / total) * 100, 1) if total > 0 else 0
+
+                        # Calculate trend
+                        trend = None
+                        if prev_total > 0 and label in prev_dist:
+                            prev_pct = (prev_dist[label] / prev_total) * 100
+                            trend = round(pct - prev_pct, 1)
+
+                        options.append(ListOptionStats(
+                            label=label,
+                            count=count,
+                            percentage=pct,
+                            trend=trend
+                        ))
+
+                    list_columns.append(ListColumnStats(
+                        column_name=col_name,
+                        title=col_title,
+                        options=options
+                    ))
+
+        return DashboardStatsResponse(
+            total_calls=total_calls,
+            date_range={"start": start_date, "end": end_date},
+            number_columns=number_columns,
+            boolean_columns=boolean_columns,
+            list_columns=list_columns
         )
 
 
