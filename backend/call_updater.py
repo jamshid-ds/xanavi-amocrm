@@ -373,17 +373,21 @@ JSON: {{"trans":"...","{ '","'.join([row[0] for row in columns_data]) }":"..."}}
                 prompt_tokens = len(combined_prompt) // 4  # Rough estimate
 
             # Use inline audio with STRICT JSON mode
+            generation_config = {"temperature": 0}
+
+            # response_mime_type only available in newer versions (0.4.0+)
+            try:
+                generation_config["response_mime_type"] = "application/json"
+            except:
+                pass  # Fallback for older versions
+
             response = model.generate_content([
                 combined_prompt,
                 {
                     "mime_type": "audio/mp3",
                     "data": base64.b64encode(audio_data).decode('utf-8')
                 }
-            ],
-            generation_config={
-                "temperature": 0,
-                "response_mime_type": "application/json",  # Force JSON format
-            })
+            ], generation_config=generation_config)
 
             response_text = response.text.strip()
 
