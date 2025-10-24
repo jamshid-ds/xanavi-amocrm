@@ -145,16 +145,27 @@ IMPORTANT: Return ONLY the extracted value, nothing else. If the information is 
                 return None
 
         elif data_type == "boolean":
-            # Map AI response to first option (yes) or second option (no) from list_options
-            value_lower = value.lower()
+            # Map AI response to boolean value from list_options
+            # STRICT matching to avoid false positives
+            value_clean = value.lower().strip().rstrip('.')
 
-            # Check for "yes" indicators
-            if any(word in value_lower for word in ["да", "yes", "true", "1", "ha"]):
-                # Return first option from list_options (yes/true)
+            # Try exact match with list_options first (case insensitive)
+            if list_options and len(list_options) > 0:
+                for i, option in enumerate(list_options):
+                    if value_clean == option.lower():
+                        return option
+
+            # Common boolean values mapping
+            yes_values = {"да", "yes", "true", "ha", "1", "yes.", "да.", "ha."}
+            no_values = {"нет", "no", "false", "yo'q", "yoq", "0", "no.", "нет.", "yo'q.", "yoq."}
+
+            if value_clean in yes_values:
                 return list_options[0] if list_options and len(list_options) > 0 else "Yes"
-            else:
-                # Return second option from list_options (no/false)
+            elif value_clean in no_values:
                 return list_options[1] if list_options and len(list_options) > 1 else "No"
+
+            # Default to first option (yes) if unclear - assume positive
+            return list_options[0] if list_options and len(list_options) > 0 else "Yes"
 
         elif data_type == "list" and list_options:
             # Find closest match
