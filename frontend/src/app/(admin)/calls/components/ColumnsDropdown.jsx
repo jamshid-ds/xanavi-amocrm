@@ -69,9 +69,10 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
     const { type, column } = activeSubmenu;
     let estimatedHeight = 200; // Default height
 
-    if (type === 'list' && column && column.list_options) {
+    if (type === 'list' && column && (column.actual_values || column.list_options)) {
       // List type: header (80px) + items (60px each) + actions (70px) + padding
-      estimatedHeight = Math.min(600, 80 + (column.list_options.length * 60) + 70 + 40);
+      const options = column.actual_values || column.list_options;
+      estimatedHeight = Math.min(600, 80 + (options.length * 60) + 70 + 40);
     } else if (type === 'boolean') {
       // Boolean type: header (80px) + 2 options (70px each) + actions (70px) + padding
       estimatedHeight = 320;
@@ -360,9 +361,11 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
             ) : (
               <>
                 <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {dataType === 'boolean' && column && column.list_options ?
-                    column.list_options.join(' / ') :
-                   dataType === 'boolean' ? 'yes / no' :
+                  {dataType === 'boolean' && column && column.actual_values ?
+                    column.actual_values.join(' / ') :
+                   dataType === 'list' && column && column.actual_values ?
+                    column.actual_values.slice(0, 3).join(' / ') + (column.actual_values.length > 3 ? '...' : '') :
+                   dataType === 'boolean' ? 'boolean' :
                    dataType === 'date' ? 'dd/mm/yyyy' :
                    dataType === 'list' ? 'list' :
                    dataType === 'number' ? '0000' :
@@ -450,10 +453,10 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
             </div>
           )}
 
-          {type === 'boolean' && column && column.list_options && (
+          {type === 'boolean' && column && column.actual_values && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {/* Display boolean options from dynamic_column_values unique values */}
-              {column.list_options.map((option, index) => {
+              {column.actual_values.map((option, index) => {
                 const isSelected = submenuFilter === option;
                 return (
                   <div
@@ -495,9 +498,9 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
             </div>
           )}
 
-          {type === 'list' && column && column.list_options && (
+          {type === 'list' && column && (column.actual_values || column.list_options) && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              {column.list_options.map((option, index) => {
+              {(column.actual_values || column.list_options).map((option, index) => {
                 const isSelected = submenuListSelection.includes(option);
                 return (
                   <div
