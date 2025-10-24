@@ -145,11 +145,16 @@ IMPORTANT: Return ONLY the extracted value, nothing else. If the information is 
                 return None
 
         elif data_type == "boolean":
+            # Map AI response to first option (yes) or second option (no) from list_options
             value_lower = value.lower()
-            if any(word in value_lower for word in ["да", "yes", "true", "1"]):
-                return "Да"
+
+            # Check for "yes" indicators
+            if any(word in value_lower for word in ["да", "yes", "true", "1", "ha"]):
+                # Return first option from list_options (yes/true)
+                return list_options[0] if list_options and len(list_options) > 0 else "Yes"
             else:
-                return "Нет"
+                # Return second option from list_options (no/false)
+                return list_options[1] if list_options and len(list_options) > 1 else "No"
 
         elif data_type == "list" and list_options:
             # Find closest match

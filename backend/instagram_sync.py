@@ -373,8 +373,19 @@ class InstagramSyncService:
             field_desc = summary_en if summary_en else description[:50]
 
             # Add STRICT format instruction based on data type
-            if data_type == 'boolean':
-                format_hint = " (СТРОГО: да или нет)"
+            if data_type == 'boolean' and list_options:
+                # Use actual list_options from DB for boolean
+                try:
+                    import json
+                    options = json.loads(list_options) if isinstance(list_options, str) else list_options
+                    if options and len(options) > 0:
+                        yes_opt = options[0]
+                        no_opt = options[1] if len(options) > 1 else options[0]
+                        format_hint = f" (СТРОГО: {yes_opt} или {no_opt})"
+                    else:
+                        format_hint = " (СТРОГО: да или нет)"
+                except:
+                    format_hint = " (СТРОГО: да или нет)"
             elif data_type == 'number':
                 format_hint = " (ТОЛЬКО ЧИСЛО)"
             elif data_type == 'list' and list_options:
