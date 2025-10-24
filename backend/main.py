@@ -1477,22 +1477,26 @@ async def get_columns(current_user: dict = Depends(get_current_user)):
                 except:
                     col_dict['list_options'] = None
 
-            # For boolean and list columns, get unique values from dynamic_column_values
-            # This allows dynamic options based on actual data
-            if col_dict.get('data_type') in ['boolean', 'list'] and not col_dict.get('list_options'):
+            # For boolean and list columns, ALWAYS get actual unique values from DB
+            # This is used for filtering and shows what values are actually stored
+            actual_values = None
+            if col_dict.get('data_type') in ['boolean', 'list']:
                 cursor.execute("""
                     SELECT DISTINCT value
                     FROM dynamic_column_values
                     WHERE column_id = ? AND value IS NOT NULL AND value != ''
                     ORDER BY value
                 """, (col_dict['id'],))
-                unique_values = [row[0] for row in cursor.fetchall()]
-                if unique_values:
-                    col_dict['list_options'] = unique_values
+                actual_values = [row[0] for row in cursor.fetchall()]
+
+                # If list_options is empty, use actual_values as fallback
+                if not col_dict.get('list_options') and actual_values:
+                    col_dict['list_options'] = actual_values
 
             result.append(ColumnResponse(
                 **col_dict,
-                analyzed_calls=analyzed_calls
+                analyzed_calls=analyzed_calls,
+                actual_values=actual_values
             ))
 
         return result

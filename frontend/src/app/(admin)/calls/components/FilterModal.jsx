@@ -508,10 +508,10 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
                   overflowY: 'auto',
                   padding: '4px'
                 }}>
-                  {/* Boolean columns - Radio buttons with DB values */}
+                  {/* Boolean columns - Radio buttons with actual DB values */}
                   {columns.filter(col => col.data_type === 'boolean').map(column => {
-                    // Parse list_options from DB (e.g., ["Да", "Нет"] or ["Ha", "Yo'q"])
-                    const boolOptions = column.list_options ? JSON.parse(column.list_options) : ['Yes', 'No'];
+                    // Use actual_values from DB (real values stored in database)
+                    const boolOptions = column.actual_values || column.list_options || ['Yes', 'No'];
                     const yesLabel = boolOptions[0] || 'Yes';
                     const noLabel = boolOptions[1] || 'No';
 
@@ -564,7 +564,8 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
 
                   {/* List columns - Checkboxes for each option */}
                   {columns.filter(col => col.data_type === 'list').map(column => {
-                    const options = column.list_options ? JSON.parse(column.list_options) : [];
+                    // Use actual_values from DB if available, fallback to list_options
+                    const options = column.actual_values || column.list_options || [];
                     return (
                       <div key={column.id} style={{
                         padding: '12px',

@@ -98,6 +98,7 @@ class ColumnResponse(BaseModel):
     summary_uz: Optional[str] = None  # Short 3-4 word description for tooltip (Uzbek)
     data_type: str
     list_options: Optional[List[str]] = None
+    actual_values: Optional[List[str]] = None  # Actual unique values from DB (for boolean/list filters)
     is_active: bool
     created_at: str
     amocrm_field_id: Optional[int] = None  # AmoCRM custom field ID
