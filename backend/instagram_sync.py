@@ -347,7 +347,7 @@ class InstagramSyncService:
         with get_db() as conn:
             cursor = conn.cursor()
             cursor.execute("""
-                SELECT column_name, description, data_type, list_options, summary
+                SELECT column_name, description, data_type, list_options, summary_en, summary_ru, summary_uz
                 FROM dynamic_columns
                 WHERE is_active = 1 AND user_id = ?
             """, (self.user_id,))
@@ -360,8 +360,9 @@ class InstagramSyncService:
         # Build field list for AI
         field_list = []
         for row in columns_data:
-            col_name, description, data_type, list_options, summary = row
-            field_desc = summary if summary else description[:50]
+            col_name, description, data_type, list_options, summary_en, summary_ru, summary_uz = row
+            # Use English summary if available, else truncate description
+            field_desc = summary_en if summary_en else description[:50]
             field_list.append(field_desc)
 
         # Ultra-minimal prompt for Gemini 2.5 Flash
@@ -444,6 +445,8 @@ JSON: {{"{ '","'.join([row[0] for row in columns_data]) }":"..."}}
 
         except Exception as e:
             print(f"  ❌ AI analysis error: {e}")
+            import traceback
+            traceback.print_exc()
             return None
 
     def save_analysis_results(self, lead_id: int, column_values: Dict, last_message_id: str,

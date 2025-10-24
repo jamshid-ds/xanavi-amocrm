@@ -316,20 +316,20 @@ class CallUpdater:
             with get_db() as conn:
                 cursor = conn.cursor()
                 cursor.execute("""
-                    SELECT column_name, description, data_type, list_options, summary
+                    SELECT column_name, description, data_type, list_options, summary_en, summary_ru, summary_uz
                     FROM dynamic_columns
                     WHERE is_active = 1 AND user_id = ?
                 """, (self.user_id,))
                 columns_data = cursor.fetchall()
 
-            # Build field list - use summary if available, else truncate description
+            # Build field list - use summary_en if available, else truncate description
             field_list = []
             for row in columns_data:
-                col_name, description, data_type, list_options, summary = row
+                col_name, description, data_type, list_options, summary_en, summary_ru, summary_uz = row
 
-                # Use summary if available, else use first 50 chars of description
-                if summary:
-                    field_desc = summary
+                # Use English summary if available, else use first 50 chars of description
+                if summary_en:
+                    field_desc = summary_en
                 else:
                     field_desc = description[:50] if description else col_name
 
