@@ -329,7 +329,7 @@ class CallUpdater:
                 """, (self.user_id,))
                 columns_data = cursor.fetchall()
 
-            # Build field list - use summary_en if available, else truncate description
+            # Build field list with STRICT format instructions per data type
             field_list = []
             for row in columns_data:
                 col_name, description, data_type, list_options, summary_en, summary_ru, summary_uz = row
@@ -340,7 +340,18 @@ class CallUpdater:
                 else:
                     field_desc = description[:50] if description else col_name
 
-                field_list.append(field_desc)
+                # Add STRICT format instruction based on data type
+                if data_type == 'boolean':
+                    format_hint = " (СТРОГО: да или нет)"
+                elif data_type == 'number':
+                    format_hint = " (ТОЛЬКО ЧИСЛО)"
+                elif data_type == 'list' and list_options:
+                    options = list_options.strip()
+                    format_hint = f" (ВЫБЕРИ ОДНО: {options})"
+                else:
+                    format_hint = ""
+
+                field_list.append(f"{field_desc}{format_hint}")
 
             # ULTRA-MINIMAL PROMPT (TOKEN OPTIMIZED!)
             # No JSON example - model knows format
@@ -359,7 +370,7 @@ class CallUpdater:
 {chr(10).join([f"{i+1}. {f}" for i, f in enumerate(field_list)])}
 
 JSON: {{"trans":"...","{ '","'.join([row[0] for row in columns_data]) }":"..."}}
-Нет инфо="-". Да/Нет."""
+Нет инфо="-"."""
 
             model = genai.GenerativeModel("gemini-2.5-pro")
 

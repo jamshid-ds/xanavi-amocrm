@@ -364,13 +364,26 @@ class InstagramSyncService:
             print("  ℹ️  No active columns")
             return None
 
-        # Build field list for AI
+        # Build field list with STRICT format instructions per data type
         field_list = []
         for row in columns_data:
             col_name, description, data_type, list_options, summary_en, summary_ru, summary_uz = row
+
             # Use English summary if available, else truncate description
             field_desc = summary_en if summary_en else description[:50]
-            field_list.append(field_desc)
+
+            # Add STRICT format instruction based on data type
+            if data_type == 'boolean':
+                format_hint = " (СТРОГО: да или нет)"
+            elif data_type == 'number':
+                format_hint = " (ТОЛЬКО ЧИСЛО)"
+            elif data_type == 'list' and list_options:
+                options = list_options.strip()
+                format_hint = f" (ВЫБЕРИ ОДНО: {options})"
+            else:
+                format_hint = ""
+
+            field_list.append(f"{field_desc}{format_hint}")
 
         # Ultra-minimal prompt for Gemini 2.5 Flash
         prompt = f"""Instagram чат транскрипт:
