@@ -416,7 +416,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
           <div style={{ fontSize: '13px', color: 'rgba(255,255,255,0.5)', display: 'flex', alignItems: 'center', gap: '6px' }}>
             {type === 'text' && <><IconifyIcon icon="mdi:text" width={14} /> Text filter</>}
             {type === 'number' && <><IconifyIcon icon="mdi:numeric" width={14} /> Number filter</>}
-            {type === 'boolean' && <><IconifyIcon icon="mdi:checkbox-marked-circle-outline" width={14} /> Yes/No filter</>}
+            {type === 'boolean' && <><IconifyIcon icon="mdi:checkbox-marked-circle-outline" width={14} /> Boolean filter</>}
             {type === 'list' && <><IconifyIcon icon="mdi:format-list-bulleted" width={14} /> Select option</>}
             {type === 'date' && <><IconifyIcon icon="mdi:calendar" width={14} /> Date filter</>}
           </div>
