@@ -378,7 +378,6 @@ class InstagramSyncService:
             if data_type == 'boolean' and list_options:
                 # Use actual list_options from DB for boolean
                 try:
-                    import json
                     options = json.loads(list_options) if isinstance(list_options, str) else list_options
                     if options and len(options) > 0:
                         yes_opt = options[0]
@@ -523,7 +522,6 @@ class InstagramSyncService:
                     # Extract username from JSON if present
                     if isinstance(author_data, str):
                         try:
-                            import json
                             author_obj = json.loads(author_data)
                             instagram_username = author_obj.get("username", author_data)
                         except:
