@@ -52,7 +52,7 @@ def fetch_amocrm_account_info(access_token: str, subdomain: str) -> Dict:
     import json
 
     # Extract base_domain from JWT
-    base_domain = None
+    base_domain = 'amocrm.ru'  # Default
     try:
         parts = access_token.split('.')
         if len(parts) == 3:
@@ -61,10 +61,12 @@ def fetch_amocrm_account_info(access_token: str, subdomain: str) -> Dict:
             if padding != 4:
                 payload_b64 += '=' * padding
             payload = json.loads(base64.urlsafe_b64decode(payload_b64))
-            base_domain = payload.get('base_domain', 'amocrm.ru')
+            extracted_domain = payload.get('base_domain')
+            if extracted_domain and extracted_domain != 'null' and extracted_domain != 'None':
+                base_domain = extracted_domain
             print(f"🔍 JWT base_domain: {base_domain}")
-    except:
-        base_domain = 'amocrm.ru'  # Default fallback
+    except Exception as e:
+        print(f"⚠️  JWT parse warning: {e}, using default: {base_domain}")
 
     # Build API URL using subdomain parameter
     # Format: https://{subdomain}.{base_domain}/api/v4/account
