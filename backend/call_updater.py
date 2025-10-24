@@ -364,24 +364,26 @@ class CallUpdater:
 
                 field_list.append(f"{field_desc}{format_hint}")
 
-            # ULTRA-MINIMAL PROMPT (TOKEN OPTIMIZED!)
-            # No JSON example - model knows format
-            # Short field list only
-            # WITH TIMESTAMPS for each dialogue line
-            combined_prompt = f"""Транскрибируй телефонный разговор с временными метками в формате:
-Клиент (MM:SS-MM:SS): ...
-Оператор (MM:SS-MM:SS): ...
+            # PROMPT with clear extraction instructions
+            combined_prompt = f"""Проанализируй аудио разговор и выполни 2 задачи:
 
-Для каждой реплики укажи время начала и конца в скобках после роли.
-Например:
-Клиент (00:05-00:12): Здравствуйте, сколько стоит этот товар?
-Оператор (00:12-00:18): Добрый день! Цена 500 тысяч сум.
+ЗАДАЧА 1 - Транскрипция:
+Транскрибируй разговор с временными метками:
+Клиент (MM:SS-MM:SS): текст
+Оператор (MM:SS-MM:SS): текст
 
-Извлеки поля:
+ЗАДАЧА 2 - Извлечение данных:
+Из содержания разговора определи значения полей:
 {chr(10).join([f"{i+1}. {f}" for i, f in enumerate(field_list)])}
 
-JSON: {{"trans":"...","{ '","'.join([row[0] for row in columns_data]) }":"..."}}
-Нет инфо="-"."""
+ВАЖНО:
+- Анализируй ВЕСЬ разговор внимательно
+- Для каждого поля ищи информацию в разговоре
+- Если информации нет - пиши "-"
+- Строго следуй указанным форматам (СТРОГО, ТОЛЬКО, ВЫБЕРИ ОДНО)
+
+Ответ в JSON:
+{{"trans":"полная транскрипция с метками","{ '","'.join([row[0] for row in columns_data]) }":"значение"}}"""
 
             model = genai.GenerativeModel("gemini-2.5-pro")
 

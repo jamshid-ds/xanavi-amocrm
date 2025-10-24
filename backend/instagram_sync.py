@@ -396,15 +396,24 @@ class InstagramSyncService:
 
             field_list.append(f"{field_desc}{format_hint}")
 
-        # Ultra-minimal prompt for Gemini 2.5 Flash
-        prompt = f"""Instagram чат транскрипт:
+        # Clear prompt with extraction instructions
+        prompt = f"""Проанализируй Instagram переписку и извлеки данные:
+
+ЧАТ:
 {transcript}
 
-Извлеки поля:
+ЗАДАЧА - Извлечение данных:
+Из содержания переписки определи значения полей:
 {chr(10).join([f"{i+1}. {f}" for i, f in enumerate(field_list)])}
 
-JSON: {{"{ '","'.join([row[0] for row in columns_data]) }":"..."}}
-Нет инфо="-"."""
+ВАЖНО:
+- Анализируй ВСЮ переписку внимательно
+- Для каждого поля ищи информацию в чате
+- Если информации нет - пиши "-"
+- Строго следуй указанным форматам (СТРОГО, ТОЛЬКО, ВЫБЕРИ ОДНО)
+
+Ответ в JSON:
+{{"{ '","'.join([row[0] for row in columns_data]) }":"значение"}}"""
 
         try:
             model = genai.GenerativeModel("gemini-2.0-flash-exp")  # Fast & cheap
