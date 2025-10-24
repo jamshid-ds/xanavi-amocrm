@@ -1,0 +1,25 @@
+# FastAPI Core
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+python-multipart==0.0.6
+
+# Authentication
+PyJWT==2.8.0
+python-dotenv==1.0.0
+
+# Database
+# SQLite is built-in to Python
+
+# AI/ML
+google-generativeai==0.3.1
+
+# HTTP Client
+requests==2.31.0
+
+# Background Tasks
+APScheduler==3.10.4
+
+# Optional: Production recommendations
+# gunicorn==21.2.0  # For production WSGI
+# sentry-sdk==1.38.0  # Error tracking
+# prometheus-fastapi-instrumentator==6.1.0  # Monitoring

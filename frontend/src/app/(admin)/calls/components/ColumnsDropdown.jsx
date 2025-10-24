@@ -452,6 +452,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
 
           {type === 'boolean' && column && column.list_options && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {/* Display boolean options from dynamic_column_values unique values */}
               {column.list_options.map((option, index) => {
                 const isSelected = submenuFilter === option;
                 return (

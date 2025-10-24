@@ -32,7 +32,7 @@ const SignIn = () => {
                   </div>
                   <form onSubmit={login} className="mt-4" autoComplete="off">
                     <div className="mb-3">
-                      <TextFormInput control={control} name="email" placeholder="Enter your username" className="form-control" label="Username" containerClass="mb-3" />
+                      <TextFormInput control={control} name="username" placeholder="Enter your username" className="form-control" label="Username" containerClass="mb-3" />
                     </div>
                     <div className="mb-3">
                       <Link to="/auth/reset-password" className="float-end text-muted  ms-1">

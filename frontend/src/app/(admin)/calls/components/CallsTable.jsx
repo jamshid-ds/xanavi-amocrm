@@ -214,6 +214,9 @@ const CallsTable = () => {
 
       console.log('📊 Fetching calls with params:', params);
       const data = await getCalls(params);
+      console.log('✅ Calls response:', data);
+      console.log('   data.data:', data.data);
+      console.log('   data.total:', data.total);
       setCalls(data.data);
       setTotalCalls(data.total);
     } catch (error) {
@@ -223,12 +226,10 @@ const CallsTable = () => {
     }
   };
 
-  // Fetch calls when URL params or columns change
+  // Fetch calls when URL params change
   useEffect(() => {
-    if (columns.length > 0) {
-      fetchCalls();
-    }
-  }, [searchParams, columns]);
+    fetchCalls();
+  }, [searchParams]);
 
   // Handle page change
   const handlePageChange = useCallback((newPage) => {
@@ -543,6 +544,7 @@ const CallsTable = () => {
 
     let ws = null;
     let rafId = null;
+    let blobUrl = null;  // Track blob URL for cleanup
 
     const initWavesurfer = async () => {
       setAudioLoading(true);
@@ -582,7 +584,15 @@ const CallsTable = () => {
         // API_BASE_URL already includes /api, so just append the endpoint
         const audioUrl = `${API_BASE_URL}/calls/${modalContent.callId}/audio`;
 
-        console.log('🎵 Loading audio from:', audioUrl);
+        console.log('🎵 Fetching audio from:', audioUrl);
+
+        // Fetch audio with Authorization header
+        const authDataStr = localStorage.getItem('_DARKONE_AUTH_KEY_');
+        const authData = authDataStr ? JSON.parse(authDataStr) : null;
+
+        if (!authData || !authData.token) {
+          throw new Error('No authentication token found');
+        }
 
         // Add timeout for audio loading (30 seconds)
         const loadTimeout = setTimeout(() => {
@@ -595,7 +605,25 @@ const CallsTable = () => {
         }, 30000);
 
         try {
-          await ws.load(audioUrl);
+          // Fetch audio file with Authorization header
+          console.log('🔑 Fetching with token:', authData.token.substring(0, 20) + '...');
+          const response = await fetch(audioUrl, {
+            headers: {
+              'Authorization': `Bearer ${authData.token}`
+            }
+          });
+
+          if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+          }
+
+          // Create blob URL from response
+          const audioBlob = await response.blob();
+          blobUrl = URL.createObjectURL(audioBlob);
+          console.log('✅ Created blob URL:', blobUrl);
+
+          // Load blob URL into WaveSurfer
+          await ws.load(blobUrl);
           clearTimeout(loadTimeout);
           console.log('✅ Audio loaded successfully');
         } catch (error) {
@@ -708,6 +736,11 @@ const CallsTable = () => {
         } catch (error) {
           console.error('Error destroying wavesurfer:', error);
         }
+      }
+      // Revoke blob URL to free memory
+      if (blobUrl) {
+        URL.revokeObjectURL(blobUrl);
+        console.log('🗑️ Revoked blob URL');
       }
       setWavesurfer(null);
       setIsPlaying(false);
@@ -867,7 +900,12 @@ const CallsTable = () => {
 
   // Format calls data for Grid.js
   const gridData = useMemo(() => {
-    return calls.map(formatCallData);
+    console.log('🔄 Computing gridData from calls:', calls);
+    console.log('   columns.length:', columns.length);
+    console.log('   calls.length:', calls.length);
+    const result = calls.map(formatCallData);
+    console.log('   gridData result:', result);
+    return result;
   }, [calls, formatCallData]);
 
   // Memoize grid columns to prevent re-renders
@@ -1073,67 +1111,60 @@ const CallsTable = () => {
           </div>
         </CardHeader>
         <CardBody ref={cardBodyRef}>
+        {console.log('🎨 Render check:', { columnsLength: columns.length, callsLength: calls.length, loadingCalls })}
 
-        {columns.length > 0 ? (
+        {loadingCalls ? (
+          <div className="text-center py-4">
+            <div className="spinner-border text-primary" role="status">
+              <span className="visually-hidden">{t('calls.loading')}</span>
+            </div>
+          </div>
+        ) : calls.length > 0 ? (
           <>
-            {loadingCalls ? (
-              <div className="text-center py-4">
-                <div className="spinner-border text-primary" role="status">
-                  <span className="visually-hidden">{t('calls.loading')}</span>
-                </div>
-              </div>
-            ) : calls.length > 0 ? (
-              <>
-                <div style={{ maxHeight: '600px', overflow: 'auto' }}>
-                  <Grid
-                    key={`${i18n.language}-${columns.length}`}
-                    ref={gridRef}
-                    columns={gridColumns}
-                    data={gridData}
-                    pagination={false}
-                    search={false}
-                    sort={false}
-                    fixedHeader={false}
-                    className={{
-                      table: 'table table-bordered table-hover'
-                    }}
-                  />
-                </div>
+            <div style={{ maxHeight: '600px', overflow: 'auto' }}>
+              <Grid
+                key={`${i18n.language}-${columns.length}`}
+                ref={gridRef}
+                columns={gridColumns}
+                data={gridData}
+                pagination={false}
+                search={false}
+                sort={false}
+                fixedHeader={false}
+                className={{
+                  table: 'table table-bordered table-hover'
+                }}
+              />
+            </div>
 
-                {/* Custom Pagination */}
-                <div className="d-flex justify-content-between align-items-center mt-3">
-                  <div>
-                    {t('common.showing')} {((currentPage - 1) * 50) + 1} {t('common.to')} {Math.min(currentPage * 50, totalCalls)} {t('common.of')} {totalCalls} {t('common.results')}
-                  </div>
-                  <div>
-                    <Button
-                      variant="outline-primary"
-                      size="sm"
-                      className="me-2"
-                      disabled={currentPage === 1}
-                      onClick={() => handlePageChange(currentPage - 1)}
-                    >
-                      {t('common.previous')}
-                    </Button>
-                    <span className="mx-2">
-                      {t('common.page')} {currentPage} {t('common.of')} {Math.ceil(totalCalls / 50)}
-                    </span>
-                    <Button
-                      variant="outline-primary"
-                      size="sm"
-                      disabled={currentPage >= Math.ceil(totalCalls / 50)}
-                      onClick={() => handlePageChange(currentPage + 1)}
-                    >
-                      {t('common.next')}
-                    </Button>
-                  </div>
-                </div>
-              </>
-            ) : (
-              <div className="text-center py-4">
-                <p className="text-muted">{t('calls.noData')}</p>
+            {/* Custom Pagination */}
+            <div className="d-flex justify-content-between align-items-center mt-3">
+              <div>
+                {t('common.showing')} {((currentPage - 1) * 50) + 1} {t('common.to')} {Math.min(currentPage * 50, totalCalls)} {t('common.of')} {totalCalls} {t('common.results')}
               </div>
-            )}
+              <div>
+                <Button
+                  variant="outline-primary"
+                  size="sm"
+                  className="me-2"
+                  disabled={currentPage === 1}
+                  onClick={() => handlePageChange(currentPage - 1)}
+                >
+                  {t('common.previous')}
+                </Button>
+                <span className="mx-2">
+                  {t('common.page')} {currentPage} {t('common.of')} {Math.ceil(totalCalls / 50)}
+                </span>
+                <Button
+                  variant="outline-primary"
+                  size="sm"
+                  disabled={currentPage >= Math.ceil(totalCalls / 50)}
+                  onClick={() => handlePageChange(currentPage + 1)}
+                >
+                  {t('common.next')}
+                </Button>
+              </div>
+            </div>
           </>
         ) : (
           <div className="text-center py-4">

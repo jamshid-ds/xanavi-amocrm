@@ -15,6 +15,7 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
   const [dateMode, setDateMode] = useState('today'); // 'today', 'custom', 'quick_filter'
   const [dateRange, setDateRange] = useState({ start: new Date(), end: new Date() });
   const [columnVisibility, setColumnVisibility] = useState({});
+  const [columnFilters, setColumnFilters] = useState({}); // For boolean/list value filtering
   const [activeAccordion, setActiveAccordion] = useState(null);
 
   // Initialize column visibility from columns prop
@@ -94,7 +95,8 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
     onApplyFilter({
       dateRange: filterKey === 'today' ? null : newDateRange,
       dateMode: filterKey,
-      columnVisibility
+      columnVisibility,
+      columnFilters
     });
   };
 
@@ -115,6 +117,9 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
     });
     setColumnVisibility(resetVisibility);
 
+    // Reset column value filters
+    setColumnFilters({});
+
     // Reset date to today
     setDateMode('today');
     setDateRange({ start: new Date(), end: new Date() });
@@ -124,7 +129,8 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
   const handleApply = () => {
     onApplyFilter({
       dateRange: dateMode === 'today' ? null : dateRange,
-      columnVisibility
+      columnVisibility,
+      columnFilters
     });
     onHide();
   };
@@ -239,7 +245,8 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
                           onApplyFilter({
                             dateRange: newDateRange,
                             dateMode: 'custom',
-                            columnVisibility
+                            columnVisibility,
+                            columnFilters
                           });
                         }}
                         style={{ fontSize: '13px' }}
@@ -263,7 +270,8 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
                           onApplyFilter({
                             dateRange: newDateRange,
                             dateMode: 'custom',
-                            columnVisibility
+                            columnVisibility,
+                            columnFilters
                           });
                         }}
                         style={{ fontSize: '13px' }}
@@ -282,7 +290,8 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
                       onApplyFilter({
                         dateRange: newDateRange,
                         dateMode: 'custom',
-                        columnVisibility
+                        columnVisibility,
+                        columnFilters
                       });
                     }}
                     maxDate={new Date()}
@@ -434,6 +443,178 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
               </div>
             </Accordion.Body>
           </Accordion.Item>
+
+          {/* Value Filters Section - for boolean and list columns */}
+          {columns.filter(col => col.data_type === 'boolean' || col.data_type === 'list').length > 0 && (
+            <Accordion.Item eventKey="2">
+              <Accordion.Header
+                onClick={() => setActiveAccordion(activeAccordion === '2' ? null : '2')}
+                style={{
+                  backgroundColor: '#28a745',
+                  color: 'white',
+                  borderRadius: '0',
+                  padding: '12px 20px',
+                  cursor: 'pointer'
+                }}
+              >
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  width: '100%',
+                  color: 'white'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <IconifyIcon icon="mingcute:filter-line" width={18} height={18} />
+                    <span style={{ fontWeight: '500' }}>Value Filters</span>
+                  </div>
+                  <IconifyIcon
+                    icon={activeAccordion === '2' ? 'mingcute:down-line' : 'mingcute:right-line'}
+                    width={18}
+                    height={18}
+                  />
+                </div>
+              </Accordion.Header>
+              <Accordion.Body style={{ padding: '20px' }}>
+                <div style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginBottom: '16px'
+                }}>
+                  <h6 style={{ margin: 0, fontSize: '14px', fontWeight: '500' }}>
+                    Filter by values
+                  </h6>
+                  <Button
+                    variant="link"
+                    size="sm"
+                    onClick={() => setColumnFilters({})}
+                    style={{
+                      color: '#dc3545',
+                      fontSize: '13px',
+                      textDecoration: 'none',
+                      padding: '0'
+                    }}
+                  >
+                    Clear Value Filters
+                  </Button>
+                </div>
+
+                <div style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '20px',
+                  maxHeight: '400px',
+                  overflowY: 'auto',
+                  padding: '4px'
+                }}>
+                  {/* Boolean columns - Radio buttons */}
+                  {columns.filter(col => col.data_type === 'boolean').map(column => (
+                    <div key={column.id} style={{
+                      padding: '12px',
+                      backgroundColor: '#f8f9fa',
+                      borderRadius: '6px',
+                      border: '1px solid #dee2e6'
+                    }}>
+                      <h6 style={{ fontSize: '14px', marginBottom: '10px', fontWeight: '500' }}>
+                        {column.title}
+                      </h6>
+                      <div style={{ display: 'flex', gap: '16px' }}>
+                        <Form.Check
+                          type="radio"
+                          id={`filter-${column.column_name}-all`}
+                          name={`filter-${column.column_name}`}
+                          label={t('common.all') || 'All'}
+                          checked={!columnFilters[column.column_name]}
+                          onChange={() => {
+                            const newFilters = { ...columnFilters };
+                            delete newFilters[column.column_name];
+                            setColumnFilters(newFilters);
+                          }}
+                          style={{ fontSize: '14px' }}
+                        />
+                        <Form.Check
+                          type="radio"
+                          id={`filter-${column.column_name}-true`}
+                          name={`filter-${column.column_name}`}
+                          label={t('common.yes') || 'Yes'}
+                          checked={columnFilters[column.column_name] === 'true'}
+                          onChange={() => setColumnFilters(prev => ({ ...prev, [column.column_name]: 'true' }))}
+                          style={{ fontSize: '14px' }}
+                        />
+                        <Form.Check
+                          type="radio"
+                          id={`filter-${column.column_name}-false`}
+                          name={`filter-${column.column_name}`}
+                          label={t('common.no') || 'No'}
+                          checked={columnFilters[column.column_name] === 'false'}
+                          onChange={() => setColumnFilters(prev => ({ ...prev, [column.column_name]: 'false' }))}
+                          style={{ fontSize: '14px' }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+
+                  {/* List columns - Checkboxes for each option */}
+                  {columns.filter(col => col.data_type === 'list').map(column => {
+                    const options = column.list_options ? JSON.parse(column.list_options) : [];
+                    return (
+                      <div key={column.id} style={{
+                        padding: '12px',
+                        backgroundColor: '#f8f9fa',
+                        borderRadius: '6px',
+                        border: '1px solid #dee2e6'
+                      }}>
+                        <h6 style={{ fontSize: '14px', marginBottom: '10px', fontWeight: '500' }}>
+                          {column.title}
+                        </h6>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                          <Form.Check
+                            type="checkbox"
+                            id={`filter-${column.column_name}-all`}
+                            label={t('common.all') || 'All'}
+                            checked={!columnFilters[column.column_name]}
+                            onChange={() => {
+                              const newFilters = { ...columnFilters };
+                              delete newFilters[column.column_name];
+                              setColumnFilters(newFilters);
+                            }}
+                            style={{ fontSize: '14px', fontWeight: '500' }}
+                          />
+                          {options.map((option, idx) => (
+                            <Form.Check
+                              key={idx}
+                              type="checkbox"
+                              id={`filter-${column.column_name}-${idx}`}
+                              label={option}
+                              checked={columnFilters[column.column_name]?.includes(option)}
+                              onChange={(e) => {
+                                setColumnFilters(prev => {
+                                  const currentValues = prev[column.column_name] || [];
+                                  if (e.target.checked) {
+                                    return { ...prev, [column.column_name]: [...currentValues, option] };
+                                  } else {
+                                    const newValues = currentValues.filter(v => v !== option);
+                                    if (newValues.length === 0) {
+                                      const newFilters = { ...prev };
+                                      delete newFilters[column.column_name];
+                                      return newFilters;
+                                    }
+                                    return { ...prev, [column.column_name]: newValues };
+                                  }
+                                });
+                              }}
+                              style={{ fontSize: '14px', marginLeft: '16px' }}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </Accordion.Body>
+            </Accordion.Item>
+          )}
         </Accordion>
       </Modal.Body>
 

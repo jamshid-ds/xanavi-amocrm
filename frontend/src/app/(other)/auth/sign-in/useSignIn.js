@@ -17,7 +17,7 @@ const useSignIn = () => {
     showNotification
   } = useNotificationContext();
   const loginFormSchema = yup.object({
-    email: yup.string().required('Please enter your username'),
+    username: yup.string().required('Please enter your username'),
     password: yup.string().required('Please enter your password')
   });
   const {
@@ -26,7 +26,7 @@ const useSignIn = () => {
   } = useForm({
     resolver: yupResolver(loginFormSchema),
     defaultValues: {
-      email: '',
+      username: '',
       password: ''
     }
   });
@@ -35,12 +35,14 @@ const useSignIn = () => {
     if (redirectLink) navigate(redirectLink);else navigate('/');
   };
   const login = handleSubmit(async values => {
+    setLoading(true);
     try {
-      const res = await httpClient.post('/login', values);
+      const res = await httpClient.post('/auth/login', values);
       if (res.data.token) {
         saveSession({
-          ...(res.data ?? {}),
-          token: res.data.token
+          token: res.data.token,
+          user_id: res.data.user_id,
+          username: res.data.username
         });
         redirectUser();
         showNotification({
@@ -50,9 +52,14 @@ const useSignIn = () => {
       }
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e) {
-      if (e.response?.data?.error) {
+      if (e.response?.data?.detail) {
         showNotification({
-          message: e.response?.data?.error,
+          message: e.response?.data?.detail,
+          variant: 'danger'
+        });
+      } else {
+        showNotification({
+          message: 'Login failed. Please check your credentials.',
           variant: 'danger'
         });
       }

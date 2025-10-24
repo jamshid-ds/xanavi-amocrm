@@ -2,13 +2,14 @@
 """
 Instagram Chat Sync Service
 Daily sync: checks Instagram chats and analyzes new messages with Gemini 2.5 Flash
+Multi-user support
 """
 
 import os
 import time
 import json
 import requests
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import List, Dict, Optional
 import google.generativeai as genai
 from dotenv import load_dotenv
@@ -19,17 +20,38 @@ from backend.quality_assessment import get_quality_service
 
 load_dotenv()
 
-AMOCRM_ACCESS_TOKEN = os.getenv("AMOCRM_ACCESS_TOKEN")
-AMOCRM_DOMAIN = os.getenv("AMOCRM_DOMAIN", "xanavi")
 RATE_LIMIT_DELAY = 1.3  # 50 req/min = 1.2s, safety margin
 
 
 class InstagramSyncService:
-    """Sync Instagram chats from AmoCRM and analyze with AI"""
+    """Sync Instagram chats from AmoCRM and analyze with AI - Multi-user support"""
 
-    def __init__(self):
-        self.domain = AMOCRM_DOMAIN
-        self.token = AMOCRM_ACCESS_TOKEN
+    def __init__(self, user_id: int):
+        """
+        Initialize Instagram sync service - Multi-user only
+
+        Args:
+            user_id: User ID (required)
+        """
+        if not user_id:
+            raise ValueError("user_id is required for InstagramSyncService")
+
+        # Fetch user's credentials from DB
+        from backend.auth import get_user_token, get_user_by_id
+        user = get_user_by_id(user_id)
+        if not user:
+            raise ValueError(f"User {user_id} not found")
+
+        self.user_id = user_id
+        self.domain = user.get('amocrm_domain')
+        self.token = get_user_token(user_id)
+
+        if not self.domain:
+            raise ValueError(f"User {user_id} has no AmoCRM domain configured")
+
+        if not self.token:
+            raise ValueError(f"User {user_id} has no AmoCRM token configured")
+
         self.base_url = f"https://{self.domain}.amocrm.ru"
         self.headers = {
             "Authorization": f"Bearer {self.token}",
@@ -105,17 +127,17 @@ class InstagramSyncService:
         return all_chats
 
     def sync_chats_to_db(self, chats: List[Dict]):
-        """Save/update chats in database"""
+        """Save/update chats in database with user_id"""
         print(f"\n💾 Syncing {len(chats)} chats to database...")
 
         with get_db() as conn:
             cursor = conn.cursor()
 
             for chat in chats:
-                # Check if exists
+                # Check if exists for this user
                 cursor.execute(
-                    "SELECT id, last_message_at FROM instagram_chats WHERE lead_id = ?",
-                    (chat["lead_id"],)
+                    "SELECT id, last_message_at FROM instagram_chats WHERE lead_id = ? AND user_id = ?",
+                    (chat["lead_id"], self.user_id)
                 )
                 existing = cursor.fetchone()
 
@@ -124,25 +146,27 @@ class InstagramSyncService:
                     cursor.execute("""
                         UPDATE instagram_chats
                         SET chat_id = ?, contact_name = ?, last_message_at = ?, updated_at = CURRENT_TIMESTAMP
-                        WHERE lead_id = ?
+                        WHERE lead_id = ? AND user_id = ?
                     """, (
                         chat["chat_id"],
                         chat["contact_name"],
                         chat.get("last_message_at"),
-                        chat["lead_id"]
+                        chat["lead_id"],
+                        self.user_id
                     ))
                 else:
-                    # Insert new
+                    # Insert new with user_id
                     cursor.execute("""
                         INSERT INTO instagram_chats
-                        (lead_id, chat_id, contact_id, contact_name, last_message_at)
-                        VALUES (?, ?, ?, ?, ?)
+                        (lead_id, chat_id, contact_id, contact_name, last_message_at, user_id)
+                        VALUES (?, ?, ?, ?, ?, ?)
                     """, (
                         chat["lead_id"],
                         chat["chat_id"],
                         chat.get("contact_id"),
                         chat["contact_name"],
                         chat.get("last_message_at"),
+                        self.user_id
                     ))
 
             conn.commit()
@@ -323,10 +347,10 @@ class InstagramSyncService:
         with get_db() as conn:
             cursor = conn.cursor()
             cursor.execute("""
-                SELECT column_name, description, data_type, list_options, short_description
+                SELECT column_name, description, data_type, list_options, summary
                 FROM dynamic_columns
-                WHERE is_active = 1
-            """)
+                WHERE is_active = 1 AND user_id = ?
+            """, (self.user_id,))
             columns_data = cursor.fetchall()
 
         if not columns_data:
@@ -336,8 +360,8 @@ class InstagramSyncService:
         # Build field list for AI
         field_list = []
         for row in columns_data:
-            col_name, description, data_type, list_options, short_desc = row
-            field_desc = short_desc if short_desc else description[:50]
+            col_name, description, data_type, list_options, summary = row
+            field_desc = summary if summary else description[:50]
             field_list.append(field_desc)
 
         # Ultra-minimal prompt for Gemini 2.5 Flash
@@ -430,8 +454,8 @@ JSON: {{"{ '","'.join([row[0] for row in columns_data]) }":"..."}}
         with get_db() as conn:
             cursor = conn.cursor()
 
-            # Get column IDs
-            cursor.execute("SELECT id, column_name FROM dynamic_columns WHERE is_active = 1")
+            # Get column IDs for this user
+            cursor.execute("SELECT id, column_name FROM dynamic_columns WHERE is_active = 1 AND user_id = ?", (self.user_id,))
             column_id_map = {row[1]: row[0] for row in cursor.fetchall()}
 
             # 1. Build transcript from messages (include voice markers)
@@ -467,11 +491,11 @@ JSON: {{"{ '","'.join([row[0] for row in columns_data]) }":"..."}}
             if not instagram_username:
                 instagram_username = chat_info.get("contact_name", "Unknown")
 
-            # 2. Check if Instagram chat already exists in calls
+            # 2. Check if Instagram chat already exists in calls for this user
             cursor.execute("""
                 SELECT id, call_created_at FROM calls
-                WHERE amocrm_lead_id = ? AND source_type = 'instagram'
-            """, (str(lead_id),))
+                WHERE amocrm_lead_id = ? AND source_type = 'instagram' AND user_id = ?
+            """, (str(lead_id), self.user_id))
 
             existing = cursor.fetchone()
 
@@ -486,7 +510,7 @@ JSON: {{"{ '","'.join([row[0] for row in columns_data]) }":"..."}}
                     WHERE id = ?
                 """, (transcript, instagram_username, message_timestamp, message_timestamp, call_id))
             else:
-                # Insert new record - use message timestamp, not current time
+                # Insert new record with user_id - use message timestamp, not current time
                 message_timestamp = messages[-1]["timestamp"] if messages else int(time.time())
                 cursor.execute("""
                     INSERT INTO calls (
@@ -495,14 +519,16 @@ JSON: {{"{ '","'.join([row[0] for row in columns_data]) }":"..."}}
                         call_created_at,
                         transcription,
                         phone_number,
-                        source_type
-                    ) VALUES (?, ?, ?, ?, ?, 'instagram')
+                        source_type,
+                        user_id
+                    ) VALUES (?, ?, ?, ?, ?, 'instagram', ?)
                 """, (
                     str(lead_id),
                     message_timestamp,
                     message_timestamp,
                     transcript,
-                    instagram_username
+                    instagram_username,
+                    self.user_id
                 ))
                 call_id = cursor.lastrowid
 
@@ -591,10 +617,59 @@ JSON: {{"{ '","'.join([row[0] for row in columns_data]) }":"..."}}
             print(f"  ⚠️  AI analysis failed, saving chat without extracted fields")
             self.save_analysis_results(lead_id, {}, latest_msg_id, messages, chat_db_row)
 
+    async def sync_for_user(self):
+        """
+        Initial sync for new user - fetch and process last week's Instagram messages
+        Called once during registration
+        """
+        print(f"\n{'='*60}")
+        print(f"📱 Syncing last week's Instagram messages for user {self.user_id}")
+        print(f"{'='*60}\n")
+
+        try:
+            # Step 1: Get all chats from inbox API
+            chats = self.get_inbox_chats()
+            if not chats:
+                print("📭 No Instagram chats found")
+                return
+
+            # Step 2: Sync to database
+            self.sync_chats_to_db(chats)
+
+            # Step 3: Filter chats from last week
+            one_week_ago = int((datetime.now() - timedelta(days=7)).timestamp())
+            recent_chats = [
+                chat for chat in chats
+                if chat.get("last_message_at", 0) >= one_week_ago
+            ]
+
+            print(f"📋 Found {len(recent_chats)} chats from last week")
+
+            if not recent_chats:
+                print("📭 No recent chats to process")
+                return
+
+            # Step 4: Process recent chats (limit to 20 for initial sync)
+            processed = 0
+            for idx, chat in enumerate(recent_chats[:20], 1):
+                print(f"\n[{idx}/{min(len(recent_chats), 20)}]", end=" ")
+                chat["last_analyzed_message_id"] = None  # Force analysis
+                await self.process_chat(chat)
+                processed += 1
+
+            print(f"\n{'='*60}")
+            print(f"✅ Initial Instagram sync completed: {processed} chats processed")
+            print(f"{'='*60}\n")
+
+        except Exception as e:
+            print(f"❌ Error in initial Instagram sync: {e}")
+            import traceback
+            traceback.print_exc()
+
     async def run_daily_sync(self):
         """Main daily sync process (async for voice transcription)"""
         print(f"\n{'='*80}")
-        print(f"🚀 INSTAGRAM DAILY SYNC - {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+        print(f"🚀 INSTAGRAM DAILY SYNC - User {self.user_id} - {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
         print(f"{'='*80}")
 
         # Step 1: Get ACTIVE chats from inbox API (OPTIMIZED - only active chats!)
@@ -606,7 +681,7 @@ JSON: {{"{ '","'.join([row[0] for row in columns_data]) }":"..."}}
         # Step 2: Sync to database
         self.sync_chats_to_db(chats)
 
-        # Step 3: Get last_analyzed_message_id and last_message_at for each chat from database
+        # Step 3: Get last_analyzed_message_id and last_message_at for each chat from database (for this user)
         with get_db() as conn:
             cursor = conn.cursor()
             chat_analysis_status = {}
@@ -614,8 +689,8 @@ JSON: {{"{ '","'.join([row[0] for row in columns_data]) }":"..."}}
                 cursor.execute("""
                     SELECT last_analyzed_message_id, last_message_at
                     FROM instagram_chats
-                    WHERE lead_id = ?
-                """, (chat["lead_id"],))
+                    WHERE lead_id = ? AND user_id = ?
+                """, (chat["lead_id"], self.user_id))
                 result = cursor.fetchone()
                 if result:
                     chat_analysis_status[chat["lead_id"]] = {
@@ -666,20 +741,28 @@ JSON: {{"{ '","'.join([row[0] for row in columns_data]) }":"..."}}
         print(f"{'='*80}\n")
 
 
-# Global instance
-_instagram_sync = None
+def get_instagram_sync(user_id: int) -> InstagramSyncService:
+    """
+    Get Instagram sync instance for user
 
+    Args:
+        user_id: User ID (required)
 
-def get_instagram_sync() -> InstagramSyncService:
-    """Get global sync instance"""
-    global _instagram_sync
-    if _instagram_sync is None:
-        _instagram_sync = InstagramSyncService()
-    return _instagram_sync
+    Returns:
+        InstagramSyncService instance
+    """
+    return InstagramSyncService(user_id=user_id)
 
 
 if __name__ == "__main__":
-    # Run sync (async)
+    # Run sync (async) - Multi-user support
     import asyncio
-    sync = InstagramSyncService()
+    import sys
+
+    if len(sys.argv) < 2:
+        print("Usage: python3 instagram_sync.py <user_id>")
+        sys.exit(1)
+
+    user_id = int(sys.argv[1])
+    sync = InstagramSyncService(user_id=user_id)
     asyncio.run(sync.run_daily_sync())

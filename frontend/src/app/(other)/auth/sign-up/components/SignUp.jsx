@@ -2,11 +2,11 @@ import { useEffect } from 'react';
 import DarkLogo from '@/assets/images/logo-dark.png';
 import LightLogo from '@/assets/images/logo-light.png';
 import TextFormInput from '@/components/from/TextFormInput';
-import { yupResolver } from '@hookform/resolvers/yup';
-import { useForm } from 'react-hook-form';
-import * as yup from 'yup';
-import { Card, CardBody, Col, Row } from 'react-bootstrap';
+import PasswordFormInput from '@/components/from/PasswordFormInput';
+import { Card, CardBody, Col, Row, Form } from 'react-bootstrap';
 import { Link } from 'react-router-dom';
+import useSignUp from '../useSignUp';
+
 const SignUp = () => {
   useEffect(() => {
     document.body.classList.add('authentication-bg');
@@ -14,17 +14,8 @@ const SignUp = () => {
       document.body.classList.remove('authentication-bg');
     };
   }, []);
-  const messageSchema = yup.object({
-    name: yup.string().required('Please enter Name'),
-    email: yup.string().email().required('Please enter Email'),
-    password: yup.string().required('Please enter password')
-  });
-  const {
-    handleSubmit,
-    control
-  } = useForm({
-    resolver: yupResolver(messageSchema)
-  });
+
+  const { loading, register, control } = useSignUp();
   return <>
       <div className="">
         <div className="account-pages py-5">
@@ -34,38 +25,32 @@ const SignUp = () => {
                 <Card className=" border-0 shadow-lg">
                   <CardBody className=" p-5">
                     <div className="text-center">
-                      <div className="mx-auto mb-4 text-center auth-logo">
-                        <Link to="/dashboards" className="logo-dark">
-                          <img src={DarkLogo} height={32} alt="logo dark" />
-                        </Link>
-                        <Link to="/" className="logo-light">
-                          <img src={LightLogo} height={28} alt="logo light" />
-                        </Link>
-                      </div>
-                      <h4 className="fw-bold text-dark mb-2">Sign Up</h4>
-                      <p className="text-muted">New to our platform? Sign up now! It only takes a minute.</p>
+                      <h2 className="fw-bold mb-4" style={{ fontSize: '2.5rem', color: '#6366f1' }}>Xanavi AI</h2>
+                      <h4 className="fw-bold text-dark mb-2">Create Account</h4>
+                      <p className="text-muted">Sign up to start analyzing your calls</p>
                     </div>
-                    <form onSubmit={handleSubmit(() => {})} className="mt-4">
+                    <form onSubmit={register} className="mt-4">
                       <div className="mb-3">
-                        <TextFormInput control={control} name="name" placeholder="Enter your Name" className="form-control" label="Name" />
+                        <TextFormInput control={control} name="username" placeholder="Choose a username" className="form-control" label="Username" containerClass="mb-3" />
+                        <Form.Text className="text-muted">At least 3 characters</Form.Text>
                       </div>
                       <div className="mb-3">
-                        <TextFormInput control={control} name="email" placeholder="Enter your email" className="form-control" label="Email" />
+                        <PasswordFormInput control={control} name="password" placeholder="Choose a password" className="form-control" label="Password" containerClass="mb-3" />
+                        <Form.Text className="text-muted">At least 6 characters</Form.Text>
                       </div>
                       <div className="mb-3">
-                        <TextFormInput control={control} name="password" placeholder="Enter your password" className="form-control" label="Password" />
+                        <PasswordFormInput control={control} name="confirmPassword" placeholder="Re-enter password" className="form-control" label="Confirm Password" containerClass="mb-3" />
                       </div>
                       <div className="mb-3">
-                        <div className="form-check">
-                          <input type="checkbox" className="form-check-input" id="checkbox-signin" />
-                          <label className="form-check-label" htmlFor="checkbox-signin">
-                            I accept Terms and Condition
-                          </label>
-                        </div>
+                        <Form.Group>
+                          <Form.Label>AmoCRM Access Token</Form.Label>
+                          <TextFormInput control={control} name="amocrm_token" placeholder="Paste your AmoCRM long-term access token" className="form-control" containerClass="mb-0" />
+                          <Form.Text className="text-muted">Get this from your AmoCRM integration settings</Form.Text>
+                        </Form.Group>
                       </div>
                       <div className="mb-1 text-center d-grid">
-                        <button className="btn btn-dark btn-lg fw-medium" type="submit">
-                          Sign Up
+                        <button disabled={loading} className="btn btn-dark btn-lg fw-medium" type="submit">
+                          {loading ? 'Creating Account...' : 'Create Account'}
                         </button>
                       </div>
                     </form>

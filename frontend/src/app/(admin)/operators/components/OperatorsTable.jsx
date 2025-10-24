@@ -93,7 +93,9 @@ const OperatorsTable = () => {
       console.log('📊 Fetching operators analytics with params:', params);
       const data = await getOperatorsAnalytics(params);
       console.log('📊 Received operators data:', data);
-      setOperatorsData(data.operators);
+      console.log('   data.operators:', data.operators);
+      console.log('   data.operators.length:', data.operators?.length);
+      setOperatorsData(data.operators || []);
     } catch (error) {
       console.error('Error fetching operators analytics:', error);
     } finally {
@@ -423,8 +425,13 @@ const OperatorsTable = () => {
 
   // Format operators data for Grid.js
   const gridData = useMemo(() => {
-    return filteredOperators.map(formatOperatorData);
-  }, [filteredOperators, formatOperatorData]);
+    console.log('🔄 Computing gridData from operators:', filteredOperators);
+    console.log('   operatorsData.length:', operatorsData.length);
+    console.log('   filteredOperators.length:', filteredOperators.length);
+    const result = filteredOperators.map(formatOperatorData);
+    console.log('   gridData result:', result);
+    return result;
+  }, [filteredOperators, formatOperatorData, operatorsData]);
 
   // Memoize grid columns to prevent re-renders
   const gridColumns = useMemo(() => getGridColumns(), [getGridColumns]);
@@ -595,6 +602,7 @@ const OperatorsTable = () => {
           </div>
         </CardHeader>
         <CardBody ref={cardBodyRef}>
+          {console.log('🎨 Operators render check:', { operatorsDataLength: operatorsData.length, gridDataLength: gridData.length, gridColumnsLength: gridColumns.length })}
           {operatorsData.length > 0 ? (
             <Grid
               key={`${i18n.language}-${operatorsData.length}-${hiddenColumns}`}

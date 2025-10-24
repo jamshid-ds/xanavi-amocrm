@@ -1,7 +1,8 @@
-import { deleteCookie, getCookie, hasCookie, setCookie } from 'cookies-next';
 import { createContext, useContext, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+
 const AuthContext = createContext(undefined);
+
 export function useAuthContext() {
   const context = useContext(AuthContext);
   if (context === undefined) {
@@ -9,31 +10,46 @@ export function useAuthContext() {
   }
   return context;
 }
+
 const authSessionKey = '_DARKONE_AUTH_KEY_';
-export function AuthProvider({
-  children
-}) {
+
+export function AuthProvider({ children }) {
   const navigate = useNavigate();
+
   const getSession = () => {
-    const fetchedCookie = getCookie(authSessionKey)?.toString();
-    if (!fetchedCookie) return;else return JSON.parse(fetchedCookie);
+    try {
+      const stored = localStorage.getItem(authSessionKey);
+      if (!stored) return null;
+      return JSON.parse(stored);
+    } catch (e) {
+      console.error('Failed to parse session:', e);
+      return null;
+    }
   };
+
   const [user, setUser] = useState(getSession());
-  const saveSession = user => {
-    setCookie(authSessionKey, JSON.stringify(user));
-    setUser(user);
+
+  const saveSession = (userData) => {
+    console.log('💾 Saving session to localStorage:', userData);
+    localStorage.setItem(authSessionKey, JSON.stringify(userData));
+    setUser(userData);
   };
+
   const removeSession = () => {
-    deleteCookie(authSessionKey);
+    console.log('🗑️ Removing session from localStorage');
+    localStorage.removeItem(authSessionKey);
     setUser(undefined);
     navigate('/auth/sign-in');
   };
-  return <AuthContext.Provider value={{
-    user,
-    isAuthenticated: hasCookie(authSessionKey),
-    saveSession,
-    removeSession
-  }}>
+
+  return (
+    <AuthContext.Provider value={{
+      user,
+      isAuthenticated: !!user,
+      saveSession,
+      removeSession
+    }}>
       {children}
-    </AuthContext.Provider>;
+    </AuthContext.Provider>
+  );
 }

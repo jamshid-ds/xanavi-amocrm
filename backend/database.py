@@ -30,6 +30,22 @@ def init_database():
     with get_db() as conn:
         cursor = conn.cursor()
 
+        # 0. Users table - Multi-user authentication
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT UNIQUE NOT NULL,
+                password_hash TEXT NOT NULL,
+                amocrm_token TEXT NOT NULL,
+                amocrm_domain TEXT NOT NULL,
+                amocrm_account_id INTEGER,
+                amocrm_user_id INTEGER,
+                last_login INTEGER,
+                is_active INTEGER DEFAULT 1,
+                created_at INTEGER DEFAULT (strftime('%s', 'now'))
+            )
+        """)
+
         # 1. Calls table - FAQAT STATIK FIELDLAR (minimal structure)
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS calls (
@@ -47,11 +63,19 @@ def init_database():
 
                 -- Operator (responsible user from AmoCRM)
                 responsible_user_id INTEGER,
+                operator_name TEXT,  -- Cached operator name from AmoCRM
+
+                -- Token count for transcription
+                token_count INTEGER,
 
                 -- Source type: 'call' or 'instagram'
                 source_type TEXT DEFAULT 'call',
 
-                UNIQUE(amocrm_lead_id, call_created_at)
+                -- Multi-user support
+                user_id INTEGER NOT NULL,
+
+                FOREIGN KEY (user_id) REFERENCES users(id),
+                UNIQUE(amocrm_lead_id, call_created_at, user_id)
             )
         """)
 
@@ -59,15 +83,21 @@ def init_database():
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS dynamic_columns (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                column_name TEXT UNIQUE NOT NULL,
+                column_name TEXT NOT NULL,
                 title TEXT NOT NULL,
                 description TEXT NOT NULL,
                 summary TEXT,              -- Short 3-4 word description for tooltip
+                summary_en TEXT,           -- English summary
+                summary_ru TEXT,           -- Russian summary
+                summary_uz TEXT,           -- Uzbek summary
                 data_type TEXT NOT NULL,  -- text, number, boolean, list, date
                 list_options TEXT,        -- JSON array for list type
                 is_active BOOLEAN DEFAULT 0,
                 amocrm_field_id INTEGER,  -- AmoCRM custom field ID
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                user_id INTEGER NOT NULL,  -- Multi-user support
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(id),
+                UNIQUE(column_name, user_id)  -- Each user can have columns with same name
             )
         """)
 
@@ -118,9 +148,14 @@ def init_database():
                 last_analyzed_message_id TEXT,
                 analyzed_at INTEGER,
 
+                -- Multi-user support
+                user_id INTEGER NOT NULL,
+
                 -- Metadata
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+                FOREIGN KEY (user_id) REFERENCES users(id)
             )
         """)
 

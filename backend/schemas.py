@@ -93,7 +93,6 @@ class ColumnResponse(BaseModel):
     column_name: str
     title: str
     description: str
-    summary: Optional[str] = None  # Deprecated - use summary_en/ru/uz instead
     summary_en: Optional[str] = None  # Short 3-4 word description for tooltip (English)
     summary_ru: Optional[str] = None  # Short 3-4 word description for tooltip (Russian)
     summary_uz: Optional[str] = None  # Short 3-4 word description for tooltip (Uzbek)
@@ -184,17 +183,38 @@ class StatsResponse(BaseModel):
 # Authentication
 # ============================================================================
 
+class RegisterRequest(BaseModel):
+    """User registration"""
+    username: str
+    password: str
+    amocrm_token: str
+
+
+class RegisterResponse(BaseModel):
+    """Registration response"""
+    user_id: int
+    username: str
+    token: str
+
+
 class LoginRequest(BaseModel):
     """Login request"""
-    email: str
+    username: str
     password: str
 
 
 class LoginResponse(BaseModel):
     """Login response"""
+    user_id: int
+    username: str
     token: str
-    email: str
-    name: str = "Admin User"
+
+
+class UserResponse(BaseModel):
+    """Current user info"""
+    id: int
+    username: str
+    amocrm_domain: Optional[str] = None
 
 
 # ============================================================================
@@ -207,6 +227,7 @@ class OperatorResponse(BaseModel):
     name: str
     email: Optional[str] = None
     lang: Optional[str] = None
+    call_count: Optional[int] = 0
 
 
 class OperatorMetric(BaseModel):

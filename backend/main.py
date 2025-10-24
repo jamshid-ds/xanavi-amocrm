@@ -4,7 +4,7 @@ FastAPI Backend - Call Analysis System
 Single-user version (multi-user qo'shiladi keyinchalik)
 """
 
-from fastapi import FastAPI, HTTPException, BackgroundTasks
+from fastapi import FastAPI, HTTPException, BackgroundTasks, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from typing import List, Optional
@@ -12,6 +12,8 @@ import uuid
 import tempfile
 import requests
 import asyncio
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
 from backend.schemas import (
@@ -21,13 +23,15 @@ from backend.schemas import (
     AnalyzeRequest, AnalyzeResponse,
     TaskResponse, StatsResponse,
     TimeRange,
-    LoginRequest, LoginResponse,
+    RegisterRequest, RegisterResponse, LoginRequest, LoginResponse, UserResponse,
     OperatorResponse, OperatorAnalytics, OperatorMetric, OperatorsAnalyticsResponse,
     QualityAssessmentResponse, PaginatedQualityAssessmentsResponse
 )
 from backend.database import get_db
 from backend.ai_service import get_ai_service
 from backend.instagram_sync import get_instagram_sync
+from backend.dependencies import get_current_user
+from backend.auth import register_user, login_user
 
 import google.generativeai as genai
 import os
@@ -41,6 +45,23 @@ app = FastAPI(
     description="AI-powered call analysis with dynamic columns",
     version="2.0.0"
 )
+
+# CORS middleware - Allow frontend to access API
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",  # Vite dev server
+        "http://localhost:3000",  # Alternative dev server
+        "http://127.0.0.1:5173",
+        "http://127.0.0.1:3000",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Thread pool for blocking operations
+executor = ThreadPoolExecutor(max_workers=10)
 
 # Background scheduler
 scheduler = AsyncIOScheduler()
@@ -60,16 +81,49 @@ app.add_middleware(
 # ============================================================================
 
 async def run_instagram_sync_job():
-    """Background job: Instagram daily sync (00:00) - async for voice transcription"""
+    """Background job: Instagram daily sync (00:00) - async for voice transcription - Multi-user"""
     print(f"\n{'='*80}")
     print(f"🕐 Scheduled Instagram Sync Started - {datetime.now()}")
     print(f"{'='*80}\n")
 
     try:
-        instagram_sync = get_instagram_sync()
-        await instagram_sync.run_daily_sync()
+        # Get all active users
+        with get_db() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT id, username FROM users WHERE is_active = 1")
+            users = cursor.fetchall()
+
+        if not users:
+            print("⚠️  No active users found")
+            return
+
+        print(f"📋 Found {len(users)} active users")
+
+        # Run sync for each user
+        for user in users:
+            user_id = user['id']
+            username = user['username']
+
+            try:
+                print(f"\n{'='*60}")
+                print(f"👤 Syncing for user: {username} (ID: {user_id})")
+                print(f"{'='*60}\n")
+
+                instagram_sync = get_instagram_sync(user_id=user_id)
+                await instagram_sync.run_daily_sync()
+
+            except Exception as e:
+                print(f"❌ Instagram sync failed for user {username}: {e}")
+                import traceback
+                traceback.print_exc()
+                # Continue with next user even if one fails
+
+        print(f"\n{'='*80}")
+        print(f"✅ Instagram sync completed for all users")
+        print(f"{'='*80}\n")
+
     except Exception as e:
-        print(f"❌ Instagram sync failed: {e}")
+        print(f"❌ Instagram sync job failed: {e}")
         import traceback
         traceback.print_exc()
 
@@ -78,20 +132,98 @@ async def run_instagram_sync_job():
 # AUTHENTICATION
 # ============================================================================
 
-@app.post("/api/login", response_model=LoginResponse)
-async def login(request: LoginRequest):
+async def initial_sync_for_new_user(user_id: int, username: str):
     """
-    Simple login endpoint (demo version)
-    Accept any credentials for now
+    Background task: Fetch last week's calls and Instagram messages for new user
     """
-    # Demo credentials - accept anything
-    # TODO: Add proper authentication later
+    try:
+        print(f"\n{'='*80}")
+        print(f"🚀 Initial Sync Started for User: {username} (ID: {user_id})")
+        print(f"{'='*80}\n")
 
-    return LoginResponse(
-        token=f"demo_token_{uuid.uuid4().hex[:16]}",
-        email=request.email,
-        name="Admin User"
-    )
+        # Import here to avoid circular dependency
+        from backend.call_updater import CallUpdater
+        from backend.instagram_sync import get_instagram_sync
+
+        # Fetch last week's calls
+        print("📞 Fetching last week's calls...")
+        call_updater = CallUpdater(user_id=user_id)
+        await call_updater.fetch_last_week_calls()
+
+        # Fetch Instagram messages
+        print("📱 Fetching Instagram messages...")
+        instagram_sync = get_instagram_sync(user_id=user_id)
+        await instagram_sync.sync_for_user()
+
+        print(f"\n{'='*80}")
+        print(f"✅ Initial Sync Completed for User: {username}")
+        print(f"{'='*80}\n")
+
+    except Exception as e:
+        print(f"❌ Initial sync failed for user {username}: {e}")
+        import traceback
+        traceback.print_exc()
+
+
+@app.post("/api/auth/register", response_model=RegisterResponse)
+async def register(request: RegisterRequest):
+    """Register new user with username, password, and AmoCRM token"""
+    try:
+        user_id, jwt_token = register_user(
+            username=request.username,
+            password=request.password,
+            amocrm_token=request.amocrm_token
+        )
+
+        # Start initial sync in SEPARATE THREAD - TRUE NON-BLOCKING!
+        def run_sync():
+            asyncio.run(initial_sync_for_new_user(user_id, request.username))
+
+        sync_thread = threading.Thread(target=run_sync, daemon=True)
+        sync_thread.start()
+
+        # Return response IMMEDIATELY
+        return RegisterResponse(
+            user_id=user_id,
+            username=request.username,
+            token=jwt_token
+        )
+
+    except ValueError as e:
+        print(f"❌ Registration failed: {str(e)}")
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Registration failed: {str(e)}")
+
+
+# REMOVED - /api/sync/progress endpoint
+
+
+@app.post("/api/auth/login", response_model=LoginResponse)
+async def login(request: LoginRequest):
+    """Login with username and password"""
+    try:
+        user, jwt_token = login_user(
+            username=request.username,
+            password=request.password
+        )
+
+        return LoginResponse(
+            user_id=user['id'],
+            username=user['username'],
+            token=jwt_token
+        )
+
+    except ValueError as e:
+        raise HTTPException(status_code=401, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Login failed: {str(e)}")
+
+
+@app.get("/api/auth/me", response_model=UserResponse)
+async def get_me(user: dict = Depends(get_current_user)):
+    """Get current user info"""
+    return UserResponse(**user)
 
 
 # ============================================================================
@@ -99,36 +231,45 @@ async def login(request: LoginRequest):
 # ============================================================================
 
 @app.get("/api/stats", response_model=StatsResponse)
-async def get_stats():
+async def get_stats(current_user: dict = Depends(get_current_user)):
     """
-    Get system statistics
+    Get system statistics for current user
     - Total incoming/outgoing/attended
     - Weekly incoming/outgoing/attended
     """
+    user_id = current_user['id']
+
     with get_db() as conn:
         cursor = conn.cursor()
 
-        # Total calls
-        cursor.execute("SELECT COUNT(*) FROM calls")
+        # Total calls for this user
+        cursor.execute("SELECT COUNT(*) FROM calls WHERE user_id = ?", (user_id,))
         total_calls = cursor.fetchone()[0]
 
-        # Analyzed calls (with at least one dynamic value)
+        # Analyzed calls (with at least one dynamic value) for this user
         cursor.execute("""
-            SELECT COUNT(DISTINCT call_id)
-            FROM dynamic_column_values
-        """)
+            SELECT COUNT(DISTINCT dcv.call_id)
+            FROM dynamic_column_values dcv
+            JOIN calls c ON dcv.call_id = c.id
+            WHERE c.user_id = ?
+        """, (user_id,))
         analyzed_calls = cursor.fetchone()[0]
 
-        # Total columns (all)
-        cursor.execute("SELECT COUNT(*) FROM dynamic_columns")
+        # Total columns for this user (all)
+        cursor.execute("SELECT COUNT(*) FROM dynamic_columns WHERE user_id = ?", (user_id,))
         total_columns = cursor.fetchone()[0]
 
-        # Active columns only
-        cursor.execute("SELECT COUNT(*) FROM dynamic_columns WHERE is_active = 1")
+        # Active columns only for this user
+        cursor.execute("SELECT COUNT(*) FROM dynamic_columns WHERE is_active = 1 AND user_id = ?", (user_id,))
         total_active_columns = cursor.fetchone()[0]
 
-        # Total analyzed values
-        cursor.execute("SELECT COUNT(*) FROM dynamic_column_values")
+        # Total analyzed values for this user
+        cursor.execute("""
+            SELECT COUNT(*)
+            FROM dynamic_column_values dcv
+            JOIN calls c ON dcv.call_id = c.id
+            WHERE c.user_id = ?
+        """, (user_id,))
         total_analyzed_values = cursor.fetchone()[0]
 
         # Weekly calls (Monday to Sunday, 7 days)
@@ -265,35 +406,49 @@ async def get_stats():
 # ============================================================================
 
 @app.get("/api/dashboard")
-async def get_dashboard(start_date: Optional[int] = None, end_date: Optional[int] = None):
+async def get_dashboard(
+    start_date: Optional[int] = None,
+    end_date: Optional[int] = None,
+    current_user: dict = Depends(get_current_user)
+):
     """
     Dynamic dashboard statistics
     Returns aggregated stats for all active columns grouped by data type
     """
+    user_id = current_user['id']
+
+    # Run blocking DB operations in thread pool
+    loop = asyncio.get_event_loop()
+    return await loop.run_in_executor(executor, _get_dashboard_data, user_id, start_date, end_date)
+
+
+def _get_dashboard_data(user_id: int, start_date: Optional[int], end_date: Optional[int]):
+    """Blocking database operations in thread"""
     with get_db() as conn:
         cursor = conn.cursor()
 
-        # Build WHERE clause for date filtering
-        where_clause = ""
-        params = []
-        if start_date and end_date:
-            where_clause = "call_created_at >= ? AND call_created_at <= ?"
-            params = [start_date, end_date]
+        # Build WHERE clause for user and date filtering
+        where_clauses = ["user_id = ?"]
+        params = [user_id]
 
-        # Get total calls
-        if where_clause:
-            cursor.execute(f"SELECT COUNT(*) FROM calls WHERE {where_clause}", params)
-        else:
-            cursor.execute("SELECT COUNT(*) FROM calls")
+        if start_date and end_date:
+            where_clauses.append("call_created_at >= ?")
+            where_clauses.append("call_created_at <= ?")
+            params.extend([start_date, end_date])
+
+        where_clause = " AND ".join(where_clauses)
+
+        # Get total calls for this user
+        cursor.execute(f"SELECT COUNT(*) FROM calls WHERE {where_clause}", params)
         total_calls = cursor.fetchone()[0]
 
-        # Get active columns from DB
+        # Get active columns from DB for this user
         cursor.execute("""
             SELECT id, column_name, title, data_type
             FROM dynamic_columns
-            WHERE is_active = 1
+            WHERE is_active = 1 AND user_id = ?
             ORDER BY created_at
-        """)
+        """, (user_id,))
         active_columns = cursor.fetchall()
 
         # Initialize result
@@ -429,20 +584,51 @@ async def get_dashboard(start_date: Optional[int] = None, end_date: Optional[int
 # ============================================================================
 
 @app.get("/api/operators", response_model=List[OperatorResponse])
-async def get_operators():
+async def get_operators(current_user: dict = Depends(get_current_user)):
     """
-    Get all operators (users) from AmoCRM
+    Get all operators (users) from calls table - unique responsible_user_id values
     """
-    from backend.amocrm_sync import get_amocrm_sync
+    user_id = current_user['id']
 
-    amocrm_sync = get_amocrm_sync()
-    users = amocrm_sync.get_users()
+    with get_db() as conn:
+        cursor = conn.cursor()
 
-    return [OperatorResponse(**user) for user in users]
+        # Get unique operators from calls table with real names
+        cursor.execute("""
+            SELECT
+                responsible_user_id,
+                MAX(operator_name) as operator_name,
+                COUNT(*) as call_count
+            FROM calls
+            WHERE user_id = ? AND responsible_user_id IS NOT NULL
+            GROUP BY responsible_user_id
+            ORDER BY call_count DESC
+        """, (user_id,))
+
+        operators_data = cursor.fetchall()
+
+        operators = []
+        for op in operators_data:
+            operator_id = op[0]
+            operator_name = op[1] or f"Operator {operator_id}"
+            call_count = op[2]
+
+            operators.append({
+                "id": operator_id,
+                "name": operator_name,
+                "call_count": call_count
+            })
+
+        print(f"📋 Found {len(operators)} operators for user {user_id}")
+        return operators
 
 
 @app.get("/api/operators/analytics", response_model=OperatorsAnalyticsResponse)
-async def get_operators_analytics(start_date: Optional[int] = None, end_date: Optional[int] = None):
+async def get_operators_analytics(
+    start_date: Optional[int] = None,
+    end_date: Optional[int] = None,
+    current_user: dict = Depends(get_current_user)
+):
     """
     Get aggregated analytics for all operators
     Dynamically aggregates based on active columns:
@@ -451,38 +637,50 @@ async def get_operators_analytics(start_date: Optional[int] = None, end_date: Op
     - text → top 3 most common values
     - list → flatten, count, top 3
     """
-    from backend.amocrm_sync import get_amocrm_sync
     import json
     from collections import Counter
 
     # Log received parameters for debugging
     print(f"📊 Operators analytics - start_date: {start_date}, end_date: {end_date}")
 
-    # Get operators from AmoCRM
-    amocrm_sync = get_amocrm_sync()
-    operators = amocrm_sync.get_users()
+    user_id = current_user['id']
 
     with get_db() as conn:
         cursor = conn.cursor()
+
+        # Get unique operators from calls table with real names
+        cursor.execute("""
+            SELECT
+                responsible_user_id,
+                MAX(operator_name) as operator_name,
+                COUNT(*) as call_count
+            FROM calls
+            WHERE user_id = ? AND responsible_user_id IS NOT NULL
+            GROUP BY responsible_user_id
+            ORDER BY call_count DESC
+        """, (user_id,))
+
+        operators_data = cursor.fetchall()
+        print(f"📋 Found {len(operators_data)} operators for analytics")
 
         # Get all active columns
         cursor.execute("""
             SELECT id, column_name, title, data_type, summary
             FROM dynamic_columns
-            WHERE is_active = 1
+            WHERE is_active = 1 AND user_id = ?
             ORDER BY created_at
-        """)
+        """, (user_id,))
         active_columns = cursor.fetchall()
 
         result_operators = []
 
-        for operator in operators:
-            operator_id = operator['id']
-            operator_name = operator['name']
+        for op_row in operators_data:
+            operator_id = op_row[0]
+            operator_name = op_row[1] or f"Operator {operator_id}"
 
-            # Build WHERE clause for date filter
-            where_clauses = ["responsible_user_id = ?"]
-            params = [operator_id]
+            # Build WHERE clause for date filter and user isolation
+            where_clauses = ["user_id = ?", "responsible_user_id = ?"]
+            params = [user_id, operator_id]
 
             if start_date is not None and end_date is not None and start_date > 0 and end_date > 0:
                 where_clauses.append("(call_created_at >= ? AND call_created_at <= ?)")
@@ -602,7 +800,8 @@ async def get_calls(
     end_date: Optional[int] = None,
     operator_id: Optional[int] = None,
     source_types: Optional[str] = None,
-    column_filters: Optional[str] = None
+    column_filters: Optional[str] = None,
+    current_user: dict = Depends(get_current_user)
 ):
     """
     Get paginated calls with dynamic columns
@@ -624,9 +823,10 @@ async def get_calls(
     with get_db() as conn:
         cursor = conn.cursor()
 
-        # Build WHERE clause for search, date range, and operator
-        where_clauses = []
-        params = []
+        # Build WHERE clause for user, search, date range, and operator
+        user_id = current_user['id']
+        where_clauses = ["user_id = ?"]
+        params = [user_id]
 
         # Operator filter
         if operator_id is not None:
@@ -678,24 +878,14 @@ async def get_calls(
                     where_clauses.append("transcription LIKE ?")
                     params.append(f"%{filters_dict['transcription']}%")
 
-                # Operator name filter (convert operator name to user ID)
+                # Operator name filter - filter by cached operator name
                 if 'operator_name' in filters_dict and filters_dict['operator_name']:
-                    from backend.amocrm_sync import get_amocrm_sync
-                    amocrm_sync = get_amocrm_sync()
-                    users = amocrm_sync.get_users()
-
-                    # Handle multiple operator names (comma-separated)
-                    operator_names = [name.strip() for name in filters_dict['operator_name'].split(',')]
-                    operator_ids = [user['id'] for user in users if user['name'] in operator_names]
-
-                    if operator_ids:
-                        placeholders = ','.join(['?' for _ in operator_ids])
-                        where_clauses.append(f"responsible_user_id IN ({placeholders})")
-                        params.extend(operator_ids)
+                    where_clauses.append("operator_name = ?")
+                    params.append(filters_dict['operator_name'])
 
                 # Dynamic column filters - need to join with dynamic_column_values table
-                # Get all dynamic column names
-                cursor.execute("SELECT id, column_name, data_type FROM dynamic_columns WHERE is_active = 1")
+                # Get all dynamic column names for this user
+                cursor.execute("SELECT id, column_name, data_type FROM dynamic_columns WHERE is_active = 1 AND user_id = ?", (user_id,))
                 dynamic_columns = {row[1]: (row[0], row[2]) for row in cursor.fetchall()}
 
                 # Check which dynamic columns have filters
@@ -741,10 +931,18 @@ async def get_calls(
                         """)
                         params.extend([col_id, filter_value])
                     elif data_type == 'list':
-                        # List filter - support multiple selections (comma separated)
-                        if ',' in filter_value:
+                        # List filter - support multiple selections (array or comma separated)
+                        # Frontend sends array, convert to list
+                        if isinstance(filter_value, list):
+                            list_values = filter_value
+                        elif ',' in filter_value:
                             # Multiple values - split and create OR conditions
                             list_values = [v.strip() for v in filter_value.split(',')]
+                        else:
+                            # Single value
+                            list_values = [filter_value]
+
+                        if len(list_values) > 1:
                             placeholders = ','.join(['?' for _ in list_values])
                             where_clauses.append(f"""
                                 id IN (
@@ -762,7 +960,7 @@ async def get_calls(
                                     WHERE column_id = ? AND value = ?
                                 )
                             """)
-                            params.extend([col_id, filter_value])
+                            params.extend([col_id, list_values[0]])
                     elif data_type == 'date':
                         # Filter by date value
                         try:
@@ -847,12 +1045,6 @@ async def get_calls(
         calls = cursor.fetchall()
         result = []
 
-        # Get operator names mapping
-        from backend.amocrm_sync import get_amocrm_sync
-        amocrm_sync = get_amocrm_sync()
-        users = amocrm_sync.get_users()
-        operator_names = {user['id']: user['name'] for user in users}
-
         for call in calls:
             call_dict = dict(call)
 
@@ -878,14 +1070,9 @@ async def get_calls(
             dynamic_values = cursor.fetchall()
             dynamic_columns = {row[0]: row[1] for row in dynamic_values}
 
-            # Add operator name
-            operator_name = None
-            if call_dict.get('responsible_user_id'):
-                operator_name = operator_names.get(call_dict['responsible_user_id'])
-
+            # operator_name is already in call_dict from database
             result.append(CallResponse(
                 **call_dict,
-                operator_name=operator_name,
                 dynamic_columns=dynamic_columns
             ))
 
@@ -901,14 +1088,16 @@ async def get_calls(
 
 
 @app.get("/api/calls/{call_id}", response_model=CallResponse)
-async def get_call(call_id: int):
+async def get_call(call_id: int, current_user: dict = Depends(get_current_user)):
     """Get single call with dynamic columns"""
     from datetime import datetime
+
+    user_id = current_user['id']
 
     with get_db() as conn:
         cursor = conn.cursor()
 
-        cursor.execute("SELECT * FROM calls WHERE id = ?", (call_id,))
+        cursor.execute("SELECT * FROM calls WHERE id = ? AND user_id = ?", (call_id, user_id))
         call = cursor.fetchone()
 
         if not call:
@@ -942,16 +1131,22 @@ async def get_call(call_id: int):
 
 
 @app.get("/api/calls/{call_id}/audio")
-async def get_call_audio(call_id: int, background_tasks: BackgroundTasks):
+async def get_call_audio(
+    call_id: int,
+    background_tasks: BackgroundTasks,
+    current_user: dict = Depends(get_current_user)
+):
     """
     Proxy audio from AmoCRM
     Downloads temporarily and deletes after 10 seconds of serving
     Only for phone calls, not Instagram chats
     """
+    user_id = current_user['id']
+
     with get_db() as conn:
         cursor = conn.cursor()
 
-        cursor.execute("SELECT audio_url, source_type FROM calls WHERE id = ?", (call_id,))
+        cursor.execute("SELECT audio_url, source_type FROM calls WHERE id = ? AND user_id = ?", (call_id, user_id))
         result = cursor.fetchone()
 
         if not result:
@@ -1074,7 +1269,8 @@ async def create_call(call: CallCreate, background_tasks: BackgroundTasks):
 async def get_quality_assessments(
     page: int = 1,
     limit: int = 50,
-    operator_id: Optional[int] = None
+    operator_id: Optional[int] = None,
+    current_user: dict = Depends(get_current_user)
 ):
     """
     Get paginated quality assessments for calls
@@ -1090,17 +1286,16 @@ async def get_quality_assessments(
         cursor = conn.cursor()
 
         # Build WHERE clause
-        where_clauses = []
-        params = []
+        user_id = current_user['id']
+        where_clauses = ["c.user_id = ?"]
+        params = [user_id]
 
         # Operator filter
         if operator_id is not None:
             where_clauses.append("c.responsible_user_id = ?")
             params.append(operator_id)
 
-        where_clause = ""
-        if where_clauses:
-            where_clause = "WHERE " + " AND ".join(where_clauses)
+        where_clause = "WHERE " + " AND ".join(where_clauses)
 
         # Get total count
         count_query = f"""
@@ -1247,8 +1442,10 @@ async def get_quality_assessment(call_id: int):
 # ============================================================================
 
 @app.get("/api/columns", response_model=List[ColumnResponse])
-async def get_columns():
+async def get_columns(current_user: dict = Depends(get_current_user)):
     """Get all dynamic columns"""
+    user_id = current_user['id']
+
     with get_db() as conn:
         cursor = conn.cursor()
 
@@ -1277,6 +1474,19 @@ async def get_columns():
                 except:
                     col_dict['list_options'] = None
 
+            # For boolean and list columns, get unique values from dynamic_column_values
+            # This allows dynamic options based on actual data
+            if col_dict.get('data_type') in ['boolean', 'list'] and not col_dict.get('list_options'):
+                cursor.execute("""
+                    SELECT DISTINCT value
+                    FROM dynamic_column_values
+                    WHERE column_id = ? AND value IS NOT NULL AND value != ''
+                    ORDER BY value
+                """, (col_dict['id'],))
+                unique_values = [row[0] for row in cursor.fetchall()]
+                if unique_values:
+                    col_dict['list_options'] = unique_values
+
             result.append(ColumnResponse(
                 **col_dict,
                 analyzed_calls=analyzed_calls
@@ -1286,7 +1496,10 @@ async def get_columns():
 
 
 @app.post("/api/columns", response_model=ColumnResponse, status_code=201)
-async def create_column(column: ColumnCreate):
+async def create_column(
+    column: ColumnCreate,
+    current_user: dict = Depends(get_current_user)
+):
     """
     Create new dynamic column + sync with AmoCRM
     is_active = False (faqat test qilgandan keyin active)
@@ -1312,6 +1525,10 @@ async def create_column(column: ColumnCreate):
         list_options_json = None
         if column.list_options:
             list_options_json = json.dumps(column.list_options)
+        elif column.data_type.value == 'boolean':
+            # For boolean columns, if no list_options provided, use default
+            # Frontend will send these, but fallback just in case
+            list_options_json = json.dumps(["Ha", "Yo'q"])
 
         # Generate 3-4 word summary using Gemini
         summary = None
@@ -1336,8 +1553,9 @@ Examples: "Customer satisfaction level", "Vehicle brand name", "Service completi
             print(f"⚠️  Failed to generate summary: {e}")
             summary = column.title[:50]  # Fallback to title
 
-        # Create field in AmoCRM first
-        amocrm_sync = get_amocrm_sync()
+        # Create field in AmoCRM first using user's token
+        user_id = current_user['id']
+        amocrm_sync = get_amocrm_sync(user_id=user_id)
         amocrm_field_id = amocrm_sync.create_custom_field(
             column_name=column_name,
             title=column.title,
@@ -1395,15 +1613,16 @@ UZ: Qoniqish darajasi"""
             # Keep fallback values
 
         # Insert to local database with amocrm_field_id and multilingual summaries
+        user_id = current_user['id']
         cursor.execute("""
             INSERT INTO dynamic_columns (
                 column_name, title, description, summary, summary_en, summary_ru, summary_uz,
-                data_type, list_options, is_active, amocrm_field_id
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+                data_type, list_options, is_active, amocrm_field_id, user_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
         """, (
             column_name, column.title, column.description, summary,
             summary_en, summary_ru, summary_uz,
-            column.data_type.value, list_options_json, amocrm_field_id
+            column.data_type.value, list_options_json, amocrm_field_id, user_id
         ))
 
         column_id = cursor.lastrowid
@@ -1423,9 +1642,13 @@ UZ: Qoniqish darajasi"""
 
 
 @app.get("/api/columns/{column_id}", response_model=ColumnResponse)
-async def get_column(column_id: int):
-    """Get specific column"""
+async def get_column(
+    column_id: int,
+    current_user: dict = Depends(get_current_user)
+):
+    """Get specific column for current user"""
     import json
+    user_id = current_user['id']
 
     with get_db() as conn:
         cursor = conn.cursor()
@@ -1436,9 +1659,9 @@ async def get_column(column_id: int):
                 COUNT(dcv.id) as analyzed_calls
             FROM dynamic_columns dc
             LEFT JOIN dynamic_column_values dcv ON dc.id = dcv.column_id
-            WHERE dc.id = ?
+            WHERE dc.id = ? AND dc.user_id = ?
             GROUP BY dc.id
-        """, (column_id,))
+        """, (column_id, user_id))
 
         result = cursor.fetchone()
 
@@ -1455,15 +1678,22 @@ async def get_column(column_id: int):
 
 
 @app.patch("/api/columns/{column_id}", response_model=ColumnResponse)
-async def update_column(column_id: int, column_update: ColumnUpdate):
+async def update_column(
+    column_id: int,
+    column_update: ColumnUpdate,
+    current_user: dict = Depends(get_current_user)
+):
     """
     Update column description (faqat description edit qilish mumkin)
+    Only allows updating user's own columns
     """
+    user_id = current_user['id']
+
     with get_db() as conn:
         cursor = conn.cursor()
 
-        # Check exists
-        cursor.execute("SELECT id FROM dynamic_columns WHERE id = ?", (column_id,))
+        # Check exists and belongs to user
+        cursor.execute("SELECT id FROM dynamic_columns WHERE id = ? AND user_id = ?", (column_id, user_id))
         if not cursor.fetchone():
             raise HTTPException(status_code=404, detail="Column not found")
 
@@ -1471,24 +1701,28 @@ async def update_column(column_id: int, column_update: ColumnUpdate):
         cursor.execute("""
             UPDATE dynamic_columns
             SET description = ?
-            WHERE id = ?
-        """, (column_update.description, column_id))
+            WHERE id = ? AND user_id = ?
+        """, (column_update.description, column_id, user_id))
 
         conn.commit()
 
-    return await get_column(column_id)
+    return await get_column(column_id, current_user)
 
 
 @app.delete("/api/columns/{column_id}", status_code=204)
-async def delete_column(column_id: int):
-    """Delete column + sync with AmoCRM (CASCADE delete values ham)"""
+async def delete_column(
+    column_id: int,
+    current_user: dict = Depends(get_current_user)
+):
+    """Delete column + sync with AmoCRM (CASCADE delete values ham). Only allows deleting user's own columns"""
     from backend.amocrm_sync import get_amocrm_sync
+    user_id = current_user['id']
 
     with get_db() as conn:
         cursor = conn.cursor()
 
-        # Get amocrm_field_id before deletion
-        cursor.execute("SELECT amocrm_field_id, title FROM dynamic_columns WHERE id = ?", (column_id,))
+        # Get amocrm_field_id before deletion and verify ownership
+        cursor.execute("SELECT amocrm_field_id, title FROM dynamic_columns WHERE id = ? AND user_id = ?", (column_id, user_id))
         result = cursor.fetchone()
 
         if not result:
@@ -1497,9 +1731,10 @@ async def delete_column(column_id: int):
         amocrm_field_id = result[0]
         title = result[1]
 
-        # Delete from AmoCRM first
+        # Delete from AmoCRM first using user's token
         if amocrm_field_id:
-            amocrm_sync = get_amocrm_sync()
+            user_id = current_user['id']
+            amocrm_sync = get_amocrm_sync(user_id=user_id)
             amocrm_sync.delete_custom_field(amocrm_field_id)
 
         # Delete from local database
@@ -1514,18 +1749,23 @@ async def delete_column(column_id: int):
 # ============================================================================
 
 @app.post("/api/columns/{column_id}/test", response_model=TestResponse)
-async def test_column(column_id: int):
+async def test_column(
+    column_id: int,
+    current_user: dict = Depends(get_current_user)
+):
     """
     Test column on random calls
     Try up to 10 calls, return first 3 successful results
     """
     import json
 
+    user_id = current_user['id']
+
     with get_db() as conn:
         cursor = conn.cursor()
 
-        # Get column
-        cursor.execute("SELECT * FROM dynamic_columns WHERE id = ?", (column_id,))
+        # Get column (verify belongs to user)
+        cursor.execute("SELECT * FROM dynamic_columns WHERE id = ? AND user_id = ?", (column_id, user_id))
         column = cursor.fetchone()
 
         if not column:
@@ -1533,13 +1773,13 @@ async def test_column(column_id: int):
 
         column_dict = dict(column)
 
-        # Get 10 random calls with transcription
+        # Get 10 random calls with transcription for this user
         cursor.execute("""
             SELECT * FROM calls
-            WHERE transcription IS NOT NULL AND transcription != ''
+            WHERE transcription IS NOT NULL AND transcription != '' AND user_id = ?
             ORDER BY RANDOM()
             LIMIT 10
-        """)
+        """, (user_id,))
 
         calls = cursor.fetchall()
 
@@ -1589,17 +1829,20 @@ async def test_column(column_id: int):
 async def analyze_column(
     column_id: int,
     analyze_request: AnalyzeRequest,
-    background_tasks: BackgroundTasks
+    background_tasks: BackgroundTasks,
+    current_user: dict = Depends(get_current_user)
 ):
     """
     Start full analysis for time_range
     Make column active after submit
     """
+    user_id = current_user['id']
+
     with get_db() as conn:
         cursor = conn.cursor()
 
-        # Get column
-        cursor.execute("SELECT * FROM dynamic_columns WHERE id = ?", (column_id,))
+        # Get column (verify belongs to user)
+        cursor.execute("SELECT * FROM dynamic_columns WHERE id = ? AND user_id = ?", (column_id, user_id))
         column = cursor.fetchone()
 
         if not column:
@@ -1609,12 +1852,12 @@ async def analyze_column(
         cursor.execute("""
             UPDATE dynamic_columns
             SET is_active = 1
-            WHERE id = ?
-        """, (column_id,))
+            WHERE id = ? AND user_id = ?
+        """, (column_id, user_id))
 
-        # Get calls in time_range
-        query = "SELECT COUNT(*) FROM calls WHERE transcription IS NOT NULL"
-        params = []
+        # Get calls in time_range for this user
+        query = "SELECT COUNT(*) FROM calls WHERE transcription IS NOT NULL AND user_id = ?"
+        params = [user_id]
 
         time_range = analyze_request.time_range.value
         if time_range != "all":
@@ -1705,11 +1948,19 @@ def auto_analyze_call(call_id: int, transcription: str):
     with get_db() as conn:
         cursor = conn.cursor()
 
-        # Get all active columns
+        # Get user_id from call
+        cursor.execute("SELECT user_id FROM calls WHERE id = ?", (call_id,))
+        call_row = cursor.fetchone()
+        if not call_row:
+            print(f"⚠️  Call {call_id} not found")
+            return
+        user_id = call_row[0]
+
+        # Get all active columns for this user
         cursor.execute("""
             SELECT * FROM dynamic_columns
-            WHERE is_active = 1
-        """)
+            WHERE is_active = 1 AND user_id = ?
+        """, (user_id,))
 
         columns = cursor.fetchall()
 
@@ -1788,14 +2039,15 @@ def sync_call_to_amocrm(call_id: int):
     with get_db() as conn:
         cursor = conn.cursor()
 
-        # Get call's lead_id
-        cursor.execute("SELECT amocrm_lead_id FROM calls WHERE id = ?", (call_id,))
+        # Get call's lead_id and user_id
+        cursor.execute("SELECT amocrm_lead_id, user_id FROM calls WHERE id = ?", (call_id,))
         result = cursor.fetchone()
 
         if not result or not result[0]:
             return  # No lead_id, skip
 
         lead_id = result[0]
+        user_id = result[1]
 
         # Get analyzed values with amocrm_field_id
         cursor.execute("""
@@ -1819,8 +2071,8 @@ def sync_call_to_amocrm(call_id: int):
             for field_id, value in values
         ]
 
-        # Sync to AmoCRM
-        amocrm_sync = get_amocrm_sync()
+        # Sync to AmoCRM using user's token
+        amocrm_sync = get_amocrm_sync(user_id=user_id)
         success = amocrm_sync.update_lead_fields(lead_id, field_values)
 
         if success:
@@ -1901,18 +2153,22 @@ def run_full_analysis(task_id: str, column_id: int, time_range: str):
         conn.commit()
 
         try:
-            # Get column
+            # Get column and user_id
             cursor.execute("SELECT * FROM dynamic_columns WHERE id = ?", (column_id,))
             column = cursor.fetchone()
+            if not column:
+                raise Exception(f"Column {column_id} not found")
+
             col_dict = dict(column)
+            user_id = col_dict['user_id']
 
             list_options = None
             if col_dict.get('list_options'):
                 list_options = json.loads(col_dict['list_options'])
 
-            # Get calls in time_range
-            query = "SELECT * FROM calls WHERE transcription IS NOT NULL"
-            params = []
+            # Get calls in time_range for this user
+            query = "SELECT * FROM calls WHERE transcription IS NOT NULL AND user_id = ?"
+            params = [user_id]
 
             if time_range != "all":
                 cutoff = datetime.now()
@@ -2023,6 +2279,7 @@ def sync_columns_to_amocrm():
     """
     Auto-sync all columns without amocrm_field_id to AmoCRM
     Runs on startup to ensure DB and AmoCRM are in sync
+    Groups by user to use correct tokens
     """
     import json
     from backend.amocrm_sync import get_amocrm_sync
@@ -2030,54 +2287,80 @@ def sync_columns_to_amocrm():
     with get_db() as conn:
         cursor = conn.cursor()
 
-        # Get columns without amocrm_field_id
+        # Get distinct users who have columns without amocrm_field_id
         cursor.execute("""
-            SELECT * FROM dynamic_columns
+            SELECT DISTINCT user_id
+            FROM dynamic_columns
             WHERE amocrm_field_id IS NULL
         """)
 
-        columns_to_sync = cursor.fetchall()
+        user_ids = [row[0] for row in cursor.fetchall()]
 
-        if not columns_to_sync:
+        if not user_ids:
             print("✅ All columns already synced with AmoCRM")
             return
 
-        print(f"🔄 Syncing {len(columns_to_sync)} columns to AmoCRM...")
+        print(f"🔄 Syncing columns for {len(user_ids)} users...")
 
-        amocrm_sync = get_amocrm_sync()
-        synced_count = 0
+        total_synced = 0
 
-        for column in columns_to_sync:
-            col_dict = dict(column)
+        for user_id in user_ids:
+            # Get columns for this user
+            cursor.execute("""
+                SELECT * FROM dynamic_columns
+                WHERE amocrm_field_id IS NULL AND user_id = ?
+            """, (user_id,))
 
-            # Parse list_options
-            list_options = None
-            if col_dict.get('list_options'):
-                try:
-                    list_options = json.loads(col_dict['list_options'])
-                except:
-                    pass
+            columns_to_sync = cursor.fetchall()
 
-            # Create in AmoCRM
-            amocrm_field_id = amocrm_sync.create_custom_field(
-                column_name=col_dict['column_name'],
-                title=col_dict['title'],
-                data_type=col_dict['data_type'],
-                list_options=list_options
-            )
+            if not columns_to_sync:
+                continue
 
-            if amocrm_field_id:
-                # Update database
-                cursor.execute("""
-                    UPDATE dynamic_columns
-                    SET amocrm_field_id = ?
-                    WHERE id = ?
-                """, (amocrm_field_id, col_dict['id']))
+            print(f"  User {user_id}: {len(columns_to_sync)} columns to sync")
 
-                synced_count += 1
-                print(f"  ✅ {col_dict['title']} → AmoCRM field #{amocrm_field_id}")
-            else:
-                print(f"  ❌ Failed to sync: {col_dict['title']}")
+            try:
+                # Get user-specific AmoCRM sync service
+                amocrm_sync = get_amocrm_sync(user_id=user_id)
+            except Exception as e:
+                print(f"  ❌ Failed to get AmoCRM sync for user {user_id}: {e}")
+                continue
+
+            synced_count = 0
+
+            for column in columns_to_sync:
+                col_dict = dict(column)
+
+                # Parse list_options
+                list_options = None
+                if col_dict.get('list_options'):
+                    try:
+                        list_options = json.loads(col_dict['list_options'])
+                    except:
+                        pass
+
+                # Create in AmoCRM
+                amocrm_field_id = amocrm_sync.create_custom_field(
+                    column_name=col_dict['column_name'],
+                    title=col_dict['title'],
+                    data_type=col_dict['data_type'],
+                    list_options=list_options
+                )
+
+                if amocrm_field_id:
+                    # Update database
+                    cursor.execute("""
+                        UPDATE dynamic_columns
+                        SET amocrm_field_id = ?
+                        WHERE id = ?
+                    """, (amocrm_field_id, col_dict['id']))
+
+                    synced_count += 1
+                    print(f"    ✅ {col_dict['title']} → AmoCRM field #{amocrm_field_id}")
+                else:
+                    print(f"    ❌ Failed to sync: {col_dict['title']}")
+
+            print(f"  User {user_id}: Synced {synced_count}/{len(columns_to_sync)} columns")
+            total_synced += synced_count
 
         conn.commit()
         print(f"✅ Synced {synced_count}/{len(columns_to_sync)} columns to AmoCRM")
@@ -2156,13 +2439,13 @@ def sync_calls_to_vector_db():
 
 @app.on_event("startup")
 async def startup_event():
-    """Initialize database and start call updater"""
+    """Initialize database and start multi-user call updater"""
     from backend.database import init_database, migrate_old_data
-    from backend.call_updater import get_updater
+    from backend.call_updater import run_multi_user_updater
     import asyncio
 
     print("=" * 60)
-    print("🚀 Starting Call Analysis API")
+    print("🚀 Starting Call Analysis API - Multi-User")
     print("=" * 60)
 
     init_database()
@@ -2174,13 +2457,14 @@ async def startup_event():
     print("✅ Backend ready!")
     print("=" * 60)
 
-    # Start call updater in background
+    # Start multi-user call updater in SEPARATE THREAD
     try:
-        updater = get_updater()
-        task = asyncio.create_task(updater.run_forever())
-        # Keep reference to task to prevent garbage collection
-        app.state.updater_task = task
-        print("🤖 Call updater started in background")
+        def run_updater():
+            asyncio.run(run_multi_user_updater())
+
+        updater_thread = threading.Thread(target=run_updater, daemon=True)
+        updater_thread.start()
+        print("🤖 Multi-user call updater started in background (thread)")
     except Exception as e:
         print(f"❌ Failed to start call updater: {e}")
         import traceback
@@ -2188,14 +2472,14 @@ async def startup_event():
 
     # Start Instagram daily sync scheduler
     try:
-        # Wrapper to run async job from sync scheduler
+        # Wrapper to run async job from sync scheduler in thread
         def run_instagram_sync_job_wrapper():
-            """Wrapper to run async Instagram sync from scheduler"""
-            try:
-                asyncio.create_task(run_instagram_sync_job())
-            except RuntimeError:
-                # No event loop, create new one
+            """Wrapper to run async Instagram sync from scheduler in thread"""
+            def run_sync():
                 asyncio.run(run_instagram_sync_job())
+
+            sync_thread = threading.Thread(target=run_sync, daemon=True)
+            sync_thread.start()
 
         scheduler.add_job(
             run_instagram_sync_job_wrapper,
@@ -2207,16 +2491,18 @@ async def startup_event():
         scheduler.start()
         print("✅ Instagram scheduler started (daily at 00:00)")
 
-        # Run once immediately on startup for testing
-        async def initial_instagram_sync():
-            """Run Instagram sync once on startup"""
-            await asyncio.sleep(3)  # Wait 3 seconds after startup
+        # Run once immediately on startup for testing (in thread)
+        def initial_instagram_sync():
+            """Run Instagram sync once on startup in thread"""
+            import time
+            time.sleep(3)  # Wait 3 seconds after startup
             try:
-                await run_instagram_sync_job()
+                asyncio.run(run_instagram_sync_job())
             except Exception as e:
                 print(f"❌ Initial Instagram sync failed: {e}")
 
-        asyncio.create_task(initial_instagram_sync())
+        sync_thread = threading.Thread(target=initial_instagram_sync, daemon=True)
+        sync_thread.start()
 
     except Exception as e:
         print(f"❌ Failed to start Instagram scheduler: {e}")

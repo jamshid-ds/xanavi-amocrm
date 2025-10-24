@@ -20,25 +20,77 @@ from backend.quality_assessment import get_quality_service
 
 load_dotenv()
 
-# AmoCRM credentials
-AMOCRM_ACCESS_TOKEN = os.getenv("AMOCRM_ACCESS_TOKEN")
-AMOCRM_DOMAIN = os.getenv("AMOCRM_DOMAIN", "xanavi")
-
 # Update interval: 15 minutes (900 seconds)
 UPDATE_INTERVAL = int(os.getenv("CALL_UPDATER_INTERVAL", "900"))
 
 
 class AmoCRMClient:
-    """AmoCRM API client"""
+    """AmoCRM API client - Multi-user support"""
 
-    def __init__(self):
-        self.domain = AMOCRM_DOMAIN
-        self.token = AMOCRM_ACCESS_TOKEN
+    def __init__(self, user_id: int):
+        """
+        Initialize AmoCRM client - Multi-user only
+
+        Args:
+            user_id: User ID (required)
+        """
+        if not user_id:
+            raise ValueError("user_id is required for AmoCRMClient")
+
+        # Fetch user's credentials from DB
+        from backend.auth import get_user_token, get_user_by_id
+        user = get_user_by_id(user_id)
+        if not user:
+            raise ValueError(f"User {user_id} not found")
+
+        self.user_id = user_id
+        self.domain = user.get('amocrm_domain')
+        self.token = get_user_token(user_id)
+
+        if not self.domain:
+            raise ValueError(f"User {user_id} has no AmoCRM domain configured")
+
+        if not self.token:
+            raise ValueError(f"User {user_id} has no AmoCRM token configured")
+
         self.base_url = f"https://{self.domain}.amocrm.ru/api/v4"
         self.headers = {
             "Authorization": f"Bearer {self.token}",
             "Content-Type": "application/json"
         }
+
+        # Cache for operator names
+        self._operator_names_cache = {}
+
+    def fetch_operator_names(self) -> Dict[int, str]:
+        """
+        Fetch operator names from AmoCRM users
+        Returns: Dict mapping user_id to name
+        """
+        if self._operator_names_cache:
+            return self._operator_names_cache
+
+        try:
+            url = f"{self.base_url}/users"
+            response = requests.get(url, headers=self.headers, timeout=30)
+
+            if response.status_code == 200:
+                data = response.json()
+                users = data.get("_embedded", {}).get("users", [])
+
+                for user in users:
+                    user_id = user.get("id")
+                    name = user.get("name", f"User {user_id}")
+                    self._operator_names_cache[user_id] = name
+
+                print(f"📋 Cached {len(self._operator_names_cache)} operator names")
+                return self._operator_names_cache
+            else:
+                print(f"⚠️  Failed to fetch users: {response.status_code}")
+                return {}
+        except Exception as e:
+            print(f"⚠️  Error fetching operator names: {e}")
+            return {}
 
     def fetch_call_notes(self, limit: int = 100) -> List[Dict[str, Any]]:
         """
@@ -75,9 +127,15 @@ class AmoCRMClient:
         - duration > 12s
         - has audio link
         - entity_id > 0
+        - created in last 24 hours (prevent reprocessing old calls)
         - not yet in database
         """
+        import time
+
         valid_calls = []
+
+        # Only process calls from last 24 hours to prevent old call reprocessing
+        cutoff_timestamp = int(time.time()) - (24 * 60 * 60)
 
         with get_db() as conn:
             cursor = conn.cursor()
@@ -86,6 +144,11 @@ class AmoCRMClient:
                 # Check if it's a call note
                 if note.get("note_type") not in ["call_in", "call_out"]:
                     continue
+
+                # Check if call is recent (last 24 hours) - prevent old calls
+                created_at = note.get("created_at")
+                if not created_at or created_at < cutoff_timestamp:
+                    continue  # Skip old calls or calls without timestamp
 
                 # Check duration
                 duration = note.get("params", {}).get("duration", 0)
@@ -102,13 +165,13 @@ class AmoCRMClient:
                 if entity_id == 0:
                     continue
 
-                # Check if already in database
+                # Check if already in database for THIS user
                 cursor.execute(
-                    "SELECT id FROM calls WHERE amocrm_lead_id = ?",
-                    (str(entity_id),)
+                    "SELECT id FROM calls WHERE amocrm_lead_id = ? AND user_id = ?",
+                    (str(entity_id), self.user_id)
                 )
                 if cursor.fetchone():
-                    continue  # Already processed
+                    continue  # Already processed for this user
 
                 # Valid new call
                 valid_calls.append({
@@ -189,10 +252,21 @@ class CallUpdater:
     """
     Auto-updater for calls
     Runs in background and checks AmoCRM every 15 minutes
+    Multi-user support
     """
 
-    def __init__(self):
-        self.amocrm = AmoCRMClient()
+    def __init__(self, user_id: int):
+        """
+        Initialize CallUpdater - Multi-user only
+
+        Args:
+            user_id: User ID (required)
+        """
+        if not user_id:
+            raise ValueError("user_id is required for CallUpdater")
+
+        self.user_id = user_id
+        self.amocrm = AmoCRMClient(user_id=user_id)
         self.ai_service = get_ai_service()
         self.running = False
         self.total_processed = 0
@@ -242,20 +316,20 @@ class CallUpdater:
             with get_db() as conn:
                 cursor = conn.cursor()
                 cursor.execute("""
-                    SELECT column_name, description, data_type, list_options, short_description
+                    SELECT column_name, description, data_type, list_options, summary
                     FROM dynamic_columns
-                    WHERE is_active = 1
-                """)
+                    WHERE is_active = 1 AND user_id = ?
+                """, (self.user_id,))
                 columns_data = cursor.fetchall()
 
-            # Build field list - use short_description if available, else truncate description
+            # Build field list - use summary if available, else truncate description
             field_list = []
             for row in columns_data:
-                col_name, description, data_type, list_options, short_desc = row
+                col_name, description, data_type, list_options, summary = row
 
-                # Use short_description if available, else use first 50 chars of description
-                if short_desc:
-                    field_desc = short_desc
+                # Use summary if available, else use first 50 chars of description
+                if summary:
+                    field_desc = summary
                 else:
                     field_desc = description[:50] if description else col_name
 
@@ -519,20 +593,45 @@ JSON: {{"trans":"...","{ '","'.join([row[0] for row in columns_data]) }":"..."}}
             with get_db() as conn:
                 cursor = conn.cursor()
 
-                # Save call
+                # Save call - ensure all values are proper types
+                audio_url_str = str(call_data['audio_url']) if call_data.get('audio_url') else None
+                phone_str = str(call_data['phone']) if call_data.get('phone') else None
+
+                created_at_timestamp = int(call_data['created_at']) if call_data.get('created_at') else None
+
+                # Ensure transcription is string or None
+                transcription_str = None
+                if transcription:
+                    if isinstance(transcription, str):
+                        transcription_str = transcription
+                    else:
+                        # If it's dict or other type, convert to string
+                        transcription_str = str(transcription)
+
+                # Get operator name from cache
+                responsible_user_id = call_data.get('responsible_user_id')
+                operator_name = None
+                if responsible_user_id:
+                    operator_names = self.amocrm.fetch_operator_names()
+                    operator_name = operator_names.get(responsible_user_id, f"Operator {responsible_user_id}")
+
                 cursor.execute("""
                     INSERT INTO calls (
-                        amocrm_lead_id, call_created_at, audio_url,
-                        transcription, phone_number, responsible_user_id, token_count
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                        amocrm_lead_id, created_at, call_created_at, audio_url,
+                        transcription, phone_number, responsible_user_id, operator_name,
+                        token_count, user_id
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, (
                     str(call_data['entity_id']),
-                    call_data['created_at'],
-                    call_data['audio_url'],
-                    transcription,
-                    call_data['phone'],
-                    call_data.get('responsible_user_id'),
-                    token_count
+                    created_at_timestamp,
+                    created_at_timestamp,
+                    audio_url_str,
+                    transcription_str,
+                    phone_str,
+                    int(responsible_user_id) if responsible_user_id else None,
+                    operator_name,
+                    token_count,
+                    int(self.user_id)
                 ))
 
                 call_id = cursor.lastrowid
@@ -542,10 +641,10 @@ JSON: {{"trans":"...","{ '","'.join([row[0] for row in columns_data]) }":"..."}}
 
                 # Save column values (if any)
                 if column_values:
-                    # Get column IDs
+                    # Get column IDs for this user
                     cursor.execute("""
-                        SELECT id, column_name FROM dynamic_columns WHERE is_active = 1
-                    """)
+                        SELECT id, column_name FROM dynamic_columns WHERE is_active = 1 AND user_id = ?
+                    """, (self.user_id,))
                     column_id_map = {row[1]: row[0] for row in cursor.fetchall()}
 
                     # Save values
@@ -829,9 +928,9 @@ JSON: {{"trans":"...","{ '","'.join([row[0] for row in columns_data]) }":"..."}}
                     "value": value
                 })
 
-            # Send to AmoCRM
+            # Send to AmoCRM using user's token
             print(f"  🔄 Syncing {len(field_values)} fields to AmoCRM lead {lead_id}...")
-            amocrm_sync = get_amocrm_sync()
+            amocrm_sync = get_amocrm_sync(user_id=self.user_id)
             success = amocrm_sync.update_lead_fields(lead_id, field_values)
 
             if success:
@@ -899,10 +998,10 @@ JSON: {{"trans":"...","{ '","'.join([row[0] for row in columns_data]) }":"..."}}
 
                         # Save column values (if any)
                         if column_values:
-                            # Get column IDs
+                            # Get column IDs for this user
                             cursor.execute("""
-                                SELECT id, column_name FROM dynamic_columns WHERE is_active = 1
-                            """)
+                                SELECT id, column_name FROM dynamic_columns WHERE is_active = 1 AND user_id = ?
+                            """, (self.user_id,))
                             column_id_map = {row[1]: row[0] for row in cursor.fetchall()}
 
                             # Save values
@@ -976,6 +1075,55 @@ JSON: {{"trans":"...","{ '","'.join([row[0] for row in columns_data]) }":"..."}}
         print(f"📊 Total processed in this session: {self.total_processed}")
         print(f"{'='*60}")
 
+    async def fetch_last_week_calls(self):
+        """
+        Fetch and process last week's calls for new user
+        Called once during registration
+        """
+        print(f"\n{'='*60}")
+        print(f"📞 Fetching last week's calls for user {self.user_id}")
+        print(f"{'='*60}\n")
+
+        try:
+            # Fetch more calls for initial sync (last week)
+            notes = self.amocrm.fetch_call_notes(limit=500)
+            print(f"📡 Fetched {len(notes)} notes from AmoCRM")
+
+            # Filter new calls from last week
+            from datetime import timedelta
+            one_week_ago = int((datetime.now() - timedelta(days=7)).timestamp())
+            new_calls = self.amocrm.filter_new_calls(notes)
+
+            # Filter by last week
+            recent_calls = [
+                call for call in new_calls
+                if call.get('created_at', 0) >= one_week_ago
+            ]
+
+            print(f"📋 Found {len(recent_calls)} new calls from last week")
+
+            if not recent_calls:
+                print("📭 No calls to process from last week")
+                return
+
+            # Process each call
+            processed = 0
+            total = min(len(recent_calls), 50)  # Limit to 50 calls for initial sync
+
+            for call in recent_calls[:50]:
+                success = await self.process_new_call(call)
+                if success:
+                    processed += 1
+
+            print(f"\n{'='*60}")
+            print(f"✅ Initial sync completed: {processed}/{total} calls processed")
+            print(f"{'='*60}\n")
+
+        except Exception as e:
+            print(f"❌ Error in initial sync: {e}")
+            import traceback
+            traceback.print_exc()
+
     async def run_forever(self):
         """
         Main loop - check every 15 minutes
@@ -985,7 +1133,7 @@ JSON: {{"trans":"...","{ '","'.join([row[0] for row in columns_data]) }":"..."}}
         print(f"\n{'='*60}")
         print(f"🤖 CALL UPDATER STARTED")
         print(f"⏰ Checking every {UPDATE_INTERVAL//60} minutes")
-        print(f"🌐 AmoCRM: {AMOCRM_DOMAIN}.amocrm.ru")
+        print(f"🌐 AmoCRM: {self.amocrm.domain}.amocrm.ru")
         print(f"{'='*60}\n")
 
         while self.running:
@@ -1011,16 +1159,72 @@ JSON: {{"trans":"...","{ '","'.join([row[0] for row in columns_data]) }":"..."}}
         print("\n🛑 Call updater stopping...")
 
 
-# Global instance
-_updater = None
+async def run_multi_user_updater():
+    """
+    Multi-user call updater - runs forever, checking all users every 15 minutes
+    This is the main background task for call updates
+    """
+    print(f"\n{'='*60}")
+    print(f"🤖 MULTI-USER CALL UPDATER STARTED")
+    print(f"⏰ Checking all users every {UPDATE_INTERVAL//60} minutes")
+    print(f"{'='*60}\n")
 
+    running = True
 
-def get_updater() -> CallUpdater:
-    """Get global updater instance"""
-    global _updater
-    if _updater is None:
-        _updater = CallUpdater()
-    return _updater
+    while running:
+        try:
+            # Get all active users
+            import sqlite3
+            conn = sqlite3.connect("main.db")
+            conn.row_factory = sqlite3.Row
+            cursor = conn.cursor()
+            cursor.execute("SELECT id, username FROM users WHERE is_active = 1")
+            users = cursor.fetchall()
+            conn.close()
+
+            if not users:
+                print("⚠️  No active users found")
+            else:
+                print(f"\n{'='*80}")
+                print(f"📋 Processing {len(users)} active users - {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+                print(f"{'='*80}\n")
+
+                # Process each user
+                for user in users:
+                    user_id = user['id']
+                    username = user['username']
+
+                    try:
+                        print(f"\n{'='*60}")
+                        print(f"👤 Checking calls for: {username} (ID: {user_id})")
+                        print(f"{'='*60}\n")
+
+                        updater = CallUpdater(user_id=user_id)
+                        await updater.check_and_process()
+
+                    except Exception as e:
+                        print(f"❌ Error processing user {username}: {e}")
+                        import traceback
+                        traceback.print_exc()
+                        # Continue with next user
+
+                print(f"\n{'='*80}")
+                print(f"✅ Completed checking all users")
+                print(f"{'='*80}\n")
+
+        except Exception as e:
+            print(f"❌ Error in multi-user update cycle: {e}")
+            import traceback
+            traceback.print_exc()
+
+        # Wait before next check
+        if running:
+            next_check = (datetime.now().timestamp() + UPDATE_INTERVAL)
+            next_check_time = datetime.fromtimestamp(next_check).strftime("%H:%M:%S")
+            print(f"\n⏰ Next check at: {next_check_time}")
+            print(f"💤 Sleeping for {UPDATE_INTERVAL//60} minutes...\n")
+
+            await asyncio.sleep(UPDATE_INTERVAL)
 
 
 if __name__ == "__main__":
