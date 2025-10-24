@@ -25,7 +25,7 @@ const SignUp = () => {
                 <Card className=" border-0 shadow-lg">
                   <CardBody className=" p-5">
                     <div className="text-center">
-                      <h2 className="fw-bold mb-4" style={{ fontSize: '2.5rem', color: '#6366f1' }}>Xanavi AI</h2>
+                      <h2 className="fw-bold mb-4" style={{ fontSize: '2.5rem', color: '#6366f1' }}>ROP AI</h2>
                       <h4 className="fw-bold text-dark mb-2">Create Account</h4>
                       <p className="text-muted">Sign up to start analyzing your calls</p>
                     </div>
