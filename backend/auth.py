@@ -7,11 +7,11 @@ Simple Authentication System
 
 import os
 import sqlite3
-import jwt
 import requests
 from datetime import datetime, timedelta
 from typing import Optional, Dict, Tuple
 from dotenv import load_dotenv
+import jwt
 
 load_dotenv()
 
@@ -268,7 +268,14 @@ def generate_jwt(user_id: int, username: str) -> str:
         'exp': datetime.utcnow() + timedelta(days=JWT_EXPIRATION_DAYS),
         'iat': datetime.utcnow()
     }
-    return jwt.encode(payload, JWT_SECRET_KEY, algorithm=JWT_ALGORITHM)
+
+    # PyJWT 2.x returns string directly
+    token = jwt.encode(payload, JWT_SECRET_KEY, algorithm=JWT_ALGORITHM)
+
+    # Handle both PyJWT 1.x (returns bytes) and 2.x (returns str)
+    if isinstance(token, bytes):
+        return token.decode('utf-8')
+    return token
 
 
 def verify_jwt(token: str) -> Dict:
