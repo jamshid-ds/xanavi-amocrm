@@ -147,7 +147,7 @@
 }
 
 .date-range-submenu .rdrMonthAndYearPickers select {
-  color: #b8c5d0 !important;
+  color: white !important;
   background: #1e2330 !important;
   border: 1px solid rgba(255, 255, 255, 0.05) !important;
   border-radius: 6px;
@@ -157,24 +157,24 @@
 }
 
 .date-range-submenu .rdrWeekDay {
-  color: #8c9aa8 !important;
+  color: white !important;
   font-size: 11px;
   font-weight: 500;
 }
 
 .date-range-submenu .rdrDay {
   background: transparent !important;
-  color: #8c9aa8 !important;
+  color: white !important;
 }
 
 .date-range-submenu .rdrDayNumber span {
-  color: #8c9aa8 !important;
+  color: white !important;
   font-size: 13px;
   font-weight: 500;
 }
 
 .date-range-submenu .rdrDayPassive .rdrDayNumber span {
-  color: #8c9aa8 !important;
+  color: white !important;
   opacity: 0.3;
 }
 
@@ -219,11 +219,11 @@
 }
 
 .date-range-submenu .rdrPprevButton i {
-  border-color: transparent #b8c5d0 transparent transparent !important;
+  border-color: transparent white transparent transparent !important;
 }
 
 .date-range-submenu .rdrNextButton i {
-  border-color: transparent transparent transparent #b8c5d0 !important;
+  border-color: transparent transparent transparent white !important;
 }
 
 .date-range-submenu .rdrDateDisplayWrapper,
