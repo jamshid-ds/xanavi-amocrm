@@ -511,9 +511,24 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
                   {/* Boolean columns - Radio buttons with actual DB values */}
                   {columns.filter(col => col.data_type === 'boolean').map(column => {
                     // Use actual_values from DB (real values stored in database)
-                    const boolOptions = column.actual_values || column.list_options || ['Yes', 'No'];
+                    console.log('Boolean column:', column.title, 'actual_values:', column.actual_values, 'list_options:', column.list_options);
+
+                    let boolOptions = ['Yes', 'No'];  // Default fallback
+
+                    if (column.actual_values && column.actual_values.length > 0) {
+                      // Use actual values from database
+                      boolOptions = column.actual_values;
+                    } else if (column.list_options) {
+                      // Fallback to list_options (parse if string)
+                      boolOptions = Array.isArray(column.list_options)
+                        ? column.list_options
+                        : (typeof column.list_options === 'string' ? JSON.parse(column.list_options) : ['Yes', 'No']);
+                    }
+
                     const yesLabel = boolOptions[0] || 'Yes';
                     const noLabel = boolOptions[1] || 'No';
+
+                    console.log('Final options:', yesLabel, noLabel);
 
                     return (
                       <div key={column.id} style={{
