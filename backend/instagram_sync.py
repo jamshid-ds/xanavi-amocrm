@@ -150,6 +150,7 @@ class InstagramSyncService:
 
                 if existing:
                     # Always update (to refresh last_message_at and contact name)
+                    # Store last_message_timestamp (actual message timestamp) for comparison
                     cursor.execute("""
                         UPDATE instagram_chats
                         SET chat_id = ?, contact_name = ?, last_message_at = ?, updated_at = CURRENT_TIMESTAMP
@@ -157,12 +158,13 @@ class InstagramSyncService:
                     """, (
                         chat["chat_id"],
                         chat["contact_name"],
-                        chat.get("last_message_at"),
+                        chat.get("last_message_timestamp"),  # Use message timestamp, not updated_at
                         chat["lead_id"],
                         self.user_id
                     ))
                 else:
                     # Insert new with user_id
+                    # Store last_message_timestamp (actual message timestamp) for comparison
                     cursor.execute("""
                         INSERT INTO instagram_chats
                         (lead_id, chat_id, contact_id, contact_name, last_message_at, user_id)
@@ -172,7 +174,7 @@ class InstagramSyncService:
                         chat["chat_id"],
                         chat.get("contact_id"),
                         chat["contact_name"],
-                        chat.get("last_message_at"),
+                        chat.get("last_message_timestamp"),  # Use message timestamp, not updated_at
                         self.user_id
                     ))
 

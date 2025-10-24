@@ -1,34 +1,51 @@
-import { useState, useEffect } from 'react';
-import { Row, Col, Card, CardBody, Dropdown, Button } from 'react-bootstrap';
+import { useState, useEffect, useRef } from 'react';
+import { Row, Col, Card, CardBody, CardHeader, Button } from 'react-bootstrap';
 import { useTranslation } from 'react-i18next';
+import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { getDashboardStats, getColumns } from '@/services/api';
-import PageTitle from '@/components/PageTitle';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
+import DashboardColumnsDropdown from './components/DashboardColumnsDropdown';
 
 const DashboardPage = () => {
   const { t } = useTranslation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const columnsButtonRef = useRef(null);
   const [stats, setStats] = useState(null);
   const [columns, setColumns] = useState([]);
   const [selectedColumns, setSelectedColumns] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [dateRange, setDateRange] = useState('week'); // week, month, all
+  const [showColumnsDropdown, setShowColumnsDropdown] = useState(false);
+
+  // Read filters from URL
+  const searchQuery = searchParams.get('search') || '';
+  const timeFilter = searchParams.get('time_filter') || 'all_time';
+  const startDateParam = searchParams.get('start_date');
+  const endDateParam = searchParams.get('end_date');
+  const columnsParam = searchParams.get('columns');
 
   useEffect(() => {
     fetchColumns();
   }, []);
 
   useEffect(() => {
-    if (columns.length > 0 && selectedColumns.length === 0) {
-      // Select all by default
-      setSelectedColumns(columns.map(c => c.column_name));
+    if (columns.length > 0) {
+      // Read selected columns from URL or default to all
+      if (columnsParam) {
+        const selectedNames = columnsParam.split(',');
+        setSelectedColumns(selectedNames);
+      } else {
+        // Select all by default
+        setSelectedColumns(columns.map(c => c.column_name));
+      }
     }
-  }, [columns]);
+  }, [columns, columnsParam]);
 
   useEffect(() => {
     if (selectedColumns.length > 0) {
       fetchStats();
     }
-  }, [dateRange, selectedColumns]);
+  }, [selectedColumns, timeFilter, startDateParam, endDateParam]);
 
   const fetchColumns = async () => {
     try {
@@ -42,23 +59,72 @@ const DashboardPage = () => {
   const fetchStats = async () => {
     setLoading(true);
     try {
-      // Calculate date range
-      const end = Math.floor(Date.now() / 1000);
-      let start;
-      if (dateRange === 'week') {
-        start = end - (7 * 24 * 60 * 60);
-      } else if (dateRange === 'month') {
-        start = end - (30 * 24 * 60 * 60);
-      } else {
-        start = null;
+      let start, end;
+
+      // Use date range from URL params if custom
+      if (timeFilter === 'custom' && startDateParam && endDateParam) {
+        start = parseInt(startDateParam);
+        end = parseInt(endDateParam);
+      } else if (timeFilter !== 'all_time') {
+        // For quick filters, calculate date range
+        const dateRange = getDateRangeFromFilter(timeFilter);
+        if (dateRange) {
+          start = Math.floor(dateRange.start.getTime() / 1000);
+          end = Math.floor(dateRange.end.getTime() / 1000);
+        }
       }
 
+      console.log('📊 Fetching dashboard stats with:', { start, end, timeFilter });
       const data = await getDashboardStats(start, end);
+      console.log('📊 Dashboard stats received:', data);
       setStats(data);
     } catch (error) {
-      console.error('Error fetching dashboard stats:', error);
+      console.error('❌ Error fetching dashboard stats:', error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Helper function to get date range from time filter
+  const getDateRangeFromFilter = (filterKey) => {
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+    switch (filterKey) {
+      case 'today':
+        return { start: today, end: now };
+      case 'yesterday':
+        const yesterday = new Date(today);
+        yesterday.setDate(yesterday.getDate() - 1);
+        const yesterdayEnd = new Date(today);
+        return { start: yesterday, end: yesterdayEnd };
+      case 'this_week':
+        const weekStart = new Date(now);
+        weekStart.setDate(weekStart.getDate() - 7);
+        return { start: weekStart, end: now };
+      case 'last_week':
+        const lastWeekEnd = new Date(now);
+        lastWeekEnd.setDate(lastWeekEnd.getDate() - 7);
+        const lastWeekStart = new Date(lastWeekEnd);
+        lastWeekStart.setDate(lastWeekStart.getDate() - 7);
+        return { start: lastWeekStart, end: lastWeekEnd };
+      case 'this_month':
+        const monthStart = new Date(now);
+        monthStart.setDate(monthStart.getDate() - 30);
+        return { start: monthStart, end: now };
+      case 'last_month':
+        const lastMonthEnd = new Date(now);
+        lastMonthEnd.setDate(lastMonthEnd.getDate() - 30);
+        const lastMonthStart = new Date(lastMonthEnd);
+        lastMonthStart.setDate(lastMonthStart.getDate() - 30);
+        return { start: lastMonthStart, end: lastMonthEnd };
+      case 'this_year':
+        const yearStart = new Date(now);
+        yearStart.setDate(yearStart.getDate() - 365);
+        return { start: yearStart, end: now };
+      case 'all_time':
+      default:
+        return null;
     }
   };
 
@@ -69,6 +135,70 @@ const DashboardPage = () => {
         : [...prev, columnName]
     );
   };
+
+  // Handle columns filter apply
+  const handleApplyColumnsFilter = (selectedColumnsObj) => {
+    // Convert selected columns object to comma-separated string
+    const selectedColumnNames = Object.keys(selectedColumnsObj).filter(key => selectedColumnsObj[key]);
+
+    // Update URL params
+    const newParams = new URLSearchParams(searchParams);
+    if (selectedColumnNames.length === 0) {
+      newParams.delete('columns');
+    } else {
+      newParams.set('columns', selectedColumnNames.join(','));
+    }
+    setSearchParams(newParams);
+  };
+
+  // Get initial column selection from URL for dropdown
+  const getInitialColumnSelection = () => {
+    const columnsParam = searchParams.get('columns');
+    if (!columnsParam) {
+      // Default: all columns selected
+      const allSelected = {};
+      columns.forEach(col => {
+        allSelected[col.column_name] = true;
+      });
+      return allSelected;
+    }
+
+    // Parse from URL
+    const selectedNames = columnsParam.split(',');
+    const selection = {};
+    columns.forEach(col => {
+      selection[col.column_name] = selectedNames.includes(col.column_name);
+    });
+    return selection;
+  };
+
+  // Count selected columns for button label
+  const selectedColumnsCount = columnsParam
+    ? columnsParam.split(',').length
+    : columns.length;
+
+  // Filter columns based on search query
+  const filteredColumns = columns.filter(col =>
+    col.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    col.column_name.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  // Filter stats based on search
+  const filteredStats = stats ? {
+    ...stats,
+    number_columns: stats.number_columns?.filter(col =>
+      col.title.toLowerCase().includes(searchQuery.toLowerCase()) &&
+      selectedColumns.includes(col.column_name)
+    ),
+    boolean_columns: stats.boolean_columns?.filter(col =>
+      col.title.toLowerCase().includes(searchQuery.toLowerCase()) &&
+      selectedColumns.includes(col.column_name)
+    ),
+    list_columns: stats.list_columns?.filter(col =>
+      col.title.toLowerCase().includes(searchQuery.toLowerCase()) &&
+      selectedColumns.includes(col.column_name)
+    )
+  } : null;
 
   const exportToCSV = () => {
     if (!stats) return;
@@ -115,11 +245,11 @@ const DashboardPage = () => {
   };
 
   const renderTrendBadge = (value) => {
-    if (value === null || value === undefined) return null;
+    // If no trend data, show 0% as neutral
+    const trendValue = value === null || value === undefined ? 0 : value;
 
-    const isPositive = value > 0;
-    const isNegative = value < 0;
-    const isNeutral = value === 0;
+    const isPositive = trendValue > 0;
+    const isNegative = trendValue < 0;
 
     let bgColor, icon;
     if (isPositive) {
@@ -146,7 +276,7 @@ const DashboardPage = () => {
         alignItems: 'center',
         gap: '4px'
       }}>
-        <IconifyIcon icon={icon} width={12} /> {isNegative ? Math.abs(value) : value}%
+        <IconifyIcon icon={icon} width={12} /> {isNegative ? Math.abs(trendValue) : trendValue}%
       </span>
     );
   };
@@ -160,16 +290,14 @@ const DashboardPage = () => {
           {/* Minimum */}
           <Col lg={3} md={6} style={{ marginBottom: '16px', borderRight: '1px solid rgba(255,255,255,0.1)' }}>
             <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
-              <div style={{ fontSize: '12px', fontWeight: '600', marginBottom: '12px', opacity: 0.6 }}>Minimum</div>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+              <div style={{ fontSize: '12px', fontWeight: '600', marginBottom: '12px', opacity: 0.6 }}>{t('dashboard.minimum')}</div>
+              <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', width: '100%' }}>
                 <div style={{ fontSize: '64px', fontWeight: '700', color: 'var(--bs-body-color)' }}>
                   {col.min}
                 </div>
-                {col.trends?.min !== null && col.trends?.min !== undefined && (
-                  <div>
-                    {renderTrendBadge(col.trends.min)}
-                  </div>
-                )}
+                <div style={{ marginBottom: '8px' }}>
+                  {renderTrendBadge(col.trends?.min)}
+                </div>
               </div>
             </div>
           </Col>
@@ -177,16 +305,14 @@ const DashboardPage = () => {
           {/* Maximum */}
           <Col lg={3} md={6} style={{ marginBottom: '16px', borderRight: '1px solid rgba(255,255,255,0.1)' }}>
             <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
-              <div style={{ fontSize: '12px', fontWeight: '600', marginBottom: '12px', opacity: 0.6 }}>Maximum</div>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+              <div style={{ fontSize: '12px', fontWeight: '600', marginBottom: '12px', opacity: 0.6 }}>{t('dashboard.maximum')}</div>
+              <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', width: '100%' }}>
                 <div style={{ fontSize: '64px', fontWeight: '700', color: 'var(--bs-body-color)' }}>
                   {col.max}
                 </div>
-                {col.trends?.max !== null && col.trends?.max !== undefined && (
-                  <div>
-                    {renderTrendBadge(col.trends.max)}
-                  </div>
-                )}
+                <div style={{ marginBottom: '8px' }}>
+                  {renderTrendBadge(col.trends?.max)}
+                </div>
               </div>
             </div>
           </Col>
@@ -194,16 +320,14 @@ const DashboardPage = () => {
           {/* Average */}
           <Col lg={3} md={6} style={{ marginBottom: '16px', borderRight: '1px solid rgba(255,255,255,0.1)' }}>
             <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
-              <div style={{ fontSize: '12px', fontWeight: '600', marginBottom: '12px', opacity: 0.6 }}>Average</div>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+              <div style={{ fontSize: '12px', fontWeight: '600', marginBottom: '12px', opacity: 0.6 }}>{t('dashboard.average')}</div>
+              <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', width: '100%' }}>
                 <div style={{ fontSize: '64px', fontWeight: '700', color: 'var(--bs-body-color)' }}>
                   {col.avg}
                 </div>
-                {col.trends?.avg !== null && col.trends?.avg !== undefined && (
-                  <div>
-                    {renderTrendBadge(col.trends.avg)}
-                  </div>
-                )}
+                <div style={{ marginBottom: '8px' }}>
+                  {renderTrendBadge(col.trends?.avg)}
+                </div>
               </div>
             </div>
           </Col>
@@ -211,16 +335,14 @@ const DashboardPage = () => {
           {/* Standard Deviation */}
           <Col lg={3} md={6} style={{ marginBottom: '16px' }}>
             <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
-              <div style={{ fontSize: '12px', fontWeight: '600', marginBottom: '12px', opacity: 0.6 }}>Standart</div>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+              <div style={{ fontSize: '12px', fontWeight: '600', marginBottom: '12px', opacity: 0.6 }}>{t('dashboard.standart')}</div>
+              <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', width: '100%' }}>
                 <div style={{ fontSize: '64px', fontWeight: '700', color: 'var(--bs-body-color)' }}>
                   {col.std}
                 </div>
-                {col.trends?.std !== null && col.trends?.std !== undefined && (
-                  <div>
-                    {renderTrendBadge(col.trends.std)}
-                  </div>
-                )}
+                <div style={{ marginBottom: '8px' }}>
+                  {renderTrendBadge(col.trends?.std)}
+                </div>
               </div>
             </div>
           </Col>
@@ -302,19 +424,14 @@ const DashboardPage = () => {
             <h6 style={{ fontSize: '14px', fontWeight: '600', marginBottom: '12px' }}>{col.title}</h6>
 
             {col.options.map((opt, idx) => (
-              <div key={idx} style={{ marginBottom: '8px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '4px' }}>
-                  <span>{opt.label}</span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <span>{opt.percentage}%</span>
-                    {opt.trend !== null && renderTrendBadge(opt.trend)}
-                  </div>
-                </div>
+              <div key={idx} style={{ marginBottom: '12px' }}>
+                {/* Progress bar */}
                 <div style={{
-                  height: '8px',
+                  height: '22px',
                   background: '#e9ecef',
-                  borderRadius: '4px',
-                  overflow: 'hidden'
+                  borderRadius: '8px',
+                  overflow: 'hidden',
+                  marginBottom: '8px'
                 }}>
                   <div style={{
                     width: `${opt.percentage}%`,
@@ -322,6 +439,15 @@ const DashboardPage = () => {
                     background: colors[idx % colors.length],
                     transition: 'width 0.3s ease'
                   }} />
+                </div>
+
+                {/* Labels below */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
+                  <span>{opt.label}</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <span>{opt.percentage}%</span>
+                    {opt.trend !== null && renderTrendBadge(opt.trend)}
+                  </div>
                 </div>
               </div>
             ))}
@@ -343,77 +469,92 @@ const DashboardPage = () => {
 
   return (
     <>
-      <PageTitle subName="Analytics" title="Dashboard" />
-
-      {/* Header */}
-      <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: '24px'
-      }}>
-        <h4 style={{ margin: 0 }}>
-          Total: {stats?.total_calls || 0} calls
-        </h4>
-
-        <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-          {/* Columns Dropdown */}
-          <Dropdown>
-            <Dropdown.Toggle variant="outline-secondary" size="sm">
-              <IconifyIcon icon="mdi:view-column" width={16} style={{ marginRight: '6px' }} />
-              Columns ({selectedColumns.length})
-            </Dropdown.Toggle>
-            <Dropdown.Menu style={{ maxHeight: '400px', overflowY: 'auto' }}>
-              {columns.map(col => (
-                <Dropdown.Item
-                  key={col.column_name}
-                  as="div"
-                  onClick={() => toggleColumn(col.column_name)}
-                  style={{ cursor: 'pointer' }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <input
-                      type="checkbox"
-                      checked={selectedColumns.includes(col.column_name)}
-                      onChange={() => {}}
-                      style={{ pointerEvents: 'none' }}
-                    />
-                    <span>{col.title}</span>
-                  </div>
-                </Dropdown.Item>
-              ))}
-            </Dropdown.Menu>
-          </Dropdown>
-
-          {/* Date Range */}
-          <Dropdown>
-            <Dropdown.Toggle variant="outline-secondary" size="sm">
-              <IconifyIcon icon="mdi:calendar" width={16} style={{ marginRight: '6px' }} />
-              {dateRange === 'week' ? 'This week' : dateRange === 'month' ? 'This month' : 'All time'}
-            </Dropdown.Toggle>
-            <Dropdown.Menu>
-              <Dropdown.Item onClick={() => setDateRange('week')}>This week</Dropdown.Item>
-              <Dropdown.Item onClick={() => setDateRange('month')}>This month</Dropdown.Item>
-              <Dropdown.Item onClick={() => setDateRange('all')}>All time</Dropdown.Item>
-            </Dropdown.Menu>
-          </Dropdown>
-
-          {/* Export */}
-          <Button variant="primary" size="sm" onClick={exportToCSV}>
-            <IconifyIcon icon="mdi:download" width={16} style={{ marginRight: '6px' }} />
-            Export
-          </Button>
-        </div>
-      </div>
-
-      {/* Number Columns */}
-      {stats?.number_columns?.filter(col => selectedColumns.includes(col.column_name)).map(renderNumberColumn)}
-
-      {/* Boolean & List Columns */}
+      {/* Page Title */}
       <Row>
-        {stats?.boolean_columns?.filter(col => selectedColumns.includes(col.column_name)).map(renderBooleanColumn)}
-        {stats?.list_columns?.filter(col => selectedColumns.includes(col.column_name)).map(renderListColumn)}
+        <Col xs={12}>
+          <div className="page-title-box">
+            <div>
+              <h4 className="mb-0">{t('menu.dashboard') || 'Dashboard'}</h4>
+              <ol className="breadcrumb mb-0">
+                <li className="breadcrumb-item">
+                  <Link to="/dashboards">{t('menu.dashboard') || 'Dashboard'}</Link>
+                </li>
+                <div className="mx-1" style={{ height: 24 }}>
+                  <IconifyIcon icon="bx:chevron-right" height={16} width={16} />
+                </div>
+                <li className="breadcrumb-item active">{t('menu.dashboard') || 'Dashboard'}</li>
+              </ol>
+            </div>
+          </div>
+        </Col>
       </Row>
+
+      <Card>
+        <CardHeader>
+          <div className="d-flex justify-content-between align-items-center">
+            {/* Left side - Stats and Filters */}
+            <div className="d-flex align-items-center gap-2">
+              <p className="text-muted mb-0">
+                {t('dashboard.total')}: {stats?.total_calls || 0} {t('dashboard.calls')}
+              </p>
+
+              {/* Columns Button */}
+              <Button
+                ref={columnsButtonRef}
+                variant="outline-secondary"
+                size="sm"
+                onClick={() => setShowColumnsDropdown(!showColumnsDropdown)}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  whiteSpace: 'nowrap',
+                  position: 'relative'
+                }}
+              >
+                <IconifyIcon icon="solar:slider-vertical-outline" width={16} height={16} />
+                {t('filters.columns')} ({selectedColumnsCount})
+              </Button>
+            </div>
+
+            {/* Right side - Export */}
+            <Button
+              variant="outline-secondary"
+              size="sm"
+              onClick={exportToCSV}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px'
+              }}
+            >
+              <IconifyIcon icon="solar:download-outline" width={18} height={18} />
+              {t('common.export') || 'Export'}
+            </Button>
+          </div>
+        </CardHeader>
+
+        <CardBody>
+          {/* Number Columns */}
+          {filteredStats?.number_columns?.map(renderNumberColumn)}
+
+          {/* Boolean & List Columns */}
+          <Row>
+            {filteredStats?.boolean_columns?.map(renderBooleanColumn)}
+            {filteredStats?.list_columns?.map(renderListColumn)}
+          </Row>
+        </CardBody>
+      </Card>
+
+      {/* Columns Dropdown */}
+      <DashboardColumnsDropdown
+        show={showColumnsDropdown}
+        onClose={() => setShowColumnsDropdown(false)}
+        anchorEl={columnsButtonRef.current}
+        columns={columns}
+        onApplyFilter={handleApplyColumnsFilter}
+        initialSelection={getInitialColumnSelection()}
+      />
     </>
   );
 };

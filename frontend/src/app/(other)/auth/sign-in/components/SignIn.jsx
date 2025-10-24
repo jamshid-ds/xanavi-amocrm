@@ -26,7 +26,7 @@ const SignIn = () => {
               <Card className="border-0 shadow-lg">
                 <CardBody className="p-5">
                   <div className="text-center">
-                    <h2 className="fw-bold mb-4" style={{ fontSize: '2.5rem', color: '#6366f1' }}>ROP AI</h2>
+                    <h2 className="fw-bold mb-4" style={{ fontSize: '2.5rem', color: '#6366f1' }}>Xanavi AI</h2>
                     <h4 className="fw-bold text-dark mb-2">Welcome Back!</h4>
                     <p className="text-muted">Sign in to your account to continue</p>
                   </div>
@@ -35,9 +35,6 @@ const SignIn = () => {
                       <TextFormInput control={control} name="username" placeholder="Enter your username" className="form-control" label="Username" containerClass="mb-3" />
                     </div>
                     <div className="mb-3">
-                      <Link to="/auth/reset-password" className="float-end text-muted  ms-1">
-                        Forgot password?
-                      </Link>
                       <PasswordFormInput control={control} name="password" placeholder="Enter your password" className="form-control" label="Password" containerClass="mb-3" />
                     </div>
 
@@ -55,6 +52,12 @@ const SignIn = () => {
                   </form>
                 </CardBody>
               </Card>
+              <p className="text-center mt-4 text-white text-opacity-50">
+                Don't have an account?&nbsp;
+                <Link to="/auth/sign-up" className="text-decoration-none text-white fw-bold">
+                  Sign Up
+                </Link>
+              </p>
             </Col>
           </Row>
         </div>

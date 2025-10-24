@@ -37,12 +37,6 @@ export const MENU_ITEMS = [
     icon: 'solar:star-outline',
     url: '/quality-assessment'
   },
-  {
-    key: 'analytics',
-    label: 'menu.analytics',
-    icon: 'custom:analytics',
-    url: '/analytics'
-  },
 
   // OTHER Section
   {

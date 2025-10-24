@@ -182,11 +182,19 @@ const TimeFilterDropdown = ({ show, onClose, anchorEl, onApplyFilter, currentTim
   const handleDateRangeChange = (ranges) => {
     setDateRange([ranges.selection]);
 
+    // Set start date to beginning of day (00:00:00)
+    const startDate = new Date(ranges.selection.startDate);
+    startDate.setHours(0, 0, 0, 0);
+
+    // Set end date to end of day (23:59:59)
+    const endDate = new Date(ranges.selection.endDate);
+    endDate.setHours(23, 59, 59, 999);
+
     // Apply filter immediately
     onApplyFilter({
       dateRange: {
-        start: ranges.selection.startDate,
-        end: ranges.selection.endDate
+        start: startDate,
+        end: endDate
       },
       dateMode: 'custom'
     });
