@@ -363,8 +363,14 @@ JSON: {{"trans":"...","{ '","'.join([row[0] for row in columns_data]) }":"..."}}
 
             model = genai.GenerativeModel("gemini-2.5-pro")
 
-            # Count prompt tokens
-            prompt_tokens = model.count_tokens(combined_prompt).total_tokens
+            # Count prompt tokens (skip if client not initialized)
+            prompt_tokens = 0
+            try:
+                prompt_tokens = model.count_tokens(combined_prompt).total_tokens
+            except (AttributeError, Exception) as e:
+                print(f"  ⚠️  Token counting skipped: {e}")
+                # Estimate based on audio duration
+                prompt_tokens = len(combined_prompt) // 4  # Rough estimate
 
             # Use inline audio with STRICT JSON mode
             response = model.generate_content([
@@ -501,8 +507,12 @@ JSON: {{"trans":"...","{ '","'.join([row[0] for row in columns_data]) }":"..."}}
 
             model = genai.GenerativeModel("gemini-2.5-pro")  # Using 2.5 Pro for transcription
 
-            # Count prompt tokens
-            prompt_tokens = model.count_tokens(prompt).total_tokens
+            # Count prompt tokens (skip if client not initialized)
+            prompt_tokens = 0
+            try:
+                prompt_tokens = model.count_tokens(prompt).total_tokens
+            except (AttributeError, Exception):
+                prompt_tokens = len(prompt) // 4  # Rough estimate
 
             # Use inline audio (bypasses ragStoreName issue)
             response = model.generate_content([
