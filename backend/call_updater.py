@@ -20,6 +20,13 @@ from backend.quality_assessment import get_quality_service
 
 load_dotenv()
 
+# Configure Gemini API
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+if GEMINI_API_KEY:
+    genai.configure(api_key=GEMINI_API_KEY)
+else:
+    print("⚠️  WARNING: GEMINI_API_KEY not configured - AI features will not work!")
+
 # Update interval: 15 minutes (900 seconds)
 UPDATE_INTERVAL = int(os.getenv("CALL_UPDATER_INTERVAL", "900"))
 
