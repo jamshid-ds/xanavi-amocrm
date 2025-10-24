@@ -2524,14 +2524,9 @@ async def startup_event():
 @app.on_event("shutdown")
 async def shutdown_event():
     """Stop call updater and schedulers on shutdown"""
-    from backend.call_updater import get_updater
     import asyncio
 
-    # Stop call updater
-    updater = get_updater()
-    updater.stop()
-
-    # Cancel the background task
+    # Cancel the multi-user background task
     if hasattr(app.state, 'updater_task'):
         app.state.updater_task.cancel()
         try:
