@@ -668,7 +668,7 @@ async def get_operators_analytics(
 
         # Get all active columns
         cursor.execute("""
-            SELECT id, column_name, title, data_type, summary
+            SELECT id, column_name, title, data_type, summary_en
             FROM dynamic_columns
             WHERE is_active = 1 AND user_id = ?
             ORDER BY created_at
