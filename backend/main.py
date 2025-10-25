@@ -582,11 +582,9 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                 prev_dist = {row[0]: row[1] for row in cursor.fetchall()}
 
                 if current_dist:
-                    # Determine yes/no values from list_options or actual values
-                    import json
-                    options = json.loads(list_options) if list_options else []
-                    yes_val = options[0] if len(options) > 0 else list(current_dist.keys())[0]
-                    no_val = options[1] if len(options) > 1 else (list(current_dist.keys())[1] if len(current_dist) > 1 else yes_val)
+                    # STANDARD: Always use Да/Нет (ignore list_options)
+                    yes_val = "Да"
+                    no_val = "Нет"
 
                     yes_count = current_dist.get(yes_val, 0)
                     no_count = current_dist.get(no_val, 0)
@@ -1026,10 +1024,11 @@ async def get_operators_analytics(
                         aggregated_value = "—"
 
                 elif data_type == "boolean":
-                    # Percentage of "true" values
-                    true_count = sum(1 for v in values if str(v).lower() in ['true', '1', 'yes', 'да', 'да,'])
-                    percentage = int((true_count / total_calls) * 100)
-                    aggregated_value = f"{percentage} %"
+                    # Percentage of "Да" values (STANDARD format)
+                    # Now we only use "Да" or "Нет" format
+                    true_count = sum(1 for v in values if v == 'Да')
+                    percentage = int((true_count / total_calls) * 100) if total_calls > 0 else 0
+                    aggregated_value = f"{percentage}%"
 
                 elif data_type == "text":
                     # Top 3 most common values
@@ -1817,9 +1816,9 @@ async def create_column(
         if column.list_options:
             list_options_json = json.dumps(column.list_options)
         elif column.data_type.value == 'boolean':
-            # For boolean columns, if no list_options provided, use default
-            # Frontend will send these, but fallback just in case
-            list_options_json = json.dumps(["Ha", "Yo'q"])
+            # For boolean columns, use STANDARD format (ignore list_options)
+            # Always use Да/Нет for consistency across system
+            list_options_json = json.dumps(["Да", "Нет"])
 
         # Generate 3-4 word summary using Gemini
         summary = None
@@ -2120,7 +2119,6 @@ async def test_column(
 async def analyze_column(
     column_id: int,
     analyze_request: AnalyzeRequest,
-    background_tasks: BackgroundTasks,
     current_user: dict = Depends(get_current_user)
 ):
     """
@@ -2180,10 +2178,10 @@ async def analyze_column(
 
         conn.commit()
 
-    # Start background analysis
-    background_tasks.add_task(
-        run_full_analysis,
-        task_id, column_id, time_range
+    # Start background analysis (async task)
+    import asyncio
+    asyncio.create_task(
+        run_full_analysis(task_id, column_id, time_range)
     )
 
     return AnalyzeResponse(
@@ -2340,9 +2338,9 @@ def sync_call_to_amocrm(call_id: int):
         lead_id = result[0]
         user_id = result[1]
 
-        # Get analyzed values with amocrm_field_id
+        # Get analyzed values with amocrm_field_id and data_type
         cursor.execute("""
-            SELECT dc.amocrm_field_id, dcv.value
+            SELECT dc.amocrm_field_id, dcv.value, dc.data_type
             FROM dynamic_column_values dcv
             JOIN dynamic_columns dc ON dcv.column_id = dc.id
             WHERE dcv.call_id = ?
@@ -2356,10 +2354,23 @@ def sync_call_to_amocrm(call_id: int):
         if not values:
             return  # No values to sync
 
-        # Build field_values
+        # Map our data_type to AmoCRM field_type
+        type_mapping = {
+            "text": "text",
+            "number": "numeric",
+            "boolean": "checkbox",
+            "list": "select",
+            "date": "date"
+        }
+
+        # Build field_values with field_type
         field_values = [
-            {"field_id": field_id, "value": value}
-            for field_id, value in values
+            {
+                "field_id": field_id,
+                "value": value,
+                "field_type": type_mapping.get(data_type, "text")
+            }
+            for field_id, value, data_type in values
         ]
 
         # Sync to AmoCRM using user's token
@@ -2426,7 +2437,7 @@ def sync_call_to_vector_db(call_id: int):
             print(f"  ⚠️  Vector DB sync skipped: {e}")
 
 
-def run_full_analysis(task_id: str, column_id: int, time_range: str):
+async def run_full_analysis(task_id: str, column_id: int, time_range: str):
     """
     Background task for full analysis
     """
@@ -2483,42 +2494,99 @@ def run_full_analysis(task_id: str, column_id: int, time_range: str):
             total = len(calls)
             processed = 0
 
+            # Set initial progress to 0% and update total_items
+            cursor.execute("""
+                UPDATE analysis_tasks
+                SET progress = 0, processed_items = 0, total_items = ?
+                WHERE id = ?
+            """, (total, task_id))
+            conn.commit()
+            print(f"📊 Starting analysis: 0/{total} calls (0%)")
+
             ai_service = get_ai_service()
 
-            for i, call in enumerate(calls):
-                call_dict = dict(call)
+            # ✨ OPTIMIZED: Process in BATCHES of 20 calls (ONE AI request per batch!)
+            BATCH_SIZE = 20
 
-                # Extract value
-                result = ai_service.extract_dynamic_field(
-                    call_dict['transcription'],
-                    col_dict['description'],
-                    col_dict['data_type'],
-                    list_options
-                )
+            for batch_start in range(0, total, BATCH_SIZE):
+                batch_end = min(batch_start + BATCH_SIZE, total)
+                batch_calls = calls[batch_start:batch_end]
 
-                # Save value
-                cursor.execute("""
-                    INSERT OR REPLACE INTO dynamic_column_values
-                    (call_id, column_id, value, confidence)
-                    VALUES (?, ?, ?, ?)
-                """, (
-                    call_dict['id'],
-                    column_id,
-                    str(result.get('value')) if result.get('value') is not None else None,
-                    result.get('confidence', 0.0)
-                ))
+                print(f"🔄 Processing batch {batch_start//BATCH_SIZE + 1}/{(total + BATCH_SIZE - 1)//BATCH_SIZE} ({len(batch_calls)} calls)")
 
-                processed += 1
+                # Prepare batch data
+                batch_data = []
+                for call in batch_calls:
+                    call_dict = dict(call)
+                    batch_data.append({
+                        'call_id': call_dict['id'],
+                        'transcription': call_dict['transcription']
+                    })
 
-                # Update progress
-                progress = int((i + 1) / total * 100)
+                # BATCH EXTRACTION - ONE AI request for entire batch!
+                try:
+                    batch_results = ai_service.extract_single_field_batch(
+                        batch_data,
+                        col_dict['description'],
+                        col_dict['data_type'],
+                        list_options
+                    )
+
+                    # Save all results
+                    for call_id, result in batch_results.items():
+                        cursor.execute("""
+                            INSERT OR REPLACE INTO dynamic_column_values
+                            (call_id, column_id, value, confidence)
+                            VALUES (?, ?, ?, ?)
+                        """, (
+                            call_id,
+                            column_id,
+                            str(result.get('value')) if result.get('value') is not None else None,
+                            result.get('confidence', 0.0)
+                        ))
+                        processed += 1
+
+                    # Commit batch
+                    conn.commit()
+
+                except Exception as e:
+                    print(f"⚠️  Batch failed, falling back to individual: {e}")
+                    # Fallback: individual processing
+                    for call in batch_calls:
+                        call_dict = dict(call)
+                        try:
+                            result = ai_service.extract_dynamic_field(
+                                call_dict['transcription'],
+                                col_dict['description'],
+                                col_dict['data_type'],
+                                list_options
+                            )
+                            cursor.execute("""
+                                INSERT OR REPLACE INTO dynamic_column_values
+                                (call_id, column_id, value, confidence)
+                                VALUES (?, ?, ?, ?)
+                            """, (
+                                call_dict['id'],
+                                column_id,
+                                str(result.get('value')) if result.get('value') is not None else None,
+                                result.get('confidence', 0.0)
+                            ))
+                            processed += 1
+                        except Exception as fallback_error:
+                            print(f"❌ Failed to process call {call_dict['id']}: {fallback_error}")
+
+                    conn.commit()
+
+                # Update progress after each batch
+                progress = int(processed / total * 100) if total > 0 else 0
                 cursor.execute("""
                     UPDATE analysis_tasks
                     SET progress = ?, processed_items = ?
                     WHERE id = ?
                 """, (progress, processed, task_id))
-
                 conn.commit()
+
+                print(f"📊 Progress: {processed}/{total} calls ({progress}%)")
 
             # Complete task
             result_data = {
@@ -2541,10 +2609,15 @@ def run_full_analysis(task_id: str, column_id: int, time_range: str):
             print(f"✅ Analysis completed: {processed}/{total} calls")
 
             # Sync all analyzed calls to AmoCRM and Vector DB
-            print(f"🔄 Syncing analyzed calls to AmoCRM and Vector DB...")
+            # Use sequential sync to respect rate limits (rate limiter handles throttling)
+            print(f"🔄 Syncing {len(calls)} calls to AmoCRM and Vector DB...")
+
             for call in calls:
-                sync_call_to_amocrm(call['id'])
-                sync_call_to_vector_db(call['id'])
+                call_id = call['id']
+                # Sync to AmoCRM and Vector DB (rate limiter will throttle)
+                await asyncio.to_thread(sync_call_to_amocrm, call_id)
+                await asyncio.to_thread(sync_call_to_vector_db, call_id)
+
             print(f"✅ Synced to AmoCRM and Vector DB")
 
         except Exception as e:

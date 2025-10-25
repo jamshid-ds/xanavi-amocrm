@@ -341,19 +341,9 @@ class CallUpdater:
                     field_desc = description[:50] if description else col_name
 
                 # Add STRICT format instruction based on data type
-                if data_type == 'boolean' and list_options:
-                    # Use actual list_options from DB for boolean
-                    try:
-                        import json
-                        options = json.loads(list_options) if isinstance(list_options, str) else list_options
-                        if options and len(options) > 0:
-                            yes_opt = options[0]
-                            no_opt = options[1] if len(options) > 1 else options[0]
-                            format_hint = f" (СТРОГО: {yes_opt} или {no_opt})"
-                        else:
-                            format_hint = " (СТРОГО: да или нет)"
-                    except:
-                        format_hint = " (СТРОГО: да или нет)"
+                if data_type == 'boolean':
+                    # STANDARD: Always use Да/Нет, ignore list_options
+                    format_hint = " (СТРОГО: Да или Нет)"
                 elif data_type == 'number':
                     format_hint = " (ТОЛЬКО ЧИСЛО)"
                 elif data_type == 'list' and list_options:
@@ -364,26 +354,35 @@ class CallUpdater:
 
                 field_list.append(f"{field_desc}{format_hint}")
 
-            # PROMPT with clear extraction instructions
+            # PROMPT with clear extraction instructions and STRICT format for transcription
             combined_prompt = f"""Проанализируй аудио разговор и выполни 2 задачи:
 
 ЗАДАЧА 1 - Транскрипция:
-Транскрибируй разговор с временными метками:
-Клиент (MM:SS-MM:SS): текст
-Оператор (MM:SS-MM:SS): текст
+Транскрибируй разговор СТРОГО в этом формате (обычный текст, НЕ JSON/массив):
+Оператор (00:10-00:12): текст сообщения
+Клиент (00:12-00:16): текст сообщения
+Оператор (00:16-00:17): текст сообщения
+
+ВАЖНО для транскрипции:
+- ТОЛЬКО обычный текст с новыми строками
+- НЕ используй JSON, массивы или словари
+- Каждая строка: Спикер (время): текст
+- Пример правильного формата:
+  Оператор (00:10-00:12): Ассалому алайкум
+  Клиент (00:13-00:15): Алайкум ассалом
 
 ЗАДАЧА 2 - Извлечение данных:
 Из содержания разговора определи значения полей:
 {chr(10).join([f"{i+1}. {f}" for i, f in enumerate(field_list)])}
 
-ВАЖНО:
+ВАЖНО для данных:
 - Анализируй ВЕСЬ разговор внимательно
 - Для каждого поля ищи информацию в разговоре
 - Если информации нет - пиши "-"
 - Строго следуй указанным форматам (СТРОГО, ТОЛЬКО, ВЫБЕРИ ОДНО)
 
 Ответ в JSON:
-{{"trans":"полная транскрипция с метками","{ '","'.join([row[0] for row in columns_data]) }":"значение"}}"""
+{{"trans":"полная транскрипция в plaintext формате","{ '","'.join([row[0] for row in columns_data]) }":"значение"}}"""
 
             model = genai.GenerativeModel("gemini-2.5-pro")
 
@@ -516,11 +515,18 @@ class CallUpdater:
             audio_duration_minutes = audio_duration / 60 if audio_duration > 0 else 0
             audio_input_tokens = int(audio_duration_minutes * 150)  # Gemini: ~150 tokens/min for audio
 
-            prompt = """Транскрибируйте этот телефонный разговор.
-Верните ТОЛЬКО транскрипцию без дополнительных комментариев.
-Формат:
-Клиент: ...
-Оператор: ...
+            prompt = """Транскрибируйте этот телефонный разговор СТРОГО в следующем формате:
+Оператор (00:10-00:12): текст сообщения
+Клиент (00:12-00:16): текст сообщения
+Оператор (00:16-00:17): текст сообщения
+
+ВАЖНО:
+- ТОЛЬКО обычный текст с новыми строками
+- НЕ используйте JSON, массивы или словари
+- Каждая строка должна быть: Спикер (время): текст
+- Пример:
+  Оператор (00:10-00:12): Ассалому алайкум
+  Клиент (00:13-00:15): Алайкум ассалом
 """
 
             model = genai.GenerativeModel("gemini-2.5-pro")  # Using 2.5 Pro for transcription
@@ -935,9 +941,9 @@ class CallUpdater:
 
             lead_id = result[0]
 
-            # Get all analyzed values for this call
+            # Get all analyzed values for this call with data_type
             cursor.execute("""
-                SELECT dc.amocrm_field_id, dcv.value
+                SELECT dc.amocrm_field_id, dcv.value, dc.data_type
                 FROM dynamic_column_values dcv
                 JOIN dynamic_columns dc ON dcv.column_id = dc.id
                 WHERE dcv.call_id = ?
@@ -951,12 +957,22 @@ class CallUpdater:
                 print(f"  ℹ️  No values to sync for call {call_id}")
                 return
 
-            # Build field_values for AmoCRM
+            # Map our data_type to AmoCRM field_type
+            type_mapping = {
+                "text": "text",
+                "number": "numeric",
+                "boolean": "checkbox",
+                "list": "select",
+                "date": "date"
+            }
+
+            # Build field_values for AmoCRM with field_type
             field_values = []
-            for field_id, value in values:
+            for field_id, value, data_type in values:
                 field_values.append({
                     "field_id": field_id,
-                    "value": value
+                    "value": value,
+                    "field_type": type_mapping.get(data_type, "text")
                 })
 
             # Send to AmoCRM using user's token
@@ -1093,12 +1109,28 @@ class CallUpdater:
             print(f"📭 No new calls")
             return
 
-        # 4. Process each call
+        # 4. Process each call IN PARALLEL (OPTIMIZED!)
         processed = 0
-        for call_data in new_calls:
-            success = await self.process_new_call(call_data)
-            if success:
-                processed += 1
+
+        # Process in batches of 5 for parallel execution
+        PARALLEL_BATCH = 5
+
+        for i in range(0, len(new_calls), PARALLEL_BATCH):
+            batch = new_calls[i:i + PARALLEL_BATCH]
+            print(f"🚀 Processing batch {i//PARALLEL_BATCH + 1} ({len(batch)} calls in parallel)...")
+
+            # Run batch in parallel
+            results = await asyncio.gather(
+                *[self.process_new_call(call_data) for call_data in batch],
+                return_exceptions=True
+            )
+
+            # Count successes
+            for result in results:
+                if result is True:
+                    processed += 1
+                elif isinstance(result, Exception):
+                    print(f"  ⚠️  Call processing error: {result}")
 
         self.total_processed += processed
         print(f"\n{'='*60}")
@@ -1137,14 +1169,30 @@ class CallUpdater:
                 print("📭 No calls to process from last week")
                 return
 
-            # Process each call
+            # Process each call IN PARALLEL (OPTIMIZED!)
             processed = 0
             total = min(len(recent_calls), 50)  # Limit to 50 calls for initial sync
+            calls_to_process = recent_calls[:50]
 
-            for call in recent_calls[:50]:
-                success = await self.process_new_call(call)
-                if success:
-                    processed += 1
+            # Process in batches of 5 for parallel execution
+            PARALLEL_BATCH = 5
+
+            for i in range(0, len(calls_to_process), PARALLEL_BATCH):
+                batch = calls_to_process[i:i + PARALLEL_BATCH]
+                print(f"🚀 Processing batch {i//PARALLEL_BATCH + 1}/{(len(calls_to_process) + PARALLEL_BATCH - 1)//PARALLEL_BATCH} ({len(batch)} calls in parallel)...")
+
+                # Run batch in parallel
+                results = await asyncio.gather(
+                    *[self.process_new_call(call_data) for call_data in batch],
+                    return_exceptions=True
+                )
+
+                # Count successes
+                for result in results:
+                    if result is True:
+                        processed += 1
+                    elif isinstance(result, Exception):
+                        print(f"  ⚠️  Call processing error: {result}")
 
             print(f"\n{'='*60}")
             print(f"✅ Initial sync completed: {processed}/{total} calls processed")

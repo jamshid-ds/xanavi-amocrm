@@ -33,10 +33,11 @@ const AnalyzeModal = ({ show, onHide, column, onSuccess }) => {
       const interval = setInterval(async () => {
         try {
           const progressData = await getAnalysisProgress(id);
-          console.log('Progress:', progressData);
+          console.log('📊 Progress update:', progressData);
           setProgress(progressData);
 
           if (progressData.status === 'completed') {
+            console.log('✅ Analysis completed!');
             clearInterval(interval);
             setAnalyzing(false);
             if (onSuccess) onSuccess();
@@ -46,6 +47,7 @@ const AnalyzeModal = ({ show, onHide, column, onSuccess }) => {
               setTaskId(null);
             }, 2000);
           } else if (progressData.status === 'failed') {
+            console.error('❌ Analysis failed');
             clearInterval(interval);
             setAnalyzing(false);
             alert('Analysis failed');
@@ -55,7 +57,7 @@ const AnalyzeModal = ({ show, onHide, column, onSuccess }) => {
           clearInterval(interval);
           setAnalyzing(false);
         }
-      }, 1000);
+      }, 500); // Poll every 500ms for more frequent updates
 
       // Cleanup on unmount
       return () => clearInterval(interval);
@@ -112,12 +114,12 @@ const AnalyzeModal = ({ show, onHide, column, onSuccess }) => {
             {progress && (
               <>
                 <div className="mb-2">
-                  <strong>{t('columns.progressLabel')}</strong> {progress.processed_items} / {progress.total_items}{' '}
+                  <strong>{t('columns.progressLabel')}</strong> {progress.processed_items || 0} / {progress.total_items || 0}{' '}
                   {t('columns.callsText')}
                 </div>
                 <ProgressBar
-                  now={progress.progress}
-                  label={`${progress.progress}%`}
+                  now={progress.progress || 0}
+                  label={`${progress.progress || 0}%`}
                   variant={
                     progress.status === 'completed'
                       ? 'success'
@@ -125,7 +127,8 @@ const AnalyzeModal = ({ show, onHide, column, onSuccess }) => {
                       ? 'danger'
                       : 'primary'
                   }
-                  animated={progress.status === 'running'}
+                  animated={progress.status === 'running' || progress.status === 'pending'}
+                  striped
                 />
               </>
             )}

@@ -109,6 +109,14 @@ class AIService:
     ) -> str:
         """Build simple extraction prompt (old working method)"""
 
+        # Format hint based on data type
+        format_hint = ""
+        if data_type == 'boolean':
+            # STANDARD: Always use Да/Нет, ignore list_options
+            format_hint = "\nFormat: ONLY Да or Нет"
+        elif data_type == 'list' and list_options:
+            format_hint = f"\nFormat: ONLY ONE of: {', '.join(list_options)}"
+
         # Simple, direct prompt like old batch_analyzer.py
         prompt = f"""You are analyzing a call transcription.
 
@@ -117,7 +125,7 @@ class AIService:
 Transcription:
 {transcription}
 
-IMPORTANT: Return ONLY the extracted value, nothing else. If the information is not found or not clear, return exactly: -
+IMPORTANT: Return ONLY the extracted value, nothing else. If the information is not found or not clear, return exactly: -{format_hint}
 """
         return prompt
 
@@ -145,27 +153,20 @@ IMPORTANT: Return ONLY the extracted value, nothing else. If the information is 
                 return None
 
         elif data_type == "boolean":
-            # Map AI response to boolean value from list_options
-            # STRICT matching to avoid false positives
-            value_clean = value.lower().strip().rstrip('.')
+            # STANDARD: Always return "Да" or "Нет" for consistency
+            value_clean = value.lower().strip().rstrip('.').rstrip(',')
 
-            # Try exact match with list_options first (case insensitive)
-            if list_options and len(list_options) > 0:
-                for i, option in enumerate(list_options):
-                    if value_clean == option.lower():
-                        return option
-
-            # Common boolean values mapping
-            yes_values = {"да", "yes", "true", "ha", "1", "yes.", "да.", "ha."}
-            no_values = {"нет", "no", "false", "yo'q", "yoq", "0", "no.", "нет.", "yo'q.", "yoq."}
+            # Common boolean values mapping to standard format
+            yes_values = {"да", "yes", "true", "ha", "1", "yes.", "да.", "ha.", "yes,", "да,", "ha,"}
+            no_values = {"нет", "no", "false", "yo'q", "yoq", "0", "no.", "нет.", "yo'q.", "yoq.", "no,", "нет,", "yo'q,", "yoq,"}
 
             if value_clean in yes_values:
-                return list_options[0] if list_options and len(list_options) > 0 else "Yes"
+                return "Да"
             elif value_clean in no_values:
-                return list_options[1] if list_options and len(list_options) > 1 else "No"
+                return "Нет"
 
-            # Default to first option (yes) if unclear - assume positive
-            return list_options[0] if list_options and len(list_options) > 0 else "Yes"
+            # If unclear, return None (don't guess)
+            return None
 
         elif data_type == "list" and list_options:
             # Find closest match
@@ -336,6 +337,124 @@ For boolean fields, use "Да" or "Нет".
             # Return empty dict with zero tokens
             empty_stats = {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0}
             return {}, empty_stats
+
+    def extract_single_field_batch(
+        self,
+        batch_data: List[Dict[str, Any]],
+        description: str,
+        data_type: str,
+        list_options: Optional[List[str]] = None
+    ) -> Dict[int, Dict[str, Any]]:
+        """
+        Extract SINGLE field from MULTIPLE transcriptions in ONE request (BATCH!)
+
+        Args:
+            batch_data: List of dicts with keys:
+                - call_id: int
+                - transcription: str
+            description: Field description
+            data_type: Field type (text, number, boolean, list, date)
+            list_options: List options for 'list' type
+
+        Returns:
+            Dict mapping call_id to {value, confidence}
+            Example: {1: {"value": "BYD", "confidence": 0.85}, 2: {...}}
+        """
+        if not self.is_available():
+            # Return mock values
+            return {
+                item['call_id']: self._mock_value(data_type, list_options)
+                for item in batch_data
+            }
+
+        try:
+            # Build format hint based on data type
+            if data_type == 'boolean':
+                # STANDARD: Always use Да/Нет, ignore list_options
+                format_hint = "ТОЛЬКО: Да или Нет"
+            elif data_type == 'number':
+                format_hint = "ТОЛЬКО число"
+            elif data_type == 'list' and list_options:
+                format_hint = f"ТОЛЬКО ОДНО из: {', '.join(list_options)}"
+            else:
+                format_hint = "краткий текст"
+
+            # Build batch prompt
+            transcriptions_text = []
+            for i, item in enumerate(batch_data, 1):
+                trans = item['transcription'][:500]  # Limit to 500 chars per transcription
+                transcriptions_text.append(f"ID {item['call_id']}:\n{trans}\n")
+
+            prompt = f"""Проанализируй {len(batch_data)} разговоров и извлеки для каждого:
+Поле: {description}
+Формат: {format_hint}
+
+Разговоры:
+{chr(10).join(transcriptions_text)}
+
+Верни ТОЛЬКО JSON объект в формате:
+{{
+  "ID": "значение или -",
+  ...
+}}
+
+ВАЖНО:
+- Если информации нет - пиши "-"
+- Строго соблюдай формат: {format_hint}
+"""
+
+            # Call Gemini with JSON response
+            response = self.model.generate_content( # type: ignore
+                prompt,
+                generation_config={
+                    "temperature": 0,
+                    "response_mime_type": "application/json"
+                }
+            )
+
+            # Parse JSON response
+            response_text = response.text.strip()
+
+            # Remove markdown if present
+            if response_text.startswith('```'):
+                lines = response_text.split('\n')
+                response_text = '\n'.join(lines[1:-1]) if len(lines) > 2 else response_text
+                response_text = response_text.replace('```json', '').replace('```', '').strip()
+
+            # Parse JSON
+            try:
+                parsed_json = json.loads(response_text)
+            except json.JSONDecodeError as e:
+                print(f"⚠️  JSON parse error: {e}")
+                print(f"   Response: {response_text[:200]}")
+                return {}
+
+            # Convert to results format
+            results = {}
+            for item in batch_data:
+                call_id = item['call_id']
+                str_id = str(call_id)
+
+                # Get value from JSON
+                raw_value = parsed_json.get(str_id) or parsed_json.get(f"ID {call_id}")
+
+                if raw_value:
+                    parsed_value = self._parse_value(str(raw_value), data_type, list_options)
+                    confidence = 0.85 if parsed_value is not None else 0.0
+
+                    results[call_id] = {
+                        "value": parsed_value,
+                        "confidence": confidence
+                    }
+
+            print(f"  ✅ Batch extracted {len(results)}/{len(batch_data)} values")
+            return results
+
+        except Exception as e:
+            print(f"⚠️  Error in single field batch extraction: {e}")
+            import traceback
+            traceback.print_exc()
+            return {}
 
 
 # Global instance

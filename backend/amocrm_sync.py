@@ -6,13 +6,50 @@ Manages custom fields synchronization between admin panel and AmoCRM
 
 import os
 import requests
+import time
+import threading
 from typing import Dict, List, Optional, Any
 from dotenv import load_dotenv
+from collections import deque
 
 load_dotenv()
 
 AMOCRM_ACCESS_TOKEN = os.getenv("AMOCRM_ACCESS_TOKEN")
 AMOCRM_DOMAIN = os.getenv("AMOCRM_DOMAIN", "xanavi")
+
+
+class RateLimiter:
+    """
+    Rate limiter for AmoCRM API - 50 requests/minute limit
+    We use 45 requests/minute to be safe
+    """
+    def __init__(self, max_requests: int = 45, time_window: int = 60):
+        self.max_requests = max_requests
+        self.time_window = time_window  # seconds
+        self.requests = deque()
+        self.lock = threading.Lock()
+
+    def wait_if_needed(self):
+        """Wait if rate limit would be exceeded"""
+        with self.lock:
+            now = time.time()
+
+            # Remove old requests outside time window
+            while self.requests and self.requests[0] < now - self.time_window:
+                self.requests.popleft()
+
+            # If at limit, wait
+            if len(self.requests) >= self.max_requests:
+                sleep_time = self.requests[0] + self.time_window - now
+                if sleep_time > 0:
+                    print(f"⏳ Rate limit: waiting {sleep_time:.1f}s...")
+                    time.sleep(sleep_time)
+                    # Clean up old requests after waiting
+                    while self.requests and self.requests[0] < time.time() - self.time_window:
+                        self.requests.popleft()
+
+            # Record this request
+            self.requests.append(time.time())
 
 
 class AmoCRMSyncService:
@@ -31,6 +68,9 @@ class AmoCRMSyncService:
             "Authorization": f"Bearer {self.token}",
             "Content-Type": "application/json"
         }
+
+        # Rate limiter - 45 req/min (AmoCRM limit is 50)
+        self.rate_limiter = RateLimiter(max_requests=45, time_window=60)
 
     def create_custom_field(
         self,
@@ -95,6 +135,10 @@ class AmoCRMSyncService:
             url = f"{self.base_url}/leads/custom_fields"
             print(f"🔍 Creating AmoCRM field: {title}")
             print(f"   Payload: {payload}")
+
+            # Rate limiting
+            self.rate_limiter.wait_if_needed()
+
             response = requests.post(
                 url,
                 headers=self.headers,
@@ -117,15 +161,15 @@ class AmoCRMSyncService:
                     print(f"⚠️  No field_id in response for {title}")
                     return None
             else:
-                print(f"❌ Failed to create AmoCRM field: {response.status_code}")
-                print(f"   Response: {response.text}")
-
                 # If code validation error, try without code (let AmoCRM generate it)
                 if response.status_code == 400 and ("code" in response.text.lower() or "notsupportedchoice" in response.text.lower()):
-                    print(f"   🔄 Code validation failed. Retrying without code...")
+                    print(f"⚠️  AmoCRM doesn't accept custom code. Retrying without code...")
 
                     # Remove code from payload
                     payload_no_code = {k: v for k, v in payload.items() if k != "code"}
+
+                    # Rate limiting
+                    self.rate_limiter.wait_if_needed()
 
                     retry_response = requests.post(
                         url,
@@ -140,17 +184,24 @@ class AmoCRMSyncService:
                         if custom_fields:
                             field_id = custom_fields[0].get("id")
                             auto_code = custom_fields[0].get("code", "AUTO")
-                            print(f"   ✅ Created without code. Field ID: {field_id}, Auto code: {auto_code}")
+                            print(f"✅ Created AmoCRM field: {title}")
+                            print(f"   Field ID: {field_id}, Code: {auto_code or 'auto-generated'}")
                             return field_id
 
                     # If still failing, try to find existing field
-                    print(f"   Checking for existing field by name...")
+                    print(f"   🔍 Checking for existing field by name...")
                     existing = self._find_field_by_name(title)
                     if existing:
                         print(f"   ✅ Found existing field: {existing}")
                         return existing
 
-                return None
+                    print(f"   ❌ Failed to create field after retry")
+                    return None
+                else:
+                    # Other errors (not code-related)
+                    print(f"❌ Failed to create AmoCRM field: {response.status_code}")
+                    print(f"   Response: {response.text}")
+                    return None
 
         except Exception as e:
             print(f"❌ Error creating AmoCRM field '{title}': {e}")
@@ -160,6 +211,10 @@ class AmoCRMSyncService:
         """Find custom field by name"""
         try:
             url = f"{self.base_url}/leads/custom_fields"
+
+            # Rate limiting
+            self.rate_limiter.wait_if_needed()
+
             response = requests.get(url, headers=self.headers, timeout=30)
 
             if response.status_code == 200:
@@ -186,6 +241,10 @@ class AmoCRMSyncService:
         """
         try:
             url = f"{self.base_url}/leads/custom_fields/{field_id}"
+
+            # Rate limiting
+            self.rate_limiter.wait_if_needed()
+
             response = requests.delete(
                 url,
                 headers=self.headers,
@@ -206,14 +265,16 @@ class AmoCRMSyncService:
     def update_lead_fields(
         self,
         lead_id: int,
-        field_values: List[Dict[str, Any]]
+        field_values: List[Dict[str, Any]],
+        field_types: Optional[Dict[int, str]] = None
     ) -> bool:
         """
         Update custom field values on a lead
 
         Args:
             lead_id: AmoCRM lead ID
-            field_values: [{"field_id": 123, "value": "BYD"}, ...]
+            field_values: [{"field_id": 123, "value": "BYD", "field_type": "text"}, ...]
+            field_types: Optional dict mapping field_id to field_type
 
         Returns:
             True if successful
@@ -224,19 +285,40 @@ class AmoCRMSyncService:
         for field_value in field_values:
             field_id = field_value.get("field_id")
             value = field_value.get("value")
+            field_type = field_value.get("field_type")  # Get field type from field_value
+
+            # If field_type not provided in field_value, try field_types dict
+            if not field_type and field_types:
+                field_type = field_types.get(field_id)
 
             if field_id and value is not None:
-                # Convert boolean strings to actual booleans for checkbox fields
-                if isinstance(value, str):
-                    value_lower = value.lower()
-                    if value_lower in ['true', '1', 'yes', 'да', 'да,']:
-                        value = True
-                    elif value_lower in ['false', '0', 'no', 'нет', 'нет,']:
-                        value = False
+                # Convert value based on field type
+                if field_type == 'checkbox' or field_type == 'boolean':
+                    # For checkbox/boolean: convert to actual boolean
+                    if isinstance(value, str):
+                        value_lower = value.lower().strip().rstrip(',').rstrip('.')
+                        # TRUE values: English, Russian, Uzbek
+                        if value_lower in ['true', '1', 'yes', 'да', 'ha', 'yes,', 'да,', 'ha,']:
+                            value = True
+                        # FALSE values: English, Russian, Uzbek
+                        elif value_lower in ['false', '0', 'no', 'нет', "yo'q", 'yoq', 'no,', 'нет,', "yo'q,", 'yoq,']:
+                            value = False
+                        elif value == '-':
+                            continue  # Skip "-" values for booleans
+                        else:
+                            # Unknown value, skip
+                            print(f"⚠️  Invalid boolean value '{value}' for field {field_id}, skipping")
+                            continue
+                    elif isinstance(value, bool):
+                        pass  # Already boolean
                     else:
-                        # Truncate long text fields (AmoCRM text limit is 256 chars)
-                        if len(value) > 256:
-                            value = value[:253] + "..."
+                        # Try to convert to boolean
+                        value = bool(value)
+
+                elif isinstance(value, str):
+                    # For text fields: truncate if too long (AmoCRM text limit is 256 chars)
+                    if len(value) > 256:
+                        value = value[:253] + "..."
 
                 custom_fields_values.append({
                     "field_id": field_id,
@@ -253,20 +335,45 @@ class AmoCRMSyncService:
 
         try:
             url = f"{self.base_url}/leads/{lead_id}"
-            response = requests.patch(
-                url,
-                headers=self.headers,
-                json=payload,
-                timeout=30
-            )
 
-            if response.status_code == 200:
-                print(f"✅ Updated {len(custom_fields_values)} fields for lead {lead_id}")
-                return True
-            else:
-                print(f"❌ Failed to update lead {lead_id}: {response.status_code}")
-                print(f"   Response: {response.text}")
-                return False
+            # Retry logic for rate limiting (429)
+            max_retries = 3
+            for attempt in range(max_retries):
+                # Rate limiting
+                self.rate_limiter.wait_if_needed()
+
+                response = requests.patch(
+                    url,
+                    headers=self.headers,
+                    json=payload,
+                    timeout=30
+                )
+
+                if response.status_code == 200:
+                    if attempt > 0:
+                        print(f"✅ Updated {len(custom_fields_values)} fields for lead {lead_id} (retry {attempt})")
+                    else:
+                        print(f"✅ Updated {len(custom_fields_values)} fields for lead {lead_id}")
+                    return True
+
+                elif response.status_code == 429:
+                    # Rate limit hit, wait and retry
+                    if attempt < max_retries - 1:
+                        wait_time = (attempt + 1) * 2  # Exponential backoff: 2s, 4s, 6s
+                        print(f"⏳ Rate limit (429), waiting {wait_time}s before retry {attempt + 1}/{max_retries}...")
+                        time.sleep(wait_time)
+                        continue
+                    else:
+                        print(f"❌ Failed to update lead {lead_id}: 429 (max retries reached)")
+                        return False
+
+                else:
+                    # Other errors - don't retry
+                    print(f"❌ Failed to update lead {lead_id}: {response.status_code}")
+                    print(f"   Response: {response.text}")
+                    return False
+
+            return False
 
         except Exception as e:
             print(f"❌ Error updating lead {lead_id}: {e}")
@@ -281,6 +388,10 @@ class AmoCRMSyncService:
         """
         try:
             url = f"{self.base_url}/leads/custom_fields"
+
+            # Rate limiting
+            self.rate_limiter.wait_if_needed()
+
             response = requests.get(
                 url,
                 headers=self.headers,

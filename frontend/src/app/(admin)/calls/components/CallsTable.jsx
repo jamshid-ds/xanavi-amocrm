@@ -465,11 +465,75 @@ const CallsTable = () => {
     };
   }, [calls, handleRowClick]);
 
-  // Parse transcription into chat messages
+  // Parse transcription into chat messages - Universal parser for all formats
   const parseTranscription = useCallback((transcription) => {
     if (!transcription) return [];
 
-    const lines = transcription.split('\n');
+    const trimmed = transcription.trim();
+
+    // FORMAT 1: List of dicts - [{'speaker': 'Оператор', 'time': '00:19-00:21', 'text': 'Alo.'}, ...]
+    if (trimmed.startsWith('[')) {
+      try {
+        const jsonData = JSON.parse(trimmed.replace(/'/g, '"'));
+        return jsonData.map(item => ({
+          speaker: item.speaker === 'Оператор' || item.speaker === 'Operator' || item.speaker === 'Менеджер' || item.speaker === 'Manager' || item.speaker === 'Бот' || item.speaker === 'Bot' ? 'operator' : 'client',
+          text: item.text || '',
+          timestamp: item.time ? `(${item.time})` : null
+        }));
+      } catch (e) {
+        console.error('Failed to parse list format:', e);
+      }
+    }
+
+    // FORMAT 2: Dict format - {'Оператор': ['(00:23-00:24) text', ...], 'Клиент': [...]}
+    if (trimmed.startsWith('{')) {
+      try {
+        const jsonData = JSON.parse(trimmed.replace(/'/g, '"'));
+
+        // Extract all messages with their timestamps
+        const operatorMessages = jsonData['Оператор'] || jsonData['Operator'] || jsonData['Менеджер'] || jsonData['Manager'] || jsonData['Бот'] || jsonData['Bot'] || [];
+        const clientMessages = jsonData['Клиент'] || jsonData['Client'] || [];
+
+        // Parse each message and extract timestamp
+        const parseMessage = (text, speaker) => {
+          const match = text.match(/^\(([^)]+)\)\s*(.*)$/);
+          if (match) {
+            return {
+              speaker: speaker,
+              text: match[2],
+              timestamp: `(${match[1]})`,
+              time: match[1] // For sorting
+            };
+          }
+          return {
+            speaker: speaker,
+            text: text,
+            timestamp: null,
+            time: '00:00-00:00'
+          };
+        };
+
+        // Combine and sort by timestamp
+        const allMessages = [
+          ...operatorMessages.map(msg => parseMessage(msg, 'operator')),
+          ...clientMessages.map(msg => parseMessage(msg, 'client'))
+        ];
+
+        // Sort by time
+        allMessages.sort((a, b) => {
+          const timeA = a.time.split('-')[0];
+          const timeB = b.time.split('-')[0];
+          return timeA.localeCompare(timeB);
+        });
+
+        return allMessages;
+      } catch (e) {
+        console.error('Failed to parse dict format:', e);
+      }
+    }
+
+    // FORMAT 3: Plaintext - "Оператор (00:10-00:12): text\nКлиент (00:12-00:16): text"
+    const lines = trimmed.split('\n');
     const messages = [];
     let currentSpeaker = null;
     let currentText = [];
@@ -479,14 +543,10 @@ const CallsTable = () => {
       const trimmedLine = line.trim();
       if (!trimmedLine) return;
 
-      // Check for speaker prefix (with optional markers like "Оператор (00:01-00:10):" or "Клиент (голос):")
-      // Match patterns: "Оператор:", "Клиент (голос):", "Оператор (00:01-00:10):", etc.
-      // Captures any text in parentheses (голос, timestamps, or other markers)
       const operatorMatch = trimmedLine.match(/^(Оператор|Operator|Менеджер|Manager|Бот|Bot)((?:\s*\([^\)]+\))*)\s*:\s*(.*)$/);
       const clientMatch = trimmedLine.match(/^(Клиент|Client)((?:\s*\([^\)]+\))*)\s*:\s*(.*)$/);
 
       if (operatorMatch) {
-        // Save previous message
         if (currentSpeaker && currentText.length > 0) {
           messages.push({
             speaker: currentSpeaker,
@@ -495,10 +555,9 @@ const CallsTable = () => {
           });
         }
         currentSpeaker = 'operator';
-        currentTimestamp = operatorMatch[2] ? operatorMatch[2].trim() : null; // Extract markers (голос, timestamp, etc.)
-        currentText = [operatorMatch[3]]; // The actual message text
+        currentTimestamp = operatorMatch[2] ? operatorMatch[2].trim() : null;
+        currentText = [operatorMatch[3]];
       } else if (clientMatch) {
-        // Save previous message
         if (currentSpeaker && currentText.length > 0) {
           messages.push({
             speaker: currentSpeaker,
@@ -507,15 +566,13 @@ const CallsTable = () => {
           });
         }
         currentSpeaker = 'client';
-        currentTimestamp = clientMatch[2] ? clientMatch[2].trim() : null; // Extract markers (голос, timestamp, etc.)
-        currentText = [clientMatch[3]]; // The actual message text
+        currentTimestamp = clientMatch[2] ? clientMatch[2].trim() : null;
+        currentText = [clientMatch[3]];
       } else {
-        // Continue current message
         currentText.push(trimmedLine);
       }
     });
 
-    // Save last message
     if (currentSpeaker && currentText.length > 0) {
       messages.push({
         speaker: currentSpeaker,
