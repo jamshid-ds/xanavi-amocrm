@@ -127,22 +127,26 @@ class AmoCRMClient:
             print(f"❌ Error fetching notes: {e}")
             return []
 
-    def filter_new_calls(self, notes: List[Dict]) -> List[Dict]:
+    def filter_new_calls(self, notes: List[Dict], days_back: int = 1) -> List[Dict]:
         """
         Filter new calls:
         - call_in or call_out
         - duration > 12s
         - has audio link
         - entity_id > 0
-        - created in last 24 hours (prevent reprocessing old calls)
+        - created within specified days (prevent reprocessing very old calls)
         - not yet in database
+
+        Args:
+            notes: List of notes from AmoCRM
+            days_back: How many days back to filter (default 1 for live polling, 7 for initial sync)
         """
         import time
 
         valid_calls = []
 
-        # Only process calls from last 24 hours to prevent old call reprocessing
-        cutoff_timestamp = int(time.time()) - (24 * 60 * 60)
+        # Filter calls from last N days to prevent old call reprocessing
+        cutoff_timestamp = int(time.time()) - (days_back * 24 * 60 * 60)
 
         with get_db() as conn:
             cursor = conn.cursor()
@@ -152,10 +156,10 @@ class AmoCRMClient:
                 if note.get("note_type") not in ["call_in", "call_out"]:
                     continue
 
-                # Check if call is recent (last 24 hours) - prevent old calls
+                # Check if call is within timeframe (prevent very old calls)
                 created_at = note.get("created_at")
                 if not created_at or created_at < cutoff_timestamp:
-                    continue  # Skip old calls or calls without timestamp
+                    continue  # Skip calls outside timeframe or without timestamp
 
                 # Check duration
                 duration = note.get("params", {}).get("duration", 0)
@@ -194,9 +198,31 @@ class AmoCRMClient:
 
         return valid_calls
 
-    def download_audio(self, url: str, max_retries: int = 3) -> Optional[str]:
+    def _download_audio_sync(self, url: str, attempt: int, max_retries: int) -> tuple[Optional[str], int, Optional[str]]:
         """
-        Download audio file temporarily with retry logic
+        Synchronous audio download (called from async wrapper)
+        Returns: (temp_file_path, status_code, error_message)
+        """
+        try:
+            response = requests.get(url, stream=True, timeout=60)
+
+            if response.status_code == 200:
+                temp_file = tempfile.NamedTemporaryFile(suffix=".mp3", delete=False)
+                for chunk in response.iter_content(chunk_size=8192):
+                    temp_file.write(chunk)
+                temp_file.close()
+                return temp_file.name, 200, None
+            else:
+                return None, response.status_code, f"HTTP {response.status_code}"
+
+        except requests.exceptions.Timeout:
+            return None, 0, "Timeout"
+        except Exception as e:
+            return None, 0, str(e)
+
+    async def download_audio(self, url: str, max_retries: int = 3) -> Optional[str]:
+        """
+        Download audio file temporarily with retry logic (ASYNC for parallel downloads)
 
         Args:
             url: Audio file URL
@@ -211,40 +237,37 @@ class AmoCRMClient:
                 if attempt > 0:
                     wait_time = 2 ** attempt
                     print(f"    ⏳ Retry {attempt}/{max_retries} after {wait_time}s...")
-                    time.sleep(wait_time)
+                    await asyncio.sleep(wait_time)
 
-                response = requests.get(url, stream=True, timeout=60)  # Increased timeout to 60s
+                # Run download in thread for true parallelism
+                temp_path, status_code, error = await asyncio.to_thread(
+                    self._download_audio_sync, url, attempt, max_retries
+                )
 
-                if response.status_code == 200:
-                    temp_file = tempfile.NamedTemporaryFile(suffix=".mp3", delete=False)
-                    for chunk in response.iter_content(chunk_size=8192):
-                        temp_file.write(chunk)
-                    temp_file.close()
-
+                if status_code == 200 and temp_path:
                     if attempt > 0:
                         print(f"    ✅ Download succeeded on retry {attempt}")
+                    return temp_path
 
-                    return temp_file.name
-
-                elif response.status_code in [502, 503, 504]:
+                elif status_code in [502, 503, 504]:
                     # Gateway errors - retry
-                    print(f"    ⚠️  Server error {response.status_code} (attempt {attempt + 1}/{max_retries})")
+                    print(f"    ⚠️  Server error {status_code} (attempt {attempt + 1}/{max_retries})")
                     if attempt == max_retries - 1:
-                        print(f"    ❌ Failed after {max_retries} attempts: {response.status_code}")
+                        print(f"    ❌ Failed after {max_retries} attempts: {status_code}")
+                        return None
+                    continue
+
+                elif status_code == 0 and error == "Timeout":
+                    print(f"    ⏱️  Timeout (attempt {attempt + 1}/{max_retries})")
+                    if attempt == max_retries - 1:
+                        print(f"    ❌ Failed after {max_retries} timeout attempts")
                         return None
                     continue
 
                 else:
                     # Other errors - don't retry
-                    print(f"❌ Failed to download audio: {response.status_code}")
+                    print(f"❌ Failed to download audio: {error}")
                     return None
-
-            except requests.exceptions.Timeout:
-                print(f"    ⏱️  Timeout (attempt {attempt + 1}/{max_retries})")
-                if attempt == max_retries - 1:
-                    print(f"    ❌ Failed after {max_retries} timeout attempts")
-                    return None
-                continue
 
             except Exception as e:
                 print(f"    ❌ Audio download error: {e}")
@@ -282,23 +305,24 @@ class CallUpdater:
         self,
         audio_path: str,
         audio_url: str
-    ) -> tuple[Optional[str], Optional[Dict[str, Any]], Optional[str]]:
+    ) -> tuple[Optional[str], Optional[Dict[str, Any]], Optional[str], Optional[Dict[str, Any]]]:
         """
-        COMBINED: Transcribe audio AND extract columns in ONE request (TOKEN EFFICIENT!)
+        COMBINED: Transcribe audio AND extract columns AND quality assessment in ONE request (TOKEN EFFICIENT!)
 
         Args:
             audio_path: Path to audio file
             audio_url: Audio URL for duration extraction
 
         Returns:
-            Tuple of (transcription, column_values, token_count) or (None, None, None)
+            Tuple of (transcription, column_values, token_count, quality_assessment) or (None, None, None, None)
             - transcription: str
             - column_values: Dict[column_name -> {value, confidence}]
             - token_count: str format "1209 (120 so'm)"
+            - quality_assessment: Dict with quality scores
         """
         if not self.ai_service.is_available():
             print("⚠️  AI service not available, skipping transcription")
-            return None, None, None
+            return None, None, None, None
 
         try:
             import base64
@@ -355,7 +379,7 @@ class CallUpdater:
                 field_list.append(f"{field_desc}{format_hint}")
 
             # PROMPT with clear extraction instructions and STRICT format for transcription
-            combined_prompt = f"""Проанализируй аудио разговор и выполни 2 задачи:
+            combined_prompt = f"""Проанализируй аудио разговор и выполни 3 задачи:
 
 ЗАДАЧА 1 - Транскрипция:
 Транскрибируй разговор СТРОГО в этом формате (обычный текст, НЕ JSON/массив):
@@ -367,22 +391,48 @@ class CallUpdater:
 - ТОЛЬКО обычный текст с новыми строками
 - НЕ используй JSON, массивы или словари
 - Каждая строка: Спикер (время): текст
-- Пример правильного формата:
-  Оператор (00:10-00:12): Ассалому алайкум
-  Клиент (00:13-00:15): Алайкум ассалом
 
 ЗАДАЧА 2 - Извлечение данных:
 Из содержания разговора определи значения полей:
 {chr(10).join([f"{i+1}. {f}" for i, f in enumerate(field_list)])}
 
 ВАЖНО для данных:
-- Анализируй ВЕСЬ разговор внимательно
 - Для каждого поля ищи информацию в разговоре
 - Если информации нет - пиши "-"
 - Строго следуй указанным форматам (СТРОГО, ТОЛЬКО, ВЫБЕРИ ОДНО)
 
+ЗАДАЧА 3 - Оценка качества звонка:
+Оцени звонок по 5 блокам (100 баллов):
+1. Открытие/установление контакта — 10
+2. Диагностика потребностей — 25
+3. Презентация решения (персонализация) — 30
+4. Работа с возражениями — 20
+5. Закрытие/следующий шаг — 15
+
+КРИТЕРИИ:
+1) ОТКРЫТИЕ (10): приветствие+имя (3), время/цель (3), тон (2), контекст (2)
+2) ДИАГНОСТИКА (25): вопросы (7), роли (5), квант (5), слушание (4), резюме (4)
+3) ПРЕЗЕНТАЦИЯ (30): связка потребность-фича (12), персонализация (8), кейсы (6), проверка (4)
+4) ВОЗРАЖЕНИЯ (20): выявление (6), эмпатия (6), доказательства (4), проверка (4)
+5) ЗАКРЫТИЕ (15): CTA (6), конкретика (5), ценность (2), followup (2)
+
+Для каждого блока укажи баллы и 1-2 примера из разговора.
+
 Ответ в JSON:
-{{"trans":"полная транскрипция в plaintext формате","{ '","'.join([row[0] for row in columns_data]) }":"значение"}}"""
+{{
+  "trans": "полная транскрипция в plaintext формате",
+  {','.join([f'"{row[0]}": "значение"' for row in columns_data])},
+  "quality": {{
+    "total_score": 0-100,
+    "opening": {{"score": 0-10, "scores": {{"greeting_intro": 0-3, "permission": 0-3, "tone": 0-2, "value_context": 0-2}}, "evidence": ["цитата"], "coaching": ["совет"]}},
+    "discovery": {{"score": 0-25, "scores": {{"structured_questions": 0-7, "stakeholders": 0-5, "quantification": 0-5, "active_listening": 0-4, "summary": 0-4}}, "evidence": ["..."], "coaching": ["..."]}},
+    "presentation": {{"score": 0-30, "scores": {{"need_feature_benefit": 0-12, "personalization": 0-8, "specifics": 0-6, "understanding_check": 0-4}}, "evidence": ["..."], "coaching": ["..."]}},
+    "objection": {{"score": 0-20, "scores": {{"root_cause": 0-6, "empathy_structure": 0-6, "evidence_provided": 0-4, "resolution_check": 0-4}}, "evidence": ["..."], "coaching": ["..."]}},
+    "closing": {{"score": 0-15, "scores": {{"clear_cta": 0-6, "specifics": 0-5, "value_recap": 0-2, "followup": 0-2}}, "evidence": ["..."], "coaching": ["..."]}},
+    "top_strengths": ["сила 1", "сила 2", "сила 3"],
+    "top_improvements": ["улучшение 1", "улучшение 2", "улучшение 3"]
+  }}
+}}"""
 
             model = genai.GenerativeModel("gemini-2.5-pro")
 
@@ -390,17 +440,21 @@ class CallUpdater:
             prompt_tokens = model.count_tokens(combined_prompt).total_tokens
 
             # Use inline audio with STRICT JSON mode
-            response = model.generate_content([
-                combined_prompt,
-                {
-                    "mime_type": "audio/mp3",
-                    "data": base64.b64encode(audio_data).decode('utf-8')
+            # IMPORTANT: Run in thread to enable TRUE parallel processing (50 calls at once!)
+            response = await asyncio.to_thread(
+                model.generate_content,
+                [
+                    combined_prompt,
+                    {
+                        "mime_type": "audio/mp3",
+                        "data": base64.b64encode(audio_data).decode('utf-8')
+                    }
+                ],
+                generation_config={
+                    "temperature": 0,
+                    "response_mime_type": "application/json",  # Force JSON format
                 }
-            ],
-            generation_config={
-                "temperature": 0,
-                "response_mime_type": "application/json",  # Force JSON format
-            })
+            )
 
             response_text = response.text.strip()
 
@@ -416,12 +470,15 @@ class CallUpdater:
                 # Support both "trans" (new short) and "transcription" (old)
                 transcription = parsed.get('trans') or parsed.get('transcription', '')
 
-                # Columns are at root level now (not nested)
-                columns_json = {k: v for k, v in parsed.items() if k not in ['trans', 'transcription']}
+                # Quality assessment
+                quality_assessment = parsed.get('quality')
+
+                # Columns are at root level now (not nested, exclude trans/transcription/quality)
+                columns_json = {k: v for k, v in parsed.items() if k not in ['trans', 'transcription', 'quality']}
             except json.JSONDecodeError as e:
                 print(f"❌ JSON parse error: {e}")
                 print(f"   Response: {response_text[:200]}")
-                return None, None, None
+                return None, None, None, None
 
             # Count output tokens
             output_tokens = model.count_tokens(response_text).total_tokens
@@ -469,13 +526,16 @@ class CallUpdater:
                         "confidence": confidence
                     }
 
-            return transcription, column_values, token_count_str
+            print(f"  ✅ Extracted {len(column_values)} columns + quality assessment in BATCH (1 AI request)")
+            if quality_assessment:
+                print(f"  ✅ Quality score: {quality_assessment.get('total_score', 0)}/100")
+            return transcription, column_values, token_count_str, quality_assessment
 
         except Exception as e:
-            print(f"❌ Combined transcription+extraction error: {e}")
+            print(f"❌ Combined transcription+extraction+quality error: {e}")
             import traceback
             traceback.print_exc()
-            return None, None, None
+            return None, None, None, None
 
     async def transcribe_audio(self, audio_path: str, audio_url: str) -> tuple[Optional[str], Optional[str]]:
         """
@@ -596,26 +656,35 @@ class CallUpdater:
         """
         Process single new call:
         1. Download audio
-        2. Transcribe + Extract columns in ONE request (TOKEN EFFICIENT!)
-        3. Save to database (transcription + column values + token_count)
+        2. Transcribe + Extract columns + Quality assessment in ONE request (OPTIMIZED!)
+        3. Save to database (transcription + column values + quality + token_count)
         4. Sync to AmoCRM
 
         Returns:
             True if successful
         """
-        print(f"\n📞 Processing call: entity={call_data['entity_id']}, phone={call_data['phone']}")
+        call_id = call_data['entity_id']
+        print(f"\n📞 [{call_id}] Processing call: phone={call_data['phone']}")
 
-        # 1. Download audio
+        # 1. Download audio (ASYNC for parallel processing!)
         print(f"  📥 Downloading audio...")
-        audio_path = self.amocrm.download_audio(call_data['audio_url'])
+        audio_path = await self.amocrm.download_audio(call_data['audio_url'])
         if not audio_path:
             print(f"  ❌ Failed to download audio")
             return False
 
         try:
-            # 2. Transcribe + Extract in ONE request (OPTIMIZED!)
-            print(f"  🎤 Transcribing + extracting columns...")
-            transcription, column_values, token_count = await self.transcribe_and_extract_audio(
+            # 2. Transcribe + Extract + Quality in ONE request (SUPER OPTIMIZED!)
+            # Get column count to show in logs
+            with get_db() as conn:
+                cursor = conn.cursor()
+                cursor.execute("""
+                    SELECT COUNT(*) FROM dynamic_columns WHERE is_active = 1 AND user_id = ?
+                """, (self.user_id,))
+                column_count = cursor.fetchone()[0]
+
+            print(f"  🎤 Transcribing + extracting {column_count} columns + quality in ONE AI request (BATCH MODE)...")
+            transcription, column_values, token_count, quality_assessment = await self.transcribe_and_extract_audio(
                 audio_path,
                 call_data['audio_url']
             )
@@ -625,6 +694,7 @@ class CallUpdater:
                 transcription = ""
                 token_count = None
                 column_values = {}
+                quality_assessment = None
 
             # 3. Save to database
             with get_db() as conn:
@@ -702,25 +772,21 @@ class CallUpdater:
                     conn.commit()
                     print(f"  ✅ Saved {len(column_values)} column values")
 
-            # 4. Auto-analyze call quality (live)
-            if call_id and transcription and len(transcription) > 50:
-                try:
-                    print(f"  📊 Analyzing call quality...")
-                    quality_service = get_quality_service()
-                    assessment = quality_service.analyze_call(call_id, transcription)
+                # Save quality assessment (already extracted in same request!)
+                if quality_assessment and call_id:
+                    try:
+                        from backend.quality_assessment import get_quality_service
+                        quality_service = get_quality_service()
+                        quality_service.save_assessment(call_id, quality_assessment)
+                        print(f"  ✅ Saved quality assessment (score: {quality_assessment.get('total_score', 0)}/100)")
+                    except Exception as e:
+                        print(f"  ⚠️  Failed to save quality assessment: {e}")
 
-                    if assessment:
-                        quality_service.save_assessment(call_id, assessment)
-                        print(f"  ✅ Quality score: {assessment['total_score']}/100")
-                    else:
-                        print(f"  ⚠️  Quality analysis returned no results")
-                except Exception as e:
-                    print(f"  ⚠️  Quality analysis failed: {e}")
-
-            # 5. Sync to AmoCRM
+            # 4. Sync to AmoCRM
             if transcription and column_values:
                 await self.sync_to_amocrm(call_id) # type: ignore
 
+            print(f"  ✅ [{call_data['entity_id']}] Call processing completed successfully!")
             return True
 
         finally:
@@ -975,10 +1041,15 @@ class CallUpdater:
                     "field_type": type_mapping.get(data_type, "text")
                 })
 
-            # Send to AmoCRM using user's token
+            # Send to AmoCRM using user's token (run in thread for async parallel)
             print(f"  🔄 Syncing {len(field_values)} fields to AmoCRM lead {lead_id}...")
             amocrm_sync = get_amocrm_sync(user_id=self.user_id)
-            success = amocrm_sync.update_lead_fields(lead_id, field_values)
+
+            # Run sync operation in thread to avoid blocking other parallel calls
+            # Rate limiter inside will ensure we don't exceed 45 req/min
+            success = await asyncio.to_thread(
+                amocrm_sync.update_lead_fields, lead_id, field_values
+            )
 
             if success:
                 print(f"  ✅ Synced to AmoCRM lead {lead_id}")
@@ -1017,17 +1088,17 @@ class CallUpdater:
 
                 print(f"\n  📞 Retrying call_id={call_id}, phone={phone}")
 
-                # Download audio
+                # Download audio (ASYNC)
                 print(f"    📥 Downloading audio...")
-                audio_path = self.amocrm.download_audio(audio_url)
+                audio_path = await self.amocrm.download_audio(audio_url)
                 if not audio_path:
                     print(f"    ❌ Failed to download audio")
                     continue
 
                 try:
-                    # Transcribe + Extract in ONE request (OPTIMIZED!)
-                    print(f"    🎤 Transcribing + extracting columns...")
-                    transcription, column_values, token_count = await self.transcribe_and_extract_audio(
+                    # Transcribe + Extract + Quality in ONE request (OPTIMIZED!)
+                    print(f"    🎤 Transcribing + extracting columns + quality...")
+                    transcription, column_values, token_count, quality_assessment = await self.transcribe_and_extract_audio(
                         audio_path,
                         audio_url
                     )
@@ -1069,7 +1140,18 @@ class CallUpdater:
                             conn.commit()
                             print(f"    ✅ Saved {len(column_values)} column values")
 
-                            # Sync to AmoCRM
+                        # Save quality assessment
+                        if quality_assessment:
+                            try:
+                                from backend.quality_assessment import get_quality_service
+                                quality_service = get_quality_service()
+                                quality_service.save_assessment(call_id, quality_assessment)
+                                print(f"    ✅ Saved quality assessment (score: {quality_assessment.get('total_score', 0)}/100)")
+                            except Exception as e:
+                                print(f"    ⚠️  Failed to save quality: {e}")
+
+                        # Sync to AmoCRM
+                        if column_values:
                             await self.sync_to_amocrm(call_id)
 
                         retry_count += 1
@@ -1112,12 +1194,17 @@ class CallUpdater:
         # 4. Process each call IN PARALLEL (OPTIMIZED!)
         processed = 0
 
-        # Process in batches of 5 for parallel execution
-        PARALLEL_BATCH = 5
+        # AmoCRM API: 50 RPM (we use 45 to be safe)
+        PARALLEL_BATCH = 45
+
+        if len(new_calls) > 0:
+            print(f"⚡ Processing {len(new_calls)} calls in batches of {PARALLEL_BATCH}")
 
         for i in range(0, len(new_calls), PARALLEL_BATCH):
             batch = new_calls[i:i + PARALLEL_BATCH]
-            print(f"🚀 Processing batch {i//PARALLEL_BATCH + 1} ({len(batch)} calls in parallel)...")
+            batch_num = i//PARALLEL_BATCH + 1
+            total_batches = (len(new_calls) + PARALLEL_BATCH - 1)//PARALLEL_BATCH
+            print(f"🚀 Batch {batch_num}/{total_batches}: {len(batch)} calls in parallel...")
 
             # Run batch in parallel
             results = await asyncio.gather(
@@ -1149,37 +1236,60 @@ class CallUpdater:
 
         try:
             # Fetch more calls for initial sync (last week)
-            notes = self.amocrm.fetch_call_notes(limit=500)
+            notes = self.amocrm.fetch_call_notes(limit=250)
             print(f"📡 Fetched {len(notes)} notes from AmoCRM")
 
-            # Filter new calls from last week
+            # Filter new calls from last week (7 days back!)
             from datetime import timedelta
-            one_week_ago = int((datetime.now() - timedelta(days=7)).timestamp())
-            new_calls = self.amocrm.filter_new_calls(notes)
+            new_calls = self.amocrm.filter_new_calls(notes, days_back=7)
 
-            # Filter by last week
-            recent_calls = [
-                call for call in new_calls
-                if call.get('created_at', 0) >= one_week_ago
-            ]
+            print(f"📋 Found {len(new_calls)} new calls from last week")
 
-            print(f"📋 Found {len(recent_calls)} new calls from last week")
-
-            if not recent_calls:
+            if not new_calls:
                 print("📭 No calls to process from last week")
                 return
 
             # Process each call IN PARALLEL (OPTIMIZED!)
+            # No artificial limit - process all valid calls!
             processed = 0
-            total = min(len(recent_calls), 50)  # Limit to 50 calls for initial sync
-            calls_to_process = recent_calls[:50]
+            calls_to_process = new_calls
 
-            # Process in batches of 5 for parallel execution
-            PARALLEL_BATCH = 5
+            # Process in batches for parallel execution
+            # Each call = 1 AI request (audio transcription + ALL columns extraction + quality combined)
+            # NOTE: Can't batch multiple audio files in one AI request - Gemini API limitation
+
+            # Gemini API Paid Tier 1: 300 RPM (requests per minute)
+            # AmoCRM API: 50 RPM (we use 45 to be safe)
+            # Limit by AmoCRM: 45 parallel requests max
+            PARALLEL_BATCH = 45  # Safe limit (matches AmoCRM rate limit)
+
+            # Get column count for display
+            with get_db() as conn:
+                cursor = conn.cursor()
+                cursor.execute("""
+                    SELECT COUNT(*) FROM dynamic_columns WHERE is_active = 1 AND user_id = ?
+                """, (self.user_id,))
+                column_count = cursor.fetchone()[0]
+
+            print(f"\n{'='*70}")
+            print(f"📊 INITIAL WEEK PROCESSING - OPTIMIZED MODE")
+            print(f"{'='*70}")
+            print(f"Total calls to process: {len(calls_to_process)}")
+            print(f"Active dynamic columns: {column_count}")
+            print(f"Parallel batch size: {PARALLEL_BATCH} calls at once (Gemini Paid: 300 RPM)")
+            print(f"AI optimization: 1 request per call (transcription + {column_count} columns + quality)")
+            print(f"Estimated time: ~{len(calls_to_process)//PARALLEL_BATCH + 1} batches × ~20 sec = ~{((len(calls_to_process)//PARALLEL_BATCH + 1) * 20)//60} min")
+            print(f"{'='*70}\n")
+
+            batch_errors = 0
 
             for i in range(0, len(calls_to_process), PARALLEL_BATCH):
                 batch = calls_to_process[i:i + PARALLEL_BATCH]
-                print(f"🚀 Processing batch {i//PARALLEL_BATCH + 1}/{(len(calls_to_process) + PARALLEL_BATCH - 1)//PARALLEL_BATCH} ({len(batch)} calls in parallel)...")
+                batch_num = i//PARALLEL_BATCH + 1
+                total_batches = (len(calls_to_process) + PARALLEL_BATCH - 1)//PARALLEL_BATCH
+
+                print(f"🚀 Batch {batch_num}/{total_batches}: Processing {len(batch)} calls in parallel...")
+                print(f"   Call IDs: {[c['entity_id'] for c in batch]}")
 
                 # Run batch in parallel
                 results = await asyncio.gather(
@@ -1187,16 +1297,41 @@ class CallUpdater:
                     return_exceptions=True
                 )
 
-                # Count successes
-                for result in results:
+                # Count successes in this batch
+                batch_success = 0
+                batch_failed = 0
+                for idx, result in enumerate(results):
+                    call_id = batch[idx]['entity_id']
                     if result is True:
                         processed += 1
+                        batch_success += 1
                     elif isinstance(result, Exception):
-                        print(f"  ⚠️  Call processing error: {result}")
+                        batch_errors += 1
+                        batch_failed += 1
+                        print(f"  ❌ Call {call_id} error: {result}")
+                        import traceback
+                        traceback.print_exception(type(result), result, result.__traceback__)
+                    elif result is False:
+                        batch_failed += 1
+                        print(f"  ⚠️  Call {call_id} failed (returned False)")
+                    else:
+                        batch_failed += 1
+                        print(f"  ⚠️  Call {call_id} unexpected result: {result}")
 
-            print(f"\n{'='*60}")
-            print(f"✅ Initial sync completed: {processed}/{total} calls processed")
-            print(f"{'='*60}\n")
+                print(f"\n  📊 Batch {batch_num} results:")
+                print(f"     ✅ Success: {batch_success}")
+                print(f"     ❌ Failed: {batch_failed}")
+                print(f"     📈 Total: {len(batch)}\n")
+
+            print(f"\n{'='*70}")
+            print(f"✅ INITIAL WEEK PROCESSING COMPLETE")
+            print(f"{'='*70}")
+            print(f"Total processed: {processed}/{len(calls_to_process)} successful")
+            if batch_errors > 0:
+                print(f"Errors: {batch_errors}")
+            print(f"Parallel mode: {PARALLEL_BATCH} calls at once (Gemini Paid: 300 RPM)")
+            print(f"Each request: transcription + {column_count} columns + quality assessment")
+            print(f"{'='*70}\n")
 
         except Exception as e:
             print(f"❌ Error in initial sync: {e}")

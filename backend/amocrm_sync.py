@@ -8,6 +8,7 @@ import os
 import requests
 import time
 import threading
+import asyncio
 from typing import Dict, List, Optional, Any
 from dotenv import load_dotenv
 from collections import deque
@@ -22,6 +23,8 @@ class RateLimiter:
     """
     Rate limiter for AmoCRM API - 50 requests/minute limit
     We use 45 requests/minute to be safe
+
+    SYNC version for backward compatibility
     """
     def __init__(self, max_requests: int = 45, time_window: int = 60):
         self.max_requests = max_requests
@@ -30,7 +33,7 @@ class RateLimiter:
         self.lock = threading.Lock()
 
     def wait_if_needed(self):
-        """Wait if rate limit would be exceeded"""
+        """Wait if rate limit would be exceeded (SYNC)"""
         with self.lock:
             now = time.time()
 
@@ -44,6 +47,39 @@ class RateLimiter:
                 if sleep_time > 0:
                     print(f"⏳ Rate limit: waiting {sleep_time:.1f}s...")
                     time.sleep(sleep_time)
+                    # Clean up old requests after waiting
+                    while self.requests and self.requests[0] < time.time() - self.time_window:
+                        self.requests.popleft()
+
+            # Record this request
+            self.requests.append(time.time())
+
+
+class AsyncRateLimiter:
+    """
+    ASYNC Rate limiter for AmoCRM API - safe for parallel async operations
+    """
+    def __init__(self, max_requests: int = 45, time_window: int = 60):
+        self.max_requests = max_requests
+        self.time_window = time_window
+        self.requests = deque()
+        self.lock = asyncio.Lock()
+
+    async def wait_if_needed(self):
+        """Wait if rate limit would be exceeded (ASYNC)"""
+        async with self.lock:
+            now = time.time()
+
+            # Remove old requests outside time window
+            while self.requests and self.requests[0] < now - self.time_window:
+                self.requests.popleft()
+
+            # If at limit, wait
+            if len(self.requests) >= self.max_requests:
+                sleep_time = self.requests[0] + self.time_window - now
+                if sleep_time > 0:
+                    print(f"⏳ AmoCRM rate limit: waiting {sleep_time:.1f}s (45/min limit)...")
+                    await asyncio.sleep(sleep_time)
                     # Clean up old requests after waiting
                     while self.requests and self.requests[0] < time.time() - self.time_window:
                         self.requests.popleft()

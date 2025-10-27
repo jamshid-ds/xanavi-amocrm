@@ -49,3 +49,7 @@ temp/
 
 main.db
 *.db
+
+wby.py
+schema.sql
+schema_clean.sql

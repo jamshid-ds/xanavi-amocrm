@@ -94,10 +94,17 @@ class InstagramSyncService:
             self._rate_limit()
 
             if response.status_code != 200:
-                print(f"❌ Error: {response.status_code}")
+                print(f"❌ AmoCRM API Error: {response.status_code}")
+                if response.status_code == 401:
+                    print(f"   Invalid credentials - check token and domain")
                 break
 
-            data = response.json()
+            try:
+                data = response.json()
+            except requests.exceptions.JSONDecodeError:
+                print(f"❌ Invalid JSON response from AmoCRM API")
+                break
+
             talks = data.get("_embedded", {}).get("talks", [])
 
             if not talks:
@@ -189,7 +196,11 @@ class InstagramSyncService:
         self._rate_limit()
 
         if response.status_code == 200:
-            return response.json()
+            try:
+                return response.json()
+            except requests.exceptions.JSONDecodeError:
+                print(f"❌ Invalid JSON response for lead {lead_id}")
+                return None
         else:
             print(f"❌ Failed to get timeline for lead {lead_id}: {response.status_code}")
             return None
