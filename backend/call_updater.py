@@ -1249,7 +1249,7 @@ class CallUpdater:
 
         # 2. Fetch notes (with pagination for high-volume accounts)
         print("📡 Fetching notes from AmoCRM...")
-        notes = self.amocrm.fetch_call_notes(limit=250, max_pages=10)  # Increased to fetch more historical calls
+        notes = self.amocrm.fetch_call_notes(limit=250, max_pages=20)  # Fetch up to 5000 notes for fast initial sync
         print(f"✅ Fetched {len(notes)} total notes from AmoCRM")
 
         # 3. Filter new calls
@@ -1263,9 +1263,8 @@ class CallUpdater:
         # 4. Process each call IN PARALLEL (OPTIMIZED!)
         processed = 0
 
-        # Gemini API latency optimization: smaller batches = faster completion
-        # (we don't wait for slowest call in large batch)
-        PARALLEL_BATCH = 20
+        # Gemini API supports 1500 RPM - use large batches for maximum throughput
+        PARALLEL_BATCH = 100
 
         if len(new_calls) > 0:
             print(f"⚡ Processing {len(new_calls)} calls in batches of {PARALLEL_BATCH}")
