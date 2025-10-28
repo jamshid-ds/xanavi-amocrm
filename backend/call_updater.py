@@ -176,10 +176,10 @@ class AmoCRMClient:
                     continue
 
                 # Check if call is within timeframe (prevent very old calls)
-                # Use updated_at as fallback if created_at is None
-                created_at = note.get("created_at") or note.get("updated_at")
-                if not created_at or created_at < cutoff_timestamp:
-                    continue  # Skip calls outside timeframe or without timestamp
+                # Use updated_at (when note was last modified in AmoCRM)
+                updated_at = note.get("updated_at")
+                if not updated_at or updated_at < cutoff_timestamp:
+                    continue  # Skip calls outside timeframe
 
                 # Check duration
                 duration = note.get("params", {}).get("duration", 0)
@@ -211,7 +211,7 @@ class AmoCRMClient:
                     "audio_url": audio_link,
                     "phone": note["params"].get("phone", ""),
                     "type": note["note_type"],
-                    "created_at": note.get("created_at") or note.get("updated_at"),
+                    "created_at": note.get("created_at") or updated_at,
                     "responsible_user_id": note.get("responsible_user_id"),
                 })
 
@@ -1263,8 +1263,9 @@ class CallUpdater:
         # 4. Process each call IN PARALLEL (OPTIMIZED!)
         processed = 0
 
-        # Gemini API supports 1500 RPM - use large batches for maximum throughput
-        PARALLEL_BATCH = 100
+        # MAXIMUM PARALLEL PROCESSING - process ALL calls at once, no batch limits
+        # asyncio.gather handles 1000+ concurrent tasks efficiently
+        PARALLEL_BATCH = 2000
 
         if len(new_calls) > 0:
             print(f"⚡ Processing {len(new_calls)} calls in batches of {PARALLEL_BATCH}")
