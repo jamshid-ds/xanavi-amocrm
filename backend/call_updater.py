@@ -1249,11 +1249,11 @@ class CallUpdater:
 
         # 2. Fetch notes (with pagination for high-volume accounts)
         print("📡 Fetching notes from AmoCRM...")
-        notes = self.amocrm.fetch_call_notes(limit=250, max_pages=20)  # Fetch up to 5000 notes for fast initial sync
+        notes = self.amocrm.fetch_call_notes(limit=250, max_pages=50)  # Fetch up to 12,500 notes - FULL historical sync
         print(f"✅ Fetched {len(notes)} total notes from AmoCRM")
 
-        # 3. Filter new calls (30 days back for comprehensive historical sync)
-        new_calls = self.amocrm.filter_new_calls(notes, days_back=30)
+        # 3. Filter new calls (7 days back for recent calls)
+        new_calls = self.amocrm.filter_new_calls(notes, days_back=7)
         print(f"📋 Found {len(new_calls)} new calls to process")
 
         if not new_calls:
