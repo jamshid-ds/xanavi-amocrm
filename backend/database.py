@@ -51,6 +51,7 @@ def init_database():
             CREATE TABLE IF NOT EXISTS calls (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 amocrm_lead_id TEXT,
+                note_id TEXT,  -- AmoCRM note ID for deduplication
                 created_at INTEGER,
                 call_created_at INTEGER,
 
@@ -75,7 +76,7 @@ def init_database():
                 user_id INTEGER NOT NULL,
 
                 FOREIGN KEY (user_id) REFERENCES users(id),
-                UNIQUE(amocrm_lead_id, call_created_at, user_id)
+                UNIQUE(note_id, user_id)
             )
         """)
 

@@ -99,33 +99,52 @@ class AmoCRMClient:
             print(f"⚠️  Error fetching operator names: {e}")
             return {}
 
-    def fetch_call_notes(self, limit: int = 100) -> List[Dict[str, Any]]:
+    def fetch_call_notes(self, limit: int = 100, max_pages: int = 10) -> List[Dict[str, Any]]:
         """
-        Fetch recent call notes from AmoCRM
+        Fetch recent call notes from AmoCRM with pagination support
+
+        Args:
+            limit: Notes per page (max 250)
+            max_pages: Maximum number of pages to fetch (default 10 = up to 2500 notes)
 
         Returns:
-            List of call notes
+            List of call notes from all pages
         """
+        all_notes = []
         url = f"{self.base_url}/leads/notes"
         params = {
             "order[updated_at]": "desc",
-            "limit": limit
+            "limit": min(limit, 250)  # AmoCRM max is 250
         }
 
         try:
-            response = requests.get(url, headers=self.headers, params=params, timeout=30)
+            for page in range(1, max_pages + 1):
+                params["page"] = page
+                response = requests.get(url, headers=self.headers, params=params, timeout=30)
 
-            if response.status_code == 200:
+                if response.status_code != 200:
+                    print(f"❌ AmoCRM API Error: {response.status_code}")
+                    break
+
                 data = response.json()
                 notes = data.get("_embedded", {}).get("notes", [])
-                return notes
-            else:
-                print(f"❌ AmoCRM API Error: {response.status_code}")
-                return []
+
+                if not notes:
+                    break  # No more notes
+
+                all_notes.extend(notes)
+                print(f"  📄 Page {page}: {len(notes)} notes (total: {len(all_notes)})")
+
+                # Check if there's a next page
+                next_link = data.get("_links", {}).get("next")
+                if not next_link:
+                    break  # No more pages
+
+            return all_notes
 
         except Exception as e:
             print(f"❌ Error fetching notes: {e}")
-            return []
+            return all_notes  # Return what we have so far
 
     def filter_new_calls(self, notes: List[Dict], days_back: int = 1) -> List[Dict]:
         """
@@ -157,7 +176,8 @@ class AmoCRMClient:
                     continue
 
                 # Check if call is within timeframe (prevent very old calls)
-                created_at = note.get("created_at")
+                # Use updated_at as fallback if created_at is None
+                created_at = note.get("created_at") or note.get("updated_at")
                 if not created_at or created_at < cutoff_timestamp:
                     continue  # Skip calls outside timeframe or without timestamp
 
@@ -171,15 +191,14 @@ class AmoCRMClient:
                 if not audio_link:
                     continue
 
-                # Check entity_id
+                # Get entity_id (can be 0 for calls not attached to leads yet)
                 entity_id = note.get("entity_id", 0)
-                if entity_id == 0:
-                    continue
 
-                # Check if already in database for THIS user
+                # Check if already in database for THIS user (by note_id to avoid duplicates)
+                note_id = note.get("id")
                 cursor.execute(
-                    "SELECT id FROM calls WHERE amocrm_lead_id = ? AND user_id = ?",
-                    (str(entity_id), self.user_id)
+                    "SELECT id FROM calls WHERE note_id = ? AND user_id = ?",
+                    (str(note_id), self.user_id)
                 )
                 if cursor.fetchone():
                     continue  # Already processed for this user
@@ -192,7 +211,7 @@ class AmoCRMClient:
                     "audio_url": audio_link,
                     "phone": note["params"].get("phone", ""),
                     "type": note["note_type"],
-                    "created_at": note.get("created_at"),
+                    "created_at": note.get("created_at") or note.get("updated_at"),
                     "responsible_user_id": note.get("responsible_user_id"),
                 })
 
@@ -393,20 +412,32 @@ class CallUpdater:
                     analytical_fields.append(col_name)
 
             # PROMPT with clear extraction instructions and STRICT format for transcription
-            # Build mention instructions
+            # Build mention instructions ONLY if there are columns
             mention_instructions = ""
-            if single_fields:
-                mention_instructions += f"\n\nSINGLE упоминания (точное место):\nДля полей: {', '.join(single_fields)}\nФормат: текст <<<FieldName>>>упоминание<<</FieldName>>> текст\nПример: LiXiang <<<Brand>>>L9<<</Brand>>> га"
+            tagging_rules = ""
 
-            if context_fields:
-                mention_instructions += f"\n\nCONTEXT упоминания (несколько мест):\nДля полей: {', '.join(context_fields)}\nФормат: <<<FieldName>>>релевантный текст<<</FieldName>>>\nПример: <<<Operator_tone>>>Здравствуйте! Чем могу помочь?<<</Operator_tone>>>"
+            if single_fields or context_fields or analytical_fields:
+                if single_fields:
+                    mention_instructions += f"\n\nSINGLE упоминания (точное место):\nДля полей: {', '.join(single_fields)}\nФормат: текст <<<FieldName>>>упоминание<<</FieldName>>> текст\nПример: LiXiang <<<Brand>>>L9<<</Brand>>> га"
 
-            if analytical_fields:
-                mention_instructions += f"\n\nANALYTICAL поля (БЕЗ тегов в транскрипции):\nДля полей: {', '.join(analytical_fields)}\nПросто посчитай/оцени, НЕ добавляй теги"
+                if context_fields:
+                    mention_instructions += f"\n\nCONTEXT упоминания (несколько мест):\nДля полей: {', '.join(context_fields)}\nФормат: <<<FieldName>>>релевантный текст<<</FieldName>>>\nПример: <<<Operator_tone>>>Здравствуйте! Чем могу помочь?<<</Operator_tone>>>"
+
+                if analytical_fields:
+                    mention_instructions += f"\n\nANALYTICAL поля (БЕЗ тегов в транскрипции):\nДля полей: {', '.join(analytical_fields)}\nПросто посчитай/оцени, НЕ добавляй теги"
+
+                tagging_rules = f"""
+
+ТЕГИ для упоминаний полей:{mention_instructions}
+
+ПРАВИЛА ТЕГИРОВАНИЯ:
+1. SINGLE поля - добавь тег ТОЛЬКО в ОДНОМ самом точном месте
+2. CONTEXT поля - добавь теги в НЕСКОЛЬКИХ местах (2-4 примера)
+3. ANALYTICAL поля - НЕ добавляй теги (только подсчитай для ЗАДАЧИ 2)"""
 
             combined_prompt = f"""Проанализируй аудио разговор и выполни 3 задачи:
 
-ЗАДАЧА 1 - Транскрипция с ТЕГАМИ:
+ЗАДАЧА 1 - Транскрипция{"" if not tagging_rules else " с ТЕГАМИ"}:
 Транскрибируй разговор СТРОГО в этом формате (обычный текст, НЕ JSON/массив):
 Оператор (00:10-00:12): текст сообщения
 Клиент (00:12-00:16): текст сообщения
@@ -415,14 +446,7 @@ class CallUpdater:
 ВАЖНО для транскрипции:
 - ТОЛЬКО обычный текст с новыми строками
 - НЕ используй JSON, массивы или словари
-- Каждая строка: Спикер (время): текст
-
-ТЕГИ для упоминаний полей:{mention_instructions}
-
-ПРАВИЛА ТЕГИРОВАНИЯ:
-1. SINGLE поля - добавь тег ТОЛЬКО в ОДНОМ самом точном месте
-2. CONTEXT поля - добавь теги в НЕСКОЛЬКИХ местах (2-4 примера)
-3. ANALYTICAL поля - НЕ добавляй теги (только подсчитай для ЗАДАЧИ 2)
+- Каждая строка: Спикер (время): текст{tagging_rules}
 
 ЗАДАЧА 2 - Извлечение данных:
 Из содержания разговора определи значения полей:
@@ -760,12 +784,13 @@ class CallUpdater:
 
                 cursor.execute("""
                     INSERT INTO calls (
-                        amocrm_lead_id, created_at, call_created_at, audio_url,
+                        amocrm_lead_id, note_id, created_at, call_created_at, audio_url,
                         transcription, phone_number, responsible_user_id, operator_name,
                         token_count, user_id
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, (
                     str(call_data['entity_id']),
+                    str(call_data['note_id']),
                     created_at_timestamp,
                     created_at_timestamp,
                     audio_url_str,
@@ -1043,6 +1068,11 @@ class CallUpdater:
 
             lead_id = result[0]
 
+            # Skip if lead_id is "0" (call not attached to lead)
+            if lead_id == "0" or lead_id == 0:
+                print(f"  ⚠️  Call {call_id} not attached to lead (entity_id=0), skipping AmoCRM sync")
+                return
+
             # Get all analyzed values for this call with data_type
             cursor.execute("""
                 SELECT dc.amocrm_field_id, dcv.value, dc.data_type
@@ -1215,9 +1245,10 @@ class CallUpdater:
         if retried > 0:
             print(f"✅ Retried and fixed {retried} calls with missing transcriptions")
 
-        # 2. Fetch notes
-        notes = self.amocrm.fetch_call_notes(limit=100)
-        print(f"📡 Fetched {len(notes)} notes from AmoCRM")
+        # 2. Fetch notes (with pagination for high-volume accounts)
+        print("📡 Fetching notes from AmoCRM...")
+        notes = self.amocrm.fetch_call_notes(limit=250, max_pages=3)
+        print(f"✅ Fetched {len(notes)} total notes from AmoCRM")
 
         # 3. Filter new calls
         new_calls = self.amocrm.filter_new_calls(notes)
@@ -1271,9 +1302,10 @@ class CallUpdater:
         print(f"{'='*60}\n")
 
         try:
-            # Fetch more calls for initial sync (last week)
-            notes = self.amocrm.fetch_call_notes(limit=250)
-            print(f"📡 Fetched {len(notes)} notes from AmoCRM")
+            # Fetch more calls for initial sync (last week) with pagination
+            print("📡 Fetching notes from AmoCRM (may take a moment for large accounts)...")
+            notes = self.amocrm.fetch_call_notes(limit=250, max_pages=10)
+            print(f"✅ Fetched {len(notes)} total notes from AmoCRM")
 
             # Filter new calls from last week (7 days back!)
             from datetime import timedelta
