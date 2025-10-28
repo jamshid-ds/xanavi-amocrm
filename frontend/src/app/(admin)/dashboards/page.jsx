@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Row, Col, Card, CardBody, CardHeader, Button } from 'react-bootstrap';
+import { Row, Col, Card, CardBody, CardHeader, Button, OverlayTrigger, Tooltip } from 'react-bootstrap';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { getDashboardStats, getColumns } from '@/services/api';
@@ -16,6 +16,11 @@ const DashboardPage = () => {
   const [selectedColumns, setSelectedColumns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showColumnsDropdown, setShowColumnsDropdown] = useState(false);
+
+  // Number metrics state: which metric to show (min, max, avg, std)
+  const [numberMetrics, setNumberMetrics] = useState({}); // {columnName: 'min'}
+  const [showMetricDropdown, setShowMetricDropdown] = useState(null); // columnName or null
+  const metricButtonRefs = useRef({}); // Store refs for each metric button
 
   // Read filters from URL
   const searchQuery = searchParams.get('search') || '';
@@ -46,6 +51,43 @@ const DashboardPage = () => {
       fetchStats();
     }
   }, [selectedColumns, timeFilter, startDateParam, endDateParam]);
+
+  // Initialize numberMetrics when stats are loaded
+  useEffect(() => {
+    if (stats?.number_columns) {
+      const initialMetrics = {};
+      stats.number_columns.forEach(col => {
+        if (!numberMetrics[col.column_name]) {
+          initialMetrics[col.column_name] = 'min'; // Default to 'min'
+        }
+      });
+      if (Object.keys(initialMetrics).length > 0) {
+        setNumberMetrics(prev => ({ ...prev, ...initialMetrics }));
+      }
+    }
+  }, [stats]);
+
+  // Close metric dropdown on outside click
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (showMetricDropdown) {
+        const clickedButton = metricButtonRefs.current[showMetricDropdown];
+        const dropdown = document.getElementById(`metric-dropdown-${showMetricDropdown}`);
+
+        if (
+          clickedButton && !clickedButton.contains(event.target) &&
+          dropdown && !dropdown.contains(event.target)
+        ) {
+          setShowMetricDropdown(null);
+        }
+      }
+    };
+
+    if (showMetricDropdown) {
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => document.removeEventListener('mousedown', handleClickOutside);
+    }
+  }, [showMetricDropdown]);
 
   const fetchColumns = async () => {
     try {
@@ -128,13 +170,6 @@ const DashboardPage = () => {
     }
   };
 
-  const toggleColumn = (columnName) => {
-    setSelectedColumns(prev =>
-      prev.includes(columnName)
-        ? prev.filter(c => c !== columnName)
-        : [...prev, columnName]
-    );
-  };
 
   // Handle columns filter apply
   const handleApplyColumnsFilter = (selectedColumnsObj) => {
@@ -177,12 +212,6 @@ const DashboardPage = () => {
     ? columnsParam.split(',').length
     : columns.length;
 
-  // Filter columns based on search query
-  const filteredColumns = columns.filter(col =>
-    col.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    col.column_name.toLowerCase().includes(searchQuery.toLowerCase())
-  );
-
   // Filter stats based on search
   const filteredStats = stats ? {
     ...stats,
@@ -208,13 +237,12 @@ const DashboardPage = () => {
     // Header
     rows.push(['Column', 'Type', 'Metric', 'Value', 'Trend'].join(','));
 
-    // Number columns
+    // Number columns (export selected metric only)
     stats.number_columns?.forEach(col => {
       if (selectedColumns.includes(col.column_name)) {
-        rows.push([col.title, 'Number', 'Minimum', col.min, col.trends.min || '-'].join(','));
-        rows.push([col.title, 'Number', 'Maximum', col.max, col.trends.max || '-'].join(','));
-        rows.push([col.title, 'Number', 'Average', col.avg, col.trends.avg || '-'].join(','));
-        rows.push([col.title, 'Number', 'Std Dev', col.std, '-'].join(','));
+        const currentMetric = numberMetrics[col.column_name] || 'min';
+        const metricData = getMetricData(col, currentMetric);
+        rows.push([col.title, 'Number', metricData.label, metricData.value, metricData.trend || '-'].join(','));
       }
     });
 
@@ -245,9 +273,12 @@ const DashboardPage = () => {
   };
 
   const renderTrendBadge = (value) => {
-    // If no trend data, show 0% as neutral
-    const trendValue = value === null || value === undefined ? 0 : value;
+    // If no trend data (null or undefined), don't show badge
+    if (value === null || value === undefined) {
+      return null;
+    }
 
+    const trendValue = value;
     const isPositive = trendValue > 0;
     const isNegative = trendValue < 0;
 
@@ -281,75 +312,94 @@ const DashboardPage = () => {
     );
   };
 
-  const renderNumberColumn = (col) => (
-    <Card key={col.column_name} style={{ marginBottom: '24px' }}>
-      <CardBody>
-        <h5 style={{ marginBottom: '20px', fontSize: '16px', fontWeight: '600' }}>{col.title}</h5>
+  // Get metric data for a column
+  const getMetricData = (col, metricType) => {
+    const metricMap = {
+      'min': { value: col.min, trend: col.trends?.min, label: t('dashboard.minimum') },
+      'max': { value: col.max, trend: col.trends?.max, label: t('dashboard.maximum') },
+      'avg': { value: col.avg, trend: col.trends?.avg, label: t('dashboard.average') },
+      'std': { value: col.std, trend: col.trends?.std, label: t('dashboard.standart') }
+    };
+    return metricMap[metricType] || metricMap['min'];
+  };
 
-        <Row>
-          {/* Minimum */}
-          <Col lg={3} md={6} style={{ marginBottom: '16px', borderRight: '1px solid rgba(255,255,255,0.1)' }}>
-            <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
-              <div style={{ fontSize: '12px', fontWeight: '600', marginBottom: '12px', opacity: 0.6 }}>{t('dashboard.minimum')}</div>
-              <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', width: '100%' }}>
-                <div style={{ fontSize: '64px', fontWeight: '700', color: 'var(--bs-body-color)' }}>
-                  {col.min}
-                </div>
-                <div style={{ marginBottom: '8px' }}>
-                  {renderTrendBadge(col.trends?.min)}
-                </div>
+  // Handle metric change
+  const handleMetricChange = (columnName, metricType) => {
+    setNumberMetrics(prev => ({ ...prev, [columnName]: metricType }));
+    setShowMetricDropdown(null);
+  };
+
+  // Get dropdown position
+  const getMetricDropdownPosition = (columnName) => {
+    const anchorEl = metricButtonRefs.current[columnName];
+    if (!anchorEl) return { top: 0, left: 0 };
+    const rect = anchorEl.getBoundingClientRect();
+    return {
+      top: rect.bottom + 8,
+      left: rect.left - 100 // Offset to align better
+    };
+  };
+
+  const renderNumberColumn = (col) => {
+    const currentMetric = numberMetrics[col.column_name] || 'min';
+    const metricData = getMetricData(col, currentMetric);
+    const isDropdownOpen = showMetricDropdown === col.column_name;
+
+    return (
+      <Col lg={3} md={6} key={col.column_name} style={{ marginBottom: '16px' }}>
+        <Card>
+          <CardBody>
+            {/* Header with title and metric selector */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
+              <OverlayTrigger
+                placement="top"
+                overlay={<Tooltip>{col.description || col.title}</Tooltip>}
+              >
+                <h6 style={{ fontSize: '14px', fontWeight: '600', margin: 0, cursor: 'help', borderBottom: '1px dotted #999' }}>{col.title}</h6>
+              </OverlayTrigger>
+
+              {/* Metric Selector Button */}
+              <Button
+                ref={(el) => metricButtonRefs.current[col.column_name] = el}
+                variant="outline-secondary"
+                size="sm"
+                onClick={() => setShowMetricDropdown(isDropdownOpen ? null : col.column_name)}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  fontSize: '11px',
+                  padding: '4px 8px',
+                  marginLeft: '8px'
+                }}
+              >
+                <IconifyIcon
+                  icon={isDropdownOpen ? "mdi:chevron-up" : "mdi:chevron-down"}
+                  width={14}
+                  height={14}
+                />
+              </Button>
+            </div>
+
+            {/* Metric label */}
+            <div style={{ fontSize: '12px', fontWeight: '600', marginBottom: '8px', opacity: 0.6 }}>
+              {metricData.label}
+            </div>
+
+            {/* Value and trend */}
+            <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
+              <div style={{ fontSize: '48px', fontWeight: '700', color: 'var(--bs-body-color)' }}>
+                {metricData.value}
+              </div>
+              <div style={{ marginBottom: '8px' }}>
+                {renderTrendBadge(metricData.trend)}
               </div>
             </div>
-          </Col>
-
-          {/* Maximum */}
-          <Col lg={3} md={6} style={{ marginBottom: '16px', borderRight: '1px solid rgba(255,255,255,0.1)' }}>
-            <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
-              <div style={{ fontSize: '12px', fontWeight: '600', marginBottom: '12px', opacity: 0.6 }}>{t('dashboard.maximum')}</div>
-              <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', width: '100%' }}>
-                <div style={{ fontSize: '64px', fontWeight: '700', color: 'var(--bs-body-color)' }}>
-                  {col.max}
-                </div>
-                <div style={{ marginBottom: '8px' }}>
-                  {renderTrendBadge(col.trends?.max)}
-                </div>
-              </div>
-            </div>
-          </Col>
-
-          {/* Average */}
-          <Col lg={3} md={6} style={{ marginBottom: '16px', borderRight: '1px solid rgba(255,255,255,0.1)' }}>
-            <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
-              <div style={{ fontSize: '12px', fontWeight: '600', marginBottom: '12px', opacity: 0.6 }}>{t('dashboard.average')}</div>
-              <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', width: '100%' }}>
-                <div style={{ fontSize: '64px', fontWeight: '700', color: 'var(--bs-body-color)' }}>
-                  {col.avg}
-                </div>
-                <div style={{ marginBottom: '8px' }}>
-                  {renderTrendBadge(col.trends?.avg)}
-                </div>
-              </div>
-            </div>
-          </Col>
-
-          {/* Standard Deviation */}
-          <Col lg={3} md={6} style={{ marginBottom: '16px' }}>
-            <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
-              <div style={{ fontSize: '12px', fontWeight: '600', marginBottom: '12px', opacity: 0.6 }}>{t('dashboard.standart')}</div>
-              <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', width: '100%' }}>
-                <div style={{ fontSize: '64px', fontWeight: '700', color: 'var(--bs-body-color)' }}>
-                  {col.std}
-                </div>
-                <div style={{ marginBottom: '8px' }}>
-                  {renderTrendBadge(col.trends?.std)}
-                </div>
-              </div>
-            </div>
-          </Col>
-        </Row>
-      </CardBody>
-    </Card>
-  );
+          </CardBody>
+        </Card>
+      </Col>
+    );
+  };
 
   const renderBooleanColumn = (col) => {
     const yesVal = col.yes_percentage;
@@ -359,7 +409,12 @@ const DashboardPage = () => {
       <Col lg={4} md={6} key={col.column_name} style={{ marginBottom: '16px' }}>
         <Card>
           <CardBody>
-            <h6 style={{ fontSize: '14px', fontWeight: '600', marginBottom: '12px' }}>{col.title}</h6>
+            <OverlayTrigger
+              placement="top"
+              overlay={<Tooltip>{col.description || col.title}</Tooltip>}
+            >
+              <h6 style={{ fontSize: '14px', fontWeight: '600', marginBottom: '12px', cursor: 'help', borderBottom: '1px dotted #999', display: 'inline-block' }}>{col.title}</h6>
+            </OverlayTrigger>
 
             {/* Progress bar */}
             <div style={{
@@ -421,7 +476,12 @@ const DashboardPage = () => {
       <Col lg={4} md={6} key={col.column_name} style={{ marginBottom: '16px' }}>
         <Card>
           <CardBody>
-            <h6 style={{ fontSize: '14px', fontWeight: '600', marginBottom: '12px' }}>{col.title}</h6>
+            <OverlayTrigger
+              placement="top"
+              overlay={<Tooltip>{col.description || col.title}</Tooltip>}
+            >
+              <h6 style={{ fontSize: '14px', fontWeight: '600', marginBottom: '12px', cursor: 'help', borderBottom: '1px dotted #999', display: 'inline-block' }}>{col.title}</h6>
+            </OverlayTrigger>
 
             {col.options.map((opt, idx) => (
               <div key={idx} style={{ marginBottom: '12px' }}>
@@ -535,11 +595,9 @@ const DashboardPage = () => {
         </CardHeader>
 
         <CardBody>
-          {/* Number Columns */}
-          {filteredStats?.number_columns?.map(renderNumberColumn)}
-
-          {/* Boolean & List Columns */}
+          {/* All Columns in Grid Layout */}
           <Row>
+            {filteredStats?.number_columns?.map(renderNumberColumn)}
             {filteredStats?.boolean_columns?.map(renderBooleanColumn)}
             {filteredStats?.list_columns?.map(renderListColumn)}
           </Row>
@@ -555,6 +613,46 @@ const DashboardPage = () => {
         onApplyFilter={handleApplyColumnsFilter}
         initialSelection={getInitialColumnSelection()}
       />
+
+      {/* Metric Selector Dropdown */}
+      {showMetricDropdown && (() => {
+        const position = getMetricDropdownPosition(showMetricDropdown);
+        const currentMetric = numberMetrics[showMetricDropdown] || 'min';
+        const metrics = [
+          { key: 'min', label: t('dashboard.minimum') },
+          { key: 'max', label: t('dashboard.maximum') },
+          { key: 'avg', label: t('dashboard.average') },
+          { key: 'std', label: t('dashboard.standart') }
+        ];
+
+        return (
+          <div
+            id={`metric-dropdown-${showMetricDropdown}`}
+            className="filter-submenu quick-filters-submenu"
+            style={{
+              position: 'fixed',
+              top: `${position.top}px`,
+              left: `${position.left}px`,
+              zIndex: 1051,
+              minWidth: '160px'
+            }}
+          >
+            {metrics.map(metric => (
+              <div
+                key={metric.key}
+                className={`filter-submenu-item ${currentMetric === metric.key ? 'active' : ''}`}
+                onClick={() => handleMetricChange(showMetricDropdown, metric.key)}
+                style={{
+                  padding: '12px 16px',
+                  cursor: 'pointer'
+                }}
+              >
+                <span>{metric.label}</span>
+              </div>
+            ))}
+          </div>
+        );
+      })()}
     </>
   );
 };

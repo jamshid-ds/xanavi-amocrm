@@ -118,6 +118,7 @@
     "filtered": "Filtrlangan",
     "noFilteredColumns": "Tanlangan filtrlarga mos ustunlar topilmadi",
     "id": "ID",
+    "icon": "Ikonka",
     "columnTitle": "Ustun nomi",
     "columnName": "Ustun identifikatori",
     "dataType": "Ma'lumot turi",

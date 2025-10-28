@@ -118,6 +118,7 @@
     "filtered": "Filtered",
     "noFilteredColumns": "No columns match the selected filters",
     "id": "ID",
+    "icon": "Icon",
     "columnTitle": "Column Title",
     "columnName": "Column Name",
     "dataType": "Data Type",

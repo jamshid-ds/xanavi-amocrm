@@ -429,6 +429,11 @@ For boolean fields, use "Да" or "Нет".
                 print(f"   Response: {response_text[:200]}")
                 return {}
 
+            # Check if response is a list instead of dict (handle Gemini inconsistency)
+            if isinstance(parsed_json, list):
+                print(f"⚠️  Gemini returned list instead of dict, skipping batch")
+                return {}
+
             # Convert to results format
             results = {}
             for item in batch_data:
@@ -455,6 +460,38 @@ For boolean fields, use "Да" or "Нет".
             import traceback
             traceback.print_exc()
             return {}
+
+    async def extract_single_field_batch_async(
+        self,
+        batch_data: List[Dict[str, Any]],
+        description: str,
+        data_type: str,
+        list_options: Optional[List[str]] = None
+    ) -> Dict[int, Dict[str, Any]]:
+        """
+        Async version of extract_single_field_batch for parallel processing
+
+        Args:
+            batch_data: List of dicts with keys: call_id, transcription
+            description: Field description
+            data_type: Field type
+            list_options: List options for 'list' type
+
+        Returns:
+            Dict mapping call_id to {value, confidence}
+        """
+        import asyncio
+
+        # Run the synchronous batch extraction in a thread pool
+        loop = asyncio.get_event_loop()
+        return await loop.run_in_executor(
+            None,
+            self.extract_single_field_batch,
+            batch_data,
+            description,
+            data_type,
+            list_options
+        )
 
 
 # Global instance

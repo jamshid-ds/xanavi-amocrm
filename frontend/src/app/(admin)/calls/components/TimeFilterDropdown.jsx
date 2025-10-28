@@ -314,7 +314,7 @@ const TimeFilterDropdown = ({ show, onClose, anchorEl, onApplyFilter, currentTim
           style={{
             position: 'fixed',
             top: `${position.top}px`,
-            left: `${position.left + 400}px`,
+            left: `${position.left + 330}px`,
             zIndex: 1052
           }}
           onMouseEnter={() => {

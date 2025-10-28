@@ -467,9 +467,7 @@ const OperatorsTable = () => {
         return;
       }
 
-      // Clear any existing tooltips
-      tooltipList.forEach(tooltip => tooltip.dispose());
-      tooltipList = [];
+      // DON'T dispose tooltips - just update them if needed
 
       // Start from index 2 (skip Operator Name, Total Calls)
       const startIndex = 2;
@@ -477,18 +475,26 @@ const OperatorsTable = () => {
       gridColumns.metricSummaries.forEach((metricInfo, index) => {
         const thElement = thElements[startIndex + index];
         if (thElement && metricInfo.summary) {
-          // Add tooltip attributes
-          thElement.setAttribute('data-bs-toggle', 'tooltip');
-          thElement.setAttribute('data-bs-placement', 'top');
-          thElement.setAttribute('title', metricInfo.summary);
-          thElement.style.borderBottom = '1px dotted #999';
+          // Check if tooltip already initialized on this element
+          const existingTooltip = tooltipList.find(t => t._element === thElement);
 
-          // Initialize Bootstrap tooltip
-          const tooltip = new Tooltip(thElement, {
-            trigger: 'hover focus',
-            delay: { show: 200, hide: 100 }
-          });
-          tooltipList.push(tooltip);
+          if (existingTooltip) {
+            // Update existing tooltip title
+            thElement.setAttribute('title', metricInfo.summary);
+          } else {
+            // Create new tooltip
+            thElement.setAttribute('data-bs-toggle', 'tooltip');
+            thElement.setAttribute('data-bs-placement', 'top');
+            thElement.setAttribute('title', metricInfo.summary);
+            thElement.style.borderBottom = '1px dotted #999';
+            thElement.style.cursor = 'help';
+
+            const tooltip = new Tooltip(thElement, {
+              trigger: 'hover focus',
+              delay: { show: 200, hide: 100 }
+            });
+            tooltipList.push(tooltip);
+          }
         }
       });
 

@@ -94,6 +94,9 @@ def init_database():
                 list_options TEXT,        -- JSON array for list type
                 is_active BOOLEAN DEFAULT 0,
                 amocrm_field_id INTEGER,  -- AmoCRM custom field ID
+                icon TEXT,                 -- Icon name (e.g., "solar:user-outline")
+                color TEXT,                -- Hex color (e.g., "#3b82f6")
+                mention_type TEXT DEFAULT 'single',  -- Mention type: single, context, analytical (added via migration)
                 user_id INTEGER NOT NULL,  -- Multi-user support
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (user_id) REFERENCES users(id),

@@ -347,16 +347,20 @@ class CallUpdater:
             with get_db() as conn:
                 cursor = conn.cursor()
                 cursor.execute("""
-                    SELECT column_name, description, data_type, list_options, summary_en, summary_ru, summary_uz
+                    SELECT column_name, description, data_type, list_options, summary_en, summary_ru, summary_uz, mention_type
                     FROM dynamic_columns
                     WHERE is_active = 1 AND user_id = ?
                 """, (self.user_id,))
                 columns_data = cursor.fetchall()
 
-            # Build field list with STRICT format instructions per data type
+            # Build field list with STRICT format instructions per data type + mention type
             field_list = []
+            single_fields = []
+            context_fields = []
+            analytical_fields = []
+
             for row in columns_data:
-                col_name, description, data_type, list_options, summary_en, summary_ru, summary_uz = row
+                col_name, description, data_type, list_options, summary_en, summary_ru, summary_uz, mention_type = row
 
                 # Use English summary if available, else use first 50 chars of description
                 if summary_en:
@@ -376,12 +380,33 @@ class CallUpdater:
                 else:
                     format_hint = ""
 
-                field_list.append(f"{field_desc}{format_hint}")
+                field_entry = f"{col_name}: {field_desc}{format_hint}"
+                field_list.append(field_entry)
+
+                # Group by mention type
+                mention_type = mention_type or 'single'  # Default to single
+                if mention_type == 'single':
+                    single_fields.append(col_name)
+                elif mention_type == 'context':
+                    context_fields.append(col_name)
+                elif mention_type == 'analytical':
+                    analytical_fields.append(col_name)
 
             # PROMPT with clear extraction instructions and STRICT format for transcription
+            # Build mention instructions
+            mention_instructions = ""
+            if single_fields:
+                mention_instructions += f"\n\nSINGLE упоминания (точное место):\nДля полей: {', '.join(single_fields)}\nФормат: текст <<<FieldName>>>упоминание<<</FieldName>>> текст\nПример: LiXiang <<<Brand>>>L9<<</Brand>>> га"
+
+            if context_fields:
+                mention_instructions += f"\n\nCONTEXT упоминания (несколько мест):\nДля полей: {', '.join(context_fields)}\nФормат: <<<FieldName>>>релевантный текст<<</FieldName>>>\nПример: <<<Operator_tone>>>Здравствуйте! Чем могу помочь?<<</Operator_tone>>>"
+
+            if analytical_fields:
+                mention_instructions += f"\n\nANALYTICAL поля (БЕЗ тегов в транскрипции):\nДля полей: {', '.join(analytical_fields)}\nПросто посчитай/оцени, НЕ добавляй теги"
+
             combined_prompt = f"""Проанализируй аудио разговор и выполни 3 задачи:
 
-ЗАДАЧА 1 - Транскрипция:
+ЗАДАЧА 1 - Транскрипция с ТЕГАМИ:
 Транскрибируй разговор СТРОГО в этом формате (обычный текст, НЕ JSON/массив):
 Оператор (00:10-00:12): текст сообщения
 Клиент (00:12-00:16): текст сообщения
@@ -391,6 +416,13 @@ class CallUpdater:
 - ТОЛЬКО обычный текст с новыми строками
 - НЕ используй JSON, массивы или словари
 - Каждая строка: Спикер (время): текст
+
+ТЕГИ для упоминаний полей:{mention_instructions}
+
+ПРАВИЛА ТЕГИРОВАНИЯ:
+1. SINGLE поля - добавь тег ТОЛЬКО в ОДНОМ самом точном месте
+2. CONTEXT поля - добавь теги в НЕСКОЛЬКИХ местах (2-4 примера)
+3. ANALYTICAL поля - НЕ добавляй теги (только подсчитай для ЗАДАЧИ 2)
 
 ЗАДАЧА 2 - Извлечение данных:
 Из содержания разговора определи значения полей:
@@ -595,13 +627,17 @@ class CallUpdater:
             prompt_tokens = model.count_tokens(prompt).total_tokens
 
             # Use inline audio (bypasses ragStoreName issue)
-            response = model.generate_content([
-                prompt,
-                {
-                    "mime_type": "audio/mp3",
-                    "data": base64.b64encode(audio_data).decode('utf-8')
-                }
-            ])
+            # PARALLEL: Run in thread to enable parallel processing
+            response = await asyncio.to_thread(
+                model.generate_content,
+                [
+                    prompt,
+                    {
+                        "mime_type": "audio/mp3",
+                        "data": base64.b64encode(audio_data).decode('utf-8')
+                    }
+                ]
+            )
 
             transcription = response.text.strip()
 

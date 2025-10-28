@@ -102,6 +102,9 @@ class ColumnResponse(BaseModel):
     is_active: bool
     created_at: str
     amocrm_field_id: Optional[int] = None  # AmoCRM custom field ID
+    icon: Optional[str] = None  # Icon name (e.g., "solar:user-outline")
+    color: Optional[str] = None  # Hex color (e.g., "#3b82f6")
+    mention_type: Optional[str] = 'single'  # Mention type: single, context, analytical
     analyzed_calls: int = 0  # Nechta call analiz qilingan
 
 
@@ -312,7 +315,7 @@ class NumberColumnStats(BaseModel):
     max: float
     avg: float
     std: float
-    trends: TrendData
+    trends: Optional[TrendData] = None
 
 
 class ListOptionStats(BaseModel):
@@ -345,7 +348,7 @@ class BooleanColumnStats(BaseModel):
 class DashboardStatsResponse(BaseModel):
     """Dashboard statistics response"""
     total_calls: int
-    date_range: Dict[str, int]  # {start: timestamp, end: timestamp}
+    date_range: Optional[Dict[str, int]] = None  # {start: timestamp, end: timestamp} or None for "All time"
     number_columns: List[NumberColumnStats]
     boolean_columns: List[BooleanColumnStats]
     list_columns: List[ListColumnStats]

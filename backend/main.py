@@ -437,23 +437,57 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
     with get_db() as conn:
         cursor = conn.cursor()
 
-        # Determine date range (default: last 7 days)
-        if not start_date or not end_date:
-            end_dt = datetime.now()
-            start_dt = end_dt - timedelta(days=7)
-            start_date = int(start_dt.timestamp())
-            end_date = int(end_dt.timestamp())
+        # DEBUG: Log date parameters
+        print(f"📊 Dashboard Stats - start_date: {start_date}, end_date: {end_date}")
+        if start_date and end_date:
+            print(f"   📅 Current period: {datetime.fromtimestamp(start_date)} to {datetime.fromtimestamp(end_date)}")
 
-        # Calculate previous period (same duration)
-        period_duration = end_date - start_date
-        prev_start = start_date - period_duration
-        prev_end = start_date
+        # Determine if we should calculate trends
+        # No trends for "All time" (when no date filter provided)
+        calculate_trends = bool(start_date and end_date)
+
+        # Calculate previous period (same duration) only if we have date filters
+        prev_start = None
+        prev_end = None
+        if calculate_trends:
+            period_duration = end_date - start_date
+
+            # Smart period comparison:
+            # For partial days (< 24h), compare same time of previous day
+            # For full days/weeks/months, use standard duration-based comparison
+            start_dt = datetime.fromtimestamp(start_date)
+            end_dt = datetime.fromtimestamp(end_date)
+
+            # Check if this is a "same day" comparison (start and end on same calendar day)
+            is_partial_day = (start_dt.date() == end_dt.date()) and (period_duration < 86400)
+
+            if is_partial_day:
+                # Partial day: Compare same time window of previous day
+                # E.g., Today 00:00-17:48 vs Yesterday 00:00-17:48
+                prev_start_dt = start_dt - timedelta(days=1)
+                prev_end_dt = end_dt - timedelta(days=1)
+                prev_start = int(prev_start_dt.timestamp())
+                prev_end = int(prev_end_dt.timestamp())
+                print(f"   🔄 Partial day comparison (same time of previous day)")
+            else:
+                # Standard: Previous period with same duration
+                prev_start = start_date - period_duration
+                prev_end = start_date
+
+            print(f"   📅 Previous period: {datetime.fromtimestamp(prev_start)} to {datetime.fromtimestamp(prev_end)}")
+            print(f"   ⏱️  Period duration: {period_duration} seconds ({period_duration / 3600:.1f} hours)")
 
         # Get total calls in current period
-        cursor.execute("""
-            SELECT COUNT(*) FROM calls
-            WHERE user_id = ? AND call_created_at >= ? AND call_created_at <= ?
-        """, (user_id, start_date, end_date))
+        if calculate_trends:
+            cursor.execute("""
+                SELECT COUNT(*) FROM calls
+                WHERE user_id = ? AND call_created_at >= ? AND call_created_at <= ?
+            """, (user_id, start_date, end_date))
+        else:
+            # All time - no date filter
+            cursor.execute("""
+                SELECT COUNT(*) FROM calls WHERE user_id = ?
+            """, (user_id,))
         total_calls = cursor.fetchone()[0]
 
         # Get active columns
@@ -474,40 +508,59 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
 
             if col_type == 'number':
                 # Calculate current period stats
-                cursor.execute("""
-                    SELECT
-                        MIN(CAST(value AS REAL)) as min_val,
-                        MAX(CAST(value AS REAL)) as max_val,
-                        AVG(CAST(value AS REAL)) as avg_val,
-                        GROUP_CONCAT(CAST(value AS REAL)) as all_values
-                    FROM dynamic_column_values dcv
-                    JOIN calls c ON dcv.call_id = c.id
-                    WHERE dcv.column_id = ?
-                      AND c.user_id = ?
-                      AND c.call_created_at >= ?
-                      AND c.call_created_at <= ?
-                      AND dcv.value IS NOT NULL
-                      AND dcv.value != ''
-                """, (col_id, user_id, start_date, end_date))
+                if calculate_trends:
+                    cursor.execute("""
+                        SELECT
+                            MIN(CAST(value AS REAL)) as min_val,
+                            MAX(CAST(value AS REAL)) as max_val,
+                            AVG(CAST(value AS REAL)) as avg_val,
+                            GROUP_CONCAT(CAST(value AS REAL)) as all_values
+                        FROM dynamic_column_values dcv
+                        JOIN calls c ON dcv.call_id = c.id
+                        WHERE dcv.column_id = ?
+                          AND c.user_id = ?
+                          AND c.call_created_at >= ?
+                          AND c.call_created_at <= ?
+                          AND dcv.value IS NOT NULL
+                          AND dcv.value != ''
+                    """, (col_id, user_id, start_date, end_date))
+                else:
+                    # All time - no date filter
+                    cursor.execute("""
+                        SELECT
+                            MIN(CAST(value AS REAL)) as min_val,
+                            MAX(CAST(value AS REAL)) as max_val,
+                            AVG(CAST(value AS REAL)) as avg_val,
+                            GROUP_CONCAT(CAST(value AS REAL)) as all_values
+                        FROM dynamic_column_values dcv
+                        JOIN calls c ON dcv.call_id = c.id
+                        WHERE dcv.column_id = ?
+                          AND c.user_id = ?
+                          AND dcv.value IS NOT NULL
+                          AND dcv.value != ''
+                    """, (col_id, user_id))
                 current = cursor.fetchone()
 
-                # Calculate previous period stats
-                cursor.execute("""
-                    SELECT
-                        MIN(CAST(value AS REAL)) as min_val,
-                        MAX(CAST(value AS REAL)) as max_val,
-                        AVG(CAST(value AS REAL)) as avg_val,
-                        GROUP_CONCAT(CAST(value AS REAL)) as all_values
-                    FROM dynamic_column_values dcv
-                    JOIN calls c ON dcv.call_id = c.id
-                    WHERE dcv.column_id = ?
-                      AND c.user_id = ?
-                      AND c.call_created_at >= ?
-                      AND c.call_created_at < ?
-                      AND dcv.value IS NOT NULL
-                      AND dcv.value != ''
-                """, (col_id, user_id, prev_start, prev_end))
-                previous = cursor.fetchone()
+                # Calculate previous period stats (only if calculating trends)
+                previous = None
+                if calculate_trends:
+                    cursor.execute("""
+                        SELECT
+                            MIN(CAST(value AS REAL)) as min_val,
+                            MAX(CAST(value AS REAL)) as max_val,
+                            AVG(CAST(value AS REAL)) as avg_val,
+                            GROUP_CONCAT(CAST(value AS REAL)) as all_values
+                        FROM dynamic_column_values dcv
+                        JOIN calls c ON dcv.call_id = c.id
+                        WHERE dcv.column_id = ?
+                          AND c.user_id = ?
+                          AND c.call_created_at >= ?
+                          AND c.call_created_at < ?
+                          AND dcv.value IS NOT NULL
+                          AND dcv.value != ''
+                    """, (col_id, user_id, prev_start, prev_end))
+                    previous = cursor.fetchone()
+                    print(f"   📈 Column '{col_name}': current={current[0] if current else None}, previous={previous[0] if previous else None}")
 
                 if current and current[0] is not None:
                     # Calculate standard deviation for current period
@@ -519,26 +572,28 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                     else:
                         std = 0
 
-                    # Calculate standard deviation for previous period
-                    prev_std = 0
-                    if previous and previous[0] is not None and previous[3]:
-                        prev_values = [float(v) for v in previous[3].split(',') if v]
-                        if len(prev_values) > 1:
-                            prev_mean = sum(prev_values) / len(prev_values)
-                            prev_variance = sum((x - prev_mean) ** 2 for x in prev_values) / len(prev_values)
-                            prev_std = math.sqrt(prev_variance)
+                    # Calculate trends (only if we have date filters)
+                    trends = None
+                    if calculate_trends:
+                        # Calculate standard deviation for previous period
+                        prev_std = 0
+                        if previous and previous[0] is not None and previous[3]:
+                            prev_values = [float(v) for v in previous[3].split(',') if v]
+                            if len(prev_values) > 1:
+                                prev_mean = sum(prev_values) / len(prev_values)
+                                prev_variance = sum((x - prev_mean) ** 2 for x in prev_values) / len(prev_values)
+                                prev_std = math.sqrt(prev_variance)
 
-                    # Calculate trends
-                    trends = TrendData()
-                    if previous and previous[0] is not None:
-                        if previous[0] != 0:
-                            trends.min = round(((current[0] - previous[0]) / previous[0]) * 100, 1)
-                        if previous[1] != 0:
-                            trends.max = round(((current[1] - previous[1]) / previous[1]) * 100, 1)
-                        if previous[2] != 0:
-                            trends.avg = round(((current[2] - previous[2]) / previous[2]) * 100, 1)
-                        if prev_std != 0:
-                            trends.std = round(((std - prev_std) / prev_std) * 100, 1)
+                        trends = TrendData()
+                        if previous and previous[0] is not None:
+                            if previous[0] != 0:
+                                trends.min = round(((current[0] - previous[0]) / previous[0]) * 100, 1)
+                            if previous[1] != 0:
+                                trends.max = round(((current[1] - previous[1]) / previous[1]) * 100, 1)
+                            if previous[2] != 0:
+                                trends.avg = round(((current[2] - previous[2]) / previous[2]) * 100, 1)
+                            if prev_std != 0:
+                                trends.std = round(((std - prev_std) / prev_std) * 100, 1)
 
                     number_columns.append(NumberColumnStats(
                         column_name=col_name,
@@ -552,34 +607,49 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
 
             elif col_type == 'boolean':
                 # Get current period distribution
-                cursor.execute("""
-                    SELECT value, COUNT(*) as count
-                    FROM dynamic_column_values dcv
-                    JOIN calls c ON dcv.call_id = c.id
-                    WHERE dcv.column_id = ?
-                      AND c.user_id = ?
-                      AND c.call_created_at >= ?
-                      AND c.call_created_at <= ?
-                      AND dcv.value IS NOT NULL
-                      AND dcv.value != ''
-                    GROUP BY value
-                """, (col_id, user_id, start_date, end_date))
+                if calculate_trends:
+                    cursor.execute("""
+                        SELECT value, COUNT(*) as count
+                        FROM dynamic_column_values dcv
+                        JOIN calls c ON dcv.call_id = c.id
+                        WHERE dcv.column_id = ?
+                          AND c.user_id = ?
+                          AND c.call_created_at >= ?
+                          AND c.call_created_at <= ?
+                          AND dcv.value IS NOT NULL
+                          AND dcv.value != ''
+                        GROUP BY value
+                    """, (col_id, user_id, start_date, end_date))
+                else:
+                    # All time - no date filter
+                    cursor.execute("""
+                        SELECT value, COUNT(*) as count
+                        FROM dynamic_column_values dcv
+                        JOIN calls c ON dcv.call_id = c.id
+                        WHERE dcv.column_id = ?
+                          AND c.user_id = ?
+                          AND dcv.value IS NOT NULL
+                          AND dcv.value != ''
+                        GROUP BY value
+                    """, (col_id, user_id))
                 current_dist = {row[0]: row[1] for row in cursor.fetchall()}
 
-                # Get previous period distribution
-                cursor.execute("""
-                    SELECT value, COUNT(*) as count
-                    FROM dynamic_column_values dcv
-                    JOIN calls c ON dcv.call_id = c.id
-                    WHERE dcv.column_id = ?
-                      AND c.user_id = ?
-                      AND c.call_created_at >= ?
-                      AND c.call_created_at < ?
-                      AND dcv.value IS NOT NULL
-                      AND dcv.value != ''
-                    GROUP BY value
-                """, (col_id, user_id, prev_start, prev_end))
-                prev_dist = {row[0]: row[1] for row in cursor.fetchall()}
+                # Get previous period distribution (only if calculating trends)
+                prev_dist = {}
+                if calculate_trends:
+                    cursor.execute("""
+                        SELECT value, COUNT(*) as count
+                        FROM dynamic_column_values dcv
+                        JOIN calls c ON dcv.call_id = c.id
+                        WHERE dcv.column_id = ?
+                          AND c.user_id = ?
+                          AND c.call_created_at >= ?
+                          AND c.call_created_at < ?
+                          AND dcv.value IS NOT NULL
+                          AND dcv.value != ''
+                        GROUP BY value
+                    """, (col_id, user_id, prev_start, prev_end))
+                    prev_dist = {row[0]: row[1] for row in cursor.fetchall()}
 
                 if current_dist:
                     # STANDARD: Always use Да/Нет (ignore list_options)
@@ -620,35 +690,51 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
 
             elif col_type == 'list':
                 # Get current period distribution
-                cursor.execute("""
-                    SELECT value, COUNT(*) as count
-                    FROM dynamic_column_values dcv
-                    JOIN calls c ON dcv.call_id = c.id
-                    WHERE dcv.column_id = ?
-                      AND c.user_id = ?
-                      AND c.call_created_at >= ?
-                      AND c.call_created_at <= ?
-                      AND dcv.value IS NOT NULL
-                      AND dcv.value != ''
-                    GROUP BY value
-                    ORDER BY count DESC
-                """, (col_id, user_id, start_date, end_date))
+                if calculate_trends:
+                    cursor.execute("""
+                        SELECT value, COUNT(*) as count
+                        FROM dynamic_column_values dcv
+                        JOIN calls c ON dcv.call_id = c.id
+                        WHERE dcv.column_id = ?
+                          AND c.user_id = ?
+                          AND c.call_created_at >= ?
+                          AND c.call_created_at <= ?
+                          AND dcv.value IS NOT NULL
+                          AND dcv.value != ''
+                        GROUP BY value
+                        ORDER BY count DESC
+                    """, (col_id, user_id, start_date, end_date))
+                else:
+                    # All time - no date filter
+                    cursor.execute("""
+                        SELECT value, COUNT(*) as count
+                        FROM dynamic_column_values dcv
+                        JOIN calls c ON dcv.call_id = c.id
+                        WHERE dcv.column_id = ?
+                          AND c.user_id = ?
+                          AND dcv.value IS NOT NULL
+                          AND dcv.value != ''
+                        GROUP BY value
+                        ORDER BY count DESC
+                    """, (col_id, user_id))
                 current_dist = {row[0]: row[1] for row in cursor.fetchall()}
 
-                # Get previous period distribution
-                cursor.execute("""
-                    SELECT value, COUNT(*) as count
-                    FROM dynamic_column_values dcv
-                    JOIN calls c ON dcv.call_id = c.id
-                    WHERE dcv.column_id = ?
-                      AND c.user_id = ?
-                      AND c.call_created_at >= ?
-                      AND c.call_created_at < ?
-                      AND dcv.value IS NOT NULL
-                      AND dcv.value != ''
-                    GROUP BY value
-                """, (col_id, user_id, prev_start, prev_end))
-                prev_dist = {row[0]: row[1] for row in cursor.fetchall()}
+                # Get previous period distribution (only if calculating trends)
+                prev_dist = {}
+                if calculate_trends:
+                    cursor.execute("""
+                        SELECT value, COUNT(*) as count
+                        FROM dynamic_column_values dcv
+                        JOIN calls c ON dcv.call_id = c.id
+                        WHERE dcv.column_id = ?
+                          AND c.user_id = ?
+                          AND c.call_created_at >= ?
+                          AND c.call_created_at < ?
+                          AND dcv.value IS NOT NULL
+                          AND dcv.value != ''
+                        GROUP BY value
+                    """, (col_id, user_id, prev_start, prev_end))
+                    prev_dist = {row[0]: row[1] for row in cursor.fetchall()}
 
                 if current_dist:
                     total = sum(current_dist.values())
@@ -679,7 +765,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
 
         return DashboardStatsResponse(
             total_calls=total_calls,
-            date_range={"start": start_date, "end": end_date},
+            date_range={"start": start_date, "end": end_date} if calculate_trends else None,
             number_columns=number_columns,
             boolean_columns=boolean_columns,
             list_columns=list_columns
@@ -1796,6 +1882,7 @@ async def create_column(
     """
     import json
     from backend.amocrm_sync import get_amocrm_sync
+    from backend.utils import generate_icon_for_column, generate_color_for_column, get_existing_icons
 
     with get_db() as conn:
         cursor = conn.cursor()
@@ -1820,13 +1907,12 @@ async def create_column(
             # Always use Да/Нет for consistency across system
             list_options_json = json.dumps(["Да", "Нет"])
 
-        # Generate 3-4 word summary using Gemini
-        summary = None
-        try:
-            genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
-            model = genai.GenerativeModel("gemini-2.0-flash-exp")
+        # Configure Gemini once
+        genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
+        model = genai.GenerativeModel("gemini-2.0-flash-exp")
 
-            prompt = f"""Generate a very short 3-4 word summary for this data field.
+        # Prepare prompts for parallel execution
+        summary_prompt = f"""Generate a very short 3-4 word summary for this data field.
 
 Field Title: {column.title}
 Field Description: {column.description}
@@ -1836,14 +1922,49 @@ Return ONLY the 3-4 word summary, nothing else. Make it concise and descriptive.
 Examples: "Customer satisfaction level", "Vehicle brand name", "Service completion date"
 """
 
-            response = model.generate_content(prompt)
-            summary = response.text.strip()[:100]  # Limit to 100 chars
-            print(f"✨ Generated summary: '{summary}'")
-        except Exception as e:
-            print(f"⚠️  Failed to generate summary: {e}")
-            summary = column.title[:50]  # Fallback to title
+        multilang_prompt = f"""Create 3 very short tooltip descriptions (3-5 words each) for this field:
 
-        # Create field in AmoCRM first using user's token
+Field Title: {column.title}
+Field Purpose: {column.description[:200]}
+
+Provide 3 translations on separate lines in this EXACT format:
+EN: [3-5 word English description]
+RU: [3-5 слова русское описание]
+UZ: [3-5 so'zli o'zbekcha tavsif]
+
+Keep each one concise and focused on what the field contains. Examples:
+EN: Customer satisfaction level
+RU: Уровень удовлетворенности
+UZ: Qoniqish darajasi"""
+
+        # Execute both AI calls in parallel
+        async def generate_summary_async():
+            try:
+                loop = asyncio.get_event_loop()
+                response = await loop.run_in_executor(None, model.generate_content, summary_prompt)
+                return response.text.strip()[:100]
+            except Exception as e:
+                print(f"⚠️  Failed to generate summary: {e}")
+                return column.title[:50]
+
+        async def generate_multilang_async():
+            try:
+                loop = asyncio.get_event_loop()
+                response = await loop.run_in_executor(None, model.generate_content, multilang_prompt)
+                return response.text.strip()
+            except Exception as e:
+                print(f"⚠️  Failed to generate multilingual summaries: {e}")
+                return None
+
+        # Run both tasks in parallel
+        summary, multilang_response = await asyncio.gather(
+            generate_summary_async(),
+            generate_multilang_async()
+        )
+
+        print(f"✨ Generated summary: '{summary}'")
+
+        # Create field in AmoCRM
         user_id = current_user['id']
         amocrm_sync = get_amocrm_sync(user_id=user_id)
         amocrm_field_id = amocrm_sync.create_custom_field(
@@ -1859,33 +1980,14 @@ Examples: "Customer satisfaction level", "Vehicle brand name", "Service completi
                 detail="Failed to create field in AmoCRM"
             )
 
-        # Generate multilingual summaries using AI
+        # Parse multilingual summaries
         summary_en = column.title[:40]  # Default fallback
         summary_ru = column.title[:40]
         summary_uz = column.title[:40]
 
-        try:
-            multilang_prompt = f"""Create 3 very short tooltip descriptions (3-5 words each) for this field:
-
-Field Title: {column.title}
-Field Purpose: {column.description[:200]}
-
-Provide 3 translations on separate lines in this EXACT format:
-EN: [3-5 word English description]
-RU: [3-5 слова русское описание]
-UZ: [3-5 so'zli o'zbekcha tavsif]
-
-Keep each one concise and focused on what the field contains. Examples:
-EN: Customer satisfaction level
-RU: Уровень удовлетворенности
-UZ: Qoniqish darajasi"""
-
-            response = model.generate_content(multilang_prompt)
-            response_text = response.text.strip()
-
-            # Parse the response
+        if multilang_response:
             import re
-            for line in response_text.split('\n'):
+            for line in multilang_response.split('\n'):
                 line = line.strip()
                 if line.startswith('EN:'):
                     summary_en = line[3:].strip()[:50]
@@ -1898,21 +2000,28 @@ UZ: Qoniqish darajasi"""
             print(f"   EN: {summary_en}")
             print(f"   RU: {summary_ru}")
             print(f"   UZ: {summary_uz}")
-        except Exception as e:
-            print(f"⚠️  Failed to generate multilingual summaries: {e}")
-            # Keep fallback values
 
-        # Insert to local database with amocrm_field_id and multilingual summaries
+        # Get existing icons for this user to ensure uniqueness
+        user_id = current_user['id']
+        existing_icons = get_existing_icons(user_id)
+        print(f"📋 Existing icons for user: {', '.join(existing_icons) if existing_icons else 'none'}")
+
+        # Generate icon and color
+        icon = generate_icon_for_column(column.title, column.data_type.value, existing_icons)
+        color = generate_color_for_column(column.title)
+        print(f"✨ Generated unique icon: {icon}, color: {color}")
+
+        # Insert to local database with amocrm_field_id, multilingual summaries, icon and color
         user_id = current_user['id']
         cursor.execute("""
             INSERT INTO dynamic_columns (
                 column_name, title, description, summary, summary_en, summary_ru, summary_uz,
-                data_type, list_options, is_active, amocrm_field_id, user_id
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+                data_type, list_options, is_active, amocrm_field_id, icon, color, user_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
         """, (
             column_name, column.title, column.description, summary,
             summary_en, summary_ru, summary_uz,
-            column.data_type.value, list_options_json, amocrm_field_id, user_id
+            column.data_type.value, list_options_json, amocrm_field_id, icon, color, user_id
         ))
 
         column_id = cursor.lastrowid
@@ -2081,32 +2190,40 @@ async def test_column(
 
     # Analyze with AI
     ai_service = get_ai_service()
-    test_results = []
 
     list_options = None
     if column_dict.get('list_options'):
         list_options = json.loads(column_dict['list_options'])
 
-    # Test on first 3 calls
-    for call in calls[:3]:
+    # Test on first 3 calls - PARALLEL execution!
+    async def test_single_call(call):
+        """Test a single call asynchronously"""
         call_dict = dict(call)
         transcription = call_dict['transcription']
         preview = transcription[:150] + "..." if len(transcription) > 150 else transcription
 
-        result = ai_service.extract_dynamic_field(
+        # Run in thread pool (extract_dynamic_field is blocking)
+        loop = asyncio.get_event_loop()
+        result = await loop.run_in_executor(
+            None,
+            ai_service.extract_dynamic_field,
             transcription,
             column_dict['description'],
             column_dict['data_type'],
             list_options
         )
 
-        test_results.append(TestCallResult(
+        return TestCallResult(
             call_id=call_dict['id'],
             phone_number=call_dict.get('phone_number'),
             transcription_preview=preview,
             extracted_value=result.get('value'),
             confidence=result.get('confidence', 0.0)
-        ))
+        )
+
+    # Execute ALL 3 tests in PARALLEL
+    test_tasks = [test_single_call(call) for call in calls[:3]]
+    test_results = await asyncio.gather(*test_tasks)
 
     return TestResponse(test_calls=test_results)
 
@@ -2505,14 +2622,15 @@ async def run_full_analysis(task_id: str, column_id: int, time_range: str):
 
             ai_service = get_ai_service()
 
-            # ✨ OPTIMIZED: Process in BATCHES of 20 calls (ONE AI request per batch!)
+            # ✨ PARALLEL BATCHES: Process ALL batches in parallel!
             BATCH_SIZE = 20
+            num_batches = (total + BATCH_SIZE - 1) // BATCH_SIZE
 
+            # Prepare all batches
+            all_batches = []
             for batch_start in range(0, total, BATCH_SIZE):
                 batch_end = min(batch_start + BATCH_SIZE, total)
                 batch_calls = calls[batch_start:batch_end]
-
-                print(f"🔄 Processing batch {batch_start//BATCH_SIZE + 1}/{(total + BATCH_SIZE - 1)//BATCH_SIZE} ({len(batch_calls)} calls)")
 
                 # Prepare batch data
                 batch_data = []
@@ -2523,17 +2641,46 @@ async def run_full_analysis(task_id: str, column_id: int, time_range: str):
                         'transcription': call_dict['transcription']
                     })
 
-                # BATCH EXTRACTION - ONE AI request for entire batch!
+                all_batches.append({
+                    'batch_num': batch_start // BATCH_SIZE + 1,
+                    'batch_data': batch_data,
+                    'batch_calls': batch_calls
+                })
+
+            print(f"🚀 Starting parallel processing of {num_batches} batches...")
+
+            # Create async tasks for ALL batches (parallel execution!)
+            async def process_batch_async(batch_info):
+                """Process a single batch asynchronously"""
+                batch_num = batch_info['batch_num']
+                batch_data = batch_info['batch_data']
+                batch_calls = batch_info['batch_calls']
+
+                print(f"🔄 Processing batch {batch_num}/{num_batches} ({len(batch_calls)} calls)")
+
                 try:
-                    batch_results = ai_service.extract_single_field_batch(
+                    # Call async batch extraction
+                    batch_results = await ai_service.extract_single_field_batch_async(
                         batch_data,
                         col_dict['description'],
                         col_dict['data_type'],
                         list_options
                     )
+                    return {'success': True, 'results': batch_results, 'batch_calls': batch_calls}
 
-                    # Save all results
-                    for call_id, result in batch_results.items():
+                except Exception as e:
+                    print(f"⚠️  Batch {batch_num} failed: {e}")
+                    return {'success': False, 'error': str(e), 'batch_calls': batch_calls}
+
+            # Execute ALL batches in PARALLEL using asyncio.gather
+            batch_tasks = [process_batch_async(batch_info) for batch_info in all_batches]
+            all_batch_results = await asyncio.gather(*batch_tasks)
+
+            # Save results sequentially (to avoid database conflicts)
+            for batch_result in all_batch_results:
+                if batch_result['success']:
+                    # Save all results from successful batch
+                    for call_id, result in batch_result['results'].items():
                         cursor.execute("""
                             INSERT OR REPLACE INTO dynamic_column_values
                             (call_id, column_id, value, confidence)
@@ -2545,14 +2692,10 @@ async def run_full_analysis(task_id: str, column_id: int, time_range: str):
                             result.get('confidence', 0.0)
                         ))
                         processed += 1
-
-                    # Commit batch
-                    conn.commit()
-
-                except Exception as e:
-                    print(f"⚠️  Batch failed, falling back to individual: {e}")
-                    # Fallback: individual processing
-                    for call in batch_calls:
+                else:
+                    # Fallback: individual processing for failed batch
+                    print(f"⚠️  Falling back to individual processing for failed batch")
+                    for call in batch_result['batch_calls']:
                         call_dict = dict(call)
                         try:
                             result = ai_service.extract_dynamic_field(
@@ -2575,9 +2718,10 @@ async def run_full_analysis(task_id: str, column_id: int, time_range: str):
                         except Exception as fallback_error:
                             print(f"❌ Failed to process call {call_dict['id']}: {fallback_error}")
 
-                    conn.commit()
+                # Commit after each batch's results
+                conn.commit()
 
-                # Update progress after each batch
+                # Update progress
                 progress = int(processed / total * 100) if total > 0 else 0
                 cursor.execute("""
                     UPDATE analysis_tasks

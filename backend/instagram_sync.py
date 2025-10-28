@@ -304,14 +304,18 @@ class InstagramSyncService:
             print(f"    🎤 Transcribing with Gemini 2.5 Flash...")
             model = genai.GenerativeModel("gemini-2.5-flash")
 
-            response = model.generate_content([
-                "Транскрибируй голосовое сообщение. Верни только текст без комментариев.",
-                {
-                    "mime_type": "audio/mp4",  # m4a is mp4 container
-                    "data": base64.b64encode(audio_data).decode('utf-8')
-                }
-            ],
-            generation_config={"temperature": 0})
+            # PARALLEL: Run in thread to enable parallel processing
+            response = await asyncio.to_thread(
+                model.generate_content,
+                [
+                    "Транскрибируй голосовое сообщение. Верни только текст без комментариев.",
+                    {
+                        "mime_type": "audio/mp4",  # m4a is mp4 container
+                        "data": base64.b64encode(audio_data).decode('utf-8')
+                    }
+                ],
+                generation_config={"temperature": 0}
+            )
 
             transcription = response.text.strip()
             print(f"    ✅ Transcribed: {transcription[:50]}...")
@@ -430,7 +434,9 @@ class InstagramSyncService:
         try:
             model = genai.GenerativeModel("gemini-2.0-flash-exp")  # Fast & cheap
 
-            response = model.generate_content(
+            # PARALLEL: Run in thread to enable parallel processing
+            response = await asyncio.to_thread(
+                model.generate_content,
                 prompt,
                 generation_config={
                     "temperature": 0,
