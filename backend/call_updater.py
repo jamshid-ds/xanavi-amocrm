@@ -492,8 +492,9 @@ class CallUpdater:
 
             model = genai.GenerativeModel("gemini-2.5-pro")
 
-            # Count prompt tokens
-            prompt_tokens = model.count_tokens(combined_prompt).total_tokens
+            # Approximate prompt tokens (faster than API call)
+            # Rough estimate: 4 chars ≈ 1 token
+            prompt_tokens = len(combined_prompt) // 4
 
             # Use inline audio with STRICT JSON mode
             # IMPORTANT: Run in thread to enable TRUE parallel processing (50 calls at once!)
@@ -536,8 +537,9 @@ class CallUpdater:
                 print(f"   Response: {response_text[:200]}")
                 return None, None, None, None
 
-            # Count output tokens
-            output_tokens = model.count_tokens(response_text).total_tokens
+            # Approximate output tokens (faster than API call)
+            # Rough estimate: 4 chars ≈ 1 token
+            output_tokens = len(response_text) // 4
 
             # Calculate tokens and cost
             total_input_tokens = audio_input_tokens + prompt_tokens
@@ -1247,7 +1249,7 @@ class CallUpdater:
 
         # 2. Fetch notes (with pagination for high-volume accounts)
         print("📡 Fetching notes from AmoCRM...")
-        notes = self.amocrm.fetch_call_notes(limit=250, max_pages=3)
+        notes = self.amocrm.fetch_call_notes(limit=250, max_pages=10)  # Increased to fetch more historical calls
         print(f"✅ Fetched {len(notes)} total notes from AmoCRM")
 
         # 3. Filter new calls
@@ -1261,8 +1263,9 @@ class CallUpdater:
         # 4. Process each call IN PARALLEL (OPTIMIZED!)
         processed = 0
 
-        # AmoCRM API: 50 RPM (we use 45 to be safe)
-        PARALLEL_BATCH = 45
+        # Gemini API latency optimization: smaller batches = faster completion
+        # (we don't wait for slowest call in large batch)
+        PARALLEL_BATCH = 20
 
         if len(new_calls) > 0:
             print(f"⚡ Processing {len(new_calls)} calls in batches of {PARALLEL_BATCH}")
