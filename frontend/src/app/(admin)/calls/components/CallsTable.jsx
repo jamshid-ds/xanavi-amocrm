@@ -3,7 +3,7 @@ import { useSearchParams, Link } from 'react-router-dom';
 import { Grid } from 'gridjs-react';
 import { h } from 'gridjs';
 import { Card, CardBody, CardHeader, Badge, Button, Modal, Row, Col, Tooltip as BSTooltip, OverlayTrigger } from 'react-bootstrap';
-import { getCalls, getColumns, exportCalls, getOperators } from '@/services/api';
+import { getCalls, getColumns, exportCalls, getOperators, getQualityAssessments } from '@/services/api';
 import { useTranslation } from 'react-i18next';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import WaveSurfer from 'wavesurfer.js';
@@ -218,7 +218,46 @@ const CallsTable = () => {
       console.log('✅ Calls response:', data);
       console.log('   data.data:', data.data);
       console.log('   data.total:', data.total);
-      setCalls(data.data);
+
+      // Fetch quality assessments for all calls
+      try {
+        const qualityParams = { limit: 10000 }; // Get all quality assessments
+        if (operatorId) {
+          qualityParams.operator_id = operatorId;
+        }
+        const qualityData = await getQualityAssessments(qualityParams);
+        console.log('✅ Quality assessments response:', qualityData);
+
+        // Create a map of call_id -> quality assessment
+        const qualityMap = {};
+        if (qualityData && qualityData.data) {
+          qualityData.data.forEach(qa => {
+            qualityMap[qa.call_id] = {
+              total_score: qa.total_score,
+              opening_score: qa.opening_score,
+              discovery_score: qa.discovery_score,
+              presentation_score: qa.presentation_score,
+              objection_score: qa.objection_score,
+              closing_score: qa.closing_score,
+              top_strengths: qa.top_strengths,
+              top_improvements: qa.top_improvements
+            };
+          });
+        }
+
+        // Merge quality data with calls
+        const callsWithQuality = data.data.map(call => ({
+          ...call,
+          quality: qualityMap[call.id] || null
+        }));
+
+        setCalls(callsWithQuality);
+      } catch (qualityError) {
+        console.error('Error fetching quality assessments:', qualityError);
+        // If quality fetch fails, still show calls without quality data
+        setCalls(data.data);
+      }
+
       setTotalCalls(data.total);
     } catch (error) {
       console.error('Error fetching calls:', error);
@@ -1015,6 +1054,41 @@ const CallsTable = () => {
     // Store summaries for useEffect
     gridColumns.columnSummaries = columnSummaries;
 
+    // Add quality score columns (if visible in filters)
+    const qualityColumns = [
+      { key: 'total_score', name: t('quality.totalScore', 'Total Score'), width: '100px' },
+      { key: 'opening_score', name: t('quality.opening', 'Opening'), width: '90px' },
+      { key: 'discovery_score', name: t('quality.discovery', 'Discovery'), width: '95px' },
+      { key: 'presentation_score', name: t('quality.presentation', 'Presentation'), width: '105px' },
+      { key: 'objection_score', name: t('quality.objection', 'Objection'), width: '95px' },
+      { key: 'closing_score', name: t('quality.closing', 'Closing'), width: '85px' }
+    ];
+
+    qualityColumns.forEach(qCol => {
+      const isVisible = activeFilters?.columnVisibility?.[qCol.key] !== false;
+      if (isVisible) {
+        gridColumns.push({
+          name: qCol.name,
+          width: qCol.width,
+          formatter: (cell) => {
+            if (cell === null || cell === undefined) {
+              return h('div', { style: { color: '#999', fontSize: '12px' } }, '-');
+            }
+            // Color code based on score (assuming 0-10 or 0-100 scale)
+            const score = parseFloat(cell);
+            let color = '#666';
+            if (score >= 80 || score >= 8) color = '#28a745'; // Green for high scores
+            else if (score >= 60 || score >= 6) color = '#ffc107'; // Yellow for medium
+            else if (score > 0) color = '#dc3545'; // Red for low scores
+
+            return h('div', {
+              style: { fontSize: '13px', fontWeight: '500', color: color }
+            }, String(cell));
+          }
+        });
+      }
+    });
+
     // Add token count before transcription
     gridColumns.push({
       name: 'Tokens',
@@ -1074,6 +1148,16 @@ const CallsTable = () => {
         const value = call.dynamic_columns?.[column.column_name];
         const displayValue = value || '-';
         row.push(displayValue);
+      }
+    });
+
+    // Add quality score columns (only visible columns)
+    const qualityScoreKeys = ['total_score', 'opening_score', 'discovery_score', 'presentation_score', 'objection_score', 'closing_score'];
+    qualityScoreKeys.forEach(key => {
+      const isVisible = activeFilters?.columnVisibility?.[key] !== false;
+      if (isVisible) {
+        const value = call.quality?.[key];
+        row.push(value !== null && value !== undefined ? value : null);
       }
     });
 
@@ -1718,6 +1802,51 @@ const CallsTable = () => {
                         </OverlayTrigger>
                       );
                     })}
+
+                    {/* Quality Score Pills */}
+                    {currentCall.quality && (() => {
+                      const qualityScores = [
+                        { key: 'total_score', label: t('quality.totalScore', 'Total Score'), icon: 'mdi:star', color: '#f59e0b' },
+                        { key: 'opening_score', label: t('quality.opening', 'Opening'), icon: 'mdi:door-open', color: '#10b981' },
+                        { key: 'discovery_score', label: t('quality.discovery', 'Discovery'), icon: 'mdi:lightbulb', color: '#3b82f6' },
+                        { key: 'presentation_score', label: t('quality.presentation', 'Presentation'), icon: 'mdi:presentation', color: '#8b5cf6' },
+                        { key: 'objection_score', label: t('quality.objection', 'Objection'), icon: 'mdi:alert-circle', color: '#ef4444' },
+                        { key: 'closing_score', label: t('quality.closing', 'Closing'), icon: 'mdi:check-circle', color: '#06b6d4' }
+                      ];
+
+                      return qualityScores.map(qs => {
+                        const value = currentCall.quality[qs.key];
+                        const isVisible = activeFilters?.columnVisibility?.[qs.key] !== false;
+
+                        if (!isVisible || value === null || value === undefined) return null;
+
+                        return (
+                          <OverlayTrigger
+                            key={qs.key}
+                            placement="top"
+                            overlay={<BSTooltip>{qs.label}</BSTooltip>}
+                          >
+                            <div
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '8px',
+                                backgroundColor: qs.color,
+                                borderRadius: '20px',
+                                padding: '6px 16px',
+                                fontSize: '14px',
+                                fontWeight: '600',
+                                color: 'white',
+                                cursor: 'help'
+                              }}
+                            >
+                              <IconifyIcon icon={qs.icon} width={18} height={18} />
+                              <span>{value}</span>
+                            </div>
+                          </OverlayTrigger>
+                        );
+                      });
+                    })()}
                   </div>
                 );
               })()}

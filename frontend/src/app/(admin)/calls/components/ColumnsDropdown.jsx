@@ -37,6 +37,13 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
         initialVisibility['phone_number'] = true;
         initialVisibility['creation_date'] = true;
         initialVisibility['transcription'] = true;
+        // Quality score columns - visible by default
+        initialVisibility['total_score'] = true;
+        initialVisibility['opening_score'] = true;
+        initialVisibility['discovery_score'] = true;
+        initialVisibility['presentation_score'] = true;
+        initialVisibility['objection_score'] = true;
+        initialVisibility['closing_score'] = true;
       }
 
       if (initialColumnFilters) {
@@ -221,6 +228,13 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
     allVisible['phone_number'] = true;
     allVisible['creation_date'] = true;
     allVisible['transcription'] = true;
+    // Quality score columns
+    allVisible['total_score'] = true;
+    allVisible['opening_score'] = true;
+    allVisible['discovery_score'] = true;
+    allVisible['presentation_score'] = true;
+    allVisible['objection_score'] = true;
+    allVisible['closing_score'] = true;
 
     setTempColumnVisibility(allVisible);
     setTempColumnFilters({});
@@ -617,6 +631,14 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
 
           {/* Dynamic Columns */}
           {columns.map(column => renderColumnRow(column.column_name, column.title, column))}
+
+          {/* Quality Score Columns */}
+          {renderColumnRow('total_score', t('quality.totalScore', 'Total Score'), { data_type: 'number' })}
+          {renderColumnRow('opening_score', t('quality.opening', 'Opening'), { data_type: 'number' })}
+          {renderColumnRow('discovery_score', t('quality.discovery', 'Discovery'), { data_type: 'number' })}
+          {renderColumnRow('presentation_score', t('quality.presentation', 'Presentation'), { data_type: 'number' })}
+          {renderColumnRow('objection_score', t('quality.objection', 'Objection'), { data_type: 'number' })}
+          {renderColumnRow('closing_score', t('quality.closing', 'Closing'), { data_type: 'number' })}
 
           {/* Transcription */}
           {renderColumnRow('transcription', t('filters.transcription'))}
