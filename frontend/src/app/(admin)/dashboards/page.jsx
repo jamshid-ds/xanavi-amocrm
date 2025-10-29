@@ -136,21 +136,36 @@ const DashboardPage = () => {
 
       if (data && data.data && data.data.length > 0) {
         const assessments = data.data;
-        const avgTotalScore = assessments.reduce((sum, a) => sum + (a.total_score || 0), 0) / assessments.length;
-        const avgOpeningScore = assessments.reduce((sum, a) => sum + (a.opening_score || 0), 0) / assessments.length;
-        const avgDiscoveryScore = assessments.reduce((sum, a) => sum + (a.discovery_score || 0), 0) / assessments.length;
-        const avgPresentationScore = assessments.reduce((sum, a) => sum + (a.presentation_score || 0), 0) / assessments.length;
-        const avgObjectionScore = assessments.reduce((sum, a) => sum + (a.objection_score || 0), 0) / assessments.length;
-        const avgClosingScore = assessments.reduce((sum, a) => sum + (a.closing_score || 0), 0) / assessments.length;
+
+        // Helper to calculate stats for a score array
+        const calculateStats = (scores) => {
+          const validScores = scores.filter(s => s !== null && s !== undefined);
+          if (validScores.length === 0) return { min: 0, max: 0, avg: 0, std: 0 };
+
+          const avg = validScores.reduce((sum, s) => sum + s, 0) / validScores.length;
+          const min = Math.min(...validScores);
+          const max = Math.max(...validScores);
+
+          // Standard deviation
+          const variance = validScores.reduce((sum, s) => sum + Math.pow(s - avg, 2), 0) / validScores.length;
+          const std = Math.sqrt(variance);
+
+          return {
+            min: Math.round(min * 10) / 10,
+            max: Math.round(max * 10) / 10,
+            avg: Math.round(avg * 10) / 10,
+            std: Math.round(std * 10) / 10
+          };
+        };
 
         setQualityStats({
           total_assessed: assessments.length,
-          avg_total_score: Math.round(avgTotalScore * 10) / 10,
-          avg_opening_score: Math.round(avgOpeningScore * 10) / 10,
-          avg_discovery_score: Math.round(avgDiscoveryScore * 10) / 10,
-          avg_presentation_score: Math.round(avgPresentationScore * 10) / 10,
-          avg_objection_score: Math.round(avgObjectionScore * 10) / 10,
-          avg_closing_score: Math.round(avgClosingScore * 10) / 10
+          total_score: calculateStats(assessments.map(a => a.total_score)),
+          opening_score: calculateStats(assessments.map(a => a.opening_score)),
+          discovery_score: calculateStats(assessments.map(a => a.discovery_score)),
+          presentation_score: calculateStats(assessments.map(a => a.presentation_score)),
+          objection_score: calculateStats(assessments.map(a => a.objection_score)),
+          closing_score: calculateStats(assessments.map(a => a.closing_score))
         });
       }
     } catch (error) {
@@ -629,148 +644,92 @@ const DashboardPage = () => {
         <CardBody>
           {/* All Columns in Grid Layout */}
           <Row>
+            {/* Quality Assessment Statistics - at the top (logo position) */}
+            {qualityStats && (() => {
+              const qualityColumns = [
+                { key: 'total_score', title: t('quality.totalScore', 'Total Score'), icon: 'mdi:star', color: '#f59e0b', stats: qualityStats.total_score },
+                { key: 'opening_score', title: t('quality.opening', 'Opening'), icon: 'mdi:door-open', color: '#10b981', stats: qualityStats.opening_score },
+                { key: 'discovery_score', title: t('quality.discovery', 'Discovery'), icon: 'mdi:lightbulb', color: '#3b82f6', stats: qualityStats.discovery_score },
+                { key: 'presentation_score', title: t('quality.presentation', 'Presentation'), icon: 'mdi:presentation', color: '#8b5cf6', stats: qualityStats.presentation_score },
+                { key: 'objection_score', title: t('quality.objection', 'Objection'), icon: 'mdi:alert-circle', color: '#ef4444', stats: qualityStats.objection_score },
+                { key: 'closing_score', title: t('quality.closing', 'Closing'), icon: 'mdi:check-circle', color: '#06b6d4', stats: qualityStats.closing_score }
+              ];
+
+              return qualityColumns.map(qCol => {
+                const currentMetric = numberMetrics[qCol.key] || 'avg';
+                const metricData = {
+                  'min': { value: qCol.stats.min, label: t('dashboard.minimum', 'Minimum') },
+                  'max': { value: qCol.stats.max, label: t('dashboard.maximum', 'Maximum') },
+                  'avg': { value: qCol.stats.avg, label: t('dashboard.average', 'Average') },
+                  'std': { value: qCol.stats.std, label: t('dashboard.standart', 'Standard Deviation') }
+                }[currentMetric] || { value: qCol.stats.avg, label: t('dashboard.average', 'Average') };
+
+                const isDropdownOpen = showMetricDropdown === qCol.key;
+
+                return (
+                  <Col lg={3} md={6} key={qCol.key} style={{ marginBottom: '16px' }}>
+                    <Card>
+                      <CardBody>
+                        {/* Header with title, icon and metric selector */}
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <IconifyIcon icon={qCol.icon} width={20} height={20} style={{ color: qCol.color }} />
+                            <OverlayTrigger
+                              placement="top"
+                              overlay={<Tooltip>{qCol.title}</Tooltip>}
+                            >
+                              <h6 style={{ fontSize: '14px', fontWeight: '600', margin: 0, cursor: 'help', borderBottom: '1px dotted #999' }}>
+                                {qCol.title}
+                              </h6>
+                            </OverlayTrigger>
+                          </div>
+
+                          {/* Metric Selector Button */}
+                          <Button
+                            ref={(el) => metricButtonRefs.current[qCol.key] = el}
+                            variant="outline-secondary"
+                            size="sm"
+                            onClick={() => setShowMetricDropdown(isDropdownOpen ? null : qCol.key)}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              fontSize: '11px',
+                              padding: '4px 8px',
+                              marginLeft: '8px'
+                            }}
+                          >
+                            <IconifyIcon
+                              icon={isDropdownOpen ? "mdi:chevron-up" : "mdi:chevron-down"}
+                              width={14}
+                              height={14}
+                            />
+                          </Button>
+                        </div>
+
+                        {/* Metric label */}
+                        <div style={{ fontSize: '12px', fontWeight: '600', marginBottom: '8px', opacity: 0.6 }}>
+                          {metricData.label}
+                        </div>
+
+                        {/* Value */}
+                        <div style={{ fontSize: '48px', fontWeight: '700', color: qCol.color }}>
+                          {metricData.value}
+                        </div>
+                      </CardBody>
+                    </Card>
+                  </Col>
+                );
+              });
+            })()}
+
+            {/* Dynamic Columns */}
             {filteredStats?.number_columns?.map(renderNumberColumn)}
             {filteredStats?.boolean_columns?.map(renderBooleanColumn)}
             {filteredStats?.list_columns?.map(renderListColumn)}
           </Row>
         </CardBody>
       </Card>
-
-      {/* Quality Assessment Statistics */}
-      {qualityStats && (
-        <Card style={{ marginTop: '24px' }}>
-          <CardHeader>
-            <div className="d-flex align-items-center gap-2">
-              <IconifyIcon icon="mdi:star" width={24} height={24} style={{ color: '#f59e0b' }} />
-              <h5 className="mb-0" style={{ fontWeight: '600' }}>
-                {t('quality.statistics', 'Quality Assessment Statistics')}
-              </h5>
-            </div>
-          </CardHeader>
-          <CardBody>
-            <Row>
-              {/* Total Assessed */}
-              <Col lg={3} md={6} style={{ marginBottom: '16px' }}>
-                <Card>
-                  <CardBody>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
-                      <h6 style={{ fontSize: '14px', fontWeight: '600', margin: 0 }}>
-                        {t('quality.assessedCalls', 'Assessed Calls')}
-                      </h6>
-                      <IconifyIcon icon="mdi:clipboard-check" width={24} height={24} style={{ color: '#10b981' }} />
-                    </div>
-                    <div style={{ fontSize: '48px', fontWeight: '700', color: 'var(--bs-body-color)' }}>
-                      {qualityStats.total_assessed}
-                    </div>
-                  </CardBody>
-                </Card>
-              </Col>
-
-              {/* Average Total Score */}
-              <Col lg={3} md={6} style={{ marginBottom: '16px' }}>
-                <Card>
-                  <CardBody>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
-                      <h6 style={{ fontSize: '14px', fontWeight: '600', margin: 0 }}>
-                        {t('quality.avgTotalScore', 'Avg Total Score')}
-                      </h6>
-                      <IconifyIcon icon="mdi:star" width={24} height={24} style={{ color: '#f59e0b' }} />
-                    </div>
-                    <div style={{ fontSize: '48px', fontWeight: '700', color: '#f59e0b' }}>
-                      {qualityStats.avg_total_score}
-                    </div>
-                  </CardBody>
-                </Card>
-              </Col>
-
-              {/* Average Opening */}
-              <Col lg={3} md={6} style={{ marginBottom: '16px' }}>
-                <Card>
-                  <CardBody>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
-                      <h6 style={{ fontSize: '14px', fontWeight: '600', margin: 0 }}>
-                        {t('quality.avgOpening', 'Avg Opening')}
-                      </h6>
-                      <IconifyIcon icon="mdi:door-open" width={24} height={24} style={{ color: '#10b981' }} />
-                    </div>
-                    <div style={{ fontSize: '48px', fontWeight: '700', color: '#10b981' }}>
-                      {qualityStats.avg_opening_score}
-                    </div>
-                  </CardBody>
-                </Card>
-              </Col>
-
-              {/* Average Discovery */}
-              <Col lg={3} md={6} style={{ marginBottom: '16px' }}>
-                <Card>
-                  <CardBody>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
-                      <h6 style={{ fontSize: '14px', fontWeight: '600', margin: 0 }}>
-                        {t('quality.avgDiscovery', 'Avg Discovery')}
-                      </h6>
-                      <IconifyIcon icon="mdi:lightbulb" width={24} height={24} style={{ color: '#3b82f6' }} />
-                    </div>
-                    <div style={{ fontSize: '48px', fontWeight: '700', color: '#3b82f6' }}>
-                      {qualityStats.avg_discovery_score}
-                    </div>
-                  </CardBody>
-                </Card>
-              </Col>
-
-              {/* Average Presentation */}
-              <Col lg={4} md={6} style={{ marginBottom: '16px' }}>
-                <Card>
-                  <CardBody>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
-                      <h6 style={{ fontSize: '14px', fontWeight: '600', margin: 0 }}>
-                        {t('quality.avgPresentation', 'Avg Presentation')}
-                      </h6>
-                      <IconifyIcon icon="mdi:presentation" width={24} height={24} style={{ color: '#8b5cf6' }} />
-                    </div>
-                    <div style={{ fontSize: '48px', fontWeight: '700', color: '#8b5cf6' }}>
-                      {qualityStats.avg_presentation_score}
-                    </div>
-                  </CardBody>
-                </Card>
-              </Col>
-
-              {/* Average Objection */}
-              <Col lg={4} md={6} style={{ marginBottom: '16px' }}>
-                <Card>
-                  <CardBody>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
-                      <h6 style={{ fontSize: '14px', fontWeight: '600', margin: 0 }}>
-                        {t('quality.avgObjection', 'Avg Objection')}
-                      </h6>
-                      <IconifyIcon icon="mdi:alert-circle" width={24} height={24} style={{ color: '#ef4444' }} />
-                    </div>
-                    <div style={{ fontSize: '48px', fontWeight: '700', color: '#ef4444' }}>
-                      {qualityStats.avg_objection_score}
-                    </div>
-                  </CardBody>
-                </Card>
-              </Col>
-
-              {/* Average Closing */}
-              <Col lg={4} md={6} style={{ marginBottom: '16px' }}>
-                <Card>
-                  <CardBody>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
-                      <h6 style={{ fontSize: '14px', fontWeight: '600', margin: 0 }}>
-                        {t('quality.avgClosing', 'Avg Closing')}
-                      </h6>
-                      <IconifyIcon icon="mdi:check-circle" width={24} height={24} style={{ color: '#06b6d4' }} />
-                    </div>
-                    <div style={{ fontSize: '48px', fontWeight: '700', color: '#06b6d4' }}>
-                      {qualityStats.avg_closing_score}
-                    </div>
-                  </CardBody>
-                </Card>
-              </Col>
-            </Row>
-          </CardBody>
-        </Card>
-      )}
 
       {/* Columns Dropdown */}
       <DashboardColumnsDropdown

@@ -295,5 +295,21 @@
     "creationDate": "Yaratilgan sana",
     "transcription": "Transkripsiya",
     "allManagers": "Barcha menejerlar"
+  },
+  "quality": {
+    "statistics": "Qo'ng'iroqlar sifatini baholash",
+    "totalScore": "Umumiy ball",
+    "opening": "Ochilish",
+    "discovery": "Ehtiyojlarni aniqlash",
+    "presentation": "Taqdimot",
+    "objection": "E'tirozlar bilan ishlash",
+    "closing": "Yakunlash",
+    "assessedCalls": "Baholangan qo'ng'iroqlar",
+    "avgTotalScore": "O'rtacha umumiy ball",
+    "avgOpening": "O'rtacha ochilish",
+    "avgDiscovery": "O'rtacha aniqlash",
+    "avgPresentation": "O'rtacha taqdimot",
+    "avgObjection": "O'rtacha e'tirozlar",
+    "avgClosing": "O'rtacha yakunlash"
   }
 }

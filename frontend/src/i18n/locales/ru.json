@@ -295,5 +295,21 @@
     "creationDate": "Дата создания",
     "transcription": "Транскрипция",
     "allManagers": "Все менеджеры"
+  },
+  "quality": {
+    "statistics": "Оценка качества звонков",
+    "totalScore": "Общий балл",
+    "opening": "Открытие",
+    "discovery": "Выявление потребностей",
+    "presentation": "Презентация",
+    "objection": "Работа с возражениями",
+    "closing": "Закрытие",
+    "assessedCalls": "Оцененные звонки",
+    "avgTotalScore": "Средний общий балл",
+    "avgOpening": "Среднее открытие",
+    "avgDiscovery": "Среднее выявление",
+    "avgPresentation": "Средняя презентация",
+    "avgObjection": "Средняя работа с возражениями",
+    "avgClosing": "Среднее закрытие"
   }
 }

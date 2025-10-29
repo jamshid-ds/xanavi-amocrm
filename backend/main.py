@@ -1149,6 +1149,41 @@ async def get_operators_analytics(
                     value=aggregated_value
                 ))
 
+            # Add quality assessment metrics
+            cursor.execute(f"""
+                SELECT
+                    AVG(q.total_score),
+                    AVG(q.opening_score),
+                    AVG(q.discovery_score),
+                    AVG(q.presentation_score),
+                    AVG(q.objection_score),
+                    AVG(q.closing_score)
+                FROM call_quality_scores q
+                JOIN calls c ON q.call_id = c.id
+                WHERE {where_clause}
+            """, params)
+
+            quality_row = cursor.fetchone()
+            if quality_row and quality_row[0] is not None:
+                quality_metrics = [
+                    ("total_score", "Total Score", quality_row[0]),
+                    ("opening_score", "Opening", quality_row[1]),
+                    ("discovery_score", "Discovery", quality_row[2]),
+                    ("presentation_score", "Presentation", quality_row[3]),
+                    ("objection_score", "Objection", quality_row[4]),
+                    ("closing_score", "Closing", quality_row[5])
+                ]
+
+                for col_name, col_title, avg_value in quality_metrics:
+                    if avg_value is not None:
+                        metrics.append(OperatorMetric(
+                            column_name=col_name,
+                            column_title=col_title,
+                            summary=None,
+                            data_type="number",
+                            value=round(avg_value, 1)
+                        ))
+
             result_operators.append(OperatorAnalytics(
                 operator_id=operator_id,
                 operator_name=operator_name,

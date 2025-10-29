@@ -295,5 +295,21 @@
     "creationDate": "Creation Date",
     "transcription": "Transcription",
     "allManagers": "All Managers"
+  },
+  "quality": {
+    "statistics": "Call Quality Assessment",
+    "totalScore": "Total Score",
+    "opening": "Opening",
+    "discovery": "Discovery",
+    "presentation": "Presentation",
+    "objection": "Objection Handling",
+    "closing": "Closing",
+    "assessedCalls": "Assessed Calls",
+    "avgTotalScore": "Avg Total Score",
+    "avgOpening": "Avg Opening",
+    "avgDiscovery": "Avg Discovery",
+    "avgPresentation": "Avg Presentation",
+    "avgObjection": "Avg Objection Handling",
+    "avgClosing": "Avg Closing"
   }
 }
