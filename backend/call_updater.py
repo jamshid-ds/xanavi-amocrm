@@ -135,10 +135,8 @@ class AmoCRMClient:
                 all_notes.extend(notes)
                 print(f"  📄 Page {page}: {len(notes)} notes (total: {len(all_notes)})")
 
-                # Check if there's a next page
-                next_link = data.get("_links", {}).get("next")
-                if not next_link:
-                    break  # No more pages
+                # ALWAYS continue until max_pages or empty response
+                # Don't stop based on _links.next or page size - AmoCRM API inconsistent
 
             return all_notes
 
@@ -1263,9 +1261,9 @@ class CallUpdater:
         # 4. Process each call IN PARALLEL (OPTIMIZED!)
         processed = 0
 
-        # MAXIMUM PARALLEL PROCESSING - process ALL calls at once, no batch limits
-        # asyncio.gather handles 1000+ concurrent tasks efficiently
-        PARALLEL_BATCH = 2000
+        # PARALLEL PROCESSING - balance between speed and disk space
+        # 200 concurrent calls = ~400MB temp files (fits in /tmp)
+        PARALLEL_BATCH = 200
 
         if len(new_calls) > 0:
             print(f"⚡ Processing {len(new_calls)} calls in batches of {PARALLEL_BATCH}")
