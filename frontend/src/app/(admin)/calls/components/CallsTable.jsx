@@ -219,39 +219,45 @@ const CallsTable = () => {
       console.log('   data.data:', data.data);
       console.log('   data.total:', data.total);
 
-      // Fetch quality assessments for all calls
+      // Fetch quality assessments ONLY for calls on current page (performance optimization)
       try {
-        const qualityParams = { limit: 10000 }; // Get all quality assessments
-        if (operatorId) {
-          qualityParams.operator_id = operatorId;
+        if (data.data && data.data.length > 0) {
+          const callIds = data.data.map(call => call.id).join(',');
+          const qualityParams = {
+            limit: 10000, // High limit but filtered by call_ids
+            call_ids: callIds // Only fetch quality for current page calls
+          };
+
+          const qualityData = await getQualityAssessments(qualityParams);
+          console.log('✅ Quality assessments response:', qualityData);
+
+          // Create a map of call_id -> quality assessment
+          const qualityMap = {};
+          if (qualityData && qualityData.data) {
+            qualityData.data.forEach(qa => {
+              qualityMap[qa.call_id] = {
+                total_score: qa.total_score,
+                opening_score: qa.opening_score,
+                discovery_score: qa.discovery_score,
+                presentation_score: qa.presentation_score,
+                objection_score: qa.objection_score,
+                closing_score: qa.closing_score,
+                top_strengths: qa.top_strengths,
+                top_improvements: qa.top_improvements
+              };
+            });
+          }
+
+          // Merge quality data with calls
+          const callsWithQuality = data.data.map(call => ({
+            ...call,
+            quality: qualityMap[call.id] || null
+          }));
+
+          setCalls(callsWithQuality);
+        } else {
+          setCalls(data.data || []);
         }
-        const qualityData = await getQualityAssessments(qualityParams);
-        console.log('✅ Quality assessments response:', qualityData);
-
-        // Create a map of call_id -> quality assessment
-        const qualityMap = {};
-        if (qualityData && qualityData.data) {
-          qualityData.data.forEach(qa => {
-            qualityMap[qa.call_id] = {
-              total_score: qa.total_score,
-              opening_score: qa.opening_score,
-              discovery_score: qa.discovery_score,
-              presentation_score: qa.presentation_score,
-              objection_score: qa.objection_score,
-              closing_score: qa.closing_score,
-              top_strengths: qa.top_strengths,
-              top_improvements: qa.top_improvements
-            };
-          });
-        }
-
-        // Merge quality data with calls
-        const callsWithQuality = data.data.map(call => ({
-          ...call,
-          quality: qualityMap[call.id] || null
-        }));
-
-        setCalls(callsWithQuality);
       } catch (qualityError) {
         console.error('Error fetching quality assessments:', qualityError);
         // If quality fetch fails, still show calls without quality data

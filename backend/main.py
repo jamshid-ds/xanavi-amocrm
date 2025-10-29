@@ -1677,11 +1677,13 @@ async def get_quality_assessments(
     page: int = 1,
     limit: int = 50,
     operator_id: Optional[int] = None,
+    call_ids: Optional[str] = None,
     current_user: dict = Depends(get_current_user)
 ):
     """
     Get paginated quality assessments for calls
-    Optionally filter by operator
+    Optionally filter by operator or specific call IDs
+    call_ids: comma-separated list of call IDs (e.g., "1,2,3")
     """
     from datetime import datetime
     import math
@@ -1701,6 +1703,14 @@ async def get_quality_assessments(
         if operator_id is not None:
             where_clauses.append("c.responsible_user_id = ?")
             params.append(operator_id)
+
+        # Call IDs filter (for performance - only fetch specific calls)
+        if call_ids:
+            call_ids_list = [int(x.strip()) for x in call_ids.split(',') if x.strip()]
+            if call_ids_list:
+                placeholders = ','.join(['?' for _ in call_ids_list])
+                where_clauses.append(f"c.id IN ({placeholders})")
+                params.extend(call_ids_list)
 
         where_clause = "WHERE " + " AND ".join(where_clauses)
 
