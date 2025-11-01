@@ -32,10 +32,10 @@
  
  // Main Nav
  .app-sidebar {
-     top: 0;
-     bottom: 0;
+     top: 12px;
+     bottom: 25px;
+     left: 25px;
      z-index: 1010;
-     margin-left: 0;
      position: fixed;
      transition: all 0.3s ease-in-out;
      width: $sidebar-width;
@@ -44,8 +44,8 @@
      // background-image: url("../images/bg-pattern.svg") no-repeat;
      min-width: $sidebar-width;
      padding-bottom: $spacer;
-     border-right: $card-border-width solid $sidebar-border-color !important;
-     border-left: $card-border-width solid $sidebar-border-color;
+     border: $card-border-width solid $sidebar-border-color !important;
+     border-radius: 16px;
  
      .scrollbar {
          height: calc(100% - $topbar-height);
@@ -377,11 +377,11 @@
      }
  
      .app-topbar {
-         padding-left: $sidebar-width-sm;
+         margin-left: 143px;
      }
  
      .page-content {
-         margin-left: $sidebar-width-sm;
+         margin-left: calc($sidebar-width-sm + 12px);
          min-height: 1300px;
      }
  }
@@ -424,11 +424,11 @@
  // Small Hover
  html[data-sidebar-size='sm-hover'] {
      .app-topbar {
-         padding-left: $sidebar-width-sm;
+         margin-left: 143px;
      }
  
      .page-content {
-         margin-left: $sidebar-width-sm;
+         margin-left: calc($sidebar-width-sm + 12px);
          position: relative;
      }
  
@@ -599,12 +599,12 @@
     }
 
     .app-topbar {
-        padding-left: $sidebar-width-sm !important;
-        transition: padding-left 0.3s ease-in-out;
+        margin-left: 158px !important;
+        transition: margin-left 0.3s ease-in-out;
     }
 
     .page-content {
-        margin-left: $sidebar-width-sm !important;
+        margin-left: calc($sidebar-width-sm + 12px) !important;
         transition: margin-left 0.3s ease-in-out;
     }
 }
@@ -644,12 +644,12 @@
     }
 
     .app-topbar {
-        padding-left: $sidebar-width !important;
-        transition: padding-left 0.3s ease-in-out;
+        margin-left: 350px !important;
+        transition: margin-left 0.3s ease-in-out;
     }
 
     .page-content {
-        margin-left: $sidebar-width !important;
+        margin-left: calc($sidebar-width + 12px) !important;
         transition: margin-left 0.3s ease-in-out;
     }
 }

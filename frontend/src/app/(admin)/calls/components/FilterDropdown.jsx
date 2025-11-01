@@ -5,6 +5,7 @@ import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import 'react-date-range/dist/styles.css';
 import 'react-date-range/dist/theme/default.css';
 import './FilterDropdown.css';
+import { getColumnTitle } from '@/utils/columnTranslation';
 
 // Import date-fns locales for calendar
 import { enUS, ru } from 'date-fns/locale';
@@ -529,7 +530,7 @@ const FilterDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, curre
                   checked={tempColumnVisibility[column.column_name] !== false}
                   onChange={() => toggleColumn(column.column_name)}
                 />
-                <label htmlFor={`col-${column.id}`}>{column.title}</label>
+                <label htmlFor={`col-${column.id}`}>{getColumnTitle(column, t)}</label>
               </div>
             ))}
 

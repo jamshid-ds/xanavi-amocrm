@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Modal, Button, Badge, Alert } from 'react-bootstrap';
 import { testColumn } from '@/services/api';
 import { useTranslation } from 'react-i18next';
+import { getColumnTitle } from '@/utils/columnTranslation';
 
 const TestResultsModal = ({ show, onHide, column }) => {
   const { t } = useTranslation();
@@ -35,7 +36,7 @@ const TestResultsModal = ({ show, onHide, column }) => {
   return (
     <Modal show={show} onHide={onHide} size="xl">
       <Modal.Header closeButton>
-        <Modal.Title>{t('columns.testResultsTitle')} {column.title}</Modal.Title>
+        <Modal.Title>{t('columns.testResultsTitle')} {getColumnTitle(column, t)}</Modal.Title>
       </Modal.Header>
       <Modal.Body>
         {loading ? (
@@ -48,7 +49,7 @@ const TestResultsModal = ({ show, onHide, column }) => {
         ) : results ? (
           <>
             <Alert variant="info">
-              <strong>{t('columns.columnLabel')}</strong> {column.title} ({column.data_type})
+              <strong>{t('columns.columnLabel')}</strong> {getColumnTitle(column, t)} ({column.data_type})
               <br />
               <strong>{t('columns.instruction')}</strong> {column.description}
             </Alert>

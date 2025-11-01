@@ -6,7 +6,6 @@ const Operators = lazy(() => import('@/app/(admin)/operators/page'));
 const Columns = lazy(() => import('@/app/(admin)/columns/page'));
 const CoachDemo = lazy(() => import('@/app/(admin)/coach-demo/page'));
 const CallsEvaluation = lazy(() => import('@/app/(admin)/calls-evaluation/page'));
-const QualityAssessment = lazy(() => import('@/app/(admin)/quality-assessment/page'));
 
 // Base UI Routes
 const Accordions = lazy(() => import('@/app/(admin)/base-ui/accordion/page'));
@@ -94,10 +93,6 @@ const generalRoutes = [{
   path: '/calls-evaluation',
   name: 'Calls Evaluation',
   element: <CallsEvaluation />
-}, {
-  path: '/quality-assessment',
-  name: 'Quality Assessment',
-  element: <QualityAssessment />
 }];
 export const authRoutes = [{
   name: 'Sign In',

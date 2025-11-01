@@ -6,6 +6,7 @@ import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import 'react-date-range/dist/styles.css';
 import 'react-date-range/dist/theme/default.css';
 import './FilterModal.css';
+import { getColumnTitle } from '@/utils/columnTranslation';
 
 const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
   const { t } = useTranslation();
@@ -425,7 +426,7 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
                     key={column.id}
                     type="checkbox"
                     id={`column-${column.id}`}
-                    label={column.title}
+                    label={getColumnTitle(column, t)}
                     checked={columnVisibility[column.column_name] !== false}
                     onChange={() => toggleColumnVisibility(column.column_name)}
                     style={{ fontSize: '14px' }}
@@ -522,7 +523,7 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
                         border: '1px solid #dee2e6'
                       }}>
                         <h6 style={{ fontSize: '14px', marginBottom: '10px', fontWeight: '500' }}>
-                          {column.title}
+                          {getColumnTitle(column, t)}
                         </h6>
                         <div style={{ display: 'flex', gap: '16px' }}>
                           <Form.Check
@@ -573,7 +574,7 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
                         border: '1px solid #dee2e6'
                       }}>
                         <h6 style={{ fontSize: '14px', marginBottom: '10px', fontWeight: '500' }}>
-                          {column.title}
+                          {getColumnTitle(column, t)}
                         </h6>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                           <Form.Check

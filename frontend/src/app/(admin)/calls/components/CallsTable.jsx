@@ -3,13 +3,15 @@ import { useSearchParams, Link } from 'react-router-dom';
 import { Grid } from 'gridjs-react';
 import { h } from 'gridjs';
 import { Card, CardBody, CardHeader, Badge, Button, Modal, Row, Col, Tooltip as BSTooltip, OverlayTrigger } from 'react-bootstrap';
-import { getCalls, getColumns, exportCalls, getOperators, getQualityAssessments } from '@/services/api';
+import { getCalls, getColumns, exportCalls, getOperators } from '@/services/api';
 import { useTranslation } from 'react-i18next';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import WaveSurfer from 'wavesurfer.js';
 import { Tooltip } from 'bootstrap';
 import ColumnsDropdown from './ColumnsDropdown';
 import SourceFilterDropdown from './SourceFilterDropdown';
+import { formatNumber } from '@/utils/numberFormat';
+import { getColumnTitle } from '@/utils/columnTranslation';
 
 const CallsTable = () => {
   const { t, i18n } = useTranslation();
@@ -33,11 +35,15 @@ const CallsTable = () => {
   const [showSourceFilterDropdown, setShowSourceFilterDropdown] = useState(false);
   const [sourceFilterAnchorEl, setSourceFilterAnchorEl] = useState(null);
   const [showCopyTooltip, setShowCopyTooltip] = useState(false);
+  const [selectedColumnMentions, setSelectedColumnMentions] = useState(null); // {columnName, mentionIndexes, currentIndex}
+  const [currentPlayingMessageIndex, setCurrentPlayingMessageIndex] = useState(null);
+  const [highlightedMessageIndex, setHighlightedMessageIndex] = useState(null); // Clicked from column list
   const gridRef = useRef(null);
   const cardBodyRef = useRef(null);
   const waveformRef = useRef(null);
   const timeDisplayRef = useRef(null);
   const currentTimeRef = useRef(0);
+  const transcriptionMessagesRef = useRef({});
 
   // Read filters from URL
   const searchQuery = searchParams.get('search') || '';
@@ -120,8 +126,7 @@ const CallsTable = () => {
 
   // Initialize activeFilters from URL when columns are loaded
   useEffect(() => {
-    if (columns.length > 0 && hiddenColumns) {
-      const hiddenList = hiddenColumns.split(',').filter(Boolean);
+    if (columns.length > 0) {
       const columnVisibility = {};
 
       // Set all columns to visible by default
@@ -135,12 +140,27 @@ const CallsTable = () => {
       columnVisibility['creation_date'] = true;
       columnVisibility['transcription'] = true;
 
-      // Set hidden columns to false
-      hiddenList.forEach(colName => {
-        columnVisibility[colName] = false;
-      });
+      // Apply URL params for hidden columns
+      if (hiddenColumns) {
+        const hiddenList = hiddenColumns.split(',').filter(Boolean);
+        hiddenList.forEach(colName => {
+          columnVisibility[colName] = false;
+        });
+      }
 
-      setActiveFilters({ columnVisibility });
+      // Parse column filters from URL
+      const columnFiltersParam = searchParams.get('column_filters');
+      let columnFilters = {};
+      if (columnFiltersParam) {
+        try {
+          columnFilters = JSON.parse(columnFiltersParam);
+        } catch (e) {
+          console.error('Error parsing column filters:', e);
+        }
+      }
+
+      const newFilters = { columnVisibility, columnFilters };
+      setActiveFilters(newFilters);
     }
   }, [columns, hiddenColumns]);
 
@@ -213,56 +233,22 @@ const CallsTable = () => {
         }
       }
 
+      // Add sort parameters
+      const sortBy = searchParams.get('sort_by');
+      const sortOrder = searchParams.get('sort_order');
+      if (sortBy) {
+        params.sort_by = sortBy;
+        params.sort_order = sortOrder || 'desc';
+      }
+
       console.log('📊 Fetching calls with params:', params);
       const data = await getCalls(params);
       console.log('✅ Calls response:', data);
       console.log('   data.data:', data.data);
       console.log('   data.total:', data.total);
 
-      // Fetch quality assessments ONLY for calls on current page (performance optimization)
-      try {
-        if (data.data && data.data.length > 0) {
-          const callIds = data.data.map(call => call.id).join(',');
-          const qualityParams = {
-            limit: 10000, // High limit but filtered by call_ids
-            call_ids: callIds // Only fetch quality for current page calls
-          };
-
-          const qualityData = await getQualityAssessments(qualityParams);
-          console.log('✅ Quality assessments response:', qualityData);
-
-          // Create a map of call_id -> quality assessment
-          const qualityMap = {};
-          if (qualityData && qualityData.data) {
-            qualityData.data.forEach(qa => {
-              qualityMap[qa.call_id] = {
-                total_score: qa.total_score,
-                opening_score: qa.opening_score,
-                discovery_score: qa.discovery_score,
-                presentation_score: qa.presentation_score,
-                objection_score: qa.objection_score,
-                closing_score: qa.closing_score,
-                top_strengths: qa.top_strengths,
-                top_improvements: qa.top_improvements
-              };
-            });
-          }
-
-          // Merge quality data with calls
-          const callsWithQuality = data.data.map(call => ({
-            ...call,
-            quality: qualityMap[call.id] || null
-          }));
-
-          setCalls(callsWithQuality);
-        } else {
-          setCalls(data.data || []);
-        }
-      } catch (qualityError) {
-        console.error('Error fetching quality assessments:', qualityError);
-        // If quality fetch fails, still show calls without quality data
-        setCalls(data.data);
-      }
+      // Set calls data (quality scores are now in dynamic_columns)
+      setCalls(data.data || []);
 
       setTotalCalls(data.total);
     } catch (error) {
@@ -325,7 +311,7 @@ const CallsTable = () => {
       columns.forEach(col => {
         const isVisible = activeFilters?.columnVisibility?.[col.column_name] !== false;
         if (isVisible) {
-          headers.push(col.title);
+          headers.push(getColumnTitle(col, t));
         }
       });
       headers.push('Tokens');
@@ -771,6 +757,94 @@ const CallsTable = () => {
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
+  // Handle column value click - scroll to transcription mention
+  const handleColumnClick = useCallback((columnName) => {
+    console.log('🔍 Column clicked:', columnName);
+    if (!modalContent.content) {
+      console.log('❌ No modal content');
+      return;
+    }
+
+    // Parse transcription to find mentions
+    const messages = parseTranscription(modalContent.content);
+    console.log('📝 Total messages:', messages.length);
+
+    // Find all message indexes that mention this column
+    const mentionIndexes = [];
+    messages.forEach((msg, index) => {
+      if (msg.mentions && msg.mentions.some(m => m.columnName === columnName)) {
+        console.log(`  ✅ Found mention in message ${index}:`, msg.mentions);
+        mentionIndexes.push(index);
+      }
+    });
+
+    console.log(`📌 Found ${mentionIndexes.length} mentions for column ${columnName}`);
+
+    if (mentionIndexes.length === 0) {
+      console.log('❌ No mentions found for column:', columnName);
+      return;
+    }
+
+    // If clicking same column, cycle to next mention
+    let nextIndex = 0;
+    if (selectedColumnMentions && selectedColumnMentions.columnName === columnName) {
+      nextIndex = (selectedColumnMentions.currentIndex + 1) % mentionIndexes.length;
+      console.log(`🔄 Cycling to next mention: ${nextIndex} of ${mentionIndexes.length}`);
+    }
+
+    setSelectedColumnMentions({
+      columnName,
+      mentionIndexes,
+      currentIndex: nextIndex
+    });
+
+    // Scroll to the message
+    const messageIndex = mentionIndexes[nextIndex];
+    console.log(`📍 Scrolling to message index: ${messageIndex}`);
+    const messageElement = transcriptionMessagesRef.current[messageIndex];
+    console.log(`📍 Message element:`, messageElement);
+    if (messageElement) {
+      // Set highlight
+      setHighlightedMessageIndex(messageIndex);
+
+      // Scroll to message
+      messageElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      console.log('✅ Scrolled to message');
+
+      // Remove highlight after 3 seconds
+      setTimeout(() => {
+        setHighlightedMessageIndex(null);
+      }, 3000);
+    } else {
+      console.log('❌ Message element not found in refs');
+    }
+  }, [modalContent.content, selectedColumnMentions]);
+
+  // Update current playing message based on audio time
+  const updateCurrentPlayingMessage = useCallback((currentTime) => {
+    if (!modalContent.content) return;
+
+    const messages = parseTranscription(modalContent.content);
+
+    // Find current message based on timestamp
+    let foundIndex = null;
+    for (let i = 0; i < messages.length; i++) {
+      const msg = messages[i];
+      if (msg.timestamp) {
+        const seconds = parseTimestampToSeconds(msg.timestamp);
+        if (seconds !== null && seconds <= currentTime) {
+          foundIndex = i;
+        } else if (seconds !== null && seconds > currentTime) {
+          break;
+        }
+      }
+    }
+
+    if (foundIndex !== null && foundIndex !== currentPlayingMessageIndex) {
+      setCurrentPlayingMessageIndex(foundIndex);
+    }
+  }, [modalContent.content, currentPlayingMessageIndex]);
+
   // Initialize wavesurfer when modal opens with audio
   useEffect(() => {
     // Skip if modal is closed, no callId, no waveformRef, or source is Instagram (no audio)
@@ -907,6 +981,9 @@ const CallsTable = () => {
               timeDisplayRef.current.textContent = `${formatTime(currentTimeRef.current)} / ${formatTime(ws.getDuration())}`;
             }
 
+            // Update current playing message highlight
+            updateCurrentPlayingMessage(currentTimeRef.current);
+
             // Also update duration if not set yet
             if (duration === 0) {
               const audioDuration = ws.getDuration();
@@ -982,6 +1059,10 @@ const CallsTable = () => {
       setIsPlaying(false);
       currentTimeRef.current = 0;
       setDuration(0);
+      setSelectedColumnMentions(null);
+      setCurrentPlayingMessageIndex(null);
+      setHighlightedMessageIndex(null);
+      transcriptionMessagesRef.current = {};
     };
   }, [showContentModal, modalContent.callId, modalContent.sourceType]);
 
@@ -1017,7 +1098,30 @@ const CallsTable = () => {
   const getGridColumns = useCallback(() => {
     const gridColumns = [
       { name: t('calls.id'), width: '60px' },
-      { name: t('calls.phone'), width: '130px' },
+      {
+        name: t('calls.phone'),
+        width: '130px',
+        formatter: (cell) => {
+          if (!cell) return '-';
+          // Parse phone and direction from the cell value
+          // Format: "phone ↑" or "phone ↓" or just "phone"
+          const cellStr = String(cell);
+          const hasUpArrow = cellStr.includes('↑');
+          const hasDownArrow = cellStr.includes('↓');
+
+          if (hasUpArrow || hasDownArrow) {
+            const phone = cellStr.replace('↑', '').replace('↓', '').trim();
+            const icon = hasUpArrow ? '↑' : '↓';
+            return h('div', {
+              style: { display: 'flex', alignItems: 'center', gap: '6px', justifyContent: 'space-between' }
+            }, [
+              h('span', {}, phone),
+              h('span', { style: { fontSize: '14px', opacity: '0.7' } }, icon)
+            ]);
+          }
+          return cell;
+        }
+      },
       { name: t('calls.operator'), width: '150px' },
       { name: t('calls.createdAt'), width: '160px' },
     ];
@@ -1039,14 +1143,24 @@ const CallsTable = () => {
         }
 
         columnSummaries.push({
-          title: column.title,
+          title: getColumnTitle(column, t),
           summary: summary
         });
 
         gridColumns.push({
-          name: column.title,
+          name: getColumnTitle(column, t),
           width: '120px',
           formatter: (cell) => {
+            // Format number columns using accounting.js
+            if (column.data_type === 'number' && cell && cell !== '-') {
+              const numberFormat = column.number_format || 'plain';
+              const formatted = formatNumber(cell, numberFormat);
+              return h('div', {
+                className: 'cell-truncate',
+                title: formatted
+              }, formatted);
+            }
+
             const text = String(cell || '-');
             return h('div', {
               className: 'cell-truncate',
@@ -1059,41 +1173,6 @@ const CallsTable = () => {
 
     // Store summaries for useEffect
     gridColumns.columnSummaries = columnSummaries;
-
-    // Add quality score columns (if visible in filters)
-    const qualityColumns = [
-      { key: 'total_score', name: t('quality.totalScore', 'Total Score'), width: '100px' },
-      { key: 'opening_score', name: t('quality.opening', 'Opening'), width: '90px' },
-      { key: 'discovery_score', name: t('quality.discovery', 'Discovery'), width: '95px' },
-      { key: 'presentation_score', name: t('quality.presentation', 'Presentation'), width: '105px' },
-      { key: 'objection_score', name: t('quality.objection', 'Objection'), width: '95px' },
-      { key: 'closing_score', name: t('quality.closing', 'Closing'), width: '85px' }
-    ];
-
-    qualityColumns.forEach(qCol => {
-      const isVisible = activeFilters?.columnVisibility?.[qCol.key] !== false;
-      if (isVisible) {
-        gridColumns.push({
-          name: qCol.name,
-          width: qCol.width,
-          formatter: (cell) => {
-            if (cell === null || cell === undefined) {
-              return h('div', { style: { color: '#999', fontSize: '12px' } }, '-');
-            }
-            // Color code based on score (assuming 0-10 or 0-100 scale)
-            const score = parseFloat(cell);
-            let color = '#666';
-            if (score >= 80 || score >= 8) color = '#28a745'; // Green for high scores
-            else if (score >= 60 || score >= 6) color = '#ffc107'; // Yellow for medium
-            else if (score > 0) color = '#dc3545'; // Red for low scores
-
-            return h('div', {
-              style: { fontSize: '13px', fontWeight: '500', color: color }
-            }, String(cell));
-          }
-        });
-      }
-    });
 
     // Add token count before transcription
     gridColumns.push({
@@ -1140,30 +1219,55 @@ const CallsTable = () => {
       ? (call.phone_number ? `@${call.phone_number}` : 'N/A')
       : (call.phone_number || 'N/A');
 
+    // Add call direction icon (on the right side)
+    const directionIcon = call.call_direction === 'incoming' ? '↓' : call.call_direction === 'outgoing' ? '↑' : '';
+    const phoneWithDirection = directionIcon ? `${contactDisplay} ${directionIcon}` : contactDisplay;
+
     const row = [
       call.id,
-      contactDisplay,
+      phoneWithDirection,
       call.operator_name || '-',
       formattedDate,
     ];
 
     // Add dynamic column values (only visible columns)
+    const qualityColumnsMaxScores = {
+      'opening_score': 10,
+      'discovery_score': 25,
+      'presentation_score': 30,
+      'objection_score': 20,
+      'closing_score': 15,
+      'total_score': 100,
+    };
+
     columns.forEach(column => {
       const isVisible = activeFilters?.columnVisibility?.[column.column_name] !== false;
       if (isVisible) {
-        const value = call.dynamic_columns?.[column.column_name];
+        let value = call.dynamic_columns?.[column.column_name];
+        const maxScore = qualityColumnsMaxScores[column.column_name];
+
+        if (maxScore) {
+            if (value !== null && value !== undefined && value !== '-') {
+                const percentage = (parseFloat(value) / maxScore) * 100;
+                value = `${percentage.toFixed(0)}% (${parseFloat(value).toFixed(0)}/${maxScore})`;
+            }
+        } else if (column.column_name === 'total_score') {
+          const qualityColumns = ['opening_score', 'discovery_score', 'presentation_score', 'objection_score', 'closing_score'];
+          let totalScore = 0;
+          qualityColumns.forEach(colName => {
+            const score = call.dynamic_columns?.[colName];
+            if (score !== null && score !== undefined) {
+              totalScore += parseFloat(score) || 0;
+            }
+          });
+          value = totalScore;
+          const maxTotalScore = 100;
+          const percentage = (totalScore / maxTotalScore) * 100;
+          value = `${percentage.toFixed(0)}% (${totalScore.toFixed(0)}/${maxTotalScore})`;
+        }
+
         const displayValue = value || '-';
         row.push(displayValue);
-      }
-    });
-
-    // Add quality score columns (only visible columns)
-    const qualityScoreKeys = ['total_score', 'opening_score', 'discovery_score', 'presentation_score', 'objection_score', 'closing_score'];
-    qualityScoreKeys.forEach(key => {
-      const isVisible = activeFilters?.columnVisibility?.[key] !== false;
-      if (isVisible) {
-        const value = call.quality?.[key];
-        row.push(value !== null && value !== undefined ? value : null);
       }
     });
 
@@ -1189,88 +1293,205 @@ const CallsTable = () => {
     return result;
   }, [calls, formatCallData]);
 
+  // Helper function to map column index to column name for sorting
+  const getColumnName = useCallback((columnIndex) => {
+    console.log(`📍 getColumnName(${columnIndex})`);
+
+    // Static columns mapping
+    if (columnIndex === 0) return 'id';
+    if (columnIndex === 1) return 'phone_number';
+    if (columnIndex === 2) return 'operator_name';
+    if (columnIndex === 3) return 'creation_date';
+
+    // Calculate dynamic column count
+    const visibleDynamicColumns = columns.filter(col =>
+      activeFilters?.columnVisibility?.[col.column_name] !== false
+    );
+
+    console.log(`   Visible dynamic columns:`, visibleDynamicColumns.map(c => c.column_name));
+
+    const dynamicColumnsEnd = 4 + visibleDynamicColumns.length;
+
+    // Dynamic columns
+    if (columnIndex < dynamicColumnsEnd) {
+      const dynamicIndex = columnIndex - 4;
+      const columnName = visibleDynamicColumns[dynamicIndex]?.column_name || 'unknown';
+      console.log(`   → Dynamic column [${dynamicIndex}]: "${columnName}"`);
+      return columnName;
+    }
+
+    // Token count and transcription are not sortable (or return as fallback)
+    console.log(`   → Fallback: "creation_date"`);
+    return 'creation_date'; // fallback
+  }, [columns, activeFilters]);
+
   // Memoize grid columns to prevent re-renders
   const gridColumns = useMemo(() => getGridColumns(), [getGridColumns]);
 
-  // Initialize tooltips for column headers
+  // Initialize tooltips and sorting for column headers
   useEffect(() => {
     let tooltipList = [];
     let attempts = 0;
     const maxAttempts = 5;
 
-    const initTooltips = () => {
+    const initTooltipsAndSorting = () => {
       attempts++;
-
-      if (!gridColumns.columnSummaries) {
-        return;
-      }
 
       // Find all th elements in Grid.js table
       const table = cardBodyRef.current?.querySelector('table');
       if (!table) {
         if (attempts < maxAttempts) {
-          setTimeout(initTooltips, 200);
+          setTimeout(initTooltipsAndSorting, 200);
         }
         return;
       }
 
       const thElements = table.querySelectorAll('thead th');
-      console.log('🔍 Tooltip Debug:', {
+      console.log('🔍 Sorting/Tooltip Debug:', {
         totalHeaders: thElements.length,
         headerTexts: Array.from(thElements).map(th => th.textContent),
-        summaries: gridColumns.columnSummaries.length
+        summaries: gridColumns.columnSummaries?.length || 0,
+        attempts: attempts
       });
 
       // Check if table is fully rendered (has data rows)
       const rows = table.querySelectorAll('tbody tr');
       if (rows.length === 0 && attempts < maxAttempts) {
-        setTimeout(initTooltips, 200);
+        console.log('⏳ No data rows yet, retrying...');
+        setTimeout(initTooltipsAndSorting, 200);
         return;
       }
 
-      // DON'T dispose tooltips - just update them if needed
-      // Only dispose if element no longer exists
+      if (thElements.length === 0 && attempts < maxAttempts) {
+        console.log('⏳ No headers yet, retrying...');
+        setTimeout(initTooltipsAndSorting, 200);
+        return;
+      }
 
-      // Start from index 4 (skip ID, Phone, Operator, Date)
-      const startIndex = 4;
+      // Add click handlers for sorting to ALL column headers
+      thElements.forEach((th, index) => {
+        // Make all headers clickable and sortable
+        th.style.cursor = 'pointer';
+        th.style.userSelect = 'none';
 
-      gridColumns.columnSummaries.forEach((colInfo, index) => {
-        const thElement = thElements[startIndex + index];
-        if (thElement && colInfo.summary) {
-          // Check if tooltip already initialized on this element
-          const existingTooltip = tooltipList.find(t => t._element === thElement);
+        // Get current sort state
+        const currentSortBy = searchParams.get('sort_by');
+        const currentSortOrder = searchParams.get('sort_order') || 'desc';
+        const columnName = getColumnName(index);
 
-          if (existingTooltip) {
-            // Update existing tooltip title
-            thElement.setAttribute('title', colInfo.summary);
-          } else {
-            // Create new tooltip
-            thElement.setAttribute('data-bs-toggle', 'tooltip');
-            thElement.setAttribute('data-bs-placement', 'top');
-            thElement.setAttribute('title', colInfo.summary);
-            thElement.style.borderBottom = '1px dotted #999';
-            thElement.style.cursor = 'help';
-
-            const tooltip = new Tooltip(thElement, {
-              trigger: 'hover focus',
-              delay: { show: 200, hide: 100 }
-            });
-            tooltipList.push(tooltip);
+        // Add sort indicator
+        if (currentSortBy === columnName) {
+          const indicator = currentSortOrder === 'asc' ? ' ↑' : ' ↓';
+          if (!th.textContent.includes('↑') && !th.textContent.includes('↓')) {
+            th.textContent = th.textContent + indicator;
           }
         }
+
+        // Remove old click handler if exists
+        const oldHandler = th._sortClickHandler;
+        if (oldHandler) {
+          th.removeEventListener('click', oldHandler);
+        }
+
+        // Add new click handler with 3 states: desc → asc → none
+        const clickHandler = (e) => {
+          console.log(`🖱️ CLICK detected on column ${index}`, e.target);
+          const columnName = getColumnName(index);
+          console.log(`🔄 Sorting column ${index}: "${columnName}"`);
+
+          // Get fresh sort state from URL
+          const currentParams = new URLSearchParams(window.location.search);
+          const currentSortBy = currentParams.get('sort_by');
+          const currentSortOrder = currentParams.get('sort_order') || 'desc';
+
+          // Update URL parameters
+          const params = new URLSearchParams(window.location.search);
+          params.set('page', '1'); // Reset to first page
+
+          if (currentSortBy === columnName) {
+            // Clicking same column: cycle through desc → asc → none
+            if (currentSortOrder === 'desc') {
+              // desc → asc
+              console.log(`  ↑ Switching to ASC`);
+              params.set('sort_by', columnName);
+              params.set('sort_order', 'asc');
+            } else {
+              // asc → none (remove sorting)
+              console.log(`  ✕ Removing sort`);
+              params.delete('sort_by');
+              params.delete('sort_order');
+            }
+          } else {
+            // Clicking different column: start with desc
+            console.log(`  ↓ Starting with DESC`);
+            params.set('sort_by', columnName);
+            params.set('sort_order', 'desc');
+          }
+
+          // Trigger data reload
+          setSearchParams(params);
+        };
+
+        th._sortClickHandler = clickHandler;
+        th.addEventListener('click', clickHandler);
       });
 
-      console.log('✅ Initialized', tooltipList.length, 'tooltips');
+      // Initialize tooltips for dynamic columns (with summaries)
+      if (gridColumns.columnSummaries) {
+        // Start from index 4 (skip ID, Phone, Operator, Date)
+        const startIndex = 4;
+
+        gridColumns.columnSummaries.forEach((colInfo, index) => {
+          const thElement = thElements[startIndex + index];
+          if (thElement && colInfo.summary) {
+            // Check if tooltip already initialized on this element
+            const existingTooltip = tooltipList.find(t => t._element === thElement);
+
+            if (existingTooltip) {
+              // Update existing tooltip title
+              thElement.setAttribute('title', colInfo.summary);
+            } else {
+              // Create new tooltip
+              thElement.setAttribute('data-bs-toggle', 'tooltip');
+              thElement.setAttribute('data-bs-placement', 'top');
+              thElement.setAttribute('title', colInfo.summary);
+              thElement.style.borderBottom = '1px dotted #999';
+
+              const tooltip = new Tooltip(thElement, {
+                trigger: 'hover focus',
+                delay: { show: 200, hide: 100 }
+              });
+              tooltipList.push(tooltip);
+            }
+          }
+        });
+
+        console.log('✅ Initialized', tooltipList.length, 'tooltips');
+      }
+
+      console.log('✅ Attached sort handlers to', thElements.length, 'column headers');
     };
 
     // Start initialization after a short delay
-    const timer = setTimeout(initTooltips, 300);
+    const timer = setTimeout(initTooltipsAndSorting, 300);
 
     return () => {
       clearTimeout(timer);
       tooltipList.forEach(tooltip => tooltip.dispose());
+      // Remove click handlers on cleanup
+      const table = cardBodyRef.current?.querySelector('table');
+      if (table) {
+        const thElements = table.querySelectorAll('thead th');
+        thElements.forEach(th => {
+          const handler = th._sortClickHandler;
+          if (handler) {
+            th.removeEventListener('click', handler);
+            delete th._sortClickHandler;
+          }
+        });
+      }
     };
-  }, [gridData, gridColumns]);
+  }, [gridData, gridColumns]); // Remove getColumnName, searchParams, setSearchParams to prevent too many re-renders
 
   if (loading) {
     return (
@@ -1294,7 +1515,6 @@ const CallsTable = () => {
         <Col xs={12}>
           <div className="page-title-box">
             <div>
-              <h4 className="mb-0">{t('menu.calls')}</h4>
               <ol className="breadcrumb mb-0">
                 <li className="breadcrumb-item">
                   <Link to="/dashboards">{t('menu.dashboard')}</Link>
@@ -1489,19 +1709,15 @@ const CallsTable = () => {
       />
 
       {/* Transcription Chat Modal */}
-      <Modal show={showContentModal} onHide={handleModalClose} size="md" centered contentClassName="rounded-modal">
-        <Modal.Body style={{ maxHeight: '70vh', overflowY: 'auto', padding: '20px', paddingBottom: '40px', background: 'var(--bs-body-bg)' }}>
+      <Modal show={showContentModal} onHide={handleModalClose} size="xl" centered contentClassName="rounded-modal">
+        <Modal.Body style={{ maxHeight: '85vh', overflowY: 'hidden', padding: '20px', background: 'var(--bs-body-bg)' }}>
           {/* Audio Player - Only show for phone calls, not Instagram chats */}
           {modalContent.callId && modalContent.sourceType !== 'instagram' && (
             <div className="audio-player-container" style={{
-              position: 'sticky',
-              top: '-20px',
               background: 'var(--bs-body-bg)',
-              zIndex: 10,
-              paddingTop: '20px',
               paddingBottom: '20px',
-              marginTop: '-20px',
-              marginBottom: '0'
+              marginBottom: '20px',
+              borderBottom: '1px solid rgba(255, 255, 255, 0.1)'
             }}>
               {/* Title and Action Buttons */}
               <div style={{
@@ -1733,8 +1949,18 @@ const CallsTable = () => {
               >
                 0:00
               </div>
+            </div>
+          )}
 
-              {/* Column Values Pills */}
+          {/* Two Column Layout: Column Values (Left) + Transcription (Right) */}
+          <Row style={{ height: modalContent.callId && modalContent.sourceType !== 'instagram' ? 'calc(85vh - 220px)' : 'calc(85vh - 60px)' }}>
+            {/* Left Column - Column Values */}
+            <Col md={4} style={{
+              overflowY: 'auto',
+              paddingRight: '12px',
+              borderRight: '1px solid rgba(255, 255, 255, 0.1)',
+              maxHeight: '100%'
+            }}>
               {modalContent.callId && (() => {
                 // Find the call from calls array
                 const currentCall = calls.find(c => c.id === modalContent.callId);
@@ -1770,124 +1996,152 @@ const CallsTable = () => {
                 console.log('  Filtered columns:', filteredColumns.length);
 
                 return (
-                  <div style={{
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    gap: '8px',
-                    marginTop: '16px'
-                  }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                     {filteredColumns.map(col => {
                       // Get the value for this column
-                      const value = currentCall.dynamic_columns?.[col.column_name];
+                      let value = currentCall.dynamic_columns?.[col.column_name];
+
+                      // Special handling for total_score - calculate from 5 quality blocks
+                      if (col.column_name === 'total_score') {
+                        const qualityColumns = ['opening_score', 'discovery_score', 'presentation_score', 'objection_score', 'closing_score'];
+                        let totalScore = 0;
+                        qualityColumns.forEach(colName => {
+                          const score = currentCall.dynamic_columns?.[colName];
+                          if (score !== null && score !== undefined) {
+                            totalScore += parseFloat(score) || 0;
+                          }
+                        });
+                        value = totalScore;
+                      }
 
                       return (
-                        <OverlayTrigger
+                        <div
                           key={col.id}
-                          placement="top"
-                          overlay={<BSTooltip>{col.title}</BSTooltip>}
+                          onClick={() => handleColumnClick(col.column_name)}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '12px',
+                            padding: '12px',
+                            background: 'rgba(30, 41, 59, 0.3)',
+                            border: '1px solid rgba(255, 255, 255, 0.1)',
+                            borderRadius: '8px',
+                            cursor: 'pointer',
+                            transition: 'all 0.2s'
+                          }}
+                          onMouseEnter={(e) => {
+                            e.currentTarget.style.background = 'rgba(30, 41, 59, 0.5)';
+                            e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.2)';
+                          }}
+                          onMouseLeave={(e) => {
+                            e.currentTarget.style.background = 'rgba(30, 41, 59, 0.3)';
+                            e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.1)';
+                          }}
                         >
-                          <div
-                            style={{
+                          {col.icon && (
+                            <div style={{
+                              width: '36px',
+                              height: '36px',
+                              borderRadius: '8px',
+                              backgroundColor: col.color || '#3b82f6',
                               display: 'flex',
                               alignItems: 'center',
-                              gap: '8px',
-                              backgroundColor: col.color || '#3b82f6',
-                              borderRadius: '20px',
-                              padding: '6px 16px',
-                              fontSize: '14px',
-                              fontWeight: '500',
+                              justifyContent: 'center',
                               color: 'white',
-                              cursor: 'help'
-                            }}
-                          >
-                            {col.icon && (
-                              <IconifyIcon icon={col.icon} width={18} height={18} />
-                            )}
-                            <span>{value}</span>
+                              flexShrink: 0
+                            }}>
+                              <IconifyIcon icon={col.icon} width={20} height={20} />
+                            </div>
+                          )}
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{
+                              fontSize: '11px',
+                              color: 'rgba(255, 255, 255, 0.5)',
+                              marginBottom: '2px',
+                              textTransform: 'uppercase',
+                              letterSpacing: '0.5px'
+                            }}>
+                              {getColumnTitle(col, t)}
+                            </div>
+                            <div style={{
+                              fontSize: '15px',
+                              fontWeight: '600',
+                              color: 'var(--bs-body-color)',
+                              wordBreak: 'break-word'
+                            }}>
+                              {value}
+                            </div>
                           </div>
-                        </OverlayTrigger>
+                        </div>
                       );
                     })}
 
-                    {/* Quality Score Pills */}
-                    {currentCall.quality && (() => {
-                      const qualityScores = [
-                        { key: 'total_score', label: t('quality.totalScore', 'Total Score'), icon: 'mdi:star', color: '#f59e0b' },
-                        { key: 'opening_score', label: t('quality.opening', 'Opening'), icon: 'mdi:door-open', color: '#10b981' },
-                        { key: 'discovery_score', label: t('quality.discovery', 'Discovery'), icon: 'mdi:lightbulb', color: '#3b82f6' },
-                        { key: 'presentation_score', label: t('quality.presentation', 'Presentation'), icon: 'mdi:presentation', color: '#8b5cf6' },
-                        { key: 'objection_score', label: t('quality.objection', 'Objection'), icon: 'mdi:alert-circle', color: '#ef4444' },
-                        { key: 'closing_score', label: t('quality.closing', 'Closing'), icon: 'mdi:check-circle', color: '#06b6d4' }
-                      ];
-
-                      return qualityScores.map(qs => {
-                        const value = currentCall.quality[qs.key];
-                        const isVisible = activeFilters?.columnVisibility?.[qs.key] !== false;
-
-                        if (!isVisible || value === null || value === undefined) return null;
-
-                        return (
-                          <OverlayTrigger
-                            key={qs.key}
-                            placement="top"
-                            overlay={<BSTooltip>{qs.label}</BSTooltip>}
-                          >
-                            <div
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '8px',
-                                backgroundColor: qs.color,
-                                borderRadius: '20px',
-                                padding: '6px 16px',
-                                fontSize: '14px',
-                                fontWeight: '600',
-                                color: 'white',
-                                cursor: 'help'
-                              }}
-                            >
-                              <IconifyIcon icon={qs.icon} width={18} height={18} />
-                              <span>{value}</span>
-                            </div>
-                          </OverlayTrigger>
-                        );
-                      });
-                    })()}
                   </div>
                 );
               })()}
-            </div>
-          )}
-          {modalContent.isChat ? (
+            </Col>
+
+            {/* Right Column - Transcription */}
+            <Col md={8} style={{
+              overflowY: 'auto',
+              paddingLeft: '12px',
+              maxHeight: '100%'
+            }}>
+              {modalContent.isChat ? (
             <div className="transcription-container" style={{
               background: 'rgba(30, 41, 59, 0.3)',
               border: '1px solid rgba(255, 255, 255, 0.1)',
               borderRadius: '12px',
               padding: '20px',
-              paddingBottom: '30px'
+              paddingBottom: '30px',
+              minHeight: '100px'
             }}>
-              {parseTranscription(modalContent.content).map((message, index) => (
-                <div
-                  key={index}
-                  onClick={() => handleMessageClick(message.timestamp)}
-                  style={{
-                    display: 'flex',
-                    gap: '12px',
-                    marginBottom: '16px',
-                    cursor: message.timestamp && wavesurfer ? 'pointer' : 'default',
-                    padding: '8px',
-                    borderRadius: '6px',
-                    transition: 'background 0.2s'
-                  }}
-                  onMouseEnter={(e) => {
-                    if (message.timestamp && wavesurfer) {
-                      e.currentTarget.style.background = 'rgba(255, 255, 255, 0.05)';
-                    }
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = 'transparent';
-                  }}
-                >
+              {parseTranscription(modalContent.content).map((message, index) => {
+                const isPlaying = currentPlayingMessageIndex === index;
+                const isHighlighted = highlightedMessageIndex === index;
+
+                // Determine background and border based on state
+                let background = 'transparent';
+                let border = '1px solid transparent';
+
+                if (isHighlighted) {
+                  // Highlighted from column click (yellow/amber)
+                  background = 'rgba(251, 191, 36, 0.2)';
+                  border = '1px solid rgba(251, 191, 36, 0.5)';
+                } else if (isPlaying) {
+                  // Currently playing (blue)
+                  background = 'rgba(59, 130, 246, 0.15)';
+                  border = '1px solid rgba(59, 130, 246, 0.3)';
+                }
+
+                return (
+                  <div
+                    key={index}
+                    ref={(el) => transcriptionMessagesRef.current[index] = el}
+                    onClick={() => handleMessageClick(message.timestamp)}
+                    style={{
+                      display: 'flex',
+                      gap: '12px',
+                      marginBottom: '16px',
+                      cursor: message.timestamp && wavesurfer ? 'pointer' : 'default',
+                      padding: '8px',
+                      borderRadius: '6px',
+                      transition: 'all 0.3s',
+                      background: background,
+                      border: border
+                    }}
+                    onMouseEnter={(e) => {
+                      if (message.timestamp && wavesurfer && !isPlaying && !isHighlighted) {
+                        e.currentTarget.style.background = 'rgba(255, 255, 255, 0.05)';
+                      }
+                    }}
+                    onMouseLeave={(e) => {
+                      if (!isPlaying && !isHighlighted) {
+                        e.currentTarget.style.background = 'transparent';
+                        e.currentTarget.style.borderColor = 'transparent';
+                      }
+                    }}
+                  >
                   {/* Timestamp with icons */}
                   <div style={{
                     fontSize: '12px',
@@ -1950,18 +2204,21 @@ const CallsTable = () => {
                     </div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
               {parseTranscription(modalContent.content).length === 0 && (
                 <div className="text-center text-muted py-4">
                   <p>No transcription available</p>
                 </div>
               )}
             </div>
-          ) : (
-            <div style={{ whiteSpace: 'pre-wrap', wordWrap: 'break-word' }}>
-              {modalContent.content}
-            </div>
-          )}
+              ) : (
+                <div style={{ whiteSpace: 'pre-wrap', wordWrap: 'break-word' }}>
+                  {modalContent.content}
+                </div>
+              )}
+            </Col>
+          </Row>
         </Modal.Body>
       </Modal>
 

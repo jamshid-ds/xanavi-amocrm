@@ -4,6 +4,7 @@ import { getColumns, deleteColumn } from '@/services/api';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import { useTranslation } from 'react-i18next';
 import deleteIcon from '@/assets/images/delete.png';
+import { getColumnTitle, getColumnDescription } from '@/utils/columnTranslation';
 
 const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreateButton = false }) => {
   const { t } = useTranslation();
@@ -129,11 +130,11 @@ const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreat
                       )}
                     </td>
                     <td>
-                      <strong>{column.title}</strong>
+                      <strong>{getColumnTitle(column, t)}</strong>
                       <br />
                       <small className="text-muted">
-                        {column.description.substring(0, 60)}
-                        {column.description.length > 60 ? '...' : ''}
+                        {getColumnDescription(column, t).substring(0, 60)}
+                        {getColumnDescription(column, t).length > 60 ? '...' : ''}
                       </small>
                     </td>
                     <td>
@@ -157,61 +158,68 @@ const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreat
                       <Badge bg={column.is_active ? 'success' : 'secondary'}>
                         {column.is_active ? t('common.active') : t('common.inactive')}
                       </Badge>
+                      {column.is_system && (
+                        <Badge bg="info" className="ms-1">System</Badge>
+                      )}
                     </td>
                     <td>
                       <div className="d-flex gap-1">
-                        <OverlayTrigger
-                          placement="top"
-                          overlay={<Tooltip>{t('columns.test')}</Tooltip>}
-                        >
-                          <Button
-                            variant="soft-primary"
-                            size="sm"
-                            onClick={() => onTest(column)}
-                          >
-                            <IconifyIcon icon="solar:test-tube-outline" />
-                          </Button>
-                        </OverlayTrigger>
-                        <OverlayTrigger
-                          placement="top"
-                          overlay={<Tooltip>{t('columns.analyze')}</Tooltip>}
-                        >
-                          <Button
-                            variant="soft-success"
-                            size="sm"
-                            onClick={() => onAnalyze(column)}
-                          >
-                            <IconifyIcon icon="solar:play-outline" />
-                          </Button>
-                        </OverlayTrigger>
-                        <OverlayTrigger
-                          placement="top"
-                          overlay={<Tooltip>{t('columns.edit')}</Tooltip>}
-                        >
-                          <Button
-                            variant="soft-warning"
-                            size="sm"
-                            onClick={() => onEdit(column)}
-                          >
-                            <IconifyIcon icon="solar:pen-outline" />
-                          </Button>
-                        </OverlayTrigger>
-                        <OverlayTrigger
-                          placement="top"
-                          overlay={<Tooltip>{t('columns.delete')}</Tooltip>}
-                        >
-                          <Button
-                            variant="soft-danger"
-                            size="sm"
-                            onClick={() => handleDelete(column.id)}
-                          >
-                            <img
-                              src={deleteIcon}
-                              alt="Delete"
-                              style={{ width: '16px', height: '16px' }}
-                            />
-                          </Button>
-                        </OverlayTrigger>
+                        {!column.is_system && (
+                          <>
+                            <OverlayTrigger
+                              placement="top"
+                              overlay={<Tooltip>{t('columns.test')}</Tooltip>}
+                            >
+                              <Button
+                                variant="soft-primary"
+                                size="sm"
+                                onClick={() => onTest(column)}
+                              >
+                                <IconifyIcon icon="solar:test-tube-outline" />
+                              </Button>
+                            </OverlayTrigger>
+                            <OverlayTrigger
+                              placement="top"
+                              overlay={<Tooltip>{t('columns.analyze')}</Tooltip>}
+                            >
+                              <Button
+                                variant="soft-success"
+                                size="sm"
+                                onClick={() => onAnalyze(column)}
+                              >
+                                <IconifyIcon icon="solar:play-outline" />
+                              </Button>
+                            </OverlayTrigger>
+                            <OverlayTrigger
+                              placement="top"
+                              overlay={<Tooltip>{t('columns.edit')}</Tooltip>}
+                            >
+                              <Button
+                                variant="soft-warning"
+                                size="sm"
+                                onClick={() => onEdit(column)}
+                              >
+                                <IconifyIcon icon="solar:pen-outline" />
+                              </Button>
+                            </OverlayTrigger>
+                            <OverlayTrigger
+                              placement="top"
+                              overlay={<Tooltip>{t('columns.delete')}</Tooltip>}
+                            >
+                              <Button
+                                variant="soft-danger"
+                                size="sm"
+                                onClick={() => handleDelete(column.id)}
+                              >
+                                <img
+                                  src={deleteIcon}
+                                  alt="Delete"
+                                  style={{ width: '16px', height: '16px' }}
+                                />
+                              </Button>
+                            </OverlayTrigger>
+                          </>
+                        )}
                       </div>
                     </td>
                   </tr>

@@ -31,12 +31,6 @@ export const MENU_ITEMS = [
     icon: 'custom:smart-fields',
     url: '/columns'
   },
-  {
-    key: 'quality-assessment',
-    label: 'menu.quality_assessment',
-    icon: 'solar:star-outline',
-    url: '/quality-assessment'
-  },
 
   // OTHER Section
   {

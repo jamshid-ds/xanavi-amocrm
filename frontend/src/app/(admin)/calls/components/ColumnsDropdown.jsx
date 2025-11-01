@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import './FilterDropdown.css';
+import { getColumnTitle } from '@/utils/columnTranslation';
 
 const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onApplyFilter, initialColumnVisibility = null, initialColumnFilters = null }) => {
   const { t } = useTranslation();
@@ -20,6 +21,8 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
   const [activeSubmenu, setActiveSubmenu] = useState(null); // { columnName, column, type, anchorEl }
   const [submenuFilter, setSubmenuFilter] = useState('');
   const [submenuListSelection, setSubmenuListSelection] = useState([]); // For multiple list selection
+  const [numberFilterMin, setNumberFilterMin] = useState('');
+  const [numberFilterMax, setNumberFilterMax] = useState('');
 
   // Initialize column visibility and filters
   useEffect(() => {
@@ -35,15 +38,9 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
         });
         initialVisibility['id'] = true;
         initialVisibility['phone_number'] = true;
+        initialVisibility['call_direction'] = true;
         initialVisibility['creation_date'] = true;
         initialVisibility['transcription'] = true;
-        // Quality score columns - visible by default
-        initialVisibility['total_score'] = true;
-        initialVisibility['opening_score'] = true;
-        initialVisibility['discovery_score'] = true;
-        initialVisibility['presentation_score'] = true;
-        initialVisibility['objection_score'] = true;
-        initialVisibility['closing_score'] = true;
       }
 
       if (initialColumnFilters) {
@@ -144,9 +141,21 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
     if (type === 'list' && currentFilter) {
       // Parse comma-separated values
       setSubmenuListSelection(currentFilter.split(',').map(v => v.trim()));
+    } else if (type === 'number' && currentFilter) {
+      // Parse min-max format: "10-100"
+      const parts = currentFilter.split('-');
+      if (parts.length === 2) {
+        setNumberFilterMin(parts[0].trim());
+        setNumberFilterMax(parts[1].trim());
+      } else {
+        setNumberFilterMin('');
+        setNumberFilterMax('');
+      }
     } else {
       setSubmenuListSelection([]);
       setSubmenuFilter(currentFilter);
+      setNumberFilterMin('');
+      setNumberFilterMax('');
     }
   };
 
@@ -155,6 +164,8 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
     setActiveSubmenu(null);
     setSubmenuFilter('');
     setSubmenuListSelection([]);
+    setNumberFilterMin('');
+    setNumberFilterMax('');
   };
 
   // Toggle list option selection
@@ -184,7 +195,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
     }
   };
 
-  // Update text/number/date filter
+  // Update text/date filter
   const updateTextFilter = (value) => {
     const { columnName } = activeSubmenu;
     setSubmenuFilter(value);
@@ -193,6 +204,33 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
       setTempColumnFilters({
         ...tempColumnFilters,
         [columnName]: value
+      });
+    } else {
+      const newFilters = { ...tempColumnFilters };
+      delete newFilters[columnName];
+      setTempColumnFilters(newFilters);
+    }
+  };
+
+  // Update number filter (min/max)
+  const updateNumberFilter = (type, value) => {
+    const { columnName } = activeSubmenu;
+
+    if (type === 'min') {
+      setNumberFilterMin(value);
+    } else {
+      setNumberFilterMax(value);
+    }
+
+    // Update temp filter with min-max format
+    const min = type === 'min' ? value : numberFilterMin;
+    const max = type === 'max' ? value : numberFilterMax;
+
+    if (min || max) {
+      const filterValue = `${min || ''}-${max || ''}`;
+      setTempColumnFilters({
+        ...tempColumnFilters,
+        [columnName]: filterValue
       });
     } else {
       const newFilters = { ...tempColumnFilters };
@@ -226,15 +264,9 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
     });
     allVisible['id'] = true;
     allVisible['phone_number'] = true;
+    allVisible['call_direction'] = true;
     allVisible['creation_date'] = true;
     allVisible['transcription'] = true;
-    // Quality score columns
-    allVisible['total_score'] = true;
-    allVisible['opening_score'] = true;
-    allVisible['discovery_score'] = true;
-    allVisible['presentation_score'] = true;
-    allVisible['objection_score'] = true;
-    allVisible['closing_score'] = true;
 
     setTempColumnVisibility(allVisible);
     setTempColumnFilters({});
@@ -382,7 +414,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
                    dataType === 'boolean' ? 'boolean' :
                    dataType === 'date' ? 'dd/mm/yyyy' :
                    dataType === 'list' ? 'list' :
-                   dataType === 'number' ? '0000' :
+                   dataType === 'number' ? 'min - max' :
                    'text'}
                 </span>
                 {(dataType === 'list' || dataType === 'boolean') && (
@@ -428,7 +460,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
         {/* Header */}
         <div style={{ padding: '20px', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
           <div style={{ fontSize: '16px', fontWeight: '600', color: 'var(--bs-body-color)', marginBottom: '6px' }}>
-            {column ? column.title : t(`filters.${columnName}`) || columnName}
+            {column ? getColumnTitle(column, t) : t(`filters.${columnName}`) || columnName}
           </div>
           <div style={{ fontSize: '13px', color: 'rgba(255,255,255,0.5)', display: 'flex', alignItems: 'center', gap: '6px' }}>
             {type === 'text' && <><IconifyIcon icon="mdi:text" width={14} /> Text filter</>}
@@ -441,12 +473,12 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
 
         {/* Filter Input */}
         <div style={{ padding: '20px', flex: 1, overflowY: 'auto' }}>
-          {(type === 'text' || type === 'number') && (
+          {type === 'text' && (
             <div style={{ position: 'relative' }}>
               <input
-                type={type === 'number' ? 'number' : 'text'}
+                type="text"
                 className="form-control"
-                placeholder={type === 'number' ? 'Enter number...' : 'Enter text...'}
+                placeholder="Enter text..."
                 value={submenuFilter}
                 onChange={(e) => updateTextFilter(e.target.value)}
                 autoFocus
@@ -464,6 +496,74 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
                 onFocus={(e) => e.target.style.borderColor = '#10b981'}
                 onBlur={(e) => e.target.style.borderColor = 'rgba(255,255,255,0.1)'}
               />
+            </div>
+          )}
+
+          {type === 'number' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <div>
+                <label style={{
+                  display: 'block',
+                  fontSize: '13px',
+                  fontWeight: '500',
+                  color: 'rgba(255,255,255,0.6)',
+                  marginBottom: '8px'
+                }}>
+                  Minimum
+                </label>
+                <input
+                  type="number"
+                  className="form-control"
+                  placeholder="Min value..."
+                  value={numberFilterMin}
+                  onChange={(e) => updateNumberFilter('min', e.target.value)}
+                  autoFocus
+                  style={{
+                    background: '#1e2330',
+                    border: '2px solid rgba(255,255,255,0.1)',
+                    color: 'var(--bs-body-color)',
+                    borderRadius: '10px',
+                    padding: '12px 16px',
+                    fontSize: '14px',
+                    width: '100%',
+                    outline: 'none',
+                    transition: 'border-color 0.2s'
+                  }}
+                  onFocus={(e) => e.target.style.borderColor = '#10b981'}
+                  onBlur={(e) => e.target.style.borderColor = 'rgba(255,255,255,0.1)'}
+                />
+              </div>
+              <div>
+                <label style={{
+                  display: 'block',
+                  fontSize: '13px',
+                  fontWeight: '500',
+                  color: 'rgba(255,255,255,0.6)',
+                  marginBottom: '8px'
+                }}>
+                  Maximum
+                </label>
+                <input
+                  type="number"
+                  className="form-control"
+                  placeholder="Max value..."
+                  value={numberFilterMax}
+                  onChange={(e) => updateNumberFilter('max', e.target.value)}
+                  style={{
+                    background: '#1e2330',
+                    border: '2px solid rgba(255,255,255,0.1)',
+                    color: 'var(--bs-body-color)',
+                    borderRadius: '10px',
+                    padding: '12px 16px',
+                    fontSize: '14px',
+                    width: '100%',
+                    outline: 'none',
+                    transition: 'border-color 0.2s'
+                  }}
+                  onFocus={(e) => e.target.style.borderColor = '#10b981'}
+                  onBlur={(e) => e.target.style.borderColor = 'rgba(255,255,255,0.1)'}
+                />
+              </div>
             </div>
           )}
 
@@ -630,15 +730,13 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
           {renderColumnRow('creation_date', t('filters.creationDate'))}
 
           {/* Dynamic Columns */}
-          {columns.map(column => renderColumnRow(column.column_name, column.title, column))}
+          {columns.map(column => renderColumnRow(column.column_name, getColumnTitle(column, t), column))}
 
-          {/* Quality Score Columns */}
-          {renderColumnRow('total_score', t('quality.totalScore', 'Total Score'), { data_type: 'number' })}
-          {renderColumnRow('opening_score', t('quality.opening', 'Opening'), { data_type: 'number' })}
-          {renderColumnRow('discovery_score', t('quality.discovery', 'Discovery'), { data_type: 'number' })}
-          {renderColumnRow('presentation_score', t('quality.presentation', 'Presentation'), { data_type: 'number' })}
-          {renderColumnRow('objection_score', t('quality.objection', 'Objection'), { data_type: 'number' })}
-          {renderColumnRow('closing_score', t('quality.closing', 'Closing'), { data_type: 'number' })}
+          {/* Call Direction - at the end before transcription */}
+          {renderColumnRow('call_direction', t('calls.direction', 'Direction'), {
+            data_type: 'list',
+            actual_values: ['incoming', 'outgoing']
+          })}
 
           {/* Transcription */}
           {renderColumnRow('transcription', t('filters.transcription'))}

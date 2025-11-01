@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import '../../calls/components/FilterDropdown.css';
+import { getColumnTitle } from '@/utils/columnTranslation';
 
 const DashboardColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, initialSelection = null }) => {
   const { t } = useTranslation();
@@ -144,7 +145,7 @@ const DashboardColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFil
             fontWeight: '500',
             marginBottom: '2px'
           }}>
-            {column.title}
+            {getColumnTitle(column, t)}
           </div>
           <div style={{
             fontSize: '12px',

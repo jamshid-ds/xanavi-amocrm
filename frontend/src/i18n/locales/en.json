@@ -86,6 +86,7 @@
     "phone": "Phone",
     "createdAt": "Created At",
     "operator": "Operator",
+    "direction": "Direction",
     "transcription": "Transcription",
     "loading": "Loading...",
     "noData": "No data available",
@@ -210,7 +211,18 @@
     "pleaseWait": "Please wait...",
     "startAnalysis": "Start Analysis",
     "hide": "Hide",
-    "show": "Show"
+    "show": "Show",
+    "numberFormat": "Number Format",
+    "numberFormatHelp": "Choose how to display number values",
+    "formats": {
+      "plain": "Plain (1234.5)",
+      "currency": "Currency ($1,234.50)",
+      "percentage": "Percentage (85.5%)",
+      "decimal": "Decimal (1,234.50)",
+      "integer": "Integer (1,234)"
+    },
+    "improveWithAI": "Improve with AI",
+    "improving": "Improving..."
   },
   "auth": {
     "signIn": "Sign In",
@@ -310,6 +322,32 @@
     "avgDiscovery": "Avg Discovery",
     "avgPresentation": "Avg Presentation",
     "avgObjection": "Avg Objection Handling",
-    "avgClosing": "Avg Closing"
+    "avgClosing": "Avg Closing",
+    "columns": {
+      "total_score": {
+        "title": "Total Score",
+        "description": "Overall call quality score out of 100 points"
+      },
+      "opening_score": {
+        "title": "Opening",
+        "description": "Opening and contact establishment score (0-10)"
+      },
+      "discovery_score": {
+        "title": "Discovery",
+        "description": "Needs discovery and diagnosis score (0-25)"
+      },
+      "presentation_score": {
+        "title": "Presentation",
+        "description": "Solution presentation and personalization score (0-30)"
+      },
+      "objection_score": {
+        "title": "Objection Handling",
+        "description": "Objection handling score (0-20)"
+      },
+      "closing_score": {
+        "title": "Closing",
+        "description": "Closing and next steps score (0-15)"
+      }
+    }
   }
 }

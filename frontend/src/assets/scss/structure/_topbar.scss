@@ -3,21 +3,24 @@
 // 
 
 .app-topbar {
-     top: 0;
+     top: 12px;
+     margin-left: 158px;
+     margin-right: calc(12px + $spacer * 1.5);
      z-index: 1005;
      position: sticky;
      transition: all 0.3s ease-in-out;
      height: $topbar-height;
      background-color: $topbar-bg;
-     padding-left: $sidebar-width;
-     border-bottom: $card-border-width solid $card-border-color;
+     border: $card-border-width solid $card-border-color;
+     border-radius: 16px;
+     padding: 0 calc($spacer * 1.5);
+     width: auto;
 
      .navbar-header {
           display: flex;
           margin: 0 auto;
           align-items: center;
           justify-content: space-between;
-          padding: 0 10px;
      }
 
      // Search
@@ -134,6 +137,7 @@
 
 html[data-sidebar-size="hidden"] {
      .app-topbar {
+          margin-left: calc(12px + $spacer * 1.5);
           padding: 0 $spacer * 0.5;
      }
 }

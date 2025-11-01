@@ -16,5 +16,8 @@ export default defineConfig({
       // Allow serving files from project root
       allow: ['..']
     }
+  },
+  optimizeDeps: {
+    include: ['accounting']
   }
 });

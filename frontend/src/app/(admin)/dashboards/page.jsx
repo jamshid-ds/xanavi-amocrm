@@ -2,9 +2,11 @@ import { useState, useEffect, useRef } from 'react';
 import { Row, Col, Card, CardBody, CardHeader, Button, OverlayTrigger, Tooltip } from 'react-bootstrap';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
-import { getDashboardStats, getColumns, getQualityAssessments } from '@/services/api';
+import { getDashboardStats, getColumns } from '@/services/api';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import DashboardColumnsDropdown from './components/DashboardColumnsDropdown';
+import { formatNumber } from '@/utils/numberFormat';
+import { getColumnTitle } from '@/utils/columnTranslation';
 
 const DashboardPage = () => {
   const { t } = useTranslation();
@@ -16,10 +18,17 @@ const DashboardPage = () => {
   const [selectedColumns, setSelectedColumns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showColumnsDropdown, setShowColumnsDropdown] = useState(false);
-  const [qualityStats, setQualityStats] = useState(null);
 
   // Number metrics state: which metric to show (min, max, avg, std)
-  const [numberMetrics, setNumberMetrics] = useState({}); // {columnName: 'min'}
+  // Load from localStorage on mount
+  const [numberMetrics, setNumberMetrics] = useState(() => {
+    try {
+      const saved = localStorage.getItem('dashboard_metrics');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
   const [showMetricDropdown, setShowMetricDropdown] = useState(null); // columnName or null
   const metricButtonRefs = useRef({}); // Store refs for each metric button
 
@@ -32,7 +41,6 @@ const DashboardPage = () => {
 
   useEffect(() => {
     fetchColumns();
-    fetchQualityStats();
   }, []);
 
   useEffect(() => {
@@ -59,12 +67,21 @@ const DashboardPage = () => {
     if (stats?.number_columns) {
       const initialMetrics = {};
       stats.number_columns.forEach(col => {
+        // Only set default if not already in saved metrics
         if (!numberMetrics[col.column_name]) {
           initialMetrics[col.column_name] = 'min'; // Default to 'min'
         }
       });
       if (Object.keys(initialMetrics).length > 0) {
-        setNumberMetrics(prev => ({ ...prev, ...initialMetrics }));
+        const newMetrics = { ...numberMetrics, ...initialMetrics };
+        setNumberMetrics(newMetrics);
+
+        // Save to localStorage
+        try {
+          localStorage.setItem('dashboard_metrics', JSON.stringify(newMetrics));
+        } catch (error) {
+          console.error('Failed to save metrics to localStorage:', error);
+        }
       }
     }
   }, [stats]);
@@ -126,51 +143,6 @@ const DashboardPage = () => {
       console.error('❌ Error fetching dashboard stats:', error);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const fetchQualityStats = async () => {
-    try {
-      const data = await getQualityAssessments({ limit: 10000 });
-      console.log('📊 Quality assessments fetched:', data);
-
-      if (data && data.data && data.data.length > 0) {
-        const assessments = data.data;
-
-        // Helper to calculate stats for a score array
-        const calculateStats = (scores) => {
-          const validScores = scores.filter(s => s !== null && s !== undefined);
-          if (validScores.length === 0) return { min: 0, max: 0, avg: 0, std: 0 };
-
-          const avg = validScores.reduce((sum, s) => sum + s, 0) / validScores.length;
-          const min = Math.min(...validScores);
-          const max = Math.max(...validScores);
-
-          // Standard deviation
-          const variance = validScores.reduce((sum, s) => sum + Math.pow(s - avg, 2), 0) / validScores.length;
-          const std = Math.sqrt(variance);
-
-          return {
-            min: Math.round(min * 10) / 10,
-            max: Math.round(max * 10) / 10,
-            avg: Math.round(avg * 10) / 10,
-            std: Math.round(std * 10) / 10
-          };
-        };
-
-        setQualityStats({
-          total_assessed: assessments.length,
-          total_score: calculateStats(assessments.map(a => a.total_score)),
-          opening_score: calculateStats(assessments.map(a => a.opening_score)),
-          discovery_score: calculateStats(assessments.map(a => a.discovery_score)),
-          presentation_score: calculateStats(assessments.map(a => a.presentation_score)),
-          objection_score: calculateStats(assessments.map(a => a.objection_score)),
-          closing_score: calculateStats(assessments.map(a => a.closing_score))
-        });
-      }
-    } catch (error) {
-      console.error('❌ Error fetching quality stats:', error);
-      setQualityStats(null);
     }
   };
 
@@ -263,15 +235,15 @@ const DashboardPage = () => {
   const filteredStats = stats ? {
     ...stats,
     number_columns: stats.number_columns?.filter(col =>
-      col.title.toLowerCase().includes(searchQuery.toLowerCase()) &&
+      getColumnTitle(col, t).toLowerCase().includes(searchQuery.toLowerCase()) &&
       selectedColumns.includes(col.column_name)
     ),
     boolean_columns: stats.boolean_columns?.filter(col =>
-      col.title.toLowerCase().includes(searchQuery.toLowerCase()) &&
+      getColumnTitle(col, t).toLowerCase().includes(searchQuery.toLowerCase()) &&
       selectedColumns.includes(col.column_name)
     ),
     list_columns: stats.list_columns?.filter(col =>
-      col.title.toLowerCase().includes(searchQuery.toLowerCase()) &&
+      getColumnTitle(col, t).toLowerCase().includes(searchQuery.toLowerCase()) &&
       selectedColumns.includes(col.column_name)
     )
   } : null;
@@ -289,15 +261,15 @@ const DashboardPage = () => {
       if (selectedColumns.includes(col.column_name)) {
         const currentMetric = numberMetrics[col.column_name] || 'min';
         const metricData = getMetricData(col, currentMetric);
-        rows.push([col.title, 'Number', metricData.label, metricData.value, metricData.trend || '-'].join(','));
+        rows.push([getColumnTitle(col, t), 'Number', metricData.label, metricData.value, metricData.trend || '-'].join(','));
       }
     });
 
     // Boolean columns
     stats.boolean_columns?.forEach(col => {
       if (selectedColumns.includes(col.column_name)) {
-        rows.push([col.title, 'Boolean', 'Yes %', col.yes_percentage, col.yes_trend || '-'].join(','));
-        rows.push([col.title, 'Boolean', 'No %', col.no_percentage, col.no_trend || '-'].join(','));
+        rows.push([getColumnTitle(col, t), 'Boolean', 'Yes %', col.yes_percentage, col.yes_trend || '-'].join(','));
+        rows.push([getColumnTitle(col, t), 'Boolean', 'No %', col.no_percentage, col.no_trend || '-'].join(','));
       }
     });
 
@@ -305,7 +277,7 @@ const DashboardPage = () => {
     stats.list_columns?.forEach(col => {
       if (selectedColumns.includes(col.column_name)) {
         col.options.forEach(opt => {
-          rows.push([col.title, 'List', opt.label, `${opt.percentage}%`, opt.trend || '-'].join(','));
+          rows.push([getColumnTitle(col, t), 'List', opt.label, `${opt.percentage}%`, opt.trend || '-'].join(','));
         });
       }
     });
@@ -372,7 +344,16 @@ const DashboardPage = () => {
 
   // Handle metric change
   const handleMetricChange = (columnName, metricType) => {
-    setNumberMetrics(prev => ({ ...prev, [columnName]: metricType }));
+    const newMetrics = { ...numberMetrics, [columnName]: metricType };
+    setNumberMetrics(newMetrics);
+
+    // Save to localStorage
+    try {
+      localStorage.setItem('dashboard_metrics', JSON.stringify(newMetrics));
+    } catch (error) {
+      console.error('Failed to save metrics to localStorage:', error);
+    }
+
     setShowMetricDropdown(null);
   };
 
@@ -388,9 +369,119 @@ const DashboardPage = () => {
   };
 
   const renderNumberColumn = (col) => {
+    const qualityColumnsMaxScores = {
+      'opening_score': 10,
+      'discovery_score': 25,
+      'presentation_score': 30,
+      'objection_score': 20,
+      'closing_score': 15,
+      'total_score': 100,
+    };
+
+    // Special handling for total_score - calculate from 5 quality blocks
+    if (col.column_name === 'total_score') {
+      // Find the 5 quality score columns
+      const qualityColumns = ['opening_score', 'discovery_score', 'presentation_score', 'objection_score', 'closing_score'];
+      const qualityScores = {};
+
+      filteredStats?.number_columns?.forEach(c => {
+        if (qualityColumns.includes(c.column_name)) {
+          qualityScores[c.column_name] = c;
+        }
+      });
+
+      // Calculate total for current metric
+      const currentMetric = numberMetrics[col.column_name] || 'avg'; // Default to avg for total_score
+      let totalValue = 0;
+
+      qualityColumns.forEach(colName => {
+        if (qualityScores[colName]) {
+          const value = qualityScores[colName][currentMetric];
+          totalValue += (value || 0);
+        }
+      });
+
+      // Format value
+      const maxTotalScore = 100;
+      const percentage = (totalValue / maxTotalScore) * 100;
+      const formattedValue = `${percentage.toFixed(0)}% (${totalValue.toFixed(0)}/${maxTotalScore})`;
+      const isDropdownOpen = showMetricDropdown === col.column_name;
+
+      return (
+        <Col lg={3} md={6} key={col.column_name} style={{ marginBottom: '16px' }}>
+          <Card>
+            <CardBody>
+              {/* Header with title and metric selector */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
+                <OverlayTrigger
+                  placement="top"
+                  overlay={<Tooltip>{col.description || getColumnTitle(col, t)}</Tooltip>}
+                >
+                  <h6 style={{ fontSize: '14px', fontWeight: '600', margin: 0, cursor: 'help', borderBottom: '1px dotted #999' }}>{getColumnTitle(col, t)}</h6>
+                </OverlayTrigger>
+
+                {/* Metric Selector Button */}
+                <Button
+                  ref={(el) => metricButtonRefs.current[col.column_name] = el}
+                  variant="outline-secondary"
+                  size="sm"
+                  onClick={() => setShowMetricDropdown(isDropdownOpen ? null : col.column_name)}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    fontSize: '11px',
+                    padding: '4px 8px',
+                    marginLeft: '8px'
+                  }}
+                >
+                  <IconifyIcon
+                    icon={isDropdownOpen ? "mdi:chevron-up" : "mdi:chevron-down"}
+                    width={14}
+                    height={14}
+                  />
+                </Button>
+              </div>
+
+              {/* Metric label */}
+              <div style={{ fontSize: '12px', fontWeight: '600', marginBottom: '8px', opacity: 0.6 }}>
+                {getMetricData(col, currentMetric).label} (Calculated)
+              </div>
+
+              {/* Value (no trend for calculated field) */}
+              <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
+                <div style={{ fontSize: '48px', fontWeight: '700', color: 'var(--bs-body-color)' }}>
+                  {formattedValue}
+                </div>
+              </div>
+            </CardBody>
+          </Card>
+        </Col>
+      );
+    }
+
+    const maxScore = qualityColumnsMaxScores[col.column_name];
+    const isQualityColumn = !!maxScore;
+
+    // Regular number column rendering
     const currentMetric = numberMetrics[col.column_name] || 'min';
     const metricData = getMetricData(col, currentMetric);
     const isDropdownOpen = showMetricDropdown === col.column_name;
+
+    let formattedValue;
+    if (isQualityColumn) {
+        let value = metricData.value;
+        if (value !== null && value !== undefined && value !== '-') {
+            const percentage = (parseFloat(value) / maxScore) * 100;
+            formattedValue = `${percentage.toFixed(0)}% (${parseFloat(value).toFixed(0)}/${maxScore})`;
+        } else {
+            formattedValue = '-';
+        }
+    } else {
+        // Format value using column's number_format
+        const numberFormat = col.number_format || 'plain';
+        formattedValue = formatNumber(metricData.value, numberFormat);
+    }
 
     return (
       <Col lg={3} md={6} key={col.column_name} style={{ marginBottom: '16px' }}>
@@ -400,9 +491,9 @@ const DashboardPage = () => {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
               <OverlayTrigger
                 placement="top"
-                overlay={<Tooltip>{col.description || col.title}</Tooltip>}
+                overlay={<Tooltip>{col.description || getColumnTitle(col, t)}</Tooltip>}
               >
-                <h6 style={{ fontSize: '14px', fontWeight: '600', margin: 0, cursor: 'help', borderBottom: '1px dotted #999' }}>{col.title}</h6>
+                <h6 style={{ fontSize: '14px', fontWeight: '600', margin: 0, cursor: 'help', borderBottom: '1px dotted #999' }}>{getColumnTitle(col, t)}</h6>
               </OverlayTrigger>
 
               {/* Metric Selector Button */}
@@ -436,7 +527,7 @@ const DashboardPage = () => {
             {/* Value and trend */}
             <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
               <div style={{ fontSize: '48px', fontWeight: '700', color: 'var(--bs-body-color)' }}>
-                {metricData.value}
+                {formattedValue}
               </div>
               <div style={{ marginBottom: '8px' }}>
                 {renderTrendBadge(metricData.trend)}
@@ -458,9 +549,9 @@ const DashboardPage = () => {
           <CardBody>
             <OverlayTrigger
               placement="top"
-              overlay={<Tooltip>{col.description || col.title}</Tooltip>}
+              overlay={<Tooltip>{col.description || getColumnTitle(col, t)}</Tooltip>}
             >
-              <h6 style={{ fontSize: '14px', fontWeight: '600', marginBottom: '12px', cursor: 'help', borderBottom: '1px dotted #999', display: 'inline-block' }}>{col.title}</h6>
+              <h6 style={{ fontSize: '14px', fontWeight: '600', marginBottom: '12px', cursor: 'help', borderBottom: '1px dotted #999', display: 'inline-block' }}>{getColumnTitle(col, t)}</h6>
             </OverlayTrigger>
 
             {/* Progress bar */}
@@ -525,9 +616,9 @@ const DashboardPage = () => {
           <CardBody>
             <OverlayTrigger
               placement="top"
-              overlay={<Tooltip>{col.description || col.title}</Tooltip>}
+              overlay={<Tooltip>{col.description || getColumnTitle(col, t)}</Tooltip>}
             >
-              <h6 style={{ fontSize: '14px', fontWeight: '600', marginBottom: '12px', cursor: 'help', borderBottom: '1px dotted #999', display: 'inline-block' }}>{col.title}</h6>
+              <h6 style={{ fontSize: '14px', fontWeight: '600', marginBottom: '12px', cursor: 'help', borderBottom: '1px dotted #999', display: 'inline-block' }}>{getColumnTitle(col, t)}</h6>
             </OverlayTrigger>
 
             {col.options.map((opt, idx) => (
@@ -581,15 +672,20 @@ const DashboardPage = () => {
         <Col xs={12}>
           <div className="page-title-box">
             <div>
-              <h4 className="mb-0">{t('menu.dashboard') || 'Dashboard'}</h4>
               <ol className="breadcrumb mb-0">
                 <li className="breadcrumb-item">
-                  <Link to="/dashboards">{t('menu.dashboard') || 'Dashboard'}</Link>
+                  <Link to="/">Home</Link>
                 </li>
                 <div className="mx-1" style={{ height: 24 }}>
                   <IconifyIcon icon="bx:chevron-right" height={16} width={16} />
                 </div>
-                <li className="breadcrumb-item active">{t('menu.dashboard') || 'Dashboard'}</li>
+                <li className="breadcrumb-item">
+                  <Link to="#">Menu</Link>
+                </li>
+                <div className="mx-1" style={{ height: 24 }}>
+                  <IconifyIcon icon="bx:chevron-right" height={16} width={16} />
+                </div>
+                <li className="breadcrumb-item active">Dashboard</li>
               </ol>
             </div>
           </div>
@@ -602,7 +698,7 @@ const DashboardPage = () => {
             {/* Left side - Stats and Filters */}
             <div className="d-flex align-items-center gap-2">
               <p className="text-muted mb-0">
-                {t('dashboard.total')}: {stats?.total_calls || 0} {t('dashboard.calls')}
+                Dashboard Total: {stats?.total_calls || 0} calls / 9 active speakers
               </p>
 
               {/* Columns Button */}
@@ -644,86 +740,7 @@ const DashboardPage = () => {
         <CardBody>
           {/* All Columns in Grid Layout */}
           <Row>
-            {/* Quality Assessment Statistics - at the top (logo position) */}
-            {qualityStats && (() => {
-              const qualityColumns = [
-                { key: 'total_score', title: t('quality.totalScore', 'Total Score'), icon: 'mdi:star', color: '#f59e0b', stats: qualityStats.total_score },
-                { key: 'opening_score', title: t('quality.opening', 'Opening'), icon: 'mdi:door-open', color: '#10b981', stats: qualityStats.opening_score },
-                { key: 'discovery_score', title: t('quality.discovery', 'Discovery'), icon: 'mdi:lightbulb', color: '#3b82f6', stats: qualityStats.discovery_score },
-                { key: 'presentation_score', title: t('quality.presentation', 'Presentation'), icon: 'mdi:presentation', color: '#8b5cf6', stats: qualityStats.presentation_score },
-                { key: 'objection_score', title: t('quality.objection', 'Objection'), icon: 'mdi:alert-circle', color: '#ef4444', stats: qualityStats.objection_score },
-                { key: 'closing_score', title: t('quality.closing', 'Closing'), icon: 'mdi:check-circle', color: '#06b6d4', stats: qualityStats.closing_score }
-              ];
-
-              return qualityColumns.map(qCol => {
-                const currentMetric = numberMetrics[qCol.key] || 'avg';
-                const metricData = {
-                  'min': { value: qCol.stats.min, label: t('dashboard.minimum', 'Minimum') },
-                  'max': { value: qCol.stats.max, label: t('dashboard.maximum', 'Maximum') },
-                  'avg': { value: qCol.stats.avg, label: t('dashboard.average', 'Average') },
-                  'std': { value: qCol.stats.std, label: t('dashboard.standart', 'Standard Deviation') }
-                }[currentMetric] || { value: qCol.stats.avg, label: t('dashboard.average', 'Average') };
-
-                const isDropdownOpen = showMetricDropdown === qCol.key;
-
-                return (
-                  <Col lg={3} md={6} key={qCol.key} style={{ marginBottom: '16px' }}>
-                    <Card>
-                      <CardBody>
-                        {/* Header with title, icon and metric selector */}
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <IconifyIcon icon={qCol.icon} width={20} height={20} style={{ color: qCol.color }} />
-                            <OverlayTrigger
-                              placement="top"
-                              overlay={<Tooltip>{qCol.title}</Tooltip>}
-                            >
-                              <h6 style={{ fontSize: '14px', fontWeight: '600', margin: 0, cursor: 'help', borderBottom: '1px dotted #999' }}>
-                                {qCol.title}
-                              </h6>
-                            </OverlayTrigger>
-                          </div>
-
-                          {/* Metric Selector Button */}
-                          <Button
-                            ref={(el) => metricButtonRefs.current[qCol.key] = el}
-                            variant="outline-secondary"
-                            size="sm"
-                            onClick={() => setShowMetricDropdown(isDropdownOpen ? null : qCol.key)}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '4px',
-                              fontSize: '11px',
-                              padding: '4px 8px',
-                              marginLeft: '8px'
-                            }}
-                          >
-                            <IconifyIcon
-                              icon={isDropdownOpen ? "mdi:chevron-up" : "mdi:chevron-down"}
-                              width={14}
-                              height={14}
-                            />
-                          </Button>
-                        </div>
-
-                        {/* Metric label */}
-                        <div style={{ fontSize: '12px', fontWeight: '600', marginBottom: '8px', opacity: 0.6 }}>
-                          {metricData.label}
-                        </div>
-
-                        {/* Value */}
-                        <div style={{ fontSize: '48px', fontWeight: '700', color: qCol.color }}>
-                          {metricData.value}
-                        </div>
-                      </CardBody>
-                    </Card>
-                  </Col>
-                );
-              });
-            })()}
-
-            {/* Dynamic Columns */}
+            {/* Dynamic Columns (including quality scores) */}
             {filteredStats?.number_columns?.map(renderNumberColumn)}
             {filteredStats?.boolean_columns?.map(renderBooleanColumn)}
             {filteredStats?.list_columns?.map(renderListColumn)}

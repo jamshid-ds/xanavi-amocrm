@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Modal, Button, Form } from 'react-bootstrap';
 import { updateColumn } from '@/services/api';
 import { useTranslation } from 'react-i18next';
+import { getColumnTitle } from '@/utils/columnTranslation';
 
 const EditColumnModal = ({ show, onHide, column, onSuccess }) => {
   const { t } = useTranslation();
@@ -43,7 +44,7 @@ const EditColumnModal = ({ show, onHide, column, onSuccess }) => {
       <Form onSubmit={handleSubmit}>
         <Modal.Body>
           <div className="mb-3">
-            <strong>{t('columns.columnLabel')}</strong> {column.title}
+            <strong>{t('columns.columnLabel')}</strong> {getColumnTitle(column, t)}
             <br />
             <strong>{t('columns.typeLabel')}</strong> <code>{column.data_type}</code>
           </div>

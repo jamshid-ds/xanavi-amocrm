@@ -86,6 +86,7 @@
     "phone": "Telefon",
     "createdAt": "Yaratilgan sana",
     "operator": "Operator",
+    "direction": "Yo'nalish",
     "transcription": "Transkripsiya",
     "loading": "Yuklanmoqda...",
     "noData": "Ma'lumot yo'q",
@@ -210,7 +211,18 @@
     "pleaseWait": "Iltimos, kuting...",
     "startAnalysis": "Tahlilni boshlash",
     "hide": "Yashirish",
-    "show": "Ko'rsatish"
+    "show": "Ko'rsatish",
+    "numberFormat": "Raqam formati",
+    "numberFormatHelp": "Raqamli qiymatlarni qanday ko'rsatishni tanlang",
+    "formats": {
+      "plain": "Oddiy (1234.5)",
+      "currency": "Valyuta ($1,234.50)",
+      "percentage": "Foiz (85.5%)",
+      "decimal": "Kasr (1,234.50)",
+      "integer": "Butun son (1,234)"
+    },
+    "improveWithAI": "AI bilan yaxshilash",
+    "improving": "Yaxshilanmoqda..."
   },
   "auth": {
     "signIn": "Kirish",
@@ -310,6 +322,32 @@
     "avgDiscovery": "O'rtacha aniqlash",
     "avgPresentation": "O'rtacha taqdimot",
     "avgObjection": "O'rtacha e'tirozlar",
-    "avgClosing": "O'rtacha yakunlash"
+    "avgClosing": "O'rtacha yakunlash",
+    "columns": {
+      "total_score": {
+        "title": "Umumiy ball",
+        "description": "Qo'ng'iroqning umumiy sifat bali 100 balldan"
+      },
+      "opening_score": {
+        "title": "Ochilish",
+        "description": "Salomlashish va aloqa o'rnatish bali (0-10)"
+      },
+      "discovery_score": {
+        "title": "Ehtiyojlarni aniqlash",
+        "description": "Ehtiyojlarni aniqlash va diagnostika bali (0-25)"
+      },
+      "presentation_score": {
+        "title": "Taqdimot",
+        "description": "Yechim taqdimoti va shaxsiylashtirish bali (0-30)"
+      },
+      "objection_score": {
+        "title": "E'tirozlar bilan ishlash",
+        "description": "E'tirozlar bilan ishlash bali (0-20)"
+      },
+      "closing_score": {
+        "title": "Yakunlash",
+        "description": "Yakunlash va keyingi qadamlar bali (0-15)"
+      }
+    }
   }
 }

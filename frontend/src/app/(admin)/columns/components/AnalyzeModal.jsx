@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Modal, Button, Form, ProgressBar, Alert } from 'react-bootstrap';
 import { analyzeColumn, getAnalysisProgress } from '@/services/api';
 import { useTranslation } from 'react-i18next';
+import { getColumnTitle } from '@/utils/columnTranslation';
 
 const AnalyzeModal = ({ show, onHide, column, onSuccess }) => {
   const { t } = useTranslation();
@@ -57,7 +58,7 @@ const AnalyzeModal = ({ show, onHide, column, onSuccess }) => {
           clearInterval(interval);
           setAnalyzing(false);
         }
-      }, 500); // Poll every 500ms for more frequent updates
+      }, 2000); // Poll every 2 seconds
 
       // Cleanup on unmount
       return () => clearInterval(interval);
@@ -68,19 +69,19 @@ const AnalyzeModal = ({ show, onHide, column, onSuccess }) => {
   };
 
   const handleClose = () => {
-    if (!analyzing) {
-      onHide();
-      setProgress(null);
-      setTaskId(null);
-    }
+    // Allow closing even during analysis (background processing)
+    onHide();
+    setProgress(null);
+    setTaskId(null);
+    setAnalyzing(false);
   };
 
   if (!column) return null;
 
   return (
-    <Modal show={show} onHide={handleClose} backdrop={analyzing ? 'static' : true}>
-      <Modal.Header closeButton={!analyzing}>
-        <Modal.Title>{t('columns.analyzeColumnTitle')} {column.title}</Modal.Title>
+    <Modal show={show} onHide={handleClose} backdrop={true}>
+      <Modal.Header closeButton>
+        <Modal.Title>{t('columns.analyzeColumnTitle')} {getColumnTitle(column, t)}</Modal.Title>
       </Modal.Header>
       <Modal.Body>
         {!analyzing && !progress ? (
@@ -106,6 +107,11 @@ const AnalyzeModal = ({ show, onHide, column, onSuccess }) => {
           </>
         ) : (
           <>
+            <Alert variant="info" className="mb-3">
+              <strong>✨ Background Processing</strong><br/>
+              Analysis is running in the background. You can safely close this window - results will appear automatically in the table!
+            </Alert>
+
             <div className="mb-3">
               <strong>{t('columns.statusLabel')}</strong>{' '}
               <span className="text-capitalize">{progress?.status || t('columns.starting')}</span>
@@ -148,8 +154,8 @@ const AnalyzeModal = ({ show, onHide, column, onSuccess }) => {
         )}
       </Modal.Body>
       <Modal.Footer>
-        <Button variant="secondary" onClick={handleClose} disabled={analyzing}>
-          {analyzing ? t('columns.pleaseWait') : t('common.cancel')}
+        <Button variant="secondary" onClick={handleClose}>
+          {analyzing ? t('common.close') : t('common.cancel')}
         </Button>
         {!analyzing && !progress && (
           <Button variant="primary" onClick={handleAnalyze}>

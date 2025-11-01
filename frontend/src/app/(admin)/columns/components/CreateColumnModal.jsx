@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { Modal, Button, Form } from 'react-bootstrap';
+import { Modal, Button, Form, Spinner } from 'react-bootstrap';
 import { createColumn } from '@/services/api';
 import { useTranslation } from 'react-i18next';
+import IconifyIcon from '@/components/wrapper/IconifyIcon';
+import httpClient from '@/services/api';
 
 const CreateColumnModal = ({ show, onHide, onSuccess }) => {
   const { t } = useTranslation();
@@ -10,8 +12,12 @@ const CreateColumnModal = ({ show, onHide, onSuccess }) => {
     description: '',
     data_type: 'text',
     list_options: '',
+    number_format: 'plain',  // Number format: plain, currency, percentage, decimal, integer
   });
   const [loading, setLoading] = useState(false);
+  const [improving, setImproving] = useState(false);
+  const [descriptionHistory, setDescriptionHistory] = useState([]);
+  const [historyIndex, setHistoryIndex] = useState(-1);
 
   // Get placeholder example based on data type
   const getDescriptionPlaceholder = () => {
@@ -25,11 +31,76 @@ const CreateColumnModal = ({ show, onHide, onSuccess }) => {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
+
+    // Save to history if description changed manually
+    if (name === 'description' && value !== formData.description) {
+      saveToHistory(value);
+    }
+
     setFormData((prev) => ({
       ...prev,
       [name]: value,
     }));
   };
+
+  const saveToHistory = (newDescription) => {
+    const newHistory = descriptionHistory.slice(0, historyIndex + 1);
+    newHistory.push(newDescription);
+    setDescriptionHistory(newHistory);
+    setHistoryIndex(newHistory.length - 1);
+  };
+
+  const handleImprovePrompt = async () => {
+    if (!formData.description.trim()) {
+      alert('Please enter a description first');
+      return;
+    }
+
+    try {
+      setImproving(true);
+
+      const response = await httpClient.post('/columns/improve-prompt', {
+        prompt: formData.description,
+        data_type: formData.data_type
+      });
+
+      const improved = response.data.improved;
+
+      // Save current to history before improving
+      if (descriptionHistory.length === 0 || descriptionHistory[historyIndex] !== formData.description) {
+        saveToHistory(formData.description);
+      }
+
+      // Set improved and add to history
+      setFormData(prev => ({ ...prev, description: improved }));
+      saveToHistory(improved);
+
+    } catch (error) {
+      console.error('Error improving prompt:', error);
+      alert('Failed to improve prompt: ' + (error.response?.data?.detail || error.message));
+    } finally {
+      setImproving(false);
+    }
+  };
+
+  const handleUndo = () => {
+    if (historyIndex > 0) {
+      const newIndex = historyIndex - 1;
+      setHistoryIndex(newIndex);
+      setFormData(prev => ({ ...prev, description: descriptionHistory[newIndex] }));
+    }
+  };
+
+  const handleRedo = () => {
+    if (historyIndex < descriptionHistory.length - 1) {
+      const newIndex = historyIndex + 1;
+      setHistoryIndex(newIndex);
+      setFormData(prev => ({ ...prev, description: descriptionHistory[newIndex] }));
+    }
+  };
+
+  const canUndo = historyIndex > 0;
+  const canRedo = historyIndex < descriptionHistory.length - 1;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -43,6 +114,11 @@ const CreateColumnModal = ({ show, onHide, onSuccess }) => {
         description: formData.description,
         data_type: formData.data_type,
       };
+
+      // Add number_format if data_type is number
+      if (formData.data_type === 'number') {
+        data.number_format = formData.number_format;
+      }
 
       // Add list_options if data_type is list
       if (formData.data_type === 'list') {
@@ -60,6 +136,7 @@ const CreateColumnModal = ({ show, onHide, onSuccess }) => {
         description: '',
         data_type: 'text',
         list_options: '',
+        number_format: 'plain',
       });
 
       if (onSuccess) onSuccess();
@@ -114,6 +191,29 @@ const CreateColumnModal = ({ show, onHide, onSuccess }) => {
             </Form.Select>
           </Form.Group>
 
+          {formData.data_type === 'number' && (
+            <Form.Group className="mb-3">
+              <Form.Label>
+                {t('columns.numberFormat') || 'Number Format'} <span className="text-danger">*</span>
+              </Form.Label>
+              <Form.Select
+                name="number_format"
+                value={formData.number_format}
+                onChange={handleChange}
+                required
+              >
+                <option value="plain">{t('columns.formats.plain') || 'Plain (1234.5)'}</option>
+                <option value="currency">{t('columns.formats.currency') || 'Currency ($1,234.50)'}</option>
+                <option value="percentage">{t('columns.formats.percentage') || 'Percentage (85.5%)'}</option>
+                <option value="decimal">{t('columns.formats.decimal') || 'Decimal (1,234.50)'}</option>
+                <option value="integer">{t('columns.formats.integer') || 'Integer (1,234)'}</option>
+              </Form.Select>
+              <Form.Text className="text-muted">
+                {t('columns.numberFormatHelp') || 'Choose how to display number values'}
+              </Form.Text>
+            </Form.Group>
+          )}
+
           {formData.data_type === 'list' && (
             <Form.Group className="mb-3">
               <Form.Label>
@@ -134,9 +234,56 @@ const CreateColumnModal = ({ show, onHide, onSuccess }) => {
           )}
 
           <Form.Group className="mb-3">
-            <Form.Label>
-              {t('columns.aiDescription')} <span className="text-danger">*</span>
-            </Form.Label>
+            <div className="d-flex justify-content-between align-items-center mb-2">
+              <Form.Label className="mb-0">
+                {t('columns.aiDescription')} <span className="text-danger">*</span>
+              </Form.Label>
+              <div className="d-flex gap-2">
+                <Button
+                  variant="outline-secondary"
+                  size="sm"
+                  onClick={handleUndo}
+                  disabled={!canUndo || improving}
+                  title="Undo (Ctrl+Z)"
+                >
+                  <IconifyIcon icon="solar:undo-left-outline" />
+                </Button>
+                <Button
+                  variant="outline-secondary"
+                  size="sm"
+                  onClick={handleRedo}
+                  disabled={!canRedo || improving}
+                  title="Redo (Ctrl+Y)"
+                >
+                  <IconifyIcon icon="solar:undo-right-outline" />
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={handleImprovePrompt}
+                  disabled={improving || !formData.description.trim()}
+                >
+                  {improving ? (
+                    <>
+                      <Spinner
+                        as="span"
+                        animation="border"
+                        size="sm"
+                        role="status"
+                        aria-hidden="true"
+                        className="me-1"
+                      />
+                      {t('columns.improving')}
+                    </>
+                  ) : (
+                    <>
+                      <IconifyIcon icon="solar:stars-line-outline" className="me-1" />
+                      {t('columns.improveWithAI')}
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
             <Form.Control
               as="textarea"
               rows={5}
@@ -145,6 +292,7 @@ const CreateColumnModal = ({ show, onHide, onSuccess }) => {
               onChange={handleChange}
               placeholder={getDescriptionPlaceholder()}
               required
+              disabled={improving}
             />
             <Form.Text className="text-muted">
               {t('columns.aiDescriptionHelp')}

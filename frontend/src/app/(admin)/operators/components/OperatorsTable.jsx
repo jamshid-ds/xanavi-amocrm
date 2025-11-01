@@ -3,11 +3,12 @@ import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { Grid, _ } from 'gridjs-react';
 import { h } from 'gridjs';
 import { Card, CardBody, CardHeader, Badge, Button, Row, Col } from 'react-bootstrap';
-import { getOperatorsAnalytics } from '@/services/api';
+import { getOperatorsAnalytics, getColumns } from '@/services/api';
 import { useTranslation } from 'react-i18next';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import { Tooltip } from 'bootstrap';
 import OperatorsColumnsDropdown from './OperatorsColumnsDropdown';
+import { formatNumber } from '@/utils/numberFormat';
 
 const OperatorsTable = () => {
   const { t, i18n } = useTranslation();
@@ -16,6 +17,7 @@ const OperatorsTable = () => {
   const cardBodyRef = useRef(null);
 
   const [operatorsData, setOperatorsData] = useState([]);
+  const [columns, setColumns] = useState([]); // Store columns metadata for formatting
   const [loading, setLoading] = useState(true);
   const [activeFilters, setActiveFilters] = useState(null);
   const [showColumnsDropdown, setShowColumnsDropdown] = useState(false);
@@ -74,6 +76,16 @@ const OperatorsTable = () => {
     }
   };
 
+  // Fetch columns metadata for formatting
+  const fetchColumns = async () => {
+    try {
+      const data = await getColumns();
+      setColumns(data);
+    } catch (error) {
+      console.error('Error fetching columns:', error);
+    }
+  };
+
   // Fetch operators analytics
   const fetchOperatorsAnalytics = async () => {
     try {
@@ -128,6 +140,11 @@ const OperatorsTable = () => {
       setActiveFilters({ columnVisibility });
     }
   }, [operatorsData, hiddenColumns]);
+
+  // Fetch columns on mount
+  useEffect(() => {
+    fetchColumns();
+  }, []);
 
   // Fetch when URL params change
   useEffect(() => {
@@ -285,11 +302,26 @@ const OperatorsTable = () => {
       const tbody = row.parentElement;
       if (!tbody || tbody.tagName !== 'TBODY') return;
 
-      // Get row index
-      const rowIndex = Array.from(tbody.children).indexOf(row);
+      // Get operator name from first visible cell (safer than using row index with sorting)
+      const cells = row.querySelectorAll('td');
+      if (cells.length === 0) return;
 
-      if (rowIndex >= 0 && rowIndex < filteredOperators.length) {
-        handleRowClick(filteredOperators[rowIndex]);
+      // Find operator name cell - it's the first cell if operator_name is visible
+      const isOperatorNameVisible = activeFilters?.columnVisibility?.['operator_name'] !== false;
+      if (!isOperatorNameVisible) {
+        console.warn('Cannot navigate to calls: operator name column is hidden');
+        return;
+      }
+
+      const operatorNameCell = cells[0];
+      const operatorName = operatorNameCell.textContent.trim();
+
+      // Find operator by name in the data
+      const operator = filteredOperators.find(op => op.operator_name === operatorName);
+      if (operator) {
+        handleRowClick(operator);
+      } else {
+        console.error('Could not find operator:', operatorName);
       }
     };
 
@@ -298,7 +330,7 @@ const OperatorsTable = () => {
     return () => {
       cardBody.removeEventListener('click', handleTableClick);
     };
-  }, [operatorsData, filteredOperators, handleRowClick]);
+  }, [operatorsData, filteredOperators, handleRowClick, activeFilters]);
 
   // Build column definitions for Grid.js
   const getGridColumns = useCallback(() => {
@@ -366,9 +398,16 @@ const OperatorsTable = () => {
               let displayValue = cell;
               let style = {};
 
+              // Find column metadata for formatting
+              const columnMeta = columns.find(c => c.column_name === metric.column_name);
+
               if (typeof cell === 'number') {
-                // Number (average)
-                displayValue = cell.toFixed(1);
+                // Number (average) - apply number_format if available
+                if (columnMeta && columnMeta.number_format) {
+                  displayValue = formatNumber(cell, columnMeta.number_format);
+                } else {
+                  displayValue = cell.toFixed(1);
+                }
                 style = { fontWeight: '600', color: '#28a745' };
               } else if (typeof cell === 'string' && cell.includes('%')) {
                 // Percentage
@@ -394,11 +433,19 @@ const OperatorsTable = () => {
     columns.metricSummaries = metricSummaries;
 
     return columns;
-  }, [operatorsData, activeFilters, t]);
+  }, [operatorsData, activeFilters, t, columns]);
 
   // Format operator data for Grid.js
   const formatOperatorData = useCallback((operator) => {
     const row = [];
+    const qualityColumnsMaxScores = {
+      'opening_score': 10,
+      'discovery_score': 25,
+      'presentation_score': 30,
+      'objection_score': 20,
+      'closing_score': 15,
+      'total_score': 100,
+    };
 
     // Add operator name if visible
     const isOperatorNameVisible = activeFilters?.columnVisibility?.['operator_name'] !== false;
@@ -416,7 +463,29 @@ const OperatorsTable = () => {
     operator.metrics.forEach(metric => {
       const isVisible = activeFilters?.columnVisibility?.[metric.column_name] !== false;
       if (isVisible) {
-        row.push(metric.value);
+        let value = metric.value;
+        const maxScore = qualityColumnsMaxScores[metric.column_name];
+
+        if (maxScore) {
+            if (value !== null && value !== undefined && value !== '-') {
+                const percentage = (parseFloat(value) / maxScore) * 100;
+                value = `${percentage.toFixed(0)}% (${parseFloat(value).toFixed(0)}/${maxScore})`;
+            }
+        } else if (metric.column_name === 'total_score') {
+          const qualityColumns = ['opening_score', 'discovery_score', 'presentation_score', 'objection_score', 'closing_score'];
+          let totalScore = 0;
+          operator.metrics.forEach(m => {
+            if (qualityColumns.includes(m.column_name)) {
+              totalScore += parseFloat(m.value) || 0;
+            }
+          });
+          value = totalScore;
+          const maxTotalScore = 100;
+          const percentage = (totalScore / maxTotalScore) * 100;
+          value = `${percentage.toFixed(0)}% (${totalScore.toFixed(0)}/${maxTotalScore})`;
+        }
+
+        row.push(value);
       }
     });
 

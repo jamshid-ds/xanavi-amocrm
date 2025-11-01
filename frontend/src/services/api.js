@@ -92,15 +92,4 @@ export const getOperatorsAnalytics = async (params = {}) => {
   return response.data;
 };
 
-// Quality Assessments
-export const getQualityAssessments = async (params = {}) => {
-  const response = await httpClient.get('/quality-assessments', { params });
-  return response.data;
-};
-
-export const getQualityAssessment = async (callId) => {
-  const response = await httpClient.get(`/quality-assessments/${callId}`);
-  return response.data;
-};
-
 export default httpClient;
