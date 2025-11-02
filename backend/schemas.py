@@ -46,6 +46,7 @@ class CallResponse(BaseModel):
     operator_name: Optional[str] = None
     token_count: Optional[str] = None  # Format: "1209 (120 so'm)"
     source_type: Optional[str] = "call"  # 'call' or 'instagram'
+    call_direction: Optional[str] = None  # 'incoming' or 'outgoing'
 
     # Dinamik columnlar
     dynamic_columns: Dict[str, Any] = {}
@@ -80,6 +81,7 @@ class ColumnCreate(BaseModel):
     description: str = Field(..., min_length=1)
     data_type: DataType
     list_options: Optional[List[str]] = None
+    number_format: Optional[str] = 'plain'  # Number format: plain, currency, percentage, decimal, integer
 
 
 class ColumnUpdate(BaseModel):
@@ -98,8 +100,10 @@ class ColumnResponse(BaseModel):
     summary_uz: Optional[str] = None  # Short 3-4 word description for tooltip (Uzbek)
     data_type: str
     list_options: Optional[List[str]] = None
+    number_format: Optional[str] = 'plain'  # Number format: plain, currency, percentage, decimal, integer
     actual_values: Optional[List[str]] = None  # Actual unique values from DB (for boolean/list filters)
     is_active: bool
+    is_system: bool = False  # System columns cannot be edited/deleted
     created_at: str
     amocrm_field_id: Optional[int] = None  # AmoCRM custom field ID
     icon: Optional[str] = None  # Icon name (e.g., "solar:user-outline")

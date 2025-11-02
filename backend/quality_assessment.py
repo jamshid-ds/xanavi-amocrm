@@ -104,10 +104,10 @@ class QualityAssessmentService:
 - Приведи 1-2 короткие цитаты как доказательства
 - Дай 2-3 конкретных совета по улучшению
 - Определи 3 главных силы и 3 главных области для улучшения
+- НЕ считай total_score - только оцени 5 блоков
 
 ФОРМАТ ОТВЕТА (строго JSON):
 {{
-  "total_score": 0-100,
   "opening": {{
     "score": 0-10,
     "scores": {{
@@ -187,7 +187,15 @@ class QualityAssessmentService:
             # Parse JSON
             result = json.loads(response_text)
 
-            print(f"  ✅ Quality score: {result['total_score']}/100")
+            # Calculate total_score from 5 blocks for logging
+            opening_score = result.get("opening", {}).get("score", 0)
+            discovery_score = result.get("discovery", {}).get("score", 0)
+            presentation_score = result.get("presentation", {}).get("score", 0)
+            objection_score = result.get("objection", {}).get("score", 0)
+            closing_score = result.get("closing", {}).get("score", 0)
+            total_score = opening_score + discovery_score + presentation_score + objection_score + closing_score
+
+            print(f"  ✅ Quality score: {total_score}/100 (opening={opening_score}, discovery={discovery_score}, presentation={presentation_score}, objection={objection_score}, closing={closing_score})")
             return result
 
         except Exception as e:
@@ -195,60 +203,80 @@ class QualityAssessmentService:
             return None
 
     def save_assessment(self, call_id: int, assessment: Dict):
-        """Save quality assessment to database"""
+        """Save quality assessment to database as dynamic column values"""
         if not assessment:
             return
 
         with get_db() as conn:
             cursor = conn.cursor()
 
+            # Get user_id for this call
+            cursor.execute("SELECT user_id FROM calls WHERE id = ?", (call_id,))
+            call_user = cursor.fetchone()
+            if not call_user:
+                print(f"  ⚠️  Call {call_id} not found, cannot save assessment")
+                return
+
+            user_id = call_user[0]
+
             # Extract scores
-            total_score = assessment.get("total_score", 0)
             opening = assessment.get("opening", {})
             discovery = assessment.get("discovery", {})
             presentation = assessment.get("presentation", {})
             objection = assessment.get("objection", {})
             closing = assessment.get("closing", {})
 
-            # Insert or replace
+            # Extract individual block scores
+            opening_score = opening.get("score", 0)
+            discovery_score = discovery.get("score", 0)
+            presentation_score = presentation.get("score", 0)
+            objection_score = objection.get("score", 0)
+            closing_score = closing.get("score", 0)
+
+            # Calculate total_score as sum of 5 blocks (ignore AI's total_score)
+            total_score = opening_score + discovery_score + presentation_score + objection_score + closing_score
+
+            # Map of score_name -> score_value
+            scores = {
+                "total_score": total_score,
+                "opening_score": opening_score,
+                "discovery_score": discovery_score,
+                "presentation_score": presentation_score,
+                "objection_score": objection_score,
+                "closing_score": closing_score
+            }
+
+            # Get quality column IDs for this user
             cursor.execute("""
-                INSERT OR REPLACE INTO call_quality_scores (
-                    call_id,
-                    total_score,
-                    opening_score,
-                    discovery_score,
-                    presentation_score,
-                    objection_score,
-                    closing_score,
-                    opening_data,
-                    discovery_data,
-                    presentation_data,
-                    objection_data,
-                    closing_data,
-                    top_strengths,
-                    top_improvements,
-                    analyzed_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """, (
-                call_id,
-                total_score,
-                opening.get("score", 0),
-                discovery.get("score", 0),
-                presentation.get("score", 0),
-                objection.get("score", 0),
-                closing.get("score", 0),
-                json.dumps(opening, ensure_ascii=False),
-                json.dumps(discovery, ensure_ascii=False),
-                json.dumps(presentation, ensure_ascii=False),
-                json.dumps(objection, ensure_ascii=False),
-                json.dumps(closing, ensure_ascii=False),
-                json.dumps(assessment.get("top_strengths", []), ensure_ascii=False),
-                json.dumps(assessment.get("top_improvements", []), ensure_ascii=False),
-                int(time.time())
-            ))
+                SELECT column_name, id
+                FROM dynamic_columns
+                WHERE is_system = 1 AND user_id = ? AND column_name IN (?, ?, ?, ?, ?, ?)
+            """, (user_id, "total_score", "opening_score", "discovery_score",
+                  "presentation_score", "objection_score", "closing_score"))
+
+            column_mapping = {row[0]: row[1] for row in cursor.fetchall()}
+
+            if not column_mapping:
+                print(f"  ⚠️  Quality columns not found for user {user_id}")
+                return
+
+            # Save each score as a dynamic column value
+            for score_name, score_value in scores.items():
+                if score_name not in column_mapping:
+                    continue
+
+                column_id = column_mapping[score_name]
+
+                # Insert or replace value
+                cursor.execute("""
+                    INSERT INTO dynamic_column_values (call_id, column_id, value)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(call_id, column_id) DO UPDATE SET value = excluded.value
+                """, (call_id, column_id, str(score_value)))
 
             conn.commit()
-            print(f"  ✅ Quality assessment saved for call {call_id}")
+            print(f"  ✅ Quality assessment saved for call {call_id} (6 scores)")
+
 
 
 # Global instance

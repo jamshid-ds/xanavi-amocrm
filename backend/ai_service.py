@@ -169,13 +169,22 @@ IMPORTANT: Return ONLY the extracted value, nothing else. If the information is 
             return None
 
         elif data_type == "list" and list_options:
-            # Find closest match
-            value_lower = value.lower()
+            # Find closest match (case-insensitive)
+            value_lower = value.lower().strip()
+
+            # Try exact match first
+            for option in list_options:
+                if option.lower().strip() == value_lower:
+                    return option
+
+            # Try substring match
             for option in list_options:
                 if option.lower() in value_lower or value_lower in option.lower():
                     return option
-            # If no match, return first option
-            return list_options[0] if list_options else None
+
+            # No match found - return None (don't guess!)
+            print(f"  ⚠️  List value '{value}' doesn't match any option: {list_options}")
+            return None
 
         else:  # text or date
             return value if value != '-' else None
@@ -382,25 +391,29 @@ For boolean fields, use "Да" or "Нет".
             # Build batch prompt
             transcriptions_text = []
             for i, item in enumerate(batch_data, 1):
-                trans = item['transcription'][:500]  # Limit to 500 chars per transcription
+                # Use FULL transcription (no truncation!)
+                trans = item['transcription']
                 transcriptions_text.append(f"ID {item['call_id']}:\n{trans}\n")
 
-            prompt = f"""Проанализируй {len(batch_data)} разговоров и извлеки для каждого:
-Поле: {description}
-Формат: {format_hint}
+            prompt = f"""Analyze {len(batch_data)} call transcriptions and extract the following field for each:
 
-Разговоры:
+Field: {description}
+Format: {format_hint}
+
+Conversations:
 {chr(10).join(transcriptions_text)}
 
-Верни ТОЛЬКО JSON объект в формате:
+Return ONLY a JSON object in this format:
 {{
-  "ID": "значение или -",
+  "call_id": "value or -",
   ...
 }}
 
-ВАЖНО:
-- Если информации нет - пиши "-"
-- Строго соблюдай формат: {format_hint}
+IMPORTANT:
+- If information is not found or unclear, use "-"
+- Strictly follow the format: {format_hint}
+- For list types, use EXACTLY one of the provided options (case-sensitive)
+- For boolean types, use ONLY "Да" or "Нет"
 """
 
             # Call Gemini with JSON response
@@ -492,6 +505,62 @@ For boolean fields, use "Да" or "Нет".
             data_type,
             list_options
         )
+
+    def improve_prompt(self, user_prompt: str, data_type: str) -> str:
+        """
+        Improve user's prompt using AI to make it more effective for field extraction
+
+        Args:
+            user_prompt: User's original prompt/description
+            data_type: Field type (text, number, boolean, list, date)
+
+        Returns:
+            Improved prompt as string
+        """
+        if not self.is_available():
+            return user_prompt  # Return original if AI not available
+
+        try:
+            # Build improvement prompt
+            improvement_prompt = f"""You are an AI assistant helping to create better field extraction prompts for call transcription analysis.
+
+The user wants to extract a field of type: {data_type}
+
+User's original prompt:
+"{user_prompt}"
+
+Your task: Rewrite this prompt to be more clear, specific, and effective for AI-based extraction from call transcriptions.
+
+Guidelines:
+1. Make it clear and unambiguous
+2. Specify what to look for in the conversation
+3. For boolean: clearly define what constitutes "yes" vs "no"
+4. For numbers: specify units if relevant (e.g., "price in rubles")
+5. For lists: clarify the categories
+6. Keep it concise (1-3 sentences)
+7. Use imperative form ("Extract...", "Identify...", "Determine...")
+
+Return ONLY the improved prompt text, nothing else."""
+
+            # Call Gemini
+            response = self.model.generate_content( # type: ignore
+                improvement_prompt,
+                generation_config={"temperature": 0.7}
+            )
+
+            improved = response.text.strip()
+
+            # Remove quotes if present
+            if improved.startswith('"') and improved.endswith('"'):
+                improved = improved[1:-1]
+            if improved.startswith("'") and improved.endswith("'"):
+                improved = improved[1:-1]
+
+            return improved
+
+        except Exception as e:
+            print(f"⚠️  Error improving prompt: {e}")
+            return user_prompt  # Return original on error
 
 
 # Global instance

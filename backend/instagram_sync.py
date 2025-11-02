@@ -627,7 +627,14 @@ class InstagramSyncService:
 
                     if assessment:
                         quality_service.save_assessment(call_id, assessment)
-                        print(f"  ✅ Quality score: {assessment['total_score']}/100")
+                        # Calculate total_score from 5 blocks
+                        opening_score = assessment.get("opening", {}).get("score", 0)
+                        discovery_score = assessment.get("discovery", {}).get("score", 0)
+                        presentation_score = assessment.get("presentation", {}).get("score", 0)
+                        objection_score = assessment.get("objection", {}).get("score", 0)
+                        closing_score = assessment.get("closing", {}).get("score", 0)
+                        total_score = opening_score + discovery_score + presentation_score + objection_score + closing_score
+                        print(f"  ✅ Quality score: {total_score}/100")
                     else:
                         print(f"  ⚠️  Quality analysis returned no results")
                 except Exception as e:

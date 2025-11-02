@@ -135,6 +135,14 @@ class AmoCRMClient:
                 all_notes.extend(notes)
                 print(f"  📄 Page {page}: {len(notes)} notes (total: {len(all_notes)})")
 
+                # Rate limiting: Sleep after every 40 requests (AmoCRM limit: 50 req/min)
+                if page % 40 == 0:
+                    print(f"  ⏱️  Rate limit pause (40 requests sent, waiting 60s)...")
+                    time.sleep(60)
+                elif page % 10 == 0:
+                    # Small delay every 10 pages to be safe
+                    time.sleep(1.5)
+
                 # ALWAYS continue until max_pages or empty response
                 # Don't stop based on _links.next or page size - AmoCRM API inconsistent
 
@@ -318,32 +326,29 @@ class CallUpdater:
         self.running = False
         self.total_processed = 0
 
-    async def transcribe_and_extract_audio(
+    async def transcribe_audio_only(
         self,
         audio_path: str,
         audio_url: str
-    ) -> tuple[Optional[str], Optional[Dict[str, Any]], Optional[str], Optional[Dict[str, Any]]]:
+    ) -> tuple[Optional[str], Optional[str]]:
         """
-        COMBINED: Transcribe audio AND extract columns AND quality assessment in ONE request (TOKEN EFFICIENT!)
+        STEP 1: Transcribe audio using Gemini Pro (accurate audio understanding)
 
         Args:
             audio_path: Path to audio file
             audio_url: Audio URL for duration extraction
 
         Returns:
-            Tuple of (transcription, column_values, token_count, quality_assessment) or (None, None, None, None)
-            - transcription: str
-            - column_values: Dict[column_name -> {value, confidence}]
+            Tuple of (transcription, token_count) or (None, None)
+            - transcription: str - formatted conversation
             - token_count: str format "1209 (120 so'm)"
-            - quality_assessment: Dict with quality scores
         """
         if not self.ai_service.is_available():
             print("⚠️  AI service not available, skipping transcription")
-            return None, None, None, None
+            return None, None
 
         try:
             import base64
-            import json
 
             # Read audio file
             with open(audio_path, 'rb') as f:
@@ -353,193 +358,51 @@ class CallUpdater:
             file_size_mb = len(audio_data) / (1024 * 1024)
             if file_size_mb > 20:
                 print(f"⚠️  Audio file too large ({file_size_mb:.2f} MB), skipping")
-                return None, None, None
+                return None, None
 
             # Extract audio duration for token estimation
             audio_duration = self._extract_duration_from_url(audio_url)
             audio_duration_minutes = audio_duration / 60 if audio_duration > 0 else 0
             audio_input_tokens = int(audio_duration_minutes * 150)
 
-            # Get active columns (DYNAMIC from database!)
-            with get_db() as conn:
-                cursor = conn.cursor()
-                cursor.execute("""
-                    SELECT column_name, description, data_type, list_options, summary_en, summary_ru, summary_uz, mention_type
-                    FROM dynamic_columns
-                    WHERE is_active = 1 AND user_id = ?
-                """, (self.user_id,))
-                columns_data = cursor.fetchall()
+            # Simple transcription prompt (Pro model handles audio well)
+            prompt = """Transcribe this phone conversation in this EXACT format:
+Operator (00:10-00:12): message text
+Client (00:12-00:16): message text
+Operator (00:16-00:17): message text
 
-            # Build field list with STRICT format instructions per data type + mention type
-            field_list = []
-            single_fields = []
-            context_fields = []
-            analytical_fields = []
-
-            for row in columns_data:
-                col_name, description, data_type, list_options, summary_en, summary_ru, summary_uz, mention_type = row
-
-                # Use English summary if available, else use first 50 chars of description
-                if summary_en:
-                    field_desc = summary_en
-                else:
-                    field_desc = description[:50] if description else col_name
-
-                # Add STRICT format instruction based on data type
-                if data_type == 'boolean':
-                    # STANDARD: Always use Да/Нет, ignore list_options
-                    format_hint = " (СТРОГО: Да или Нет)"
-                elif data_type == 'number':
-                    format_hint = " (ТОЛЬКО ЧИСЛО)"
-                elif data_type == 'list' and list_options:
-                    options = list_options.strip()
-                    format_hint = f" (ВЫБЕРИ ОДНО: {options})"
-                else:
-                    format_hint = ""
-
-                field_entry = f"{col_name}: {field_desc}{format_hint}"
-                field_list.append(field_entry)
-
-                # Group by mention type
-                mention_type = mention_type or 'single'  # Default to single
-                if mention_type == 'single':
-                    single_fields.append(col_name)
-                elif mention_type == 'context':
-                    context_fields.append(col_name)
-                elif mention_type == 'analytical':
-                    analytical_fields.append(col_name)
-
-            # PROMPT with clear extraction instructions and STRICT format for transcription
-            # Build mention instructions ONLY if there are columns
-            mention_instructions = ""
-            tagging_rules = ""
-
-            if single_fields or context_fields or analytical_fields:
-                if single_fields:
-                    mention_instructions += f"\n\nSINGLE упоминания (точное место):\nДля полей: {', '.join(single_fields)}\nФормат: текст <<<FieldName>>>упоминание<<</FieldName>>> текст\nПример: LiXiang <<<Brand>>>L9<<</Brand>>> га"
-
-                if context_fields:
-                    mention_instructions += f"\n\nCONTEXT упоминания (несколько мест):\nДля полей: {', '.join(context_fields)}\nФормат: <<<FieldName>>>релевантный текст<<</FieldName>>>\nПример: <<<Operator_tone>>>Здравствуйте! Чем могу помочь?<<</Operator_tone>>>"
-
-                if analytical_fields:
-                    mention_instructions += f"\n\nANALYTICAL поля (БЕЗ тегов в транскрипции):\nДля полей: {', '.join(analytical_fields)}\nПросто посчитай/оцени, НЕ добавляй теги"
-
-                tagging_rules = f"""
-
-ТЕГИ для упоминаний полей:{mention_instructions}
-
-ПРАВИЛА ТЕГИРОВАНИЯ:
-1. SINGLE поля - добавь тег ТОЛЬКО в ОДНОМ самом точном месте
-2. CONTEXT поля - добавь теги в НЕСКОЛЬКИХ местах (2-4 примера)
-3. ANALYTICAL поля - НЕ добавляй теги (только подсчитай для ЗАДАЧИ 2)"""
-
-            combined_prompt = f"""Проанализируй аудио разговор и выполни 3 задачи:
-
-ЗАДАЧА 1 - Транскрипция{"" if not tagging_rules else " с ТЕГАМИ"}:
-Транскрибируй разговор СТРОГО в этом формате (обычный текст, НЕ JSON/массив):
-Оператор (00:10-00:12): текст сообщения
-Клиент (00:12-00:16): текст сообщения
-Оператор (00:16-00:17): текст сообщения
-
-ВАЖНО для транскрипции:
-- ТОЛЬКО обычный текст с новыми строками
-- НЕ используй JSON, массивы или словари
-- Каждая строка: Спикер (время): текст{tagging_rules}
-
-ЗАДАЧА 2 - Извлечение данных:
-Из содержания разговора определи значения полей:
-{chr(10).join([f"{i+1}. {f}" for i, f in enumerate(field_list)])}
-
-ВАЖНО для данных:
-- Для каждого поля ищи информацию в разговоре
-- Если информации нет - пиши "-"
-- Строго следуй указанным форматам (СТРОГО, ТОЛЬКО, ВЫБЕРИ ОДНО)
-
-ЗАДАЧА 3 - Оценка качества звонка:
-Оцени звонок по 5 блокам (100 баллов):
-1. Открытие/установление контакта — 10
-2. Диагностика потребностей — 25
-3. Презентация решения (персонализация) — 30
-4. Работа с возражениями — 20
-5. Закрытие/следующий шаг — 15
-
-КРИТЕРИИ:
-1) ОТКРЫТИЕ (10): приветствие+имя (3), время/цель (3), тон (2), контекст (2)
-2) ДИАГНОСТИКА (25): вопросы (7), роли (5), квант (5), слушание (4), резюме (4)
-3) ПРЕЗЕНТАЦИЯ (30): связка потребность-фича (12), персонализация (8), кейсы (6), проверка (4)
-4) ВОЗРАЖЕНИЯ (20): выявление (6), эмпатия (6), доказательства (4), проверка (4)
-5) ЗАКРЫТИЕ (15): CTA (6), конкретика (5), ценность (2), followup (2)
-
-Для каждого блока укажи баллы и 1-2 примера из разговора.
-
-Ответ в JSON:
-{{
-  "trans": "полная транскрипция в plaintext формате",
-  {','.join([f'"{row[0]}": "значение"' for row in columns_data])},
-  "quality": {{
-    "total_score": 0-100,
-    "opening": {{"score": 0-10, "scores": {{"greeting_intro": 0-3, "permission": 0-3, "tone": 0-2, "value_context": 0-2}}, "evidence": ["цитата"], "coaching": ["совет"]}},
-    "discovery": {{"score": 0-25, "scores": {{"structured_questions": 0-7, "stakeholders": 0-5, "quantification": 0-5, "active_listening": 0-4, "summary": 0-4}}, "evidence": ["..."], "coaching": ["..."]}},
-    "presentation": {{"score": 0-30, "scores": {{"need_feature_benefit": 0-12, "personalization": 0-8, "specifics": 0-6, "understanding_check": 0-4}}, "evidence": ["..."], "coaching": ["..."]}},
-    "objection": {{"score": 0-20, "scores": {{"root_cause": 0-6, "empathy_structure": 0-6, "evidence_provided": 0-4, "resolution_check": 0-4}}, "evidence": ["..."], "coaching": ["..."]}},
-    "closing": {{"score": 0-15, "scores": {{"clear_cta": 0-6, "specifics": 0-5, "value_recap": 0-2, "followup": 0-2}}, "evidence": ["..."], "coaching": ["..."]}},
-    "top_strengths": ["сила 1", "сила 2", "сила 3"],
-    "top_improvements": ["улучшение 1", "улучшение 2", "улучшение 3"]
-  }}
-}}"""
+IMPORTANT:
+- Plain text with line breaks only
+- NO JSON, arrays, or dictionaries
+- Each line: Speaker (time): text
+- Example:
+  Operator (00:10-00:12): Assalomu alaykum
+  Client (00:13-00:15): Alaykum assalom
+"""
 
             model = genai.GenerativeModel("gemini-2.5-pro")
 
-            # Approximate prompt tokens (faster than API call)
-            # Rough estimate: 4 chars ≈ 1 token
-            prompt_tokens = len(combined_prompt) // 4
+            # Approximate prompt tokens (4 chars ≈ 1 token)
+            prompt_tokens = len(prompt) // 4
 
-            # Use inline audio with STRICT JSON mode
-            # IMPORTANT: Run in thread to enable TRUE parallel processing (50 calls at once!)
+            # Call API with audio
             response = await asyncio.to_thread(
                 model.generate_content,
                 [
-                    combined_prompt,
+                    prompt,
                     {
                         "mime_type": "audio/mp3",
                         "data": base64.b64encode(audio_data).decode('utf-8')
                     }
-                ],
-                generation_config={
-                    "temperature": 0,
-                    "response_mime_type": "application/json",  # Force JSON format
-                }
+                ]
             )
 
-            response_text = response.text.strip()
+            transcription = response.text.strip()
 
-            # Remove markdown if present
-            if response_text.startswith('```'):
-                lines = response_text.split('\n')
-                response_text = '\n'.join(lines[1:-1]) if len(lines) > 2 else response_text
-                response_text = response_text.replace('```json', '').replace('```', '').strip()
+            # Approximate output tokens
+            output_tokens = len(transcription) // 4
 
-            # Parse JSON
-            try:
-                parsed = json.loads(response_text)
-                # Support both "trans" (new short) and "transcription" (old)
-                transcription = parsed.get('trans') or parsed.get('transcription', '')
-
-                # Quality assessment
-                quality_assessment = parsed.get('quality')
-
-                # Columns are at root level now (not nested, exclude trans/transcription/quality)
-                columns_json = {k: v for k, v in parsed.items() if k not in ['trans', 'transcription', 'quality']}
-            except json.JSONDecodeError as e:
-                print(f"❌ JSON parse error: {e}")
-                print(f"   Response: {response_text[:200]}")
-                return None, None, None, None
-
-            # Approximate output tokens (faster than API call)
-            # Rough estimate: 4 chars ≈ 1 token
-            output_tokens = len(response_text) // 4
-
-            # Calculate tokens and cost
+            # Calculate cost
             total_input_tokens = audio_input_tokens + prompt_tokens
             total_output_tokens = output_tokens
             total_tokens = total_input_tokens + total_output_tokens
@@ -554,19 +417,171 @@ class CallUpdater:
 
             token_count_str = f"{total_tokens} ({total_cost_uzs} so'm)"
 
-            print(f"  📊 Tokens: {total_tokens} (Input: {total_input_tokens}, Output: {total_output_tokens})")
-            print(f"  💰 Cost: {total_cost_uzs} so'm (${total_cost_usd:.6f})")
+            print(f"  📊 Transcription tokens: {total_tokens} (Input: {total_input_tokens}, Output: {total_output_tokens})")
+            print(f"  💰 Transcription cost: {total_cost_uzs} so'm")
 
-            # Parse column values (DYNAMIC - works with any columns!)
+            return transcription, token_count_str
+
+        except Exception as e:
+            print(f"❌ Transcription error: {e}")
+            import traceback
+            traceback.print_exc()
+            return None, None
+
+    async def extract_columns_from_transcription(
+        self,
+        transcription: str
+    ) -> tuple[Optional[Dict[str, Any]], Optional[str], Optional[Dict[str, Any]]]:
+        """
+        STEP 2: Extract ALL columns + quality from transcription using Gemini Flash (fast, cheap, good for text)
+
+        Args:
+            transcription: Call transcription text
+
+        Returns:
+            Tuple of (column_values, token_count, quality_assessment) or (None, None, None)
+            - column_values: Dict[column_name -> {value, confidence}]
+            - token_count: str format "50 (3 so'm)"
+            - quality_assessment: Dict with quality scores (simplified)
+        """
+        if not self.ai_service.is_available():
+            print("⚠️  AI service not available")
+            return None, None, None
+
+        try:
+            import json
+
+            # Get active columns
+            with get_db() as conn:
+                cursor = conn.cursor()
+                cursor.execute("""
+                    SELECT column_name, description, data_type, list_options, summary_en
+                    FROM dynamic_columns
+                    WHERE is_active = 1 AND user_id = ?
+                """, (self.user_id,))
+                columns_data = cursor.fetchall()
+
+            # Build field list
+            field_list = []
+            for row in columns_data:
+                col_name, description, data_type, list_options, summary_en = row
+
+                field_desc = summary_en if summary_en else description[:50]
+
+                if data_type == 'boolean':
+                    format_hint = " (ONLY: Да or Нет)"
+                elif data_type == 'number':
+                    format_hint = " (NUMBER ONLY)"
+                elif data_type == 'list' and list_options:
+                    format_hint = f" (CHOOSE ONE: {list_options.strip()})"
+                else:
+                    format_hint = ""
+
+                field_list.append(f"{col_name}: {field_desc}{format_hint}")
+
+            # SIMPLIFIED QUALITY PROMPT (English, concise, scores only)
+            prompt = f"""Analyze this sales call transcription and complete 2 tasks:
+
+TRANSCRIPTION:
+{transcription}
+
+TASK 1 - Extract field values:
+{chr(10).join([f"{i+1}. {f}" for i, f in enumerate(field_list)])}
+
+Rules:
+- If info not found, use "-"
+- Follow format instructions strictly
+- For boolean: ONLY "Да" or "Нет"
+
+TASK 2 - Quality scoring (100 points total):
+Score these 5 blocks based on the conversation:
+
+1. OPENING (10 pts): Greeting+name (3), permission check (3), tone (2), context (2)
+2. DISCOVERY (25 pts): Questions (7), stakeholders (5), quantification (5), listening (4), summary (4)
+3. PRESENTATION (30 pts): Need-feature-value link (12), personalization (8), proof/cases (6), checks (4)
+4. OBJECTIONS (20 pts): Root cause (6), empathy+method (6), evidence (4), resolution check (4)
+5. CLOSING (15 pts): Clear CTA (6), specifics (5), value recap (2), follow-up (2)
+
+Return ONLY scores (0-10, 0-25, 0-30, 0-20, 0-15), NO explanations.
+
+JSON format:
+{{
+  {','.join([f'"{row[0]}": "value"' for row in columns_data])},
+  "opening_score": 0-10,
+  "discovery_score": 0-25,
+  "presentation_score": 0-30,
+  "objection_score": 0-20,
+  "closing_score": 0-15,
+  "total_score": 0-100
+}}"""
+
+            model = genai.GenerativeModel("gemini-2.5-flash")
+
+            # Approximate tokens
+            prompt_tokens = len(prompt) // 4
+
+            # Call Flash API
+            response = await asyncio.to_thread(
+                model.generate_content,
+                prompt,
+                generation_config={
+                    "temperature": 0,
+                    "response_mime_type": "application/json"
+                }
+            )
+
+            response_text = response.text.strip()
+
+            # Remove markdown if present
+            if response_text.startswith('```'):
+                lines = response_text.split('\n')
+                response_text = '\n'.join(lines[1:-1]) if len(lines) > 2 else response_text
+                response_text = response_text.replace('```json', '').replace('```', '').strip()
+
+            # Parse JSON
+            parsed = json.loads(response_text)
+
+            # Extract quality scores
+            quality_assessment = {
+                "opening": {"score": parsed.get("opening_score", 0)},
+                "discovery": {"score": parsed.get("discovery_score", 0)},
+                "presentation": {"score": parsed.get("presentation_score", 0)},
+                "objection": {"score": parsed.get("objection_score", 0)},
+                "closing": {"score": parsed.get("closing_score", 0)}
+            }
+
+            # Remove quality scores from columns
+            quality_keys = ["opening_score", "discovery_score", "presentation_score",
+                           "objection_score", "closing_score", "total_score"]
+            columns_json = {k: v for k, v in parsed.items() if k not in quality_keys}
+
+            # Calculate tokens
+            output_tokens = len(response_text) // 4
+            total_tokens = prompt_tokens + output_tokens
+
+            # Flash pricing (much cheaper!)
+            INPUT_PRICE_FLASH = 0.075   # $0.075 per 1M
+            OUTPUT_PRICE_FLASH = 0.30   # $0.30 per 1M
+            UZS_RATE = 12500
+
+            total_cost_usd = ((prompt_tokens / 1_000_000) * INPUT_PRICE_FLASH +
+                              (output_tokens / 1_000_000) * OUTPUT_PRICE_FLASH)
+            total_cost_uzs = int(total_cost_usd * UZS_RATE)
+
+            token_count_str = f"{total_tokens} ({total_cost_uzs} so'm)"
+
+            print(f"  📊 Extraction tokens: {total_tokens} (Input: {prompt_tokens}, Output: {output_tokens})")
+            print(f"  💰 Extraction cost: {total_cost_uzs} so'm (Flash)")
+
+            # Parse column values
             column_values = {}
             for col_name, raw_value in columns_json.items():
-                # Find column info from database query
                 col_info = None
                 for row in columns_data:
-                    if row[0] == col_name:  # column_name
+                    if row[0] == col_name:
                         col_info = {
-                            'data_type': row[2],  # data_type
-                            'list_options': json.loads(row[3]) if row[3] else None  # list_options
+                            'data_type': row[2],
+                            'list_options': json.loads(row[3]) if row[3] else None
                         }
                         break
 
@@ -582,16 +597,66 @@ class CallUpdater:
                         "confidence": confidence
                     }
 
-            print(f"  ✅ Extracted {len(column_values)} columns + quality assessment in BATCH (1 AI request)")
-            if quality_assessment:
-                print(f"  ✅ Quality score: {quality_assessment.get('total_score', 0)}/100")
-            return transcription, column_values, token_count_str, quality_assessment
+            print(f"  ✅ Extracted {len(column_values)} columns + quality scores")
+            total_score = sum(block["score"] for block in quality_assessment.values())
+            print(f"  ✅ Quality score: {total_score}/100")
+
+            return column_values, token_count_str, quality_assessment
 
         except Exception as e:
-            print(f"❌ Combined transcription+extraction+quality error: {e}")
+            print(f"❌ Extraction error: {e}")
             import traceback
             traceback.print_exc()
+            return None, None, None
+
+    async def transcribe_and_extract_audio(
+        self,
+        audio_path: str,
+        audio_url: str
+    ) -> tuple[Optional[str], Optional[Dict[str, Any]], Optional[str], Optional[Dict[str, Any]]]:
+        """
+        OLD COMBINED METHOD - kept for backward compatibility
+        Now uses 2-step process: Pro for transcription, Flash for extraction
+
+        Args:
+            audio_path: Path to audio file
+            audio_url: Audio URL for duration extraction
+
+        Returns:
+            Tuple of (transcription, column_values, token_count, quality_assessment) or (None, None, None, None)
+            - transcription: str
+            - column_values: Dict[column_name -> {value, confidence}]
+            - token_count: str format "1209 (120 so'm)"
+            - quality_assessment: Dict with quality scores
+        """
+        # NEW 2-STEP PROCESS: Pro for audio, Flash for extraction
+        print("  🎯 Using optimized 2-step process: Pro (transcription) + Flash (extraction)")
+
+        # STEP 1: Transcribe with Pro
+        transcription, trans_token_count = await self.transcribe_audio_only(audio_path, audio_url)
+        if not transcription:
             return None, None, None, None
+
+        # STEP 2: Extract columns + quality with Flash
+        column_values, extract_token_count, quality_assessment = await self.extract_columns_from_transcription(transcription)
+        if not column_values:
+            return None, None, None, None
+
+        # Combine token counts
+        import re
+        trans_match = re.search(r'(\d+)\s*\((\d+)\s*so\'m\)', trans_token_count)
+        extract_match = re.search(r'(\d+)\s*\((\d+)\s*so\'m\)', extract_token_count)
+
+        if trans_match and extract_match:
+            total_tokens = int(trans_match.group(1)) + int(extract_match.group(1))
+            total_cost = int(trans_match.group(2)) + int(extract_match.group(2))
+            combined_token_count = f"{total_tokens} ({total_cost} so'm)"
+        else:
+            combined_token_count = trans_token_count
+
+        print(f"  💰 TOTAL cost: {combined_token_count}")
+
+        return transcription, column_values, combined_token_count, quality_assessment
 
     async def transcribe_audio(self, audio_path: str, audio_url: str) -> tuple[Optional[str], Optional[str]]:
         """
@@ -782,12 +847,15 @@ class CallUpdater:
                     operator_names = self.amocrm.fetch_operator_names()
                     operator_name = operator_names.get(responsible_user_id, f"Operator {responsible_user_id}")
 
+                # Determine call direction from note type
+                call_direction = 'incoming' if call_data.get('type') == 'call_in' else 'outgoing'
+
                 cursor.execute("""
                     INSERT INTO calls (
                         amocrm_lead_id, note_id, created_at, call_created_at, audio_url,
                         transcription, phone_number, responsible_user_id, operator_name,
-                        token_count, user_id
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        token_count, user_id, call_direction
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, (
                     str(call_data['entity_id']),
                     str(call_data['note_id']),
@@ -799,7 +867,8 @@ class CallUpdater:
                     int(responsible_user_id) if responsible_user_id else None,
                     operator_name,
                     token_count,
-                    int(self.user_id)
+                    int(self.user_id),
+                    call_direction
                 ))
 
                 call_id = cursor.lastrowid
@@ -839,7 +908,14 @@ class CallUpdater:
                         from backend.quality_assessment import get_quality_service
                         quality_service = get_quality_service()
                         quality_service.save_assessment(call_id, quality_assessment)
-                        print(f"  ✅ Saved quality assessment (score: {quality_assessment.get('total_score', 0)}/100)")
+                        # Calculate total_score from 5 blocks
+                        opening_score = quality_assessment.get("opening", {}).get("score", 0)
+                        discovery_score = quality_assessment.get("discovery", {}).get("score", 0)
+                        presentation_score = quality_assessment.get("presentation", {}).get("score", 0)
+                        objection_score = quality_assessment.get("objection", {}).get("score", 0)
+                        closing_score = quality_assessment.get("closing", {}).get("score", 0)
+                        total_score = opening_score + discovery_score + presentation_score + objection_score + closing_score
+                        print(f"  ✅ Saved quality assessment (score: {total_score}/100)")
                     except Exception as e:
                         print(f"  ⚠️  Failed to save quality assessment: {e}")
 
@@ -956,15 +1032,8 @@ class CallUpdater:
                 await self._auto_analyze_individual(call_id, transcription, columns, cursor)
                 conn.commit()
 
-            # Quality assessment for call quality scoring
-            try:
-                from backend.quality_assessment import get_quality_service
-                quality_service = get_quality_service()
-                assessment = quality_service.analyze_call(call_id, transcription)
-                if assessment:
-                    quality_service.save_assessment(call_id, assessment)
-            except Exception as e:
-                print(f"  ⚠️  Quality assessment error: {e}")
+            # NOTE: Quality assessment removed - now included in batch extraction (quality columns)
+            # Quality scores are extracted as regular columns during batch processing
 
             # IMPORTANT: Sync to AmoCRM immediately after analysis
             await self.sync_to_amocrm(call_id)
@@ -1212,7 +1281,14 @@ class CallUpdater:
                                 from backend.quality_assessment import get_quality_service
                                 quality_service = get_quality_service()
                                 quality_service.save_assessment(call_id, quality_assessment)
-                                print(f"    ✅ Saved quality assessment (score: {quality_assessment.get('total_score', 0)}/100)")
+                                # Calculate total_score from 5 blocks
+                                opening_score = quality_assessment.get("opening", {}).get("score", 0)
+                                discovery_score = quality_assessment.get("discovery", {}).get("score", 0)
+                                presentation_score = quality_assessment.get("presentation", {}).get("score", 0)
+                                objection_score = quality_assessment.get("objection", {}).get("score", 0)
+                                closing_score = quality_assessment.get("closing", {}).get("score", 0)
+                                total_score = opening_score + discovery_score + presentation_score + objection_score + closing_score
+                                print(f"    ✅ Saved quality assessment (score: {total_score}/100)")
                             except Exception as e:
                                 print(f"    ⚠️  Failed to save quality: {e}")
 
@@ -1247,7 +1323,7 @@ class CallUpdater:
 
         # 2. Fetch notes (with pagination for high-volume accounts)
         print("📡 Fetching notes from AmoCRM...")
-        notes = self.amocrm.fetch_call_notes(limit=250, max_pages=50)  # Fetch up to 12,500 notes - FULL historical sync
+        notes = self.amocrm.fetch_call_notes(limit=250, max_pages=15)  # Fetch up to 3,750 notes - respecting rate limit
         print(f"✅ Fetched {len(notes)} total notes from AmoCRM")
 
         # 3. Filter new calls (7 days back for recent calls)
@@ -1258,34 +1334,42 @@ class CallUpdater:
             print(f"📭 No new calls")
             return
 
-        # 4. Process each call IN PARALLEL (OPTIMIZED!)
+        # 4. Process ALL calls in TRUE PARALLEL (NO BATCHING!)
         processed = 0
 
-        # PARALLEL PROCESSING - balance between speed and disk space
-        # 200 concurrent calls = ~400MB temp files (fits in /tmp)
-        PARALLEL_BATCH = 200
+        # TRUE PARALLEL PROCESSING with concurrency limit
+        MAX_CONCURRENT = 200  # Process 200 calls at the same time
 
         if len(new_calls) > 0:
-            print(f"⚡ Processing {len(new_calls)} calls in batches of {PARALLEL_BATCH}")
+            print(f"⚡ Processing {len(new_calls)} calls with {MAX_CONCURRENT} concurrent limit...")
 
-        for i in range(0, len(new_calls), PARALLEL_BATCH):
-            batch = new_calls[i:i + PARALLEL_BATCH]
-            batch_num = i//PARALLEL_BATCH + 1
-            total_batches = (len(new_calls) + PARALLEL_BATCH - 1)//PARALLEL_BATCH
-            print(f"🚀 Batch {batch_num}/{total_batches}: {len(batch)} calls in parallel...")
+        # Create semaphore to limit concurrency
+        semaphore = asyncio.Semaphore(MAX_CONCURRENT)
 
-            # Run batch in parallel
-            results = await asyncio.gather(
-                *[self.process_new_call(call_data) for call_data in batch],
-                return_exceptions=True
-            )
+        async def process_with_semaphore(call_data, call_num):
+            """Process single call with semaphore"""
+            async with semaphore:
+                try:
+                    result = await self.process_new_call(call_data)
+                    if call_num % 10 == 0:  # Log every 10th call
+                        print(f"  ✅ Processed {call_num}/{len(new_calls)} calls")
+                    return result
+                except Exception as e:
+                    print(f"  ⚠️  Call {call_num} error: {e}")
+                    return e
 
-            # Count successes
-            for result in results:
-                if result is True:
-                    processed += 1
-                elif isinstance(result, Exception):
-                    print(f"  ⚠️  Call processing error: {result}")
+        # Execute ALL calls in parallel with semaphore limit
+        results = await asyncio.gather(
+            *[process_with_semaphore(call_data, i+1) for i, call_data in enumerate(new_calls)],
+            return_exceptions=True
+        )
+
+        # Count successes
+        for result in results:
+            if result is True:
+                processed += 1
+            elif isinstance(result, Exception):
+                pass  # Already logged in process_with_semaphore
 
         self.total_processed += processed
         print(f"\n{'='*60}")
@@ -1318,19 +1402,12 @@ class CallUpdater:
                 print("📭 No calls to process from last week")
                 return
 
-            # Process each call IN PARALLEL (OPTIMIZED!)
-            # No artificial limit - process all valid calls!
+            # Process ALL calls in TRUE PARALLEL (NO BATCHING!)
             processed = 0
             calls_to_process = new_calls
 
-            # Process in batches for parallel execution
-            # Each call = 1 AI request (audio transcription + ALL columns extraction + quality combined)
-            # NOTE: Can't batch multiple audio files in one AI request - Gemini API limitation
-
-            # Gemini API Paid Tier 1: 300 RPM (requests per minute)
-            # AmoCRM API: 50 RPM (we use 45 to be safe)
-            # Limit by AmoCRM: 45 parallel requests max
-            PARALLEL_BATCH = 45  # Safe limit (matches AmoCRM rate limit)
+            # TRUE PARALLEL with concurrency limit
+            MAX_CONCURRENT = 200  # Process 200 calls at the same time
 
             # Get column count for display
             with get_db() as conn:
@@ -1341,62 +1418,49 @@ class CallUpdater:
                 column_count = cursor.fetchone()[0]
 
             print(f"\n{'='*70}")
-            print(f"📊 INITIAL WEEK PROCESSING - OPTIMIZED MODE")
+            print(f"📊 INITIAL WEEK PROCESSING - TRUE PARALLEL MODE")
             print(f"{'='*70}")
             print(f"Total calls to process: {len(calls_to_process)}")
             print(f"Active dynamic columns: {column_count}")
-            print(f"Parallel batch size: {PARALLEL_BATCH} calls at once (Gemini Paid: 300 RPM)")
+            print(f"Max concurrent: {MAX_CONCURRENT} calls at once")
             print(f"AI optimization: 1 request per call (transcription + {column_count} columns + quality)")
-            print(f"Estimated time: ~{len(calls_to_process)//PARALLEL_BATCH + 1} batches × ~20 sec = ~{((len(calls_to_process)//PARALLEL_BATCH + 1) * 20)//60} min")
+            print(f"Estimated time: ~{len(calls_to_process)//MAX_CONCURRENT} minutes")
             print(f"{'='*70}\n")
 
-            batch_errors = 0
+            # Create semaphore
+            semaphore = asyncio.Semaphore(MAX_CONCURRENT)
+            errors = 0
 
-            for i in range(0, len(calls_to_process), PARALLEL_BATCH):
-                batch = calls_to_process[i:i + PARALLEL_BATCH]
-                batch_num = i//PARALLEL_BATCH + 1
-                total_batches = (len(calls_to_process) + PARALLEL_BATCH - 1)//PARALLEL_BATCH
+            async def process_with_semaphore(call_data, call_num):
+                """Process single call with semaphore"""
+                async with semaphore:
+                    try:
+                        result = await self.process_new_call(call_data)
+                        if call_num % 10 == 0:
+                            print(f"  ✅ Processed {call_num}/{len(calls_to_process)} calls")
+                        return result
+                    except Exception as e:
+                        print(f"  ⚠️  Call {call_num} error: {e}")
+                        return e
 
-                print(f"🚀 Batch {batch_num}/{total_batches}: Processing {len(batch)} calls in parallel...")
-                print(f"   Call IDs: {[c['entity_id'] for c in batch]}")
+            # Execute ALL calls in parallel
+            results = await asyncio.gather(
+                *[process_with_semaphore(call_data, i+1) for i, call_data in enumerate(calls_to_process)],
+                return_exceptions=True
+            )
 
-                # Run batch in parallel
-                results = await asyncio.gather(
-                    *[self.process_new_call(call_data) for call_data in batch],
-                    return_exceptions=True
-                )
-
-                # Count successes in this batch
-                batch_success = 0
-                batch_failed = 0
-                for idx, result in enumerate(results):
-                    call_id = batch[idx]['entity_id']
-                    if result is True:
-                        processed += 1
-                        batch_success += 1
-                    elif isinstance(result, Exception):
-                        batch_errors += 1
-                        batch_failed += 1
-                        print(f"  ❌ Call {call_id} error: {result}")
-                        import traceback
-                        traceback.print_exception(type(result), result, result.__traceback__)
-                    elif result is False:
-                        batch_failed += 1
-                        print(f"  ⚠️  Call {call_id} failed (returned False)")
-                    else:
-                        batch_failed += 1
-                        print(f"  ⚠️  Call {call_id} unexpected result: {result}")
-
-                print(f"\n  📊 Batch {batch_num} results:")
-                print(f"     ✅ Success: {batch_success}")
-                print(f"     ❌ Failed: {batch_failed}")
-                print(f"     📈 Total: {len(batch)}\n")
+            # Count results
+            for result in results:
+                if result is True:
+                    processed += 1
+                elif isinstance(result, Exception):
+                    errors += 1
 
             print(f"\n{'='*70}")
             print(f"✅ INITIAL WEEK PROCESSING COMPLETE")
             print(f"{'='*70}")
             print(f"Total processed: {processed}/{len(calls_to_process)} successful")
-            if batch_errors > 0:
+            if errors > 0:
                 print(f"Errors: {batch_errors}")
             print(f"Parallel mode: {PARALLEL_BATCH} calls at once (Gemini Paid: 300 RPM)")
             print(f"Each request: transcription + {column_count} columns + quality assessment")

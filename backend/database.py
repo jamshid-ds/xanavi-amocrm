@@ -93,6 +93,7 @@ def init_database():
                 summary_uz TEXT,           -- Uzbek summary
                 data_type TEXT NOT NULL,  -- text, number, boolean, list, date
                 list_options TEXT,        -- JSON array for list type
+                number_format TEXT DEFAULT 'plain',  -- Number format: plain, currency, percentage, decimal, integer
                 is_active BOOLEAN DEFAULT 0,
                 amocrm_field_id INTEGER,  -- AmoCRM custom field ID
                 icon TEXT,                 -- Icon name (e.g., "solar:user-outline")

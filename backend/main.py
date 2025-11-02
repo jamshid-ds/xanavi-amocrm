@@ -25,7 +25,6 @@ from backend.schemas import (
     TimeRange,
     RegisterRequest, RegisterResponse, LoginRequest, LoginResponse, UserResponse,
     OperatorResponse, OperatorAnalytics, OperatorMetric, OperatorsAnalyticsResponse,
-    QualityAssessmentResponse, PaginatedQualityAssessmentsResponse,
     DashboardStatsResponse, NumberColumnStats, BooleanColumnStats, ListColumnStats,
     TrendData, ListOptionStats
 )
@@ -1113,7 +1112,9 @@ async def get_operators_analytics(
                     # Percentage of "Да" values (STANDARD format)
                     # Now we only use "Да" or "Нет" format
                     true_count = sum(1 for v in values if v == 'Да')
-                    percentage = int((true_count / total_calls) * 100) if total_calls > 0 else 0
+                    # IMPORTANT: Divide by len(values), not total_calls!
+                    # Because not all calls have a value for this column
+                    percentage = int((true_count / len(values)) * 100) if len(values) > 0 else 0
                     aggregated_value = f"{percentage}%"
 
                 elif data_type == "text":
@@ -1149,40 +1150,7 @@ async def get_operators_analytics(
                     value=aggregated_value
                 ))
 
-            # Add quality assessment metrics
-            cursor.execute(f"""
-                SELECT
-                    AVG(q.total_score),
-                    AVG(q.opening_score),
-                    AVG(q.discovery_score),
-                    AVG(q.presentation_score),
-                    AVG(q.objection_score),
-                    AVG(q.closing_score)
-                FROM call_quality_scores q
-                JOIN calls c ON q.call_id = c.id
-                WHERE {where_clause}
-            """, params)
-
-            quality_row = cursor.fetchone()
-            if quality_row and quality_row[0] is not None:
-                quality_metrics = [
-                    ("total_score", "Total Score", quality_row[0]),
-                    ("opening_score", "Opening", quality_row[1]),
-                    ("discovery_score", "Discovery", quality_row[2]),
-                    ("presentation_score", "Presentation", quality_row[3]),
-                    ("objection_score", "Objection", quality_row[4]),
-                    ("closing_score", "Closing", quality_row[5])
-                ]
-
-                for col_name, col_title, avg_value in quality_metrics:
-                    if avg_value is not None:
-                        metrics.append(OperatorMetric(
-                            column_name=col_name,
-                            column_title=col_title,
-                            summary=None,
-                            data_type="number",
-                            value=round(avg_value, 1)
-                        ))
+            # Quality metrics are now included in dynamic columns above (is_system=1)
 
             result_operators.append(OperatorAnalytics(
                 operator_id=operator_id,
@@ -1208,11 +1176,14 @@ async def get_calls(
     operator_id: Optional[int] = None,
     source_types: Optional[str] = None,
     column_filters: Optional[str] = None,
+    sort_by: Optional[str] = None,
+    sort_order: Optional[str] = "desc",
     current_user: dict = Depends(get_current_user)
 ):
     """
     Get paginated calls with dynamic columns
     Uses vector search when search query provided
+    Supports sorting by column name (sort_by) and order (sort_order: asc/desc)
     Filters by date range and operator if provided (Unix timestamps)
     """
     from datetime import datetime
@@ -1290,6 +1261,21 @@ async def get_calls(
                     where_clauses.append("operator_name = ?")
                     params.append(filters_dict['operator_name'])
 
+                # Call direction filter - support multiple selections
+                if 'call_direction' in filters_dict and filters_dict['call_direction']:
+                    direction_filter = filters_dict['call_direction']
+                    # Handle comma-separated values (e.g., "incoming, outgoing")
+                    if ',' in direction_filter:
+                        directions = [d.strip() for d in direction_filter.split(',') if d.strip()]
+                        if directions:
+                            placeholders = ','.join(['?'] * len(directions))
+                            where_clauses.append(f"call_direction IN ({placeholders})")
+                            params.extend(directions)
+                    else:
+                        # Single value
+                        where_clauses.append("call_direction = ?")
+                        params.append(direction_filter.strip())
+
                 # Dynamic column filters - need to join with dynamic_column_values table
                 # Get all dynamic column names for this user
                 cursor.execute("SELECT id, column_name, data_type FROM dynamic_columns WHERE is_active = 1 AND user_id = ?", (user_id,))
@@ -1321,13 +1307,40 @@ async def get_calls(
                         """)
                         params.extend([col_id, f"%{filter_value}%"])
                     elif data_type == 'number':
-                        where_clauses.append(f"""
-                            id IN (
-                                SELECT call_id FROM dynamic_column_values
-                                WHERE column_id = ? AND CAST(value AS REAL) = ?
-                            )
-                        """)
-                        params.extend([col_id, float(filter_value)])
+                        # Number filter - support min-max range format: "10-100" or "10-" or "-100"
+                        if '-' in filter_value:
+                            parts = filter_value.split('-')
+                            min_val = parts[0].strip() if parts[0].strip() else None
+                            max_val = parts[1].strip() if len(parts) > 1 and parts[1].strip() else None
+
+                            conditions = []
+                            range_params = []
+                            if min_val:
+                                conditions.append("CAST(value AS REAL) >= ?")
+                                range_params.append(float(min_val))
+                            if max_val:
+                                conditions.append("CAST(value AS REAL) <= ?")
+                                range_params.append(float(max_val))
+
+                            if conditions:
+                                where_clauses.append(f"""
+                                    id IN (
+                                        SELECT call_id FROM dynamic_column_values
+                                        WHERE column_id = ? AND {' AND '.join(conditions)}
+                                    )
+                                """)
+                                # Add params in correct order: first col_id, then range params
+                                params.append(col_id)
+                                params.extend(range_params)
+                        else:
+                            # Exact match for backward compatibility
+                            where_clauses.append(f"""
+                                id IN (
+                                    SELECT call_id FROM dynamic_column_values
+                                    WHERE column_id = ? AND CAST(value AS REAL) = ?
+                                )
+                            """)
+                            params.extend([col_id, float(filter_value)])
                     elif data_type == 'boolean':
                         # Boolean filter - exact match
                         where_clauses.append(f"""
@@ -1427,25 +1440,79 @@ async def get_calls(
 
         print(f"📈 Total matching calls: {total}")
 
-        # Get calls with proper ordering
-        if search and search.strip() and len(call_ids) > 0:
-            # Preserve vector search order (relevance-based)
-            # Use CASE to maintain the order from vector search
+        # Build ORDER BY clause based on sort parameters
+        order_by_clause = ""
+        from_clause = "FROM calls"
+
+        if search and search.strip() and len(call_ids) > 0 and not sort_by:
+            # Preserve vector search order (relevance-based) only if no explicit sorting
             order_cases = " ".join([f"WHEN {call_id} THEN {i}" for i, call_id in enumerate(call_ids)])
-            query = f"""
-                SELECT * FROM calls
-                {where_clause}
-                ORDER BY CASE id {order_cases} END
-                LIMIT ? OFFSET ?
-            """
+            order_by_clause = f"ORDER BY CASE calls.id {order_cases} END"
+        elif sort_by:
+            # Map frontend column names to database columns
+            column_mapping = {
+                'id': 'calls.id',
+                'phone_number': 'calls.phone_number',
+                'operator_name': 'calls.operator_name',
+                'creation_date': 'calls.call_created_at',
+                'call_direction': 'calls.call_direction',
+                'transcription': 'calls.transcription',
+                'created_at': 'calls.call_created_at'
+            }
+
+            # Validate sort_order
+            sort_dir = "DESC" if sort_order.lower() == "desc" else "ASC"
+
+            # Check if it's a static column
+            if sort_by in column_mapping:
+                db_column = column_mapping[sort_by]
+                order_by_clause = f"ORDER BY {db_column} {sort_dir} NULLS LAST, calls.call_created_at DESC"
+            else:
+                # It might be a dynamic column - check if it exists
+                cursor.execute("SELECT id, data_type FROM dynamic_columns WHERE column_name = ? AND user_id = ?", (sort_by, user_id))
+                dynamic_col = cursor.fetchone()
+
+                if dynamic_col:
+                    col_id = dynamic_col[0]
+                    data_type = dynamic_col[1]
+
+                    # For dynamic columns, we need to LEFT JOIN and sort by the value
+                    # Use proper CAST based on data type for correct sorting
+                    if data_type == 'number':
+                        # Cast to REAL for numeric sorting
+                        order_by_clause = f"""ORDER BY (
+                            SELECT CAST(value AS REAL) FROM dynamic_column_values
+                            WHERE call_id = calls.id AND column_id = {col_id}
+                            LIMIT 1
+                        ) {sort_dir} NULLS LAST, calls.call_created_at DESC"""
+                    elif data_type == 'date':
+                        # Date values should be stored as YYYY-MM-DD, can sort as text
+                        order_by_clause = f"""ORDER BY (
+                            SELECT value FROM dynamic_column_values
+                            WHERE call_id = calls.id AND column_id = {col_id}
+                            LIMIT 1
+                        ) {sort_dir} NULLS LAST, calls.call_created_at DESC"""
+                    else:
+                        # Text, boolean, list - sort as text
+                        order_by_clause = f"""ORDER BY (
+                            SELECT value FROM dynamic_column_values
+                            WHERE call_id = calls.id AND column_id = {col_id}
+                            LIMIT 1
+                        ) COLLATE NOCASE {sort_dir} NULLS LAST, calls.call_created_at DESC"""
+                else:
+                    # Unknown column, fall back to default
+                    order_by_clause = "ORDER BY calls.call_created_at DESC, calls.created_at DESC"
         else:
             # Default: order by date
-            query = f"""
-                SELECT * FROM calls
-                {where_clause}
-                ORDER BY call_created_at DESC, created_at DESC
-                LIMIT ? OFFSET ?
-            """
+            order_by_clause = "ORDER BY calls.call_created_at DESC, calls.created_at DESC"
+
+        # Build final query
+        query = f"""
+            SELECT calls.* {from_clause}
+            {where_clause}
+            {order_by_clause}
+            LIMIT ? OFFSET ?
+        """
 
         cursor.execute(query, params + [limit, offset])
 
@@ -1669,189 +1736,10 @@ async def create_call(call: CallCreate, background_tasks: BackgroundTasks):
 
 
 # ============================================================================
-# QUALITY ASSESSMENTS
+# QUALITY ASSESSMENTS - REMOVED (Now using dynamic columns)
 # ============================================================================
-
-@app.get("/api/quality-assessments", response_model=PaginatedQualityAssessmentsResponse)
-async def get_quality_assessments(
-    page: int = 1,
-    limit: int = 50,
-    operator_id: Optional[int] = None,
-    call_ids: Optional[str] = None,
-    current_user: dict = Depends(get_current_user)
-):
-    """
-    Get paginated quality assessments for calls
-    Optionally filter by operator or specific call IDs
-    call_ids: comma-separated list of call IDs (e.g., "1,2,3")
-    """
-    from datetime import datetime
-    import math
-    import json
-
-    offset = (page - 1) * limit
-
-    with get_db() as conn:
-        cursor = conn.cursor()
-
-        # Build WHERE clause
-        user_id = current_user['id']
-        where_clauses = ["c.user_id = ?"]
-        params = [user_id]
-
-        # Operator filter
-        if operator_id is not None:
-            where_clauses.append("c.responsible_user_id = ?")
-            params.append(operator_id)
-
-        # Call IDs filter (for performance - only fetch specific calls)
-        if call_ids:
-            call_ids_list = [int(x.strip()) for x in call_ids.split(',') if x.strip()]
-            if call_ids_list:
-                placeholders = ','.join(['?' for _ in call_ids_list])
-                where_clauses.append(f"c.id IN ({placeholders})")
-                params.extend(call_ids_list)
-
-        where_clause = "WHERE " + " AND ".join(where_clauses)
-
-        # Get total count
-        count_query = f"""
-            SELECT COUNT(*)
-            FROM call_quality_scores cqs
-            JOIN calls c ON cqs.call_id = c.id
-            {where_clause}
-        """
-        cursor.execute(count_query, params)
-        total = cursor.fetchone()[0]
-
-        # Get quality assessments with call info
-        query = f"""
-            SELECT
-                cqs.id,
-                cqs.call_id,
-                cqs.total_score,
-                cqs.opening_score,
-                cqs.discovery_score,
-                cqs.presentation_score,
-                cqs.objection_score,
-                cqs.closing_score,
-                cqs.opening_data,
-                cqs.discovery_data,
-                cqs.presentation_data,
-                cqs.objection_data,
-                cqs.closing_data,
-                cqs.top_strengths,
-                cqs.top_improvements,
-                cqs.analyzed_at,
-                c.phone_number,
-                c.created_at,
-                c.call_created_at
-            FROM call_quality_scores cqs
-            JOIN calls c ON cqs.call_id = c.id
-            {where_clause}
-            ORDER BY cqs.analyzed_at DESC
-            LIMIT ? OFFSET ?
-        """
-
-        cursor.execute(query, params + [limit, offset])
-        assessments = cursor.fetchall()
-
-        result = []
-        for assessment in assessments:
-            assessment_dict = dict(assessment)
-
-            # Convert Unix timestamp to ISO 8601 with timezone (Tashkent UTC+5)
-            timestamp = assessment_dict['created_at'] or assessment_dict['call_created_at']
-            if timestamp:
-                from datetime import timezone, timedelta
-                tashkent_tz = timezone(timedelta(hours=5))
-                dt = datetime.fromtimestamp(timestamp, tz=tashkent_tz)
-                assessment_dict['created_at'] = dt.isoformat()
-            else:
-                assessment_dict['created_at'] = None
-
-            # Parse JSON fields
-            for field in ['opening_data', 'discovery_data', 'presentation_data',
-                         'objection_data', 'closing_data', 'top_strengths', 'top_improvements']:
-                if assessment_dict[field]:
-                    assessment_dict[field] = json.loads(assessment_dict[field])
-                else:
-                    assessment_dict[field] = None
-
-            result.append(QualityAssessmentResponse(**assessment_dict))
-
-        total_pages = math.ceil(total / limit) if limit > 0 else 0
-
-        return PaginatedQualityAssessmentsResponse(
-            data=result,
-            total=total,
-            page=page,
-            limit=limit,
-            total_pages=total_pages
-        )
-
-
-@app.get("/api/quality-assessments/{call_id}", response_model=QualityAssessmentResponse)
-async def get_quality_assessment(call_id: int):
-    """Get quality assessment for a specific call"""
-    from datetime import datetime
-    import json
-
-    with get_db() as conn:
-        cursor = conn.cursor()
-
-        cursor.execute("""
-            SELECT
-                cqs.id,
-                cqs.call_id,
-                cqs.total_score,
-                cqs.opening_score,
-                cqs.discovery_score,
-                cqs.presentation_score,
-                cqs.objection_score,
-                cqs.closing_score,
-                cqs.opening_data,
-                cqs.discovery_data,
-                cqs.presentation_data,
-                cqs.objection_data,
-                cqs.closing_data,
-                cqs.top_strengths,
-                cqs.top_improvements,
-                cqs.analyzed_at,
-                c.phone_number,
-                c.created_at,
-                c.call_created_at
-            FROM call_quality_scores cqs
-            JOIN calls c ON cqs.call_id = c.id
-            WHERE cqs.call_id = ?
-        """, (call_id,))
-
-        assessment = cursor.fetchone()
-
-        if not assessment:
-            raise HTTPException(status_code=404, detail="Quality assessment not found")
-
-        assessment_dict = dict(assessment)
-
-        # Convert Unix timestamp to ISO 8601 with timezone (Tashkent UTC+5)
-        timestamp = assessment_dict['created_at'] or assessment_dict['call_created_at']
-        if timestamp:
-            from datetime import timezone, timedelta
-            tashkent_tz = timezone(timedelta(hours=5))
-            dt = datetime.fromtimestamp(timestamp, tz=tashkent_tz)
-            assessment_dict['created_at'] = dt.isoformat()
-        else:
-            assessment_dict['created_at'] = None
-
-        # Parse JSON fields
-        for field in ['opening_data', 'discovery_data', 'presentation_data',
-                     'objection_data', 'closing_data', 'top_strengths', 'top_improvements']:
-            if assessment_dict[field]:
-                assessment_dict[field] = json.loads(assessment_dict[field])
-            else:
-                assessment_dict[field] = None
-
-        return QualityAssessmentResponse(**assessment_dict)
+# Quality scores are now stored as dynamic columns (is_system=1)
+# Use /api/calls endpoint with quality column filters instead
 
 
 # ============================================================================
@@ -1872,9 +1760,10 @@ async def get_columns(current_user: dict = Depends(get_current_user)):
                 COUNT(dcv.id) as analyzed_calls
             FROM dynamic_columns dc
             LEFT JOIN dynamic_column_values dcv ON dc.id = dcv.column_id
+            WHERE dc.user_id = ?
             GROUP BY dc.id
             ORDER BY dc.created_at DESC
-        """)
+        """, (user_id,))
 
         columns = cursor.fetchall()
         result = []
@@ -1882,6 +1771,11 @@ async def get_columns(current_user: dict = Depends(get_current_user)):
         for col in columns:
             col_dict = dict(col)
             analyzed_calls = col_dict.pop('analyzed_calls', 0)
+
+            # DEBUG: Check is_system field
+            if 'score' in col_dict.get('column_name', ''):
+                print(f"🔍 DEBUG Column {col_dict.get('column_name')}: is_system = {col_dict.get('is_system')} (type: {type(col_dict.get('is_system'))})")
+                print(f"   Full col_dict keys: {list(col_dict.keys())}")
 
             # Parse list_options if exists
             if col_dict.get('list_options'):
@@ -1907,11 +1801,18 @@ async def get_columns(current_user: dict = Depends(get_current_user)):
                 if not col_dict.get('list_options') and actual_values:
                     col_dict['list_options'] = actual_values
 
-            result.append(ColumnResponse(
+            column_response = ColumnResponse(
                 **col_dict,
                 analyzed_calls=analyzed_calls,
                 actual_values=actual_values
-            ))
+            )
+
+            # DEBUG: Check what ColumnResponse contains
+            if 'score' in col_dict.get('column_name', ''):
+                print(f"   ColumnResponse.is_system = {column_response.is_system}")
+                print(f"   ColumnResponse.dict() has is_system: {'is_system' in column_response.dict()}")
+
+            result.append(column_response)
 
         return result
 
@@ -2061,12 +1962,12 @@ UZ: Qoniqish darajasi"""
         cursor.execute("""
             INSERT INTO dynamic_columns (
                 column_name, title, description, summary, summary_en, summary_ru, summary_uz,
-                data_type, list_options, is_active, amocrm_field_id, icon, color, user_id
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+                data_type, list_options, number_format, is_active, amocrm_field_id, icon, color, user_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
         """, (
             column_name, column.title, column.description, summary,
             summary_en, summary_ru, summary_uz,
-            column.data_type.value, list_options_json, amocrm_field_id, icon, color, user_id
+            column.data_type.value, list_options_json, column.number_format or 'plain', amocrm_field_id, icon, color, user_id
         ))
 
         column_id = cursor.lastrowid
@@ -2191,6 +2092,30 @@ async def delete_column(
 # ============================================================================
 # TEST WORKFLOW
 # ============================================================================
+
+@app.post("/api/columns/improve-prompt")
+async def improve_prompt(
+    request: dict,
+    current_user: dict = Depends(get_current_user)
+):
+    """
+    Improve user's prompt using AI
+    Request body: { "prompt": "...", "data_type": "..." }
+    """
+    prompt = request.get("prompt", "")
+    data_type = request.get("data_type", "text")
+
+    if not prompt:
+        raise HTTPException(status_code=400, detail="Prompt is required")
+
+    ai_service = get_ai_service()
+    improved_prompt = ai_service.improve_prompt(prompt, data_type)
+
+    return {
+        "original": prompt,
+        "improved": improved_prompt
+    }
+
 
 @app.post("/api/columns/{column_id}/test", response_model=TestResponse)
 async def test_column(
@@ -2667,80 +2592,86 @@ async def run_full_analysis(task_id: str, column_id: int, time_range: str):
 
             ai_service = get_ai_service()
 
-            # ✨ PARALLEL BATCHES: Process ALL batches in parallel!
-            BATCH_SIZE = 20
-            num_batches = (total + BATCH_SIZE - 1) // BATCH_SIZE
+            # ✨ TRUE PARALLEL: Process each call individually in parallel (NO BATCHING!)
+            MAX_CONCURRENT = 200  # Process 200 calls at the same time (NO LIMIT!)
 
-            # Prepare all batches
-            all_batches = []
-            for batch_start in range(0, total, BATCH_SIZE):
-                batch_end = min(batch_start + BATCH_SIZE, total)
-                batch_calls = calls[batch_start:batch_end]
+            print(f"🚀 Starting TRUE parallel processing: {total} calls with max {MAX_CONCURRENT} concurrent...")
 
-                # Prepare batch data
-                batch_data = []
-                for call in batch_calls:
+            # Create semaphore to limit concurrency
+            semaphore = asyncio.Semaphore(MAX_CONCURRENT)
+
+            # Process single call async
+            async def process_single_call_async(call, call_num):
+                """Process a single call asynchronously with semaphore"""
+                async with semaphore:
                     call_dict = dict(call)
-                    batch_data.append({
-                        'call_id': call_dict['id'],
-                        'transcription': call_dict['transcription']
-                    })
+                    call_id = call_dict['id']
 
-                all_batches.append({
-                    'batch_num': batch_start // BATCH_SIZE + 1,
-                    'batch_data': batch_data,
-                    'batch_calls': batch_calls
-                })
+                    try:
+                        # Run synchronous extraction in thread pool
+                        loop = asyncio.get_event_loop()
+                        result = await loop.run_in_executor(
+                            None,
+                            ai_service.extract_dynamic_field,
+                            call_dict['transcription'],
+                            col_dict['description'],
+                            col_dict['data_type'],
+                            list_options
+                        )
 
-            print(f"🚀 Starting parallel processing of {num_batches} batches...")
+                        # Update progress in real-time (every 10 calls)
+                        if call_num % 10 == 0:
+                            print(f"  ✅ Processed {call_num}/{total} calls ({int(call_num/total*100)}%)")
+                            # Update DB progress for real-time frontend updates
+                            with get_db() as progress_conn:
+                                progress_cursor = progress_conn.cursor()
+                                progress_cursor.execute("""
+                                    UPDATE analysis_tasks
+                                    SET processed_items = ?, progress = ?
+                                    WHERE id = ?
+                                """, (call_num, int(call_num/total*100), task_id))
+                                progress_conn.commit()
 
-            # Create async tasks for ALL batches (parallel execution!)
-            async def process_batch_async(batch_info):
-                """Process a single batch asynchronously"""
-                batch_num = batch_info['batch_num']
-                batch_data = batch_info['batch_data']
-                batch_calls = batch_info['batch_calls']
+                        return {
+                            'success': True,
+                            'call_id': call_id,
+                            'result': result
+                        }
 
-                print(f"🔄 Processing batch {batch_num}/{num_batches} ({len(batch_calls)} calls)")
+                    except Exception as e:
+                        print(f"  ⚠️  Call {call_id} failed: {e}")
+                        return {
+                            'success': False,
+                            'call_id': call_id,
+                            'error': str(e)
+                        }
 
-                try:
-                    # Call async batch extraction
-                    batch_results = await ai_service.extract_single_field_batch_async(
-                        batch_data,
-                        col_dict['description'],
-                        col_dict['data_type'],
-                        list_options
-                    )
-                    return {'success': True, 'results': batch_results, 'batch_calls': batch_calls}
+            # Execute ALL calls in parallel with concurrency limit
+            tasks = [process_single_call_async(call, i+1) for i, call in enumerate(calls)]
+            all_results = await asyncio.gather(*tasks)
 
-                except Exception as e:
-                    print(f"⚠️  Batch {batch_num} failed: {e}")
-                    return {'success': False, 'error': str(e), 'batch_calls': batch_calls}
-
-            # Execute ALL batches in PARALLEL using asyncio.gather
-            batch_tasks = [process_batch_async(batch_info) for batch_info in all_batches]
-            all_batch_results = await asyncio.gather(*batch_tasks)
-
-            # Save results sequentially (to avoid database conflicts)
-            for batch_result in all_batch_results:
-                if batch_result['success']:
-                    # Save all results from successful batch
-                    for call_id, result in batch_result['results'].items():
-                        cursor.execute("""
-                            INSERT OR REPLACE INTO dynamic_column_values
-                            (call_id, column_id, value, confidence)
-                            VALUES (?, ?, ?, ?)
-                        """, (
-                            call_id,
-                            column_id,
-                            str(result.get('value')) if result.get('value') is not None else None,
-                            result.get('confidence', 0.0)
-                        ))
-                        processed += 1
+            # Save results to database
+            print(f"💾 Saving {len(all_results)} results to database...")
+            for result_data in all_results:
+                if result_data['success']:
+                    result = result_data['result']
+                    cursor.execute("""
+                        INSERT OR REPLACE INTO dynamic_column_values
+                        (call_id, column_id, value, confidence)
+                        VALUES (?, ?, ?, ?)
+                    """, (
+                        result_data['call_id'],
+                        column_id,
+                        str(result.get('value')) if result.get('value') is not None else None,
+                        result.get('confidence', 0.0)
+                    ))
+                    processed += 1
                 else:
-                    # Fallback: individual processing for failed batch
-                    print(f"⚠️  Falling back to individual processing for failed batch")
-                    for call in batch_result['batch_calls']:
+                    # Try one more time for failed call
+                    call_id = result_data['call_id']
+                    print(f"  🔄 Retrying failed call {call_id}...")
+                    call = next((c for c in calls if dict(c)['id'] == call_id), None)
+                    if call:
                         call_dict = dict(call)
                         try:
                             result = ai_service.extract_dynamic_field(
@@ -2761,21 +2692,21 @@ async def run_full_analysis(task_id: str, column_id: int, time_range: str):
                             ))
                             processed += 1
                         except Exception as fallback_error:
-                            print(f"❌ Failed to process call {call_dict['id']}: {fallback_error}")
+                            print(f"  ❌ Failed to process call {call_dict['id']}: {fallback_error}")
 
-                # Commit after each batch's results
-                conn.commit()
+            # Commit all results
+            conn.commit()
 
-                # Update progress
-                progress = int(processed / total * 100) if total > 0 else 0
-                cursor.execute("""
-                    UPDATE analysis_tasks
-                    SET progress = ?, processed_items = ?
-                    WHERE id = ?
-                """, (progress, processed, task_id))
-                conn.commit()
+            # Final progress update
+            progress = int(processed / total * 100) if total > 0 else 100
+            cursor.execute("""
+                UPDATE analysis_tasks
+                SET progress = ?, processed_items = ?
+                WHERE id = ?
+            """, (progress, processed, task_id))
+            conn.commit()
 
-                print(f"📊 Progress: {processed}/{total} calls ({progress}%)")
+            print(f"📊 Final: {processed}/{total} calls processed ({progress}%)")
 
             # Complete task
             result_data = {

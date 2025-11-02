@@ -28,6 +28,123 @@ def get_db():
     return conn
 
 
+# Quality column definitions (system columns created for each new user)
+QUALITY_COLUMNS = [
+    {
+        "column_name": "total_score",
+        "title": "Total Score",
+        "description": "Overall call quality score out of 100 points",
+        "summary_en": "Total quality assessment score combining all blocks (0-100)",
+        "summary_ru": "Общая оценка качества звонка, включающая все блоки (0-100)",
+        "summary_uz": "Barcha bloklarni o'z ichiga olgan umumiy sifat baholash bali (0-100)",
+        "data_type": "number",
+        "icon": "solar:target-bold",
+        "color": "#10b981"
+    },
+    {
+        "column_name": "opening_score",
+        "title": "Opening",
+        "description": "Opening and contact establishment score (0-10)",
+        "summary_en": "Score for greeting, introduction, and establishing rapport (0-10)",
+        "summary_ru": "Оценка приветствия, представления и установления контакта (0-10)",
+        "summary_uz": "Salomlashish, tanishish va aloqa o'rnatish bali (0-10)",
+        "data_type": "number",
+        "icon": "solar:hand-shake-bold",
+        "color": "#3b82f6"
+    },
+    {
+        "column_name": "discovery_score",
+        "title": "Discovery",
+        "description": "Needs discovery and diagnosis score (0-25)",
+        "summary_en": "Score for asking questions, active listening, and understanding needs (0-25)",
+        "summary_ru": "Оценка задавания вопросов, активного слушания и понимания потребностей (0-25)",
+        "summary_uz": "Savol berish, faol tinglash va ehtiyojlarni tushunish bali (0-25)",
+        "data_type": "number",
+        "icon": "solar:magnifer-bold",
+        "color": "#8b5cf6"
+    },
+    {
+        "column_name": "presentation_score",
+        "title": "Presentation",
+        "description": "Solution presentation and personalization score (0-30)",
+        "summary_en": "Score for presenting solution, personalization, and value demonstration (0-30)",
+        "summary_ru": "Оценка презентации решения, персонализации и демонстрации ценности (0-30)",
+        "summary_uz": "Yechim taqdimoti, shaxsiylashtirish va qiymat namoyishi bali (0-30)",
+        "data_type": "number",
+        "icon": "solar:chart-bold",
+        "color": "#f59e0b"
+    },
+    {
+        "column_name": "objection_score",
+        "title": "Objection Handling",
+        "description": "Objection handling score (0-20)",
+        "summary_en": "Score for identifying, addressing, and resolving objections (0-20)",
+        "summary_ru": "Оценка выявления, обработки и преодоления возражений (0-20)",
+        "summary_uz": "E'tirozlarni aniqlash, hal qilish va bartaraf etish bali (0-20)",
+        "data_type": "number",
+        "icon": "solar:chat-round-dots-bold",
+        "color": "#ef4444"
+    },
+    {
+        "column_name": "closing_score",
+        "title": "Closing",
+        "description": "Closing and next steps score (0-15)",
+        "summary_en": "Score for call-to-action, next steps, and call closing (0-15)",
+        "summary_ru": "Оценка призыва к действию, следующих шагов и закрытия звонка (0-15)",
+        "summary_uz": "Harakatga chaqiriq, keyingi qadamlar va qo'ng'iroqni yakunlash bali (0-15)",
+        "data_type": "number",
+        "icon": "solar:check-circle-bold",
+        "color": "#06b6d4"
+    }
+]
+
+
+def create_quality_columns_for_user(user_id: int, username: str):
+    """Create default quality assessment columns for a new user"""
+    print(f"📊 Creating quality columns for user: {username} (ID: {user_id})")
+
+    with get_db() as conn:
+        cursor = conn.cursor()
+
+        for col in QUALITY_COLUMNS:
+            # Check if column already exists (safety check)
+            cursor.execute("""
+                SELECT id FROM dynamic_columns
+                WHERE column_name = ? AND user_id = ?
+            """, (col["column_name"], user_id))
+
+            if cursor.fetchone():
+                print(f"  ⏭️  {col['column_name']} already exists, skipping...")
+                continue
+
+            # Insert quality column
+            cursor.execute("""
+                INSERT INTO dynamic_columns (
+                    column_name, title, description,
+                    summary, summary_en, summary_ru, summary_uz,
+                    data_type, is_active, is_system,
+                    user_id, icon, color
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?)
+            """, (
+                col["column_name"],
+                col["title"],
+                col["description"],
+                col["summary_en"],  # Default to English
+                col["summary_en"],
+                col["summary_ru"],
+                col["summary_uz"],
+                col["data_type"],
+                user_id,
+                col["icon"],
+                col["color"]
+            ))
+
+            print(f"  ✅ Created {col['column_name']}: {col['title']}")
+
+        conn.commit()
+        print(f"✅ Quality columns created successfully!")
+
+
 def fetch_amocrm_account_info(access_token: str, subdomain: str) -> Dict:
     """
     Fetch account info from AmoCRM API
@@ -166,6 +283,9 @@ def register_user(username: str, password: str, amocrm_token: str) -> Tuple[int,
         conn.commit()
 
         print(f"✅ User registered: {username} (ID: {user_id}, Domain: {account_info['subdomain']})")
+
+    # Create default quality columns for the new user
+    create_quality_columns_for_user(user_id, username)
 
     # Generate JWT AFTER database commit
     jwt_token = generate_jwt(user_id, username)
