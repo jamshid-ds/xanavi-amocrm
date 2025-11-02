@@ -1316,10 +1316,10 @@ JSON format:
         print(f"🔄 [{current_time}] Checking for new calls...")
         print(f"{'='*60}")
 
-        # 1. Retry failed transcriptions first
-        retried = await self.retry_failed_transcriptions()
-        if retried > 0:
-            print(f"✅ Retried and fixed {retried} calls with missing transcriptions")
+        # 1. Retry failed transcriptions first - DISABLED TO PRIORITIZE NEW CALLS
+        # retried = await self.retry_failed_transcriptions()
+        # if retried > 0:
+        #     print(f"✅ Retried and fixed {retried} calls with missing transcriptions")
 
         # 2. Fetch notes (with pagination for high-volume accounts)
         print("📡 Fetching notes from AmoCRM...")
@@ -1574,10 +1574,7 @@ async def run_multi_user_updater():
             await asyncio.sleep(UPDATE_INTERVAL)
 
 
-if __name__ == "__main__":
-    # Standalone run
-    async def main():
-        updater = CallUpdater()
-        await updater.run_forever()
 
-    asyncio.run(main())
+if __name__ == "__main__":
+    # Run multi-user updater
+    asyncio.run(run_multi_user_updater())
