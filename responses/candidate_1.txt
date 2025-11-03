@@ -1,0 +1,22 @@
+Operator (00:10-00:14): Hozir Dongfeng nomer 7 bormi sotib qo'ygan yo'qmi deb.
+Client (00:14-00:22): Hozir Dongfeng 07 modellarimizda sotuvda yo'q. Aelus 57 modeli bor, besh o'rindiqlik gibrid varianti. Krossover bo'ladi.
+Operator (00:23-00:23): Haligi tepasi?
+Client (00:24-00:26): Yo'q, tepaladan ham qolmagan hozir sotuvda.
+Operator (00:28-00:29): Kelmaydimi hali beri?
+Client (00:30-00:34): Yo'q, kelish muddat noma'lum. Hozirda Dongfengni boshqa modellari chiqyapti.
+Operator (00:38-00:39): Bo'ldi, bo'ldi.
+Client (00:40-00:41): Xo'p, mayli, salomat bo'ling.
+{
+  "XANAVI_OPERATOR_MUOMALASI": "5",
+  "XANAVI_SALOMLASHDIMI": "Нет",
+  "XANAVI_NARX": "-",
+  "XANAVI_NARX_TAKLIF": "-1",
+  "XANAVI_BANK_NASIYA_TAKLIF": "Нет",
+  "total_score": "10",
+  "opening_score": "0",
+  "discovery_score": "5",
+  "presentation_score": "5",
+  "objection_score": "0",
+  "closing_score": "0",
+  "XANAVI_BANK_NASIYA_TEST": "Нет"
+}

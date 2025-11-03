@@ -124,6 +124,7 @@
     "columnName": "Ustun identifikatori",
     "dataType": "Ma'lumot turi",
     "analyzedCalls": "Tahlil qilingan qo'ng'iroqlar",
+    "createdAt": "Yaratilgan vaqti",
     "status": "Holat",
     "create": "Aqlli maydon yaratish",
     "creating": "Yaratilmoqda...",
@@ -347,6 +348,10 @@
       "closing_score": {
         "title": "Yakunlash",
         "description": "Yakunlash va keyingi qadamlar bali (0-15)"
+      },
+      "source_type": {
+        "title": "Manba turi",
+        "description": "Aloqa kanali turi"
       }
     }
   }

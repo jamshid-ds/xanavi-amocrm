@@ -1,0 +1,82 @@
+Operator (00:01-00:08): Alo, assalomu alaykum.
+Client (00:03-00:03): Assalomu alaykum.
+Operator (00:04-00:08): Avtosentr avtosalonidan navbatga tushib qo'ygan edim. Qo'ng'iroq qilib bog'lana olmabsiz.
+Client (00:08-00:11): Ha, menga telefon qildi Saidumarmi kim, Saidumar.
+Client (00:12-00:14): Bo'ldi, bo'ldi, men hal qildim, bo'ldi. Farg'onadan.
+Operator (00:14-00:19): Qaysi model haqida ma'lumot olmoqchi edingiz? Balki boshqa avtosalon bilan gaplashgandirsiz.
+Client (00:20-00:23): Yo'q, anaqa, BYD Chazor.
+Operator (00:23-00:33): Mhm. Bizda Bestune, Hongqi, iCar, Jetour, Dongfeng, Glory, VAZ, Jetta modellarmiz bor. 35 xil model, sakkiz-to'qqiz xil brendda.
+Client (00:34-00:35): Hm.
+Client (00:36-00:41): Jetour qanaqa endi? Birinchi to'lov qancha bo'ladi kreditga olsam?
+Operator (00:41-00:48): Xohlasangiz, kreditga minimal 25% bosh to'lov bilan bir yildan besh yil muddatgacha ham chiqarib beramiz. Yoki rassrochka.
+Client (00:48-00:48): Qancha to'lov bo'ladi?
+Operator (00:49-00:52): Qaysi birini hisoblab beray? X90+, 70+, Dashing.
+Client (00:53-00:55): 70+.
+Client (00:56-00:59): Qaysi biri yaxshi bo'lyapti o'zi hozir eng zo'r ketayotgani?
+Operator (01:00-01:10): Endi hozir, masalan, agar oilamizda katta desangiz, yetti o'rindiqli shu X70+, 90+lari yaxshi. Agar besh o'rindiqligi ham bo'laveradi desangiz, Dashinglarimiz bor.
+Client (01:11-01:13): 70+ qanaqa ekan?
+Operator (01:13-01:21): 70+ modelimizni hozir hisoblab beraman sizga. Minimal boshlang'ich to'lovg'ingiz 94 million bo'lyapti, oylik to'lovlaringiz 7 million 200 dan chiqadi.
+Client (01:22-01:23): Dashingchi?
+Operator (01:24-01:26): Jetour Dashing modelimizni?
+Client (01:26-01:26): Ha.
+Operator (01:27-01:32): Bu modelimizni asl narxi 339 million so'm. Hozir men sizga kreditga hisoblab beraman.
+Operator (01:40-01:50): Buniki ham o'sha bosh to'lovg'i 94 million, oylik to'lovlari 7 milliondan chiqyapti. Nu hozir avtosalonimizda bor modellari tan narxi 206 milliondan boshlanyapti.
+Client (01:51-01:51): Nimani?
+Operator (01:52-02:09): Avtomobillarimizda. Dongfeng Aeolus Shine, GS, Mach modellari bor. Agar gabariti kattaroq model qidirayotgan bo'lsangiz, bizda mana Mach modellari bor, 273 million so'mlik. Yoki bo'lmasam Bestune T77 modellari bor, 256 millionlik. Gabariti Equinox modeliga o'xshaydi kattaligi.
+Operator (02:09-02:13): Hamma komfortlari bor. 360 kamera, klimat kontrol, kruiz kontrol.
+Client (02:13-02:13): Necha pul dedingiz buni?
+Operator (02:14-02:15): 256 million so'm.
+Client (02:16-02:19): Narigilari arzonroq ulardan, a?
+Operator (02:19-02:26): Endi u kuzoviga qarab-da. Agar standart kuzovdagi o'rta hajmli krossover bo'ladi desangiz, 219 millionlik modellari ham bor.
+Client (02:27-02:30): Hm. Tushunarli.
+Client (02:31-02:32): Ana u BYDlar ham sizlardanmi?
+Operator (02:33-02:38): Yo'q, BYD bizda emas. BYD alohida kompaniya. Bizniki Avtosentr avtosalon.
+Client (02:38-02:39): Chery yo'q-a sizlarniki?
+Operator (02:40-02:43): Yo'q. Cherydan iCar modellari bor, Chery brendiniki.
+Client (02:44-02:46): iCar u ham krossovermi?
+Operator (02:47-02:49): Ha, ular ham krossover, faqat to'liq elektromobil bo'ladi.
+Client (02:51-02:52): Qayerda o'zi?
+Operator (02:53-02:58): Toshkent shahar, Sergeli oltida joylashgan. Mashina bozorini orqa tarafi, beton yo'l yuzida.
+Client (02:58-03:04): Yo'q, yangi, yangi O'zbekistonniki, Made in Uzbekistan deb chiqayotgani qanaqa u? Sizlarnikimasmi?
+Operator (03:04-03:12): O'sha modellari ham bizniki. Mana mana shu aytayotgan Dongfeng Aeolus Shine, GS, Mach modellarmiz, keyin Bestunelar o'zimizda ishlab chiqariladi.
+Client (03:12-03:14): Sedan bor ekan-a, sedan?
+Operator (03:14-03:21): Ha, sedan. Aynan o'sha BYD Chazor qidirayotgan bo'lsangiz, shu Dongfeng Aeolus Shine modelimiz bor. Tan narxi 206 million so'm.
+Operator (03:22-03:26): Garansiyalari bilan ishlab chiqaruvchi tomonidan. Hech qanaqa muammolari bo'lmaydi.
+Client (03:24-03:24): Qancha?
+Operator (03:27-03:30): Bemalol ranglarini ham, salonni ranglarini ham kelib tanlab olishingiz mumkin.
+Client (03:30-03:32): U gibridmi yo anaqami?
+Operator (03:32-03:41): To'liq, to'liq benzinli bo'ladi. 1.5 atmosferniy motor, 123 ta ot kuchi bor avtomobilimizda. 100 ga to'qqiz sekundda chiqadi tezlanishi.
+Operator (03:42-03:47): 360 kamera, 15.6 dyumdagi o'rtadagi displey tablolari, hamma narsasi bor.
+Operator (03:48-03:54): Dizaynlari o'sha sport ko'rinishda bo'ladi. Salonni rangini ham qora, oq, oranjeviy ranglarni tanlab olishingiz mumkin bo'ladi.
+Client (03:54-03:56): Gabariti Chazorga o'xshaydimi, Chazordaymi gabariti?
+Operator (03:56-04:00): Ha, xuddi shunaqa bo'ladi. BYD Chazorga o'xshaydi gabaritlari.
+Client (04:01-04:02): Tushunarli.
+Client (04:03-04:07): Unga keyin o'zimiz o'zbekchalashtirib olsak bo'ladi-a, metan, propan degan narsalar.
+Operator (04:08-04:12): Bo'ladi, qo'ydirishingiz mumkin. Ha, atmosferniy motor, qo'ydirib olsangiz bo'ladi.
+Client (04:09-04:09): Atmosferniy ekan-u?
+Operator (04:12-04:16): O'zi benzin rasxodlari beshta, oltita rasxod qiladi.
+Client (04:16-04:17): Yo'q, ko'p bo'lmaydi.
+Operator (04:17-04:18): Zo'r ekan-u.
+Client (04:19-04:22): To'rtta, beshta, oltitagacha rasxod qiladi. O'shani, o'shani Xudo xohlasa borib ko'raman.
+Operator (04:23-04:26): Bo'ldi, xo'p bo'ladi. Shanba-yakshanba kunlari ham ishlaymiz. Qaysi kunlari qulay sizga?
+Client (04:27-04:29): O'sha shanba-yakshanba kunlarida.
+Operator (04:29-04:32): Adresimizni bilasiz-a?
+Client (04:33-04:35): Topib olaman. Iloji bo'lsa...
+Operator (04:35-04:39): Bo'ldi, agar shu raqamingizda telegram bo'lsa, men lokatsiya ham tashlab beraman sizga.
+Client (04:40-04:40): Xo'p, rahmat.
+Operator (04:41-04:42): Xo'p, salomat bo'ling.
+Client (04:42-04:42): Xo'p.
+{
+  "XANAVI_OPERATOR_MUOMALASI": 9,
+  "XANAVI_SALOMLASHDIMI": "Да",
+  "XANAVI_NARX": 206000000,
+  "XANAVI_NARX_TAKLIF": "1",
+  "XANAVI_BANK_NASIYA_TAKLIF": "Да",
+  "total_score": 78,
+  "opening_score": 8,
+  "discovery_score": 18,
+  "presentation_score": 25,
+  "objection_score": 15,
+  "closing_score": 12,
+  "XANAVI_BANK_NASIYA_TEST": "Да"
+}

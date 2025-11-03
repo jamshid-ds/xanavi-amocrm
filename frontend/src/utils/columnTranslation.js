@@ -10,7 +10,8 @@ const QUALITY_COLUMNS = [
   'discovery_score',
   'presentation_score',
   'objection_score',
-  'closing_score'
+  'closing_score',
+  'source_type'
 ];
 
 /**

@@ -1,0 +1,49 @@
+Operator (00:09-00:12): Labbay eshitaman. Mashina bo'yicha telefon qilyapsiz-a?
+Client (00:12-00:14): Mashina bo'yicha telefon qilyapman, Instagramdan ko'rib.
+Operator (00:14-00:16): Xo'p, qanaqa mashina ko'rdingiz?
+Client (00:16-00:22): Depal 280 necha edi?
+Operator (00:22-00:23): Depal?
+Client (00:24-00:28): Depal Depal 07mi?
+Operator (00:29-00:33): S07, 285 Max. Xo'p, ismingizni bilsam bo'ladimi?
+Client (00:34-00:41): Shu bo'yicha ma'lumot olib... Shuni narxlari bo'yicha telefon qilyapti edik, iloji bo'lsa.
+Operator (00:42-00:45): Bo'ldi, bo'ldi. Ismingizni bilsam bo'ladimi? Meni ismim Shahnoza.
+Client (00:46-00:47): Meni ismim Ibrohim.
+Operator (00:48-00:50): Ibrohim aka, qaysi shahar yoki viloyatdansiz?
+Client (00:51-00:52): Andijondan, Asakadan.
+Operator (00:53-01:12): Andijondan, juda ham yaxshi. Lekin yaxshi mashina tanlabsiz. Depallarni ichida eng zo'r mashina desa ham bo'ladi. 285 Max bu eng full pozitsiyasida. Bir yarim atmosferniy bo'ladi, plyus elektromotori bor. Bular zadniy bo'ladi-da. 218 tadan ko'proqmi ot kuchi bo'ladi. Lidarlari ham bor.
+Client (01:12-01:16): Yo'q, ularni ma'lumotlarini bildik, narxlari bo'yicha qiziqib telefon qilyapti edik.
+Operator (01:17-01:23): Bo'pti, narxlarini avtokredit yoki naqdga olsangiz bo'ladi. Hozir narxlari ham tushib qolgan ancha. Hozir aytaman narxini.
+Client (01:25-01:37): Biz unaqa unaqa yo'l ustida edik, xullas, rassrochka bo'ladimi? Yarmini bersa, hozir, yarimini rassrochka, naqd bersa, yarimini rassrochka qilsa ham bo'ladimi? Misol uchun,
+Operator (01:37-01:39): Yo'q, lekin bo'lmaydi.
+Client (01:40-01:44): Hozir Instagram... Avtokredit qilinadimi?
+Operator (01:45-01:46): Hm.
+Client (01:46-01:51): Bo'lmasam hisoblab beringchi, 10 000 bersak, qolganini 30 oyga qanchadan tushar ekan?
+Operator (01:52-01:53): 30 oyga?
+Client (01:54-01:58): 10 000 dan, 10 000 boshlanishiga, qolganini 30 oyga.
+Operator (01:58-02:02): O'zi tan narxi buni 353 yarim million.
+Client (02:02-02:08): Aha. Hozir qolgani necha foizdan avtokredit bo'ladi?
+Operator (02:09-02:19): O'zi bizda 27%. Lekin hozir men sizga 20... tak... 36. Qarang, o'zi ko'p chiqib ketar ekanda, 60 oyga hisoblasam.
+Client (02:21-02:24): Agar naqd oladigan bo'lsak, 350 million bo'lar ekan-da bir safar.
+Operator (02:25-02:36): Baribir foiz bo'ladi-yu, shunga yillik foiz 27% bo'lgandan keyin, o'zi boshlang'ich 10 000 bo'lyapti-da, 106 million. Shunda besh yilga 8 milliondan chiqib qolyapti.
+Client (02:37-02:38): Ha.
+Operator (02:38-02:42): Agar tanish bankingiz bo'lsa, bir qidirib ko'ring, foizi kamroq bo'lsa.
+Client (02:42-02:46): Ha, agar biz tanish bank bo'lsa, shunda 300 qancha dedingiz?
+Operator (02:47-02:49): 353 million 400 000.
+Client (02:49-02:52): Bo'ldi, rahmat katta sizlarga.
+Operator (02:53-02:54): Xo'p, salomat bo'ling.
+Client (02:54-02:55): Xo'p, rahmat.
+Operator (02:55-02:56): Xo'p.
+{
+  "XANAVI_OPERATOR_MUOMALASI": "8",
+  "XANAVI_SALOMLASHDIMI": "Да",
+  "XANAVI_NARX": "353400000",
+  "XANAVI_NARX_TAKLIF": "0",
+  "XANAVI_BANK_NASIYA_TAKLIF": "Да",
+  "total_score": "55",
+  "opening_score": "8",
+  "discovery_score": "10",
+  "presentation_score": "15",
+  "objection_score": "12",
+  "closing_score": "10",
+  "XANAVI_BANK_NASIYA_TEST": "Да"
+}

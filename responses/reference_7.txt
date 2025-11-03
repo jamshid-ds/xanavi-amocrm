@@ -1,0 +1,35 @@
+Оператор (00:02-00:03): Alo, assalomu alaykum.
+Клиент (00:03-00:05): Alo. Vaalaykum assalom.
+Оператор (00:05-00:10): Salomatmisiz? Avtosalon nomeriga chiqyapsiz. Ulug'bek aka, avtosentrdan Sergili oltidagi.
+Клиент (00:12-00:13): Qaysi?
+Оператор (00:14-00:20): Ulug'bek aka, Facebookda raqam qoldirgan ekansiz, Aito M27 mashinamizga qiziqish bildirib. Savollaringiz bormidi?
+Клиент (00:22-00:24): Elektromobilmi?
+Оператор (00:24-00:25): Ha, elektromobil.
+Клиент (00:28-00:33): Ha, ha, ha. Ko'rgandim. Narxi qancha bo'ladi?
+Оператор (00:34-00:45): Xo'p, 384 million bo'ladi. Agar xohlasangiz, 25%ni to'lab, besh yil muddatgacha avtokreditga ham qilib berishadi. 100% to'lov uchun narxidan o'tib berishadi.
+Клиент (00:49-01:00): Yo'q. Nima, kreditga olmayman men. Menga u yerda foizsiz rassrochka deyilgan.
+Оператор (01:01-01:09): Ha, ha, ha. Bo'ldi, Ulug'bek aka, qarang, 50%ini to'laysiz, agar foizsizga ko'rgan bo'lsangiz. 50%ini to'lasangiz, qolgan...
+Клиент (01:09-01:14): U yerda ko'rganim, 50% to'laysiz degan joyi yo'q-da.
+Оператор (01:16-01:19): O'zini narxini, ha, o'zini narxini bo'lib...
+Клиент (01:21-01:25): Ha, o'zini narxini bo'lib to'lash masalasini ko'ryapman.
+Оператор (01:26-01:45): O'zini narxini bo'lib to'lash deyilgan, faqat unda bosh to'lovsiz emas-da, oylik to'lovlaringizga foiz, penya qo'shilmaydi degan ma'noda aytilgan. O'zini tannarxi, misol uchun, 384 million bo'ladigan bo'lsa, unga oshiqcha summa qo'shilmagan holda bo'lib to'laysiz deyilgan. Lekin boshlang'ich 50% to'lovingiz bo'ladi.
+Клиент (01:46-01:48): Foiz qo'shib berilmaydi degan ma'noda aytilgan.
+Оператор (01:48-02:03): O'zini narxini bo'lib to'laysiz degani, oyma-oy shu summani bo'lib to'laysiz degani emas-da. 50%ini bosh to'lov, qolgan 50%ini to'laysiz. Unda foiz qo'shilmaydi degan ma'noda aytilgan, Ulug'bek aka.
+Клиент (02:04-02:13): Ma'no... Endi bitta narsada, sizlarni aqllash... ma'noga nima qilasiz bu yerda? Aytilgan gapga javob berishingiz kerak-ku.
+Оператор (02:14-02:17): Yo'q, u yerda boshlang'ich to'lovsiz ham deyilmagan-ku, Ulug'bek aka.
+Клиент (02:18-02:21): Yo'q, Ulug'bek aka, to'g'ri, boshlang'ich to'lovsiz ham deyilmagan-ku lekin.
+Клиент (02:22-02:25): Boshlang'ich to'lov, to'lov bor deyilmagan-ku.
+Клиент (02:26-02:31): O'zini narxini bo'lib-bo'lib to'laysiz deyilgan. Men sizga tuhmat qilib nima qilaman?
+Оператор (02:31-02:35): Yo'q, tuhmat qilyapsiz demayapman, Ulug'bek aka. O'zini narxini...
+{
+  "XANAVI_OPERATOR_MUOMALASI": "3.0",
+  "XANAVI_SALOMLASHDIMI": "Да",
+  "XANAVI_NARX": "384000000.0",
+  "XANAVI_BANK_NASIYA_TAKLIF": "-",
+  "total_score": 22,
+  "opening_score": 10,
+  "discovery_score": 2,
+  "presentation_score": 7,
+  "objection_score": 3,
+  "closing_score": 0
+}

@@ -1,0 +1,30 @@
+Operator (00:10-00:13): Yaxshimisiz, salomatmisiz? Avtocenter avtosalonidan telefon qilyotudim aka.
+Client (00:13-00:15): Aha.
+Operator (00:18-00:23): Xullas aka, iCar EQ3 mashinamizga qiziqish bildirgan ekansiz, Facebook orqali.
+Client (00:24-00:24): Aha.
+Operator (00:27-00:33): Xo'p, bu mashinani...
+Client (00:28-00:33): Narxini bilmoqchi edim, necha pul, boshlang'ich to'lov qancha i obshiy summa qancha?
+Operator (00:34-00:47): Agar naqdga, kreditga olganingizda, 100%lik to'lov bo'lsa, birinchi, birinchi pozitsiyasi, faqat oldi tortadigani 340 million bo'ladi. Polniy privodligi, full pozitsiyasi 383 million bo'ladi aka.
+Client (00:49-00:55): Yana ham, yana ham narxi tushadi. Yo'q, menga aniqa rassrochka, rassrochkaga beryotgan ekansizlar-ku, ikki yilga, o'zini narxiga.
+Operator (00:56-01:05): Aha. O'zini eski narxida bo'ladi-da aka. Faqat bu narxlar endi o'zgarib turibdi-ku, nasiya savdodagi narxi o'zgargani yo'q.
+Client (01:07-01:11): Yo'q, nasiya savdo emas, menga o'zini narxiga deyishdi.
+Operator (01:13-01:16): Yo'q, bizlarda lekin nasiya...
+Client (01:16-01:17): Bosh to'lov qancha?
+Operator (01:18-01:22): Bosh to'lov 40 yoki 50% to'lab olib chiqib ketsangiz bo'ladi, ikki yilgacha.
+Client (01:23-01:26): Ha, bo'ldi, bo'ldi. Uncha pulim yo'q lekin, aka.
+Operator (01:27-01:29): Xo'p, xo'p aka, salomat bo'ling, charchamang, xo'p.
+Client (01:31-01:32): Xo'p, sog' bo'ling.
+{
+  "XANAVI_OPERATOR_MUOMALASI": "8",
+  "XANAVI_SALOMLASHDIMI": "Да",
+  "XANAVI_NARX": "340000000",
+  "XANAVI_NARX_TAKLIF": "0",
+  "XANAVI_BANK_NASIYA_TAKLIF": "Да",
+  "total_score": "40",
+  "opening_score": "7",
+  "discovery_score": "0",
+  "presentation_score": "10",
+  "objection_score": "10",
+  "closing_score": "13",
+  "XANAVI_BANK_NASIYA_TEST": "Да"
+}

@@ -5,29 +5,11 @@ import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import { useTranslation } from 'react-i18next';
 import deleteIcon from '@/assets/images/delete.png';
 import { getColumnTitle, getColumnDescription } from '@/utils/columnTranslation';
-import { format } from 'date-fns';
-import { enUS, ru, uz } from 'date-fns/locale';
 
 const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreateButton = false }) => {
   const { t, i18n } = useTranslation();
   const [columns, setColumns] = useState([]);
   const [loading, setLoading] = useState(true);
-
-  // Format date based on current language
-  const formatDate = (dateString) => {
-    if (!dateString) return '-';
-
-    const localeMap = {
-      'en': enUS,
-      'ru': ru,
-      'uz': uz
-    };
-
-    const currentLocale = localeMap[i18n.language] || enUS;
-    const date = new Date(dateString);
-
-    return format(date, 'PPp', { locale: currentLocale });
-  };
 
   const fetchColumns = async () => {
     try {
@@ -174,7 +156,7 @@ const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreat
                       <span style={{ fontSize: '130%', fontWeight: '600' }}>{column.analyzed_calls}</span>
                     </td>
                     <td>
-                      <small className="text-muted">{formatDate(column.created_at)}</small>
+                      <small className="text-muted">{new Date(column.created_at).toLocaleString()}</small>
                     </td>
                     <td>
                       <Badge bg={column.is_active ? 'success' : 'secondary'}>

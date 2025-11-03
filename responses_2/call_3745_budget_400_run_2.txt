@@ -1,0 +1,52 @@
+Operator (00:00-00:01): Alo.
+Client (00:02-00:03): Assalomu alaykum.
+Operator (00:05-00:06): Alo.
+Client (00:06-00:07): Assalomu alaykum.
+Operator (00:08-00:09): Vaalaykum assalom.
+Client (00:10-00:11): Jamol aka, yaxshimisiz?
+Operator (00:12-00:13): Rahmat, siz yaxshimisiz?
+Client (00:13-00:16): Rahmat. Men Avtocentr avtosalonidan telefon qilyotudim.
+Operator (00:17-00:18): Qayerdan dedingiz?
+Client (00:19-00:24): Avtocentr avtosalonidan. Bestune B70 avtomobiliga qiziqish bildirgan ekansiz-ku.
+Operator (00:25-00:29): Ha, bosh to'lovi necha pul ekan endi? Anaqa 20-30% bilan olsa bo'ladimi?
+Client (00:30-00:33): Aha, 25% 77 million 200 bo'ladi.
+Operator (00:34-00:36): Keyin oyma-oy hisoblaganda, keyin hisoblab berasizmi?
+Client (00:37-00:39): Qog'ozdami? Hozir hisoblab beraman.
+Operator (00:42-00:43): O'zi mashinani ko'rdingizmi?
+Client (00:44-00:46): Ha, ko'rdim, o'shanga ko'rib aytyotudim.
+Operator (00:51-00:55): Xo'p. 6200 bo'lyapti-da. Shu atrofida.
+Client (00:56-01:02): Yetmasa ekan-a? Nexia 3 uchun borib so'ratib edim, anaqa 3-4 million atrofida ketyotudim-da.
+Operator (01:03-01:06): 3-4 millionmi? Narx navosiga qarab aytayotudim.
+Client (01:06-01:08): U narxdan arzonroq variant yo'qmi?
+Operator (01:09-01:10): Nimasi?
+Client (01:11-01:13): Undan arzon variant yo'qmi?
+Operator (01:13-01:21): Bundan arzoni bor. Dongfeng Aeolus Shine bor. Uni narxi 206 million 700 ming so'm.
+Client (01:22-01:24): Bosh to'lovi necha pul bo'lyapti?
+Operator (01:25-01:25): Hozir uni ham...
+Client (01:25-01:26): Oyma-oy necha puldan?
+Operator (01:41-01:43): Xo'p, 5000 bo'lyotgan ekan. 5000lar atrofida.
+Client (01:44-01:44): 5000?
+Operator (01:45-01:45): Hm.
+Client (01:46-01:48): 3-4 millionlik, bittadigan yo'q-a?
+Operator (01:49-01:52): Xo'p, keyin 4 million 700 dan chiqar ekan oylik to'lovlaringiz.
+Client (01:54-01:57): Yo'q, o'sha 5 milliondan kam, 3-4 millionga bitadigan yo'qmi? Eng arzoni 5000mi?
+Operator (01:58-01:59): Ha, eng arzoni 5000.
+Client (02:00-02:04): Bosh to'lov yetmaydi ekan unda. Keyin...
+Operator (02:05-02:07): Yana bir marta o'ylab ko'rib, telefon qilardim-a?
+Client (02:07-02:08): Xo'p, xo'p.
+Operator (02:08-02:10): Mayli. Rahmat, sog' bo'ling, charchamang.
+Client (02:10-02:11): Xo'p, sog' bo'ling, charchamang.
+Operator (02:12-02:13): Xo'p, sog' bo'ling, charchamang.
+
+{
+  "XANAVI_SALOMLASHDIMI": "Да",
+  "XANAVI_NARX": 206700000,
+  "XANAVI_BANK_NASIYA_TAKLIF": "Да",
+  "BRAND_MODEL": "Bestune B70, Dongfeng Aeolus Shine",
+  "MONTHLY_PAYMENT": 6200000,
+  "VISIT_TIME": "yana bir marta o'ylab ko'rib, telefon qilardim",
+  "INITIAL_PAYMENT_PERCENT": 25,
+  "CREDIT_TERM_YEARS": "5",
+  "VEHICLE_TYPE": "-",
+  "TEST_DRIVE_OFFERED": "Нет"
+}

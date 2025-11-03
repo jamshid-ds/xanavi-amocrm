@@ -1,0 +1,30 @@
+Client (00:01-00:01): Alo.
+Operator (00:02-00:03): Alo, assalomu alaykum.
+Client (00:04-00:04): Vaalaykum assalom.
+Operator (00:05-00:08): Avtocentr avtosalonidan qo'ng'iroq qilyapman, Alisher aka, yaxshimisiz?
+Client (00:09-00:11): Rahmat, o'zingiz yaxshimisiz, salomatmisiz?
+Operator (00:11-00:15): Rahmat, rahmat. Besh yuz o'ttiz i yetmish bo'yicha so'ragan edingiz, Alisher aka. Nima bo'ldi, o'ylab ko'rdingizmi?
+Client (00:16-00:19): Besh yuz o'ttiz B yetmish haqida?
+Operator (00:19-00:22): Mhm, avtosalonga kelib ko'ra olmadingizmi yoki?
+Client (00:23-00:30): Yo'q, men Buxoroda edim. Buxorodan kelib ko'rib olmoqchi bo'ldim. Besh yuz o'ttiz B yo'q dedi, yetmish.
+Operator (00:30-00:30): Mhm.
+Client (00:31-00:32): Undan keyin men mashina oldim, opajon.
+Operator (00:33-00:36): Ha, faqat Buxoroga bordingizmi, Toshkentga kelmadingizmi, Alisher aka?
+Client (00:37-00:39): Yo'q, yo'q, Toshkentga emas, Buxorodan oluvdim-da.
+Client (00:41-00:41): Mhm, mhm.
+Operator (00:42-00:44): Bo'ldi, bo'ldi, xo'p. Salomat bo'ling, Alisher aka, rahmat.
+Client (00:44-00:45): Xo'p, opajon, mayli, xo'p.
+Operator (00:45-00:46): Xo'p bo'ling, rahmat.
+
+{
+  "XANAVI_SALOMLASHDIMI": "Да",
+  "XANAVI_NARX": "-",
+  "XANAVI_BANK_NASIYA_TAKLIF": "Нет",
+  "BRAND_MODEL": "Besh yuz o'ttiz i yetmish",
+  "MONTHLY_PAYMENT": "-",
+  "VISIT_TIME": "Buxorodan kelib ko'rib olmoqchi bo'ldim",
+  "INITIAL_PAYMENT_PERCENT": "-",
+  "CREDIT_TERM_YEARS": "-",
+  "VEHICLE_TYPE": "-",
+  "TEST_DRIVE_OFFERED": "Нет"
+}

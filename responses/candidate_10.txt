@@ -1,0 +1,27 @@
+Operator (00:02-00:09): Alo, assalomu alaykum. Yaxshimisiz? Qudratilla aka, Avtosentr avtosalonidan aloqaga chiqyotgan edim.
+Client (00:12-00:12): Qayerdan?
+Operator (00:13-00:16): Avtosentr avtosalon. Mashinalar bo'yicha.
+Operator (00:17-00:23): Ma'lumot olgandingiz, avtosalonimizga keldingizmi? Men juda yaxshi qarashdim, xabar olib qo'yayotgan edim.
+Operator (00:26-00:29): Sergilidagi Avtosentr avtosalon, betonkadagi.
+Client (00:29-00:30): Ha, ha, ha.
+Operator (00:31-00:33): Kelib ketdingizmi? Men juda yaxshi qarashdimi?
+Client (00:34-00:37): Yo'q, yo'q, u salonimiz o'zgarib qoldi-da.
+Operator (00:38-00:39): Bestune B70 bo'yicha.
+Client (00:40-00:45): Ha, ha, hali rejamiz o'zgarib qoladi, opa.
+Operator (00:46-00:50): Ha, ha. Mayli bo'lmasam, sog' bo'ling, xabar olib telefon qilyotgan edim.
+Client (00:51-00:52): Rahmat. Salomat bo'ling.
+Operator (00:52-00:53): Sog' bo'ling, xo'p.
+{
+  "XANAVI_OPERATOR_MUOMALASI": 9,
+  "XANAVI_SALOMLASHDIMI": "Да",
+  "XANAVI_NARX": "-",
+  "XANAVI_NARX_TAKLIF": "-1",
+  "XANAVI_BANK_NASIYA_TAKLIF": "Нет",
+  "total_score": 30,
+  "opening_score": 8,
+  "discovery_score": 0,
+  "presentation_score": 0,
+  "objection_score": 10,
+  "closing_score": 12,
+  "XANAVI_BANK_NASIYA_TEST": "Нет"
+}

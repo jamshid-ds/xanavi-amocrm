@@ -1,0 +1,51 @@
+Operator (00:03-00:04): Assalomu alaykum.
+Client (00:05-00:06): Alo?
+Operator (00:06-00:07): Assalomu alaykum.
+Client (00:08-00:09): Vaalaykum assalom.
+Operator (00:10-00:11): Jamol aka, yaxshimisiz?
+Client (00:12-00:13): Rahmat, siz yaxshimisiz?
+Operator (00:14-00:16): Rahmat. Men Avtocentr avtosalonidan telefon qilyap turdim.
+Client (00:17-00:18): Qayerdan dedingiz?
+Operator (00:19-00:24): Avtocentr avtosalonidan. Bestune B70 avtomobiliga qiziqish bildirgan ekansiz-ku.
+Client (00:25-00:29): Ha, bosh to'lovi necha pul ekan endi? Anaqa 20-30% bilan olsa bo'ladimi?
+Operator (00:30-00:33): Aha, 25% 77 million 200 bo'ladi.
+Client (00:34-00:36): Kelganingizda yana... Ovoz hisoblaganda keyin hisoblab berasizmi?
+Operator (00:37-00:39): Qog'ozdami? Hozir hisoblab beraman.
+Operator (00:42-00:43): O'zi mashinani ko'rdingizmi?
+Client (00:44-00:46): Ha, ko'rdim, o'shanga ko'rib aytyapman.
+Operator (00:51-00:55): Xo'p. 6200 bo'lyapti-da. Shu atrofida.
+Client (00:56-01:02): Yetmas ekan-da. Nexia 3 uchun borib so'rab turib, u ham bir 160, 3-4 million atrofida ketyapti-da.
+Operator (01:03-01:03): 3-4 millionmi?
+Client (01:04-01:08): Ha, to'g'ri, shunaqa ketyapti. Narx navosini qiziqib ko'rayotgan edim. Bundan arzonroq varianti yo'qmi?
+Operator (01:09-01:10): Nimasi?
+Client (01:11-01:13): Bundan arzon varianti yo'qmi?
+Operator (01:13-01:20): Bundan arzoni bor. Dongfeng Aeolus Shine bor. Uni narxi 206 million 700 ming so'm.
+Client (01:22-01:24): Bosh to'lovi necha pul bo'lyapti?
+Operator (01:25-01:25): Hozir uni ham...
+Client (01:25-01:26): Keyin oyma-oy necha puldan?
+Operator (01:41-01:44): Xo'p, 5000 bo'layotgan ekan. 5 million atrofida.
+Client (01:44-01:45): 5 million?
+Operator (01:45-01:45): Hm.
+Client (01:46-01:48): 3-4 millionlik bitadigan yo'q-a?
+Operator (01:49-01:52): Xo'p, keyin 4 million 700 dan chiqar ekan oylik to'lovlaringiz.
+Client (01:54-01:57): Yo'q, shu 5 milliondan kam, 3-4 millionlik bitadigani yo'qmi? Eng arzoni 5 millionmi?
+Operator (01:58-01:59): Ha, eng arzoni 5 million.
+Client (02:01-02:07): Boshqa to'lov yetmaydi-da, keyin... Yana bir marta so'rab turib telefon qilardim-a?
+Operator (02:07-02:08): Xo'p, xo'p.
+Client (02:09-02:10): Mayli, rahmat, sog' bo'ling, charchamang.
+Operator (02:10-02:11): Sog' bo'ling, aka.
+Client (02:11-02:12): Xo'p, sog' bo'ling, charchamang.
+{
+  "XANAVI_OPERATOR_MUOMALASI": 5,
+  "XANAVI_SALOMLASHDIMI": "Да",
+  "XANAVI_NARX": 206700000,
+  "XANAVI_NARX_TAKLIF": "0",
+  "XANAVI_BANK_NASIYA_TAKLIF": "Да",
+  "total_score": 41,
+  "opening_score": 7,
+  "discovery_score": 11,
+  "presentation_score": 11,
+  "objection_score": 12,
+  "closing_score": 0,
+  "XANAVI_BANK_NASIYA_TEST": "Да"
+}

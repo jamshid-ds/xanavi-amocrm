@@ -1,0 +1,27 @@
+Client (00:01-00:02): Allo?
+Operator (00:02-00:08): Allo, assalomu alaykum. Assalomu alaykum. Avtosentr avtosalondan qo'ng'iroq qilyapman. Jamoliddin aka, yaxshimisiz?
+Client (00:08-00:09): Hm, rahmat, rahmat.
+Operator (00:10-00:14): 4290+ bo'yicha ma'lumot olgan edingiz. Avtosalonga kelib ketaman degan edingiz, Jamoliddin aka, keldingizmi?
+Client (00:15-00:18): Ha, vaqt bo'lmayapti-yu, vaqt bo'lmayapti-yu, hozir ish, ish...
+Operator (00:19-00:21): ...o'zingiz. Nima bo'ldi? Qachon kelasiz endi?
+Client (00:21-00:25): Ish, ish. Bilmasam, hozir ko'ch-ko'ch, ko'ch-ko'ch.
+Operator (00:26-00:28): Shu hafta kela olasizmi?
+Client (00:28-00:29): Xudo xohlasa.
+Operator (00:30-00:33): Bo'ldi, shu hafta kelib keting bo'lmasam, Jamoliddin aka.
+Client (00:33-00:33): Xo'p.
+Operator (00:33-00:35): Xo'p. Rahmat, yaxshi kelib oling.
+Client (00:35-00:36): Xo'p, xo'p, xo'p, xo'p.
+{
+  "XANAVI_OPERATOR_MUOMALASI": 9,
+  "XANAVI_SALOMLASHDIMI": "Да",
+  "XANAVI_NARX": "-",
+  "XANAVI_NARX_TAKLIF": "-1",
+  "XANAVI_BANK_NASIYA_TAKLIF": "Нет",
+  "total_score": 24,
+  "opening_score": 7,
+  "discovery_score": 3,
+  "presentation_score": 0,
+  "objection_score": 5,
+  "closing_score": 9,
+  "XANAVI_BANK_NASIYA_TEST": "Нет"
+}

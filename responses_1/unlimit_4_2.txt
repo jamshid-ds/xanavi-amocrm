@@ -1,0 +1,31 @@
+Operator (00:05-00:11): Avto centr avtosalonidan qo'ng'iroq qilyapman. Xitoy nomarkalariga qiziqish bildirib qo'ng'iroq qilganmidingiz, bog'lanolmayapsiz?
+Client (00:13-00:14): Yo'q, qo'ng'iroq qilganman.
+Operator (00:15-00:15): Kechirasiz, tushunolmadim.
+Client (00:15-00:22): Bitta nomerizdan qo'ng'iroq bo'ldi. O'zi qiladi, aytaman hozir borib.
+Operator (00:22-00:23): Bo'ldi, bo'ldi. Sizga bog'lanishadi.
+Client (00:23-00:23): Xo'p bo'ladi.
+Operator (00:24-00:24): Rahmat.
+Client (00:25-00:26): Xo'p.
+{
+  "TASK 1": {
+    "XANAVI_OPERATOR_MUOMALASI": 6,
+    "XANAVI_SALOMLASHDIMI": "Нет",
+    "XANAVI_NARX": "-",
+    "XANAVI_NARX_TAKLIF": "-1",
+    "XANAVI_BANK_NASIYA_TAKLIF": "Нет",
+    "total_score": 16,
+    "opening_score": 2,
+    "discovery_score": 3,
+    "presentation_score": 0,
+    "objection_score": 5,
+    "closing_score": 6,
+    "XANAVI_BANK_NASIYA_TEST": "Нет"
+  },
+  "TASK 2": {
+    "OPENING": 2,
+    "DISCOVERY": 3,
+    "PRESENTATION": 0,
+    "OBJECTIONS": 5,
+    "CLOSING": 6
+  }
+}

@@ -1,0 +1,40 @@
+Operator (00:02-00:03): Alo, assalomu alaykum.
+Client (00:03-00:05): Va alaykum.
+Operator (00:05-00:09): Diyor aka, yaxshimisiz, salomatmisiz? Avtosentrdan telefon qilyapman.
+Client (00:09-00:10): Yaxshi, rahmat aka.
+Operator (00:12-00:18): Betyun B70 mashinamizga qiziqish bildirgan ekansiz aka, Facebook orqali. Zayavka qoldirgan ekansiz.
+Client (00:18-00:20): Ha, qancha bo'lyapti?
+Operator (00:20-00:36): Uni aka, ikki xil komplektatsiyasi bo'ladi. Bir yarim turbo, ikki turboligi. O'zimizda ishlab chiqariladi. Bir yarim turboni narxi 256 million, ikki turboniki 293 million bo'ladi. Naqdga, kreditga olsangiz bo'ladi aka.
+Client (00:36-00:38): Rastrochkaga-chi? Rastrochka bormi?
+Operator (00:38-00:42): Hozircha rastrochkalarimiz yo'q aka, bu modelimizga. Rastrochka...
+Client (00:42-00:44): Kredit necha foiz?
+Operator (00:45-00:56): Kredit, biz Trastbank bilan ishlaymiz. Trastbank 27-26% beradi. Agar o'zingizda tanish bankingiz bo'lsa, foizi pastroq, ular bilan ham dogovor beramiz, to'lov qilib olib chiqib ketsangiz bo'ladi, boshqa bank bilan ham.
+Client (00:56-00:58): Unaqa ham bo'ladimi?
+Operator (00:58-01:02): Shunaqa aka. Boshqa bank bilan ham to'lov qilsangiz bo'ladi.
+Client (01:02-01:04): Nalichi bor-a?
+Operator (01:04-01:17): Yo'q, hozir beshinchi noyabrda keladi aka. Shartnomalar ochilgan, shartnoma berish boshlangan. Mashina agar ko'rgan bo'lsangiz, yangi model hali, o'zimizda ishlab chiqarilyapti. Xudo xohlasa, birinchi partiyasi keladi. Beshinchi noyabrda.
+Client (01:17-01:21): Ko'rganman, videosini ko'rmadim lekin.
+Operator (01:21-01:26): Yangisi restyling, faqat oldi oblitsovka, kuzov o'zgargan bo'ladi aka, ozgina.
+Client (01:29-01:35): Mayli unda bir maslahat qilib ko'ray, keyin telefon qilaman, zayavka qoldirmayman.
+Operator (01:35-01:37): Ha, xo'p bo'ladi aka. Kutamiz unda.
+Client (01:37-01:38): Bo'ldi.
+Operator (01:38-01:39): Xo'p, salomat bo'ling.
+Client (01:39-01:41): Avtosalon qayerda?
+Operator (01:41-01:47): Avtosalonimiz Sergeli olti a, mashina bozori orqa tarafi, betonka yo'l yuzida. Ikkinchi bekat tomonda aka.
+Client (01:47-01:50): Bo'ldi, bo'ldi, hozir rahmat, charchamang.
+Operator (01:50-01:52): Xo'p aka, rahmat, salomat bo'ling, charchamang.
+Client (01:52-01:54): Xo'p, sog' bo'ling.
+{
+  "XANAVI_OPERATOR_MUOMALASI": 9,
+  "XANAVI_SALOMLASHDIMI": "Да",
+  "XANAVI_NARX": 256000000,
+  "XANAVI_NARX_TAKLIF": "1",
+  "XANAVI_BANK_NASIYA_TAKLIF": "Да",
+  "total_score": 33,
+  "opening_score": 7,
+  "discovery_score": 4,
+  "presentation_score": 10,
+  "objection_score": 10,
+  "closing_score": 2,
+  "XANAVI_BANK_NASIYA_TEST": "Нет"
+}

@@ -124,6 +124,7 @@
     "columnName": "Column Name",
     "dataType": "Data Type",
     "analyzedCalls": "Analyzed Calls",
+    "createdAt": "Created At",
     "status": "Status",
     "create": "Create Smart Field",
     "creating": "Creating...",
@@ -347,6 +348,10 @@
       "closing_score": {
         "title": "Closing",
         "description": "Closing and next steps score (0-15)"
+      },
+      "source_type": {
+        "title": "Source Type",
+        "description": "Type of communication channel"
       }
     }
   }

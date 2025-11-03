@@ -1,0 +1,96 @@
+Operator (00:02-00:03): Alo, assalomu alaykum.
+Client (00:04-00:06): Assalomu alaykum, vaalaykum assalom.
+Operator (00:06-00:10): Yaxshimisiz, salomatmisiz aka? Avtocentr avtosalonidan Labekman.
+Client (00:11-00:17): Yaxshimisiz aka, tinchmisiz? Kecha Youtubeda ko'rib qoldim, reklama qildi, qandaydir bir narsa Youtubeda.
+Operator (00:18-00:20): Xo'p bo'ladi aka. Qaysi mashina edi?
+Client (00:21-00:27): SGM-mi, SGM-mi degan qora.
+Operator (00:27-00:32): Ha, gibrid i i prostoy motor.
+Client (00:32-00:32): Shunaqa aka.
+Operator (00:33-00:38): SVM G03, G05 modellari, Italiya bilan Xitoy samestni ishlab chiqaradi mashinani.
+Client (00:38-00:45): Ha, otangizga rahmat. Italiya ko'shma korxona, Xitoy bilan birgalikda deydi. 200 qancha million
+Operator (00:45-00:46): Shunaqa aka.
+Client (00:46-00:53): reklama qildingiz-da. O'shandan bittasini bitta nima qilmoqchi edik, qanaqa tartibda, qanday bir o'zingiz podrobniy informatsiya berib yuboring.
+Operator (00:54-01:05): Xo'p bo'ladi aka. G03 gibrid hisoblanadi aka. 100 km elektr tokida, obshiy zapas xodi benzin bilan aralashgan holatda 1000 kmga yaqin yurib beradi.
+Operator (01:06-01:12): Bu tashqi zaryad ham oladi. Masalan, benzin bo'lmasa ham, faqat zaryadni o'zi bilan ham yursangiz bo'ladi.
+Operator (01:12-01:14): Shunaqa plyus tomoni bor.
+Client (01:16-01:20): Yo'q, motorlisi bor ekan-u, bu ikkinchisi motorlisi bor edi. Bittasi unaqa, bittasi unaqa ko'rsatdi-da.
+Operator (01:21-01:26): Shunaqa. G05 ham bor aka. G05 benzinli, bir yarim turbina motorli bo'ladi.
+Operator (01:26-01:35): Endi farqlari G03 bilan G05, kameralarda bu 180 gradus, bu 360 gradus bo'ladi. Bu faqat lyuk, bu lyuk ham panorama ham bo'ladi.
+Operator (01:36-01:38): Keyin podveskalarida farq qiladi, xodovoylarida.
+Client (01:39-01:39): Aka.
+Operator (01:41-01:46): Keyin motori, ot kuchlarida farq qiladi. Motor bu bir yarim atmosferniy, bunisiga bir yarim turbina bo'ladi aka.
+Client (01:48-01:50): Benzinlisini motor ot kuchi qancha?
+Operator (01:51-01:57): Buni benzinlini motori bir yarim turbina. Ot kuchi 169 ta bo'ladi.
+Client (01:59-02:00): Yetti mestami?
+Operator (02:02-02:03): Aha, yetti mestalik bo'ladi aka.
+Client (02:04-02:06): Yetti mestalik. Xo'sh.
+Client (02:09-02:11): Qanaqa tartibda narsa olsa bo'ladi?
+Operator (02:12-02:15): Buni naqdga, kreditga olsangiz bo'ladi aka.
+Client (02:17-02:19): Naqdga qancha?
+Operator (02:20-02:28): Naqdga ham, kreditga ham bir xil narxda bo'ladi aka. G03 248 million, G05 275 million bo'ladi aka.
+Operator (02:28-02:31): Narxlardan ham o'tib berishadi kelib gaplashib ko'rsangiz.
+Client (02:33-02:38): Boyagi menga motorlisi kerak, elektromobil kerak emas, elektr.
+Client (02:38-02:39): Tolka benzin.
+Operator (02:40-02:45): Benzinlisi bo'lsa 275 million bo'ladi aka. SVM G03, e G05.
+Client (02:46-02:47): Sizga ham.
+Operator (02:47-02:50): O'zi krossover, benzinli variant qarovotdingiz-a aka?
+Client (02:52-02:54): Ha, benzinli variant, ha, benzinli variant.
+Operator (02:56-02:57): Benzinda rasxod qanchadi aka?
+Client (02:58-03:03): Benzinda unaqa ko'p rasxod bo'lmaydi. Oltita, yettita rasxodi bo'ladi aka, realniy qiladigan rasxodi.
+Client (03:05-03:07): Benzin tanlaydimi, tanlaydimi?
+Operator (03:07-03:11): Benzin tanlaydi lekin aka. 92, 95, 92 dan boshlab qo'ysangiz bo'ladi.
+Operator (03:13-03:16): Propan ham qo'ysangiz bo'ladi lekin. Propan o'rnatsangiz bo'ladi gaz.
+Client (03:16-03:17): Propan.
+Client (03:20-03:24): Necha foiz, qanchada to'lab olsa bo'ladi? Qanday to'lovda amalga oshirib olsa bo'ladi?
+Operator (03:25-03:28): Buni boshlang'ich 25% bilan olsangiz bo'ladi aka, besh yilgacha.
+Operator (03:29-03:40): 25%, hozir hisoblab beraman. 25% 68 million bo'larkan.
+Client (03:42-03:42): Xo'sh.
+Operator (03:43-03:48): Oylik to'lovlaringiz 6 million 100 dan to'g'ri kelar ekan aka, besh yilga.
+Operator (03:49-03:51): Agar minimal shu 25% dan chiqqanda.
+Client (03:52-03:55): Kamroqqachi, ikki yil, uch yilgachi?
+Operator (03:56-04:01): Ikki yil, uch yilga, hozir uch yil. Uch yilga 8 million 200 ladan to'g'ri keladi taxminan aka.
+Client (04:04-04:06): Taxminan men 100 million to'lasamchi?
+Operator (04:07-04:09): 100 million bo'lsa, hozir.
+Operator (04:24-04:28): 7 milliondan to'g'ri kelar ekan aka, uch yilga. Agar 100 million to'laydigan bo'lsangiz boshlang'ich.
+Client (04:34-04:35): Tolka oyma-oy to'lanishi kerak.
+Operator (04:36-04:42): Ha shunaqa, endi peniya shtraflari bo'ladi-da, bu bank bilan bo'ladi-yu. Shuni hisobidan.
+Operator (04:43-04:52): Bank lekin tanlasangiz bo'ladi. Bizlarda Trastbank bor. Men Trastbank bo'yicha hisobladim hozir maksimal. Bizlarda Trastbank 27-26% beradi yillik foizi.
+Operator (04:52-04:59): Agar o'zingizni tanish bankingiz bo'lsa, foizi pastroq, ular bilan ham dogovor beramiz, boshqa bank bilan to'lov qilib olib chiqib ketsangiz bo'ladi.
+Client (05:01-05:05): Sizlarga 100% bankdan kredit ko'tarib o'tkazish kerak.
+Operator (05:05-05:07): Shunaqa, 100% to'lov bo'lsa bo'ldi aka.
+Client (05:09-05:09): Hm.
+Client (05:11-05:12): Sergelida tarafda-mi?
+Operator (05:13-05:20): Adresimiz Sergelida aka. Kelib mashinani o'zini ko'rib ketsangiz ham bo'ladi. Haydab ko'rasiz, test-drayvlarimiz bor, bepul test-drayvlar.
+Operator (05:21-05:24): Haydab, xodovoylarini yo bu yoqlarini ko'rib ketasiz aka.
+Client (05:25-05:26): Hm.
+Operator (05:27-05:34): Endi baribir yuzma-yuz bo'lganda yaxshiroq narxlardan ham o'tib berishadi yoki yengilroq usullari bo'lsa aytishadi menejerlar.
+Client (05:35-05:44): Yaxshiroq chiroyli. Men endi gapni ochig'i 50% to'lab, 50% ni bir yilga olmoqchiman-da, bir yilga sezonni qilib olishim kerak.
+Operator (05:45-05:45): Aha.
+Client (05:46-05:54): Birinchi sezon deganim, bizga may oyigacha, may oyida biz tushum bo'ladi-da.
+Operator (05:55-05:56): Ha, ha, ha.
+Operator (05:57-06:03): Unaqa ham kelishib gaplashib ko'rsangiz bo'ladi aka. Kelib bir gaplashib ko'rsangiz, balki qanaqadir variant qilib berishar.
+Operator (06:04-06:09): Bir yilga lekin kredit bo'ladigan bo'lsa, 13 milliondan to'g'ri kelar ekan oylik to'lov bir yilga.
+Client (06:10-06:22): Yo'q, 50%. Men chorvada, chorvada yuraman aka. Men may oyida qo'zlataman-da, qo'z bilan pulni to'lab berishim mumkin. 100% to'lab tashlayman may oyida bor.
+Operator (06:22-06:22): Ha.
+Client (06:23-06:27): May oyida ana shunaqa, bizda variant shunaqa, shuni izlayapman-da, shuni so'rayapman.
+Operator (06:28-06:28): Ha, ha, ha.
+Operator (06:33-06:38): Lekin foizsiz bo'lib to'lashga hozir variantlarimiz yo'q-da aka bunda. Faqat kredit, naqd borda.
+Client (06:38-06:38): Ha.
+Client (06:40-06:40): Aha.
+Client (06:42-06:44): Yaxshi, rahmat, o'zim bir gaplasharman.
+Operator (06:45-06:47): Xo'p bo'ladi aka, salomat bo'ling, charchamang.
+Client (06:48-06:48): Xo'p.
+Operator (06:49-06:50): Xo'p, rahmat aka.
+
+{
+  "XANAVI_SALOMLASHDIMI": "Да",
+  "XANAVI_NARX": 275000000,
+  "XANAVI_BANK_NASIYA_TAKLIF": "Да",
+  "BRAND_MODEL": "SVM G05",
+  "MONTHLY_PAYMENT": 6100000,
+  "VISIT_TIME": "May oyida",
+  "INITIAL_PAYMENT_PERCENT": 25,
+  "CREDIT_TERM_YEARS": 5,
+  "VEHICLE_TYPE": "Benzinli",
+  "TEST_DRIVE_OFFERED": "Да"
+}

@@ -1,0 +1,32 @@
+Operator (00:01-00:11): Alo. Assalomu alaykum. Avtosentrdan, avtosalondan qo'ng'iroq qilyapman. Sherzod aka, siz bizdan avtosentrdan, Sherzod aka,
+Client (00:12-00:15): Aykar elektromobil haqida so'ragan edingiz.
+Operator (00:16-00:17): Nima elektromobil?
+Client (00:18-00:18): Aykar.
+Operator (00:20-00:20): Ha, ha, ha.
+Client (00:23-00:27): Avtosalonga kelib ko'rmoqchi edingiz, kelib ketmadingizmi Sergili oltidagi avtosentrga?
+Operator (00:29-00:31): Menimcha boruvdim shekil.
+Client (00:33-00:35): Kelib ketmadingiz, kelaman degandingiz-da, shunga.
+Operator (00:35-00:39): Aykar necha edi? Aykar 23, Gelikka o'xshagan mashina bo'yicha so'ragan edingiz.
+Client (00:41-00:44): Xo'p, necha pul qanaqa chiqyotuvdi? Menimcha boruvdim shekil.
+Operator (00:45-00:50): Buni ikki xil varianti bor. 383 million 780 ming so'mga 421 million.
+Client (00:55-00:57): Keyin rasstrochkasi ham bormidi uni?
+Operator (00:59-1:10): Rasstrochkasi? Ha, ha, bor. 50% oldindan to'lov qiladigan bo'lsangiz, 24 oyga, ikki yilga foizsiz qilib beramiz, Sherzod aka.
+Client (1:11-1:24): U to'lov anaqa edi-a? Nima deysiz? Hozirchi men shundoq ish qilyotuvdim-da, to'g'risi, narsa tashiyotuvdik. Bo'shab olib o'zim qaytib... Bo'ladi.
+Operator (1:24-1:28): Bo'ladi. Nabodo tusha olmasangiz, silka tashlab qo'yaman, telegramdan yozsangiz ham bo'ladi, Sherzod aka.
+Client (1:29-1:30): Bo'ldi, bo'ldi. Xo'p.
+Operator (1:30-1:32): Xo'p, rahmat, salomat bo'ling.
+Client (1:32-1:33): Xo'p, sog' bo'ling.
+{
+  "XANAVI_OPERATOR_MUOMALASI": "8",
+  "XANAVI_SALOMLASHDIMI": "Да",
+  "XANAVI_NARX": "383780000",
+  "XANAVI_NARX_TAKLIF": "0",
+  "XANAVI_BANK_NASIYA_TAKLIF": "Да",
+  "total_score": "50",
+  "opening_score": "7",
+  "discovery_score": "5",
+  "presentation_score": "15",
+  "objection_score": "8",
+  "closing_score": "15",
+  "XANAVI_BANK_NASIYA_TEST": "Да"
+}

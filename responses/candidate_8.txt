@@ -1,0 +1,16 @@
+Operator (00:09-00:11): Alo, assalomu alaykum.
+Client (00:11-00:12): Assalomu alaykum.
+{
+  "XANAVI_OPERATOR_MUOMALASI": "5",
+  "XANAVI_SALOMLASHDIMI": "Да",
+  "XANAVI_NARX": "-",
+  "XANAVI_NARX_TAKLIF": "-1",
+  "XANAVI_BANK_NASIYA_TAKLIF": "Нет",
+  "total_score": "5",
+  "opening_score": "5",
+  "discovery_score": "0",
+  "presentation_score": "0",
+  "objection_score": "0",
+  "closing_score": "0",
+  "XANAVI_BANK_NASIYA_TEST": "Нет"
+}

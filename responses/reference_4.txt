@@ -1,0 +1,54 @@
+Клиент (00:02-00:03): Alloh, assalomu alaykum.
+Оператор (00:04-00:05): Assalomu alaykum, yaxshimisiz?
+Клиент (00:05-00:06): Yaxshimisizlar, charchamayapsizlarmi?
+Оператор (00:07-00:09): Rahmat, Xudoga shukur. Labbay eshitaman.
+Клиент (00:10-00:14): Anavi mashina bo'yicha telefon qilyapti edim, Instagramdan ko'rib.
+Оператор (00:14-00:16): Xo'p, qanaqa mashina ko'rdingiz?
+Клиент (00:16-00:22): Depal 280 necha edi?
+Оператор (00:22-00:23): Depal?
+Клиент (00:25-00:29): Depal, Depal 07mi?
+Оператор (00:29-00:32): S07, 285 max.
+Клиент (00:32-00:36): Xo'p. Shu bo'yicha ma'lumot olib...
+Клиент (00:38-00:41): Shuni narxlari bo'yicha telefon qilyapti edik, iloji bo'lsa.
+Оператор (00:42-00:45): Bo'ldi, bo'ldi, ismingizni bilsam bo'ladimi? Meni ismim Shahnoza.
+Клиент (00:46-00:47): Meni ismim Ibrohim.
+Оператор (00:48-00:50): Ibrohim aka, qaysi shahar yoki viloyatdansiz?
+Клиент (00:50-00:52): Andijondan, Asakadan.
+Оператор (00:53-01:12): Andijondan, juda ham yaxshi. Lekin yaxshi mashina tanlabsiz. Depalni ichida eng zo'r mashina desa ham bo'ladi. 285 max bu eng full pozitsiyasida. Bir yarim atmosferniy bo'ladi, plyus elektromotor bor. Bular zadniy bo'ladi-da, 218 tadan ko'proqmi ot kuchi bo'ladi. Lidarlari ham bor.
+Клиент (01:12-01:16): Yo'q, ularni ma'lumotlarini bildik, narxlari bo'yicha qiziqib telefon qilyapti edim.
+Оператор (01:16-01:22): Bo'pti, narxlarini avtokredit yoki naqdga olsangiz bo'ladi. Hozir narxlari ham tushib qolgan ancha.
+Оператор (01:22-01:24): Hozir aytaman narxini.
+Клиент (01:25-01:37): Biz unaqa yo'l ushlab turdik, xullas, rastrovkaga ham yarimini bersa, hozir, yarimini rastrovka, naqd bersa, yarimini rastrovka qilsa ham bo'ladimi? Misol uchun,
+Клиент (01:37-01:38): 10 000 dollar bersa...
+Оператор (01:38-01:39): Yo'q, lekin unaqa yo'q-da bizda.
+Клиент (01:40-01:42): Hozir Instagramda...
+Оператор (01:43-01:44): Avtokredit qilinadimi?
+Клиент (01:44-01:45): Ha.
+Оператор (01:45-01:51): Bo'lmasam hisoblab beringchi, 10 000 bersak, qolganini 30 oyga qanchadan tushar ekan?
+Оператор (01:52-01:53): 30 oyga?
+Клиент (01:54-01:58): 10 000 dan, 10 000 boshlanishiga, qolganini 30 oyga.
+Оператор (01:58-02:02): O'zi tan narxi buni 353 yarim million.
+Клиент (02:02-02:03): Aha.
+Клиент (02:06-02:08): Hozir qolgani necha foizdan avtokredit bo'ladi?
+Оператор (02:09-02:19): O'zi bizda 27%. Lekin hozir men sizga 20, tak, 36, qarang, o'zi ko'p chiqib ketar ekan-da, 60 oyga hisoblasam.
+Клиент (02:21-02:24): Agar naqd oladigan bo'lsak, 350 million bo'lar ekan-da, bir safar.
+Оператор (02:25-02:36): Baribir foiz bo'ladi-yu, shunga yillik foiz 27% bo'lgandan keyin, o'zi boshlang'ich 10 000 bo'lyapti-da, 106 million. Shunda besh yilga 8 milliondan chiqyapti.
+Клиент (02:38-02:42): Agar tanish bankingiz bo'lsa, bir qidirib ko'ring, foizi kamroq bo'lsa.
+Оператор (02:42-02:43): Ha, agar biz...
+Клиент (02:43-02:46): tanish bank bo'lsa, shunda 300 qancha dedingiz?
+Оператор (02:46-02:49): 353 million 400 000.
+Клиент (02:49-02:50): 353 bo'ladi.
+Клиент (02:51-02:52): Ha, bo'ldi, rahmat katta sizlarga.
+Оператор (02:52-02:54): Xo'p, salomat bo'ling.
+Клиент (02:54-02:55): Xo'p, sog' bo'ling.
+{
+  "XANAVI_OPERATOR_MUOMALASI": "5.0",
+  "XANAVI_SALOMLASHDIMI": "Да",
+  "XANAVI_NARX": "353500000.0",
+  "total_score": 37,
+  "opening_score": 10,
+  "discovery_score": 10,
+  "presentation_score": 10,
+  "objection_score": 5,
+  "closing_score": 2
+}
