@@ -738,13 +738,26 @@ const DashboardPage = () => {
         </CardHeader>
 
         <CardBody>
-          {/* All Columns in Grid Layout */}
-          <Row>
-            {/* Dynamic Columns (including quality scores) */}
-            {filteredStats?.number_columns?.map(renderNumberColumn)}
-            {filteredStats?.boolean_columns?.map(renderBooleanColumn)}
-            {filteredStats?.list_columns?.map(renderListColumn)}
-          </Row>
+          {/* Number Columns - First Row(s) */}
+          {filteredStats?.number_columns && filteredStats.number_columns.length > 0 && (
+            <Row>
+              {filteredStats.number_columns.map(renderNumberColumn)}
+            </Row>
+          )}
+
+          {/* Boolean Columns - Separate Row(s) */}
+          {filteredStats?.boolean_columns && filteredStats.boolean_columns.length > 0 && (
+            <Row>
+              {filteredStats.boolean_columns.map(renderBooleanColumn)}
+            </Row>
+          )}
+
+          {/* List Columns - Separate Row(s) */}
+          {filteredStats?.list_columns && filteredStats.list_columns.length > 0 && (
+            <Row>
+              {filteredStats.list_columns.map(renderListColumn)}
+            </Row>
+          )}
         </CardBody>
       </Card>
 
