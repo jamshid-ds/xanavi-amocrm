@@ -1311,6 +1311,12 @@ JSON format:
         """
         Check AmoCRM for new calls and process them
         """
+        # Check if auto-analysis is disabled
+        disable_auto_analysis = os.getenv("DISABLE_AUTO_ANALYSIS", "false").lower() == "true"
+        if disable_auto_analysis:
+            print(f"\n⏸️  Auto-analysis DISABLED (DISABLE_AUTO_ANALYSIS=true)")
+            return
+
         current_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         print(f"\n{'='*60}")
         print(f"🔄 [{current_time}] Checking for new calls...")
@@ -1382,6 +1388,12 @@ JSON format:
         Fetch and process last week's calls for new user
         Called once during registration
         """
+        # Check if auto-analysis is disabled
+        disable_auto_analysis = os.getenv("DISABLE_AUTO_ANALYSIS", "false").lower() == "true"
+        if disable_auto_analysis:
+            print(f"\n⏸️  Initial sync SKIPPED (DISABLE_AUTO_ANALYSIS=true)")
+            return
+
         print(f"\n{'='*60}")
         print(f"📞 Fetching last week's calls for user {self.user_id}")
         print(f"{'='*60}\n")
@@ -1511,15 +1523,27 @@ async def run_multi_user_updater():
     Multi-user call updater - runs forever, checking all users every 15 minutes
     This is the main background task for call updates
     """
+    # Check if auto-analysis is disabled
+    disable_auto_analysis = os.getenv("DISABLE_AUTO_ANALYSIS", "false").lower() == "true"
+
     print(f"\n{'='*60}")
     print(f"🤖 MULTI-USER CALL UPDATER STARTED")
     print(f"⏰ Checking all users every {UPDATE_INTERVAL//60} minutes")
+    if disable_auto_analysis:
+        print(f"⏸️  STATUS: DISABLED (DISABLE_AUTO_ANALYSIS=true)")
+    else:
+        print(f"✅ STATUS: ACTIVE")
     print(f"{'='*60}\n")
 
     running = True
 
     while running:
         try:
+            # Skip if disabled
+            if disable_auto_analysis:
+                print(f"⏸️  Auto-analysis DISABLED, skipping...")
+                await asyncio.sleep(UPDATE_INTERVAL)
+                continue
             # Get all active users
             import sqlite3
             conn = sqlite3.connect("main.db")
