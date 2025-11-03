@@ -5,11 +5,29 @@ import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import { useTranslation } from 'react-i18next';
 import deleteIcon from '@/assets/images/delete.png';
 import { getColumnTitle, getColumnDescription } from '@/utils/columnTranslation';
+import { format } from 'date-fns';
+import { enUS, ru, uz } from 'date-fns/locale';
 
 const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreateButton = false }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [columns, setColumns] = useState([]);
   const [loading, setLoading] = useState(true);
+
+  // Format date based on current language
+  const formatDate = (dateString) => {
+    if (!dateString) return '-';
+
+    const localeMap = {
+      'en': enUS,
+      'ru': ru,
+      'uz': uz
+    };
+
+    const currentLocale = localeMap[i18n.language] || enUS;
+    const date = new Date(dateString);
+
+    return format(date, 'PPp', { locale: currentLocale });
+  };
 
   const fetchColumns = async () => {
     try {
@@ -103,6 +121,7 @@ const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreat
                   <th>{t('columns.columnName')}</th>
                   <th>{t('columns.dataType')}</th>
                   <th>{t('columns.analyzedCalls')}</th>
+                  <th>{t('columns.createdAt')}</th>
                   <th>{t('columns.status')}</th>
                   <th>{t('columns.actions')}</th>
                 </tr>
@@ -153,6 +172,9 @@ const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreat
                     </td>
                     <td>
                       <span style={{ fontSize: '130%', fontWeight: '600' }}>{column.analyzed_calls}</span>
+                    </td>
+                    <td>
+                      <small className="text-muted">{formatDate(column.created_at)}</small>
                     </td>
                     <td>
                       <Badge bg={column.is_active ? 'success' : 'secondary'}>
