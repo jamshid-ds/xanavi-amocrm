@@ -171,12 +171,25 @@ class QualityAssessmentService:
 Отвечай ТОЛЬКО JSON, без пояснений."""
 
         try:
+            # Count input tokens
+            input_tokens = self.model.count_tokens(prompt).total_tokens
+
             response = self.model.generate_content(
                 prompt,
                 generation_config={"temperature": 0.1}
             )
 
             response_text = response.text.strip()
+
+            # Count output tokens
+            output_tokens = self.model.count_tokens(response_text).total_tokens
+
+            # Token stats
+            token_stats = {
+                "input_tokens": input_tokens,
+                "output_tokens": output_tokens,
+                "total_tokens": input_tokens + output_tokens
+            }
 
             # Remove markdown if present
             if response_text.startswith('```'):
@@ -196,11 +209,13 @@ class QualityAssessmentService:
             total_score = opening_score + discovery_score + presentation_score + objection_score + closing_score
 
             print(f"  ✅ Quality score: {total_score}/100 (opening={opening_score}, discovery={discovery_score}, presentation={presentation_score}, objection={objection_score}, closing={closing_score})")
-            return result
+            print(f"  💰 Quality tokens: {token_stats['total_tokens']} (input: {input_tokens}, output: {output_tokens})")
+
+            return result, token_stats
 
         except Exception as e:
             print(f"  ❌ Quality analysis error: {e}")
-            return None
+            return None, {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0}
 
     def save_assessment(self, call_id: int, assessment: Dict):
         """Save quality assessment to database as dynamic column values"""

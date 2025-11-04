@@ -76,6 +76,10 @@ export function formatNumber(value, format = 'plain') {
         decimal: "."
       });
 
+    case 'abbreviated':
+      // Format with K, M, B abbreviations
+      return formatNumberAbbreviated(numValue);
+
     case 'plain':
     default:
       // Plain number: 1234.5 (no formatting)
@@ -112,8 +116,52 @@ export function unformatNumber(formattedValue) {
   return accounting.unformat(formattedValue);
 }
 
+/**
+ * Format large numbers with abbreviations (K, M, B)
+ * @param {number|string} value - The numeric value to format
+ * @param {number} decimals - Number of decimal places (default: 1)
+ * @returns {string} Abbreviated number string (e.g., "2.5M", "143K")
+ */
+export function formatNumberAbbreviated(value, decimals = 1) {
+  // Handle null, undefined, empty string
+  if (value === null || value === undefined || value === '') {
+    return '—';
+  }
+
+  // Convert to number
+  const numValue = typeof value === 'string' ? parseFloat(value) : value;
+
+  // Check if valid number
+  if (isNaN(numValue)) {
+    return '—';
+  }
+
+  // Handle negative numbers
+  const isNegative = numValue < 0;
+  const absValue = Math.abs(numValue);
+
+  let result;
+
+  if (absValue >= 1000000000) {
+    // Billions
+    result = (absValue / 1000000000).toFixed(decimals) + 'B';
+  } else if (absValue >= 1000000) {
+    // Millions
+    result = (absValue / 1000000).toFixed(decimals) + 'M';
+  } else if (absValue >= 1000) {
+    // Thousands
+    result = '~' + (absValue / 1000).toFixed(decimals) + 'K';
+  } else {
+    // Less than 1000, show as-is
+    return String(numValue);
+  }
+
+  return isNegative ? '-' + result : result;
+}
+
 export default {
   formatNumber,
   formatColumnNumber,
-  unformatNumber
+  unformatNumber,
+  formatNumberAbbreviated
 };

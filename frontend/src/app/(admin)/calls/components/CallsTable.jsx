@@ -10,8 +10,20 @@ import WaveSurfer from 'wavesurfer.js';
 import { Tooltip } from 'bootstrap';
 import ColumnsDropdown from './ColumnsDropdown';
 import SourceFilterDropdown from './SourceFilterDropdown';
-import { formatNumber } from '@/utils/numberFormat';
+import { formatNumber, formatNumberAbbreviated } from '@/utils/numberFormat';
 import { getColumnTitle } from '@/utils/columnTranslation';
+
+// Custom CSS for pagination buttons - green color
+const paginationStyles = `
+  .gridjs-pagination .gridjs-pages button.gridjs-currentPage {
+    background-color: #10b981 !important;
+    color: white !important;
+    border-color: #10b981 !important;
+  }
+  .gridjs-pagination .gridjs-pages button:hover {
+    color: #10b981 !important;
+  }
+`;
 
 // Source type icon SVG strings
 const SOURCE_TYPE_ICONS = {
@@ -167,7 +179,7 @@ const CallsTable = () => {
     setModalContent({
       title: `${t('calls.transcription')} - ${contactDisplay}`,
       contact: contactDisplay,  // Store contact separately for Recording title
-      content: call.transcription || 'No transcription',
+      content: call.transcription || t('calls.noTranscription'),
       isChat: true,
       callId: call.id,  // Store call ID for audio
       sourceType: call.source_type  // Store source type to check if audio exists
@@ -586,6 +598,19 @@ const CallsTable = () => {
       params.delete('column_filters');
     }
 
+    // Save source types to URL if present (from source_type filter in Columns dropdown)
+    if (filters.sourceTypes) {
+      const selectedSources = Object.entries(filters.sourceTypes)
+        .filter(([_, selected]) => selected)
+        .map(([type, _]) => type)
+        .join(',');
+      if (selectedSources) {
+        params.set('source_types', selectedSources);
+      } else {
+        params.delete('source_types');
+      }
+    }
+
     setSearchParams(params);
   };
 
@@ -724,6 +749,19 @@ const CallsTable = () => {
     return <>{parts}</>;
   }, [removeMentionTags]);
 
+  const getSpeakerRole = (speaker) => {
+    const operatorNames = ['Operator', 'Оператор', 'Менеджер', 'Manager', 'Бот', 'Bot'];
+    const clientNames = ['Client', 'Клиент'];
+
+    if (operatorNames.includes(speaker)) {
+        return 'operator';
+    }
+    if (clientNames.includes(speaker)) {
+        return 'client';
+    }
+    return 'operator'; // Default to operator
+  };
+
   // Parse transcription into chat messages - Universal parser for all formats
   // Also extracts mention tags: <<ColumnName>>text<</ColumnName>>
   const parseTranscription = useCallback((transcription) => {
@@ -771,11 +809,23 @@ const CallsTable = () => {
     if (trimmed.startsWith('[')) {
       try {
         const jsonData = JSON.parse(trimmed.replace(/'/g, '"'));
-        return jsonData.map(item => ({
-          speaker: item.speaker === 'Оператор' || item.speaker === 'Operator' || item.speaker === 'Менеджер' || item.speaker === 'Manager' || item.speaker === 'Бот' || item.speaker === 'Bot' ? 'operator' : 'client',
+        const messages = jsonData.map(item => ({
+          speaker: getSpeakerRole(item.speaker),
           text: item.text || '',
           timestamp: item.time ? `(${item.time})` : null
         }));
+
+        // Extract mentions and clean text
+        return messages.map(msg => {
+          const mentions = extractMentions(msg.text);
+          const cleanText = removeMentionTags(msg.text);
+          return {
+            ...msg,
+            text: cleanText,
+            originalText: msg.text,
+            mentions: mentions
+          };
+        });
       } catch (e) {
         console.error('Failed to parse list format:', e);
       }
@@ -787,8 +837,8 @@ const CallsTable = () => {
         const jsonData = JSON.parse(trimmed.replace(/'/g, '"'));
 
         // Extract all messages with their timestamps
-        const operatorMessages = jsonData['Оператор'] || jsonData['Operator'] || jsonData['Менеджер'] || jsonData['Manager'] || jsonData['Бот'] || jsonData['Bot'] || [];
-        const clientMessages = jsonData['Клиент'] || jsonData['Client'] || [];
+        const operatorMessages = jsonData['Operator'] || jsonData['Оператор'] || jsonData['Менеджер'] || jsonData['Manager'] || jsonData['Бот'] || jsonData['Bot'] || [];
+        const clientMessages = jsonData['Client'] || jsonData['Клиент'] || [];
 
         // Parse each message and extract timestamp
         const parseMessage = (text, speaker) => {
@@ -822,7 +872,17 @@ const CallsTable = () => {
           return timeA.localeCompare(timeB);
         });
 
-        return allMessages;
+        // Extract mentions and clean text
+        return allMessages.map(msg => {
+          const mentions = extractMentions(msg.text);
+          const cleanText = removeMentionTags(msg.text);
+          return {
+            ...msg,
+            text: cleanText,
+            originalText: msg.text,
+            mentions: mentions
+          };
+        });
       } catch (e) {
         console.error('Failed to parse dict format:', e);
       }
@@ -839,8 +899,8 @@ const CallsTable = () => {
       const trimmedLine = line.trim();
       if (!trimmedLine) return;
 
-      const operatorMatch = trimmedLine.match(/^(Оператор|Operator|Менеджер|Manager|Бот|Bot)((?:\s*\([^\)]+\))*)\s*:\s*(.*)$/);
-      const clientMatch = trimmedLine.match(/^(Клиент|Client)((?:\s*\([^\)]+\))*)\s*:\s*(.*)$/);
+      const operatorMatch = trimmedLine.match(/^(Operator|Оператор|Менеджер|Manager|Бот|Bot)\s*(\([^\)]+\))\s*:\s*(.*)$/);
+      const clientMatch = trimmedLine.match(/^(Client|Клиент)\s*(\([^\)]+\))\s*:\s*(.*)$/);
 
       if (operatorMatch) {
         if (currentSpeaker && currentText.length > 0) {
@@ -877,19 +937,24 @@ const CallsTable = () => {
       });
     }
 
-    // Extract mentions from all messages and clean text
-    return messages.map(msg => {
-      const mentions = extractMentions(msg.text);
-      const cleanText = removeMentionTags(msg.text);
+    if (messages.length > 0) {
+      // Extract mentions from all messages and clean text
+      return messages.map(msg => {
+        const mentions = extractMentions(msg.text);
+        const cleanText = removeMentionTags(msg.text);
 
-      return {
-        ...msg,
-        text: cleanText,
-        originalText: msg.text, // Keep original with tags for debugging
-        mentions: mentions
-      };
-    });
-  }, [columns]);
+        return {
+          ...msg,
+          text: cleanText,
+          originalText: msg.text, // Keep original with tags for debugging
+          mentions: mentions
+        };
+      });
+    }
+
+    // Fallback for unknown format
+    return [{ speaker: 'operator', text: transcription, timestamp: null }];
+  }, [columns, t]);
 
   // Format time to MM:SS
   const formatTime = (seconds) => {
@@ -1209,11 +1274,11 @@ const CallsTable = () => {
   }, [showContentModal, modalContent.callId, modalContent.sourceType]);
 
   // Handle play/pause
-  const handlePlayPause = () => {
+  const handlePlayPause = useCallback(() => {
     if (wavesurfer) {
       wavesurfer.playPause();
     }
-  };
+  }, [wavesurfer]);
 
   // Handle modal close - stop audio and cleanup
   const handleModalClose = useCallback(() => {
@@ -1235,6 +1300,22 @@ const CallsTable = () => {
 
     setShowContentModal(false);
   }, [wavesurfer]);
+
+  // Handle spacebar for play/pause
+  useEffect(() => {
+    if (!showContentModal) return;
+
+    const handleKeyPress = (e) => {
+      // Only handle spacebar if not typing in an input/textarea
+      if (e.code === 'Space' && !['INPUT', 'TEXTAREA'].includes(e.target.tagName)) {
+        e.preventDefault();
+        handlePlayPause();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyPress);
+    return () => window.removeEventListener('keydown', handleKeyPress);
+  }, [showContentModal, handlePlayPause]);
 
   // Build column definitions for Grid.js
   const getGridColumns = useCallback(() => {
@@ -1258,7 +1339,7 @@ const CallsTable = () => {
               style: { display: 'flex', alignItems: 'center', gap: '6px', justifyContent: 'space-between' }
             }, [
               h('span', {}, phone),
-              h('span', { style: { fontSize: '14px', opacity: '0.7' } }, icon)
+              h('span', { style: { fontSize: 'var(--font-size-base)', opacity: '0.7' } }, icon)
             ]);
           }
           return cell;
@@ -1292,19 +1373,56 @@ const CallsTable = () => {
         gridColumns.push({
           name: getColumnTitle(column, t),
           width: '120px',
-          formatter: (cell) => {
-            // Special formatter for source_type - show icon
+          formatter: (cell, row) => {
+            // Special formatter for source_type - show icon + text based on direction
             if (column.column_name === 'source_type' && cell && cell !== '-') {
-              const iconSvg = SOURCE_TYPE_ICONS[cell];
+              // Parse source type and direction from cell value
+              // Format: "call|incoming" or "call|outgoing" or just "telegram"/"instagram"
+              let sourceType = cell;
+              let direction = 'outgoing';
+
+              if (cell.includes('|')) {
+                const parts = cell.split('|');
+                sourceType = parts[0];
+                direction = parts[1] || 'outgoing';
+              }
+
+              // Show icon + text for 'call' source type
+              if (sourceType === 'call') {
+                const iconUrl = direction === 'incoming'
+                  ? '/incoming-call-icon.png'
+                  : '/outgoing-call-icon.png';
+                const label = direction === 'incoming'
+                  ? t('filters.incomingCall')
+                  : t('filters.outgoingCall');
+
+                return html(`<div style="display: flex; align-items: center; gap: 8px; height: 100%;">
+                  <img src="${iconUrl}" alt="${direction}" style="width: 18px; height: 18px; flex-shrink: 0;" />
+                  <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${label}</span>
+                </div>`);
+              }
+
+              // For telegram/instagram, show old SVG icon with text
+              const iconSvg = SOURCE_TYPE_ICONS[sourceType];
               if (iconSvg) {
-                return html(`<div style="display: flex; align-items: center; justify-content: center; height: 100%;">${iconSvg}</div>`);
+                const capitalizedCell = sourceType.charAt(0).toUpperCase() + sourceType.slice(1);
+                return html(`<div style="display: flex; align-items: center; gap: 8px; height: 100%;">
+                  ${iconSvg}
+                  <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${capitalizedCell}</span>
+                </div>`);
               }
             }
 
             // Format number columns using accounting.js
             if (column.data_type === 'number' && cell && cell !== '-') {
               const numberFormat = column.number_format || 'plain';
-              const formatted = formatNumber(cell, numberFormat);
+              let formatted;
+              if (numberFormat === 'plain' && Math.abs(parseFloat(cell)) >= 1000) {
+                // Use abbreviated format for large plain numbers
+                formatted = formatNumberAbbreviated(cell);
+              } else {
+                formatted = formatNumber(cell, numberFormat);
+              }
               return h('div', {
                 className: 'cell-truncate',
                 title: formatted
@@ -1331,7 +1449,7 @@ const CallsTable = () => {
       formatter: (cell) => {
         const text = String(cell || '-');
         return h('div', {
-          style: { fontSize: '12px', color: '#666' }
+          style: { fontSize: 'var(--font-size-xs)', color: '#666' }
         }, text);
       }
     });
@@ -1387,7 +1505,7 @@ const CallsTable = () => {
               onclick="event.stopPropagation(); window.dispatchEvent(new CustomEvent('downloadTranscription', { detail: { id: ${row.cells[0].data} } }))"
             >
               ${playIcon}
-              <span>Download</span>
+              <span>${t('common.download')}</span>
             </button>
             <button
               style="
@@ -1409,7 +1527,7 @@ const CallsTable = () => {
               onclick="event.stopPropagation(); window.dispatchEvent(new CustomEvent('readTranscription', { detail: { id: ${row.cells[0].data} } }))"
             >
               ${readIcon}
-              <span>Read</span>
+              <span>${t('common.read')}</span>
             </button>
           </div>
         `);
@@ -1460,13 +1578,9 @@ const CallsTable = () => {
       ? (call.phone_number ? `@${call.phone_number}` : 'N/A')
       : (call.phone_number || 'N/A');
 
-    // Add call direction icon (on the right side)
-    const directionIcon = call.call_direction === 'incoming' ? '↓' : call.call_direction === 'outgoing' ? '↑' : '';
-    const phoneWithDirection = directionIcon ? `${contactDisplay} ${directionIcon}` : contactDisplay;
-
     const row = [
       call.id,
-      phoneWithDirection,
+      contactDisplay,
       call.operator_name || '-',
       formattedDate,
     ];
@@ -1487,7 +1601,13 @@ const CallsTable = () => {
         let value = call.dynamic_columns?.[column.column_name];
         const maxScore = qualityColumnsMaxScores[column.column_name];
 
-        if (maxScore) {
+        // Special handling for source_type - include direction in the value
+        if (column.column_name === 'source_type') {
+          if (value === 'call') {
+            // Add direction suffix so formatter knows which icon to show
+            value = `call|${call.call_direction || 'outgoing'}`;
+          }
+        } else if (maxScore) {
             if (value !== null && value !== undefined && value !== '-') {
                 const percentage = (parseFloat(value) / maxScore) * 100;
                 value = `${percentage.toFixed(0)}% (${parseFloat(value).toFixed(0)}/${maxScore})`;
@@ -1751,6 +1871,9 @@ const CallsTable = () => {
 
   return (
     <>
+      {/* Custom CSS for pagination */}
+      <style>{paginationStyles}</style>
+
       {/* Page Title */}
       <Row>
         <Col xs={12}>
@@ -1781,19 +1904,29 @@ const CallsTable = () => {
             {/* Stats and Columns Filter - Left side */}
             <div className="d-flex align-items-center gap-2">
               <p className="text-muted mb-0">
-                All calls: {t('calls.total')}: {totalCalls} {t('calls.calls')} / {operators.length} active speakers
+                {t('calls.allCalls')}: {t('calls.total')}: {totalCalls} {t('calls.calls')} / {operators.length} {t('dashboard.activeSpeakers')}
                 {(activeFilters || timeFilter !== 'all_time' || searchQuery || operatorId) && (
-                  <Badge
-                    bg="primary"
+                  <span
                     className="ms-2"
-                    style={{ cursor: 'pointer' }}
+                    style={{
+                      cursor: 'pointer',
+                      backgroundColor: '#10b981',
+                      color: 'white',
+                      padding: '2px 8px',
+                      borderRadius: '4px',
+                      fontSize: '11px',
+                      fontWeight: '500',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '2px'
+                    }}
                     onClick={handleResetFilters}
                     title={t('calls.resetFilters') || 'Reset all filters'}
                   >
-                    <i className="bx bx-filter-alt me-1"></i>
-                    {t('calls.filterActive')}
-                    <i className="bx bx-x ms-1"></i>
-                  </Badge>
+                    <i className="bx bx-filter-alt" style={{ fontSize: '14px' }}></i>
+                    {t('filters.clearFilters')}
+                    <i className="bx bx-x" style={{ fontSize: '14px' }}></i>
+                  </span>
                 )}
               </p>
 
@@ -1819,7 +1952,7 @@ const CallsTable = () => {
                       bg="primary"
                       pill
                       style={{
-                        fontSize: '0.65rem',
+                        fontSize: 'var(--font-size-xs)',
                         padding: '2px 6px',
                         marginLeft: '4px'
                       }}
@@ -1947,6 +2080,7 @@ const CallsTable = () => {
         onApplyFilter={handleApplyColumnsFilter}
         initialColumnVisibility={activeFilters?.columnVisibility}
         initialColumnFilters={activeFilters?.columnFilters}
+        initialSourceTypes={activeFilters?.sourceTypes}
       />
 
       {/* Transcription Chat Modal */}
@@ -1968,11 +2102,11 @@ const CallsTable = () => {
                 marginBottom: '12px'
               }}>
                 <div style={{
-                  fontSize: '16px',
-                  fontWeight: '500',
+                  fontSize: 'var(--font-size-lg)',
+                  fontWeight: 'var(--font-weight-medium)',
                   color: 'var(--bs-body-color)'
                 }}>
-                  Recording - {modalContent.contact || 'N/A'}
+                  {t('calls.recording')} - {modalContent.contact || 'N/A'}
                 </div>
 
                 {/* Action Buttons */}
@@ -1984,7 +2118,7 @@ const CallsTable = () => {
                         // Format transcription for copy
                         const messages = parseTranscription(modalContent.content);
                         const formattedText = messages.map(msg => {
-                          const speaker = msg.speaker === 'operator' ? 'Operator' : 'Caller';
+                          const speaker = msg.speaker === 'operator' ? t('calls.operator') : t('calls.caller');
                           const timestamp = msg.timestamp ? msg.timestamp.replace(/[()]/g, '') : '';
                           return `${timestamp} ${speaker}\n${msg.text}`;
                         }).join('\n\n');
@@ -2027,14 +2161,14 @@ const CallsTable = () => {
                         background: 'rgba(30, 41, 59, 0.95)',
                         color: 'var(--bs-body-color)',
                         borderRadius: '6px',
-                        fontSize: '12px',
-                        fontWeight: '500',
+                        fontSize: 'var(--font-size-xs)',
+                        fontWeight: 'var(--font-weight-medium)',
                         whiteSpace: 'nowrap',
                         zIndex: 1000,
                         animation: 'fadeInDown 0.2s ease-in-out',
                         border: '1px solid rgba(255, 255, 255, 0.1)'
                       }}>
-                        Copied!
+                        {t('common.copied')}
                         <div style={{
                           position: 'absolute',
                           bottom: '100%',
@@ -2132,8 +2266,8 @@ const CallsTable = () => {
                       justifyContent: 'center',
                       gap: '6px',
                       cursor: audioLoading || !wavesurfer ? 'not-allowed' : 'pointer',
-                      fontSize: '14px',
-                      fontWeight: '500',
+                      fontSize: 'var(--font-size-base)',
+                      fontWeight: 'var(--font-weight-medium)',
                       opacity: audioLoading || !wavesurfer ? 0.6 : 1,
                       transition: 'all 0.2s',
                       padding: '0 16px'
@@ -2142,19 +2276,19 @@ const CallsTable = () => {
                     {audioLoading ? (
                       <>
                         <div className="spinner-border spinner-border-sm" role="status" style={{ width: '14px', height: '14px' }}>
-                          <span className="visually-hidden">Loading...</span>
+                          <span className="visually-hidden">{t('common.loading')}</span>
                         </div>
-                        <span>Loading</span>
+                        <span>{t('common.loading').replace('...', '')}</span>
                       </>
                     ) : isPlaying ? (
                       <>
-                        <span style={{ fontSize: '16px' }}>⏸</span>
-                        <span>Pause</span>
+                        <span style={{ fontSize: 'var(--font-size-lg)' }}>⏸</span>
+                        <span>{t('common.pause')}</span>
                       </>
                     ) : (
                       <>
-                        <span style={{ fontSize: '16px' }}>▶</span>
-                        <span>Play</span>
+                        <span style={{ fontSize: 'var(--font-size-lg)' }}>▶</span>
+                        <span>{t('common.play')}</span>
                       </>
                     )}
                   </button>
@@ -2182,8 +2316,8 @@ const CallsTable = () => {
                 ref={timeDisplayRef}
                 style={{
                   color: 'rgba(255, 255, 255, 0.5)',
-                  fontSize: '12px',
-                  fontWeight: '400',
+                  fontSize: 'var(--font-size-xs)',
+                  fontWeight: 'var(--font-weight-normal)',
                   textAlign: 'right',
                   marginTop: '8px'
                 }}
@@ -2296,7 +2430,7 @@ const CallsTable = () => {
                           )}
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{
-                              fontSize: '11px',
+                              fontSize: 'var(--font-size-xs)',
                               color: 'rgba(255, 255, 255, 0.5)',
                               marginBottom: '2px',
                               textTransform: 'uppercase',
@@ -2305,8 +2439,8 @@ const CallsTable = () => {
                               {getColumnTitle(col, t)}
                             </div>
                             <div style={{
-                              fontSize: '15px',
-                              fontWeight: '600',
+                              fontSize: 'var(--font-size-md)',
+                              fontWeight: 'var(--font-weight-medium)',
                               color: 'var(--bs-body-color)',
                               wordBreak: 'break-word'
                             }}>
@@ -2385,7 +2519,7 @@ const CallsTable = () => {
                   >
                   {/* Timestamp with icons */}
                   <div style={{
-                    fontSize: '12px',
+                    fontSize: 'var(--font-size-xs)',
                     color: 'rgba(255, 255, 255, 0.5)',
                     minWidth: '60px',
                     marginTop: '2px',
@@ -2415,7 +2549,7 @@ const CallsTable = () => {
                               alignItems: 'center',
                               justifyContent: 'center',
                               color: 'white',
-                              fontSize: '10px'
+                              fontSize: 'var(--font-size-xs)'
                             }}
                             title={`${mention.columnName}: ${mention.text}`}
                           >
@@ -2429,17 +2563,17 @@ const CallsTable = () => {
                   {/* Speaker and Text */}
                   <div style={{ flex: 1 }}>
                     <div style={{
-                      fontSize: '14px',
-                      fontWeight: '600',
+                      fontSize: 'var(--font-size-base)',
+                      fontWeight: 'var(--font-weight-medium)',
                       color: message.speaker === 'operator' ? '#10b981' : '#3b82f6',
                       marginBottom: '4px'
                     }}>
-                      {message.speaker === 'operator' ? 'Operator' : 'Caller'}
+                      {message.speaker === 'operator' ? t('calls.operator') : t('calls.caller')}
                     </div>
                     <div style={{
-                      fontSize: '14px',
+                      fontSize: 'var(--font-size-base)',
                       color: 'var(--bs-body-color)',
-                      lineHeight: '1.5'
+                      lineHeight: 'var(--line-height-normal)'
                     }}>
                       {renderMessageWithHighlights(message)}
                     </div>
@@ -2447,11 +2581,9 @@ const CallsTable = () => {
                 </div>
                 );
               })}
-              {parseTranscription(modalContent.content).length === 0 && (
-                <div className="text-center text-muted py-4">
-                  <p>No transcription available</p>
-                </div>
-              )}
+{parseTranscription(modalContent.content).length === 0 && (
+                        <p>{t('calls.noTranscription')}</p>
+                    )}
             </div>
               ) : (
                 <div style={{ whiteSpace: 'pre-wrap', wordWrap: 'break-word' }}>

@@ -43,7 +43,6 @@ const Columns = () => {
         <Col xs={12}>
           <div className="page-title-box">
             <div>
-              <h4 className="mb-0">{t('columns.title')}</h4>
               <ol className="breadcrumb mb-0">
                 <li className="breadcrumb-item">
                   <Link to="/dashboards">{t('breadcrumb.dashboard')}</Link>

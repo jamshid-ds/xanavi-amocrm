@@ -21,6 +21,8 @@
     "totalCalls": "Total Calls",
     "total": "Total",
     "calls": "calls",
+    "activeSpeakers": "active speakers",
+    "dashboardTotal": "Dashboard Total",
     "searchPlaceholder": "Search columns...",
     "weeklyCalls": "Weekly Calls",
     "weeklyIncoming": "Weekly Incoming",
@@ -80,16 +82,21 @@
   },
   "calls": {
     "title": "All Calls",
+    "allCalls": "All calls",
     "total": "Total",
     "filtered": "Filtered",
     "id": "ID",
     "phone": "Phone",
     "createdAt": "Created At",
     "operator": "Operator",
+    "client": "Client",
+    "caller": "Customer",
+    "recording": "Recording",
     "direction": "Direction",
     "transcription": "Transcription",
     "loading": "Loading...",
     "noData": "No data available",
+    "noTranscription": "No transcription available",
     "calls": "calls",
     "columns": "Columns",
     "filter": "Filter",
@@ -233,7 +240,7 @@
     "password": "Password",
     "rememberMe": "Remember Me",
     "forgotPassword": "Forgot Password?",
-    "noAccount": "Don't have an account?",
+    "noAccount": "Don/'t have an account?",
     "haveAccount": "Already have an account?",
     "resetPassword": "Reset Password",
     "backToLogin": "Back to Login"
@@ -254,6 +261,8 @@
     "active": "Active",
     "inactive": "Inactive",
     "loading": "Loading...",
+    "play": "Play",
+    "pause": "Pause",
     "error": "Error",
     "success": "Success",
     "warning": "Warning",
@@ -266,11 +275,16 @@
     "of": "of",
     "results": "results",
     "apply": "Apply",
-    "from": "From"
+    "from": "From",
+    "download": "Download",
+    "read": "Read",
+    "copied": "Copied!"
   },
   "breadcrumb": {
+    "home": "Home",
+    "menu": "Menu",
     "dashboard": "Dashboard",
-    "columns": "Columns"
+    "columns": "Smart Fields"
   },
   "operators": {
     "title": "Operators Analytics",
@@ -300,14 +314,26 @@
     "columns": "Columns",
     "filter": "Filter",
     "filterByColumns": "Filter by columns",
-    "sourceType": "Source Type",
+    "sourceType": "Source",
     "dataType": "Data Type",
+    "clear": "Clear",
     "clearAll": "Clear All",
+    "clearFilters": "Clear Filters",
     "selectAll": "Select All",
     "phoneNumber": "Phone Number",
     "creationDate": "Creation Date",
     "transcription": "Transcription",
-    "allManagers": "All Managers"
+    "allManagers": "All Managers",
+    "incomingCall": "Incoming Call",
+    "outgoingCall": "Outgoing Call",
+    "call": "Call",
+    "textFilter": "Text filter",
+    "numberFilter": "Number filter",
+    "booleanFilter": "Boolean filter",
+    "selectOption": "Select option",
+    "dateFilter": "Date filter",
+    "telegram": "Telegram",
+    "instagram": "Instagram"
   },
   "quality": {
     "statistics": "Call Quality Assessment",
@@ -325,32 +351,28 @@
     "avgObjection": "Avg Objection Handling",
     "avgClosing": "Avg Closing",
     "columns": {
-      "total_score": {
-        "title": "Total Score",
-        "description": "Overall call quality score out of 100 points"
-      },
-      "opening_score": {
+      "OPENING": {
         "title": "Opening",
-        "description": "Opening and contact establishment score (0-10)"
+        "description": "Opening and contact establishment"
       },
-      "discovery_score": {
+      "DISCOVERY": {
         "title": "Discovery",
-        "description": "Needs discovery and diagnosis score (0-25)"
+        "description": "Needs discovery and diagnosis"
       },
-      "presentation_score": {
+      "PRESENTATION": {
         "title": "Presentation",
-        "description": "Solution presentation and personalization score (0-30)"
+        "description": "Solution presentation and personalization"
       },
-      "objection_score": {
+      "OBJECTION_HANDLING": {
         "title": "Objection Handling",
-        "description": "Objection handling score (0-20)"
+        "description": "Objection handling"
       },
-      "closing_score": {
+      "CLOSING": {
         "title": "Closing",
-        "description": "Closing and next steps score (0-15)"
+        "description": "Closing and next steps"
       },
       "source_type": {
-        "title": "Source Type",
+        "title": "Source",
         "description": "Type of communication channel"
       }
     }

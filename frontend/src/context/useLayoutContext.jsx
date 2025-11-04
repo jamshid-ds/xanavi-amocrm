@@ -20,10 +20,10 @@ const LayoutProvider = ({
   const queryParams = useQueryParams();
   const override = !!(queryParams.layout_theme || queryParams.topbar_theme || queryParams.menu_theme || queryParams.menu_size);
   const INIT_STATE = {
-    theme: queryParams['layout_theme'] ? queryParams['layout_theme'] : 'light',
-    topbarTheme: queryParams['topbar_theme'] ? queryParams['topbar_theme'] : 'light',
+    theme: 'dark', // Force dark mode
+    topbarTheme: 'dark',
     menu: {
-      theme: queryParams['menu_theme'] ? queryParams['menu_theme'] : 'light',
+      theme: 'dark',
       size: 'custom-pin' // Custom value, our CSS handles everything
     }
   };
@@ -40,10 +40,10 @@ const LayoutProvider = ({
     ..._newSettings
   });
 
-  // update theme mode
+  // update theme mode - Force dark mode always
   const changeTheme = newTheme => {
     updateSettings({
-      theme: newTheme
+      theme: 'dark' // Always force dark mode
     });
   };
 

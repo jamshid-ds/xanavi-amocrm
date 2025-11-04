@@ -39,7 +39,7 @@
           .search-widget-icon {
                position: absolute;
                z-index: 10;
-               font-size: 18px;
+               font-size: var(--font-size-xl);
                left: 11px;
                top: 50%;
                color: $gray-500;

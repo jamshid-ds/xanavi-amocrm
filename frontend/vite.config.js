@@ -10,7 +10,7 @@ export default defineConfig({
       "@": resolve(__dirname, "src")
     }
   },
-  base: "",
+  base: "/",
   server: {
     fs: {
       // Allow serving files from project root

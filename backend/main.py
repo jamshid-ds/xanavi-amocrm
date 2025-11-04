@@ -477,7 +477,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
 
         # Get active columns
         cursor.execute("""
-            SELECT id, column_name, title, data_type, list_options
+            SELECT id, column_name, title, data_type, list_options, is_system
             FROM dynamic_columns
             WHERE is_active = 1 AND user_id = ?
             ORDER BY created_at
@@ -489,7 +489,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
         list_columns = []
 
         for col in columns:
-            col_id, col_name, col_title, col_type, list_options = col
+            col_id, col_name, col_title, col_type, list_options, is_system = col
 
             if col_type == 'number':
                 # Calculate current period stats
@@ -587,7 +587,8 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                         max=round(current[1], 2),
                         avg=round(current[2], 2),
                         std=round(std, 2),
-                        trends=trends
+                        trends=trends,
+                        is_system=is_system
                     ))
 
             elif col_type == 'boolean':
@@ -670,7 +671,8 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                         yes_percentage=yes_pct,
                         no_percentage=no_pct,
                         yes_trend=yes_trend,
-                        no_trend=no_trend
+                        no_trend=no_trend,
+                        is_system=is_system
                     ))
 
             elif col_type == 'list':
@@ -745,7 +747,8 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                     list_columns.append(ListColumnStats(
                         column_name=col_name,
                         title=col_title,
-                        options=options
+                        options=options,
+                        is_system=is_system
                     ))
 
         return DashboardStatsResponse(
@@ -1021,7 +1024,7 @@ async def get_operators_analytics(
 
         # Get all active columns
         cursor.execute("""
-            SELECT id, column_name, title, data_type, summary_en
+            SELECT id, column_name, title, data_type, summary_en, is_system
             FROM dynamic_columns
             WHERE is_active = 1 AND user_id = ?
             ORDER BY created_at
@@ -1065,8 +1068,9 @@ async def get_operators_analytics(
                 column_title = column[2]
                 data_type = column[3]
                 column_summary = column[4] if len(column) > 4 else None
+                is_system = column[5] if len(column) > 5 else False
 
-                # Get all values for this operator and column
+                # Get values from dynamic_column_values table
                 cursor.execute(f"""
                     SELECT dcv.value
                     FROM dynamic_column_values dcv
@@ -1133,7 +1137,8 @@ async def get_operators_analytics(
                     column_title=column_title,
                     summary=column_summary,
                     data_type=data_type,
-                    value=aggregated_value
+                    value=aggregated_value,
+                    is_system=is_system
                 ))
 
             # Quality metrics are now included in dynamic columns above (is_system=1)
@@ -1202,13 +1207,40 @@ async def get_calls(
             where_clauses.append("(call_created_at >= ? AND call_created_at <= ?)")
             params.extend([start_date, end_date])
 
-        # Source type filter
+        # Source type filter (supports call-incoming, call-outgoing)
         if source_types is not None and source_types.strip():
             source_list = [s.strip() for s in source_types.split(',') if s.strip()]
             if source_list:
-                placeholders = ','.join(['?'] * len(source_list))
-                where_clauses.append(f"source_type IN ({placeholders})")
-                params.extend(source_list)
+                # Separate call types (incoming/outgoing) from other sources
+                call_directions = []
+                other_sources = []
+
+                for source in source_list:
+                    if source == 'call-incoming':
+                        call_directions.append('incoming')
+                    elif source == 'call-outgoing':
+                        call_directions.append('outgoing')
+                    else:
+                        other_sources.append(source)
+
+                # Build source_type filter
+                source_conditions = []
+
+                # Add call filter with direction
+                if call_directions:
+                    direction_placeholders = ','.join(['?'] * len(call_directions))
+                    source_conditions.append(f"(source_type = 'call' AND call_direction IN ({direction_placeholders}))")
+                    params.extend(call_directions)
+
+                # Add other sources (telegram, instagram)
+                if other_sources:
+                    source_placeholders = ','.join(['?'] * len(other_sources))
+                    source_conditions.append(f"source_type IN ({source_placeholders})")
+                    params.extend(other_sources)
+
+                # Combine with OR
+                if source_conditions:
+                    where_clauses.append(f"({' OR '.join(source_conditions)})")
 
         # Column filters
         if column_filters is not None and column_filters.strip():
@@ -1530,6 +1562,10 @@ async def get_calls(
             dynamic_values = cursor.fetchall()
             dynamic_columns = {row[0]: row[1] for row in dynamic_values}
 
+            # Add source_type as a dynamic column for consistency
+            if call_dict.get('source_type'):
+                dynamic_columns['source_type'] = call_dict['source_type']
+
             # operator_name is already in call_dict from database
             result.append(CallResponse(
                 **call_dict,
@@ -1758,11 +1794,6 @@ async def get_columns(current_user: dict = Depends(get_current_user)):
             col_dict = dict(col)
             analyzed_calls = col_dict.pop('analyzed_calls', 0)
 
-            # DEBUG: Check is_system field
-            if 'score' in col_dict.get('column_name', ''):
-                print(f"🔍 DEBUG Column {col_dict.get('column_name')}: is_system = {col_dict.get('is_system')} (type: {type(col_dict.get('is_system'))})")
-                print(f"   Full col_dict keys: {list(col_dict.keys())}")
-
             # Parse list_options if exists
             if col_dict.get('list_options'):
                 import json
@@ -1792,11 +1823,6 @@ async def get_columns(current_user: dict = Depends(get_current_user)):
                 analyzed_calls=analyzed_calls,
                 actual_values=actual_values
             )
-
-            # DEBUG: Check what ColumnResponse contains
-            if 'score' in col_dict.get('column_name', ''):
-                print(f"   ColumnResponse.is_system = {column_response.is_system}")
-                print(f"   ColumnResponse.dict() has is_system: {'is_system' in column_response.dict()}")
 
             result.append(column_response)
 
@@ -2373,17 +2399,74 @@ def auto_analyze_call(call_id: int, transcription: str):
                 ))
 
         conn.commit()
-        print(f"✅ Auto-analyzed call {call_id} for {len(columns)} columns (tokens: {token_stats.get('total_tokens', 0)})")
+
+        # Calculate and save token count with cost
+        input_tokens = token_stats.get('input_tokens', 0)
+        output_tokens = token_stats.get('output_tokens', 0)
+        total_tokens = token_stats.get('total_tokens', 0)
+
+        # Calculate cost (Gemini 2.5 Pro pricing)
+        INPUT_PRICE_PER_M = 1.25  # $1.25 per 1M tokens
+        OUTPUT_PRICE_PER_M = 10.00  # $10.00 per 1M tokens
+        USD_TO_UZS = 12800  # 1 USD = 12,800 so'm
+        MARKUP = 4  # 4x markup
+
+        input_cost_usd = (input_tokens / 1_000_000) * INPUT_PRICE_PER_M
+        output_cost_usd = (output_tokens / 1_000_000) * OUTPUT_PRICE_PER_M
+        total_cost_usd = input_cost_usd + output_cost_usd
+
+        # Apply 4x markup and convert to UZS
+        final_cost_uzs = total_cost_usd * USD_TO_UZS * MARKUP
+
+        # Format: "1209 (480 so'm)"
+        token_count_str = f"{total_tokens} ({int(final_cost_uzs)} so'm)"
+
+        # Update calls table
+        cursor.execute("""
+            UPDATE calls
+            SET token_count = ?
+            WHERE id = ?
+        """, (token_count_str, call_id))
+        conn.commit()
+
+        print(f"✅ Auto-analyzed call {call_id} for {len(columns)} columns")
+        print(f"   💰 Dynamic columns tokens: {token_count_str} (input: {input_tokens}, output: {output_tokens})")
 
         # Quality assessment (async, non-blocking)
+        quality_tokens = {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0}
         try:
             from backend.quality_assessment import get_quality_service
             quality_service = get_quality_service()
-            assessment = quality_service.analyze_call(call_id, transcription)
+            assessment, quality_tokens = quality_service.analyze_call(call_id, transcription)
             if assessment:
                 quality_service.save_assessment(call_id, assessment)
         except Exception as e:
             print(f"  ⚠️  Quality assessment skipped: {e}")
+
+        # Add quality tokens to total
+        if quality_tokens.get('total_tokens', 0) > 0:
+            # Recalculate with quality tokens included
+            total_input = input_tokens + quality_tokens.get('input_tokens', 0)
+            total_output = output_tokens + quality_tokens.get('output_tokens', 0)
+            grand_total = total_input + total_output
+
+            # Recalculate cost with ALL tokens
+            input_cost_usd = (total_input / 1_000_000) * INPUT_PRICE_PER_M
+            output_cost_usd = (total_output / 1_000_000) * OUTPUT_PRICE_PER_M
+            total_cost_usd = input_cost_usd + output_cost_usd
+            final_cost_uzs = total_cost_usd * USD_TO_UZS * MARKUP
+
+            # Update with complete token count
+            token_count_str = f"{grand_total} ({int(final_cost_uzs)} so'm)"
+
+            cursor.execute("""
+                UPDATE calls
+                SET token_count = ?
+                WHERE id = ?
+            """, (token_count_str, call_id))
+            conn.commit()
+
+            print(f"   💰 Total tokens (with quality): {token_count_str} (input: {total_input}, output: {total_output})")
 
         # Sync to AmoCRM immediately
         sync_call_to_amocrm(call_id)

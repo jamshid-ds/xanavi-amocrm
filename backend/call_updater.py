@@ -847,8 +847,8 @@ JSON format:
                     operator_names = self.amocrm.fetch_operator_names()
                     operator_name = operator_names.get(responsible_user_id, f"Operator {responsible_user_id}")
 
-                # Determine call direction from note type
-                call_direction = 'incoming' if call_data.get('type') == 'call_in' else 'outgoing'
+                # Determine call direction from note_type
+                call_direction = 'incoming' if call_data.get('note_type') == 'call_in' else 'outgoing'
 
                 cursor.execute("""
                     INSERT INTO calls (

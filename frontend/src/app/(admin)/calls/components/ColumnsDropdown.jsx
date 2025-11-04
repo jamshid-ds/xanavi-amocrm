@@ -4,7 +4,7 @@ import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import './FilterDropdown.css';
 import { getColumnTitle } from '@/utils/columnTranslation';
 
-const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onApplyFilter, initialColumnVisibility = null, initialColumnFilters = null }) => {
+const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onApplyFilter, initialColumnVisibility = null, initialColumnFilters = null, initialSourceTypes = null }) => {
   const { t } = useTranslation();
   const dropdownRef = useRef(null);
   const submenuRef = useRef(null);
@@ -47,12 +47,23 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
         initialFilters = { ...initialColumnFilters };
       }
 
+      // Convert sourceTypes to source_type filter
+      if (initialSourceTypes) {
+        const selectedSources = Object.entries(initialSourceTypes)
+          .filter(([_, selected]) => selected)
+          .map(([type, _]) => type)
+          .join(',');
+        if (selectedSources) {
+          initialFilters['source_type'] = selectedSources;
+        }
+      }
+
       setColumnVisibility(initialVisibility);
       setTempColumnVisibility(initialVisibility);
       setColumnFilters(initialFilters);
       setTempColumnFilters(initialFilters);
     }
-  }, [columns, initialColumnVisibility, initialColumnFilters]);
+  }, [columns, initialColumnVisibility, initialColumnFilters, initialSourceTypes]);
 
   // Position calculation
   const getDropdownPosition = () => {
@@ -133,12 +144,23 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
   const openFilterSubmenu = (columnName, column, type, event) => {
     event.stopPropagation();
     const anchorEl = event.currentTarget.closest('.column-checkbox-item');
-    setActiveSubmenu({ columnName, column, type, anchorEl });
+
+    // Special handling for source_type - provide custom options
+    let submenuColumn = column;
+    if (columnName === 'source_type') {
+      submenuColumn = {
+        ...column,
+        data_type: 'list',
+        actual_values: ['call-incoming', 'call-outgoing', 'telegram', 'instagram']
+      };
+    }
+
+    setActiveSubmenu({ columnName, column: submenuColumn, type: columnName === 'source_type' ? 'list' : type, anchorEl });
 
     const currentFilter = tempColumnFilters[columnName] || '';
 
     // For list type with multiple selection
-    if (type === 'list' && currentFilter) {
+    if ((type === 'list' || columnName === 'source_type') && currentFilter) {
       // Parse comma-separated values
       setSubmenuListSelection(currentFilter.split(',').map(v => v.trim()));
     } else if (type === 'number' && currentFilter) {
@@ -277,10 +299,25 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
   const applyColumns = () => {
     setColumnVisibility(tempColumnVisibility);
     setColumnFilters(tempColumnFilters);
-    onApplyFilter({
+
+    // Separate source_type filter from other column filters
+    const { source_type, ...otherFilters } = tempColumnFilters;
+    const result = {
       columnVisibility: tempColumnVisibility,
-      columnFilters: tempColumnFilters
-    });
+      columnFilters: otherFilters
+    };
+
+    // Convert source_type filter to sourceTypes format
+    if (source_type) {
+      const sourceList = source_type.split(',').map(s => s.trim());
+      const sourceTypes = {};
+      sourceList.forEach(type => {
+        sourceTypes[type] = true;
+      });
+      result.sourceTypes = sourceTypes;
+    }
+
+    onApplyFilter(result);
     closeFilterSubmenu();
     onClose();
   };
@@ -359,7 +396,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
         <label
           style={{
             minWidth: '150px',
-            fontSize: '15px',
+            fontSize: 'var(--font-size-md)',
             color: 'var(--bs-body-color)',
             fontWeight: '500',
             cursor: 'pointer',
@@ -379,7 +416,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
               padding: '10px 14px',
               background: hasFilter ? '#10b981' : 'rgba(255,255,255,0.05)',
               borderRadius: '8px',
-              fontSize: '14px',
+              fontSize: 'var(--font-size-base)',
               color: hasFilter ? 'white' : 'rgba(255,255,255,0.3)',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
@@ -459,16 +496,15 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
       >
         {/* Header */}
         <div style={{ padding: '20px', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
-          <div style={{ fontSize: '16px', fontWeight: '600', color: 'var(--bs-body-color)', marginBottom: '6px' }}>
+          <div style={{ fontSize: 'var(--font-size-lg)', fontWeight: '600', color: 'var(--bs-body-color)', marginBottom: '6px' }}>
             {column ? getColumnTitle(column, t) : t(`filters.${columnName}`) || columnName}
           </div>
-          <div style={{ fontSize: '13px', color: 'rgba(255,255,255,0.5)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-            {type === 'text' && <><IconifyIcon icon="mdi:text" width={14} /> Text filter</>}
-            {type === 'number' && <><IconifyIcon icon="mdi:numeric" width={14} /> Number filter</>}
-            {type === 'boolean' && <><IconifyIcon icon="mdi:checkbox-marked-circle-outline" width={14} /> Boolean filter</>}
-            {type === 'list' && <><IconifyIcon icon="mdi:format-list-bulleted" width={14} /> Select option</>}
-            {type === 'date' && <><IconifyIcon icon="mdi:calendar" width={14} /> Date filter</>}
-          </div>
+          <div style={{ fontSize: 'var(--font-size-sm)', color: 'rgba(255,255,255,0.5)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+            {type === 'text' && <><IconifyIcon icon="mdi:text" width={14} /> {t('filters.textFilter')}</>}
+            {type === 'number' && <><IconifyIcon icon="mdi:numeric" width={14} /> {t('filters.numberFilter')}</>}
+            {type === 'boolean' && <><IconifyIcon icon="mdi:checkbox-marked-circle-outline" width={14} /> {t('filters.booleanFilter')}</>}
+            {type === 'list' && <><IconifyIcon icon="mdi:format-list-bulleted" width={14} /> {t('filters.selectOption')}</>}
+            {type === 'date' && <><IconifyIcon icon="mdi:calendar" width={14} /> {t('filters.dateFilter')}</>}          </div>
         </div>
 
         {/* Filter Input */}
@@ -488,7 +524,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
                   color: 'var(--bs-body-color)',
                   borderRadius: '10px',
                   padding: '12px 16px',
-                  fontSize: '14px',
+                  fontSize: 'var(--font-size-base)',
                   width: '100%',
                   outline: 'none',
                   transition: 'border-color 0.2s'
@@ -504,7 +540,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
               <div>
                 <label style={{
                   display: 'block',
-                  fontSize: '13px',
+                  fontSize: 'var(--font-size-sm)',
                   fontWeight: '500',
                   color: 'rgba(255,255,255,0.6)',
                   marginBottom: '8px'
@@ -524,7 +560,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
                     color: 'var(--bs-body-color)',
                     borderRadius: '10px',
                     padding: '12px 16px',
-                    fontSize: '14px',
+                    fontSize: 'var(--font-size-base)',
                     width: '100%',
                     outline: 'none',
                     transition: 'border-color 0.2s'
@@ -536,7 +572,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
               <div>
                 <label style={{
                   display: 'block',
-                  fontSize: '13px',
+                  fontSize: 'var(--font-size-sm)',
                   fontWeight: '500',
                   color: 'rgba(255,255,255,0.6)',
                   marginBottom: '8px'
@@ -555,7 +591,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
                     color: 'var(--bs-body-color)',
                     borderRadius: '10px',
                     padding: '12px 16px',
-                    fontSize: '14px',
+                    fontSize: 'var(--font-size-base)',
                     width: '100%',
                     outline: 'none',
                     transition: 'border-color 0.2s'
@@ -603,7 +639,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
                         <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: 'white' }} />
                       )}
                     </div>
-                    <span style={{ fontSize: '14px', fontWeight: isSelected ? '600' : '400' }}>
+                    <span style={{ fontSize: 'var(--font-size-base)', fontWeight: isSelected ? '600' : '400' }}>
                       {option}
                     </span>
                   </div>
@@ -656,9 +692,13 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
                       flex: 1,
                       color: 'var(--bs-body-color)',
                       fontWeight: isSelected ? '600' : '400',
-                      fontSize: '14px'
+                      fontSize: 'var(--font-size-base)'
                     }}>
-                      {option}
+                      {columnName === 'source_type' && option === 'call-incoming' ? t('filters.incomingCall') :
+                       columnName === 'source_type' && option === 'call-outgoing' ? t('filters.outgoingCall') :
+                       columnName === 'source_type' && option === 'telegram' ? t('filters.telegram') :
+                       columnName === 'source_type' && option === 'instagram' ? t('filters.instagram') :
+                       option.charAt(0).toUpperCase() + option.slice(1)}
                     </span>
                   </div>
                 );
@@ -710,11 +750,11 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
       >
         {/* Header */}
         <div className="columns-header">
-          <span style={{ fontSize: '14px', fontWeight: '500', color: 'rgba(255,255,255,0.6)' }}>
+          <span style={{ fontSize: 'var(--font-size-base)', fontWeight: '500', color: 'rgba(255,255,255,0.6)' }}>
             {t('filters.filterByColumns')}
           </span>
           <span className="columns-clear-btn" onClick={clearColumns}>
-            Clear
+            {t('filters.clear')}
           </span>
         </div>
 
@@ -731,12 +771,6 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
 
           {/* Dynamic Columns */}
           {columns.map(column => renderColumnRow(column.column_name, getColumnTitle(column, t), column))}
-
-          {/* Call Direction - at the end before transcription */}
-          {renderColumnRow('call_direction', t('calls.direction', 'Direction'), {
-            data_type: 'list',
-            actual_values: ['incoming', 'outgoing']
-          })}
 
           {/* Transcription */}
           {renderColumnRow('transcription', t('filters.transcription'))}

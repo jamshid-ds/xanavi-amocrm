@@ -5,7 +5,7 @@ import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { getDashboardStats, getColumns } from '@/services/api';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import DashboardColumnsDropdown from './components/DashboardColumnsDropdown';
-import { formatNumber } from '@/utils/numberFormat';
+import { formatNumber, formatNumberAbbreviated } from '@/utils/numberFormat';
 import { getColumnTitle } from '@/utils/columnTranslation';
 
 const DashboardPage = () => {
@@ -319,8 +319,8 @@ const DashboardPage = () => {
         opacity: 0.8,
         background: bgColor,
         padding: '4px 10px',
-        fontSize: '11px',
-        fontWeight: '600',
+        fontSize: 'var(--font-size-xs)',
+        fontWeight: 'var(--font-weight-medium)',
         color: 'white',
         display: 'flex',
         alignItems: 'center',
@@ -417,7 +417,7 @@ const DashboardPage = () => {
                   placement="top"
                   overlay={<Tooltip>{col.description || getColumnTitle(col, t)}</Tooltip>}
                 >
-                  <h6 style={{ fontSize: '14px', fontWeight: '600', margin: 0, cursor: 'help', borderBottom: '1px dotted #999' }}>{getColumnTitle(col, t)}</h6>
+                  <h6 style={{ fontSize: 'var(--font-size-base)', fontWeight: 'var(--font-weight-medium)', margin: 0, cursor: 'help', borderBottom: '1px dotted #999' }}>{getColumnTitle(col, t)}</h6>
                 </OverlayTrigger>
 
                 {/* Metric Selector Button */}
@@ -430,7 +430,7 @@ const DashboardPage = () => {
                     display: 'flex',
                     alignItems: 'center',
                     gap: '4px',
-                    fontSize: '11px',
+                    fontSize: 'var(--font-size-xs)',
                     padding: '4px 8px',
                     marginLeft: '8px'
                   }}
@@ -444,7 +444,7 @@ const DashboardPage = () => {
               </div>
 
               {/* Metric label */}
-              <div style={{ fontSize: '12px', fontWeight: '600', marginBottom: '8px', opacity: 0.6 }}>
+              <div style={{ fontSize: 'var(--font-size-xs)', fontWeight: '600', marginBottom: '8px', opacity: 0.6 }}>
                 {getMetricData(col, currentMetric).label} (Calculated)
               </div>
 
@@ -478,9 +478,14 @@ const DashboardPage = () => {
             formattedValue = '-';
         }
     } else {
-        // Format value using column's number_format
+        // Format value using column's number_format (default to abbreviated for large numbers)
         const numberFormat = col.number_format || 'plain';
-        formattedValue = formatNumber(metricData.value, numberFormat);
+        if (numberFormat === 'plain' && Math.abs(metricData.value) >= 1000) {
+            // Use abbreviated format for large plain numbers
+            formattedValue = formatNumberAbbreviated(metricData.value);
+        } else {
+            formattedValue = formatNumber(metricData.value, numberFormat);
+        }
     }
 
     return (
@@ -493,7 +498,7 @@ const DashboardPage = () => {
                 placement="top"
                 overlay={<Tooltip>{col.description || getColumnTitle(col, t)}</Tooltip>}
               >
-                <h6 style={{ fontSize: '14px', fontWeight: '600', margin: 0, cursor: 'help', borderBottom: '1px dotted #999' }}>{getColumnTitle(col, t)}</h6>
+                <h6 style={{ fontSize: 'var(--font-size-base)', fontWeight: 'var(--font-weight-medium)', margin: 0, cursor: 'help', borderBottom: '1px dotted #999' }}>{getColumnTitle(col, t)}</h6>
               </OverlayTrigger>
 
               {/* Metric Selector Button */}
@@ -506,7 +511,7 @@ const DashboardPage = () => {
                   display: 'flex',
                   alignItems: 'center',
                   gap: '4px',
-                  fontSize: '11px',
+                  fontSize: 'var(--font-size-xs)',
                   padding: '4px 8px',
                   marginLeft: '8px'
                 }}
@@ -520,7 +525,7 @@ const DashboardPage = () => {
             </div>
 
             {/* Metric label */}
-            <div style={{ fontSize: '12px', fontWeight: '600', marginBottom: '8px', opacity: 0.6 }}>
+            <div style={{ fontSize: 'var(--font-size-xs)', fontWeight: '600', marginBottom: '8px', opacity: 0.6 }}>
               {metricData.label}
             </div>
 
@@ -551,7 +556,7 @@ const DashboardPage = () => {
               placement="top"
               overlay={<Tooltip>{col.description || getColumnTitle(col, t)}</Tooltip>}
             >
-              <h6 style={{ fontSize: '14px', fontWeight: '600', marginBottom: '12px', cursor: 'help', borderBottom: '1px dotted #999', display: 'inline-block' }}>{getColumnTitle(col, t)}</h6>
+              <h6 style={{ fontSize: 'var(--font-size-base)', fontWeight: 'var(--font-weight-medium)', marginBottom: '12px', cursor: 'help', borderBottom: '1px dotted #999', display: 'inline-block' }}>{getColumnTitle(col, t)}</h6>
             </OverlayTrigger>
 
             {/* Progress bar */}
@@ -569,8 +574,8 @@ const DashboardPage = () => {
                 alignItems: 'center',
                 justifyContent: 'center',
                 color: 'white',
-                fontSize: '14px',
-                fontWeight: '600'
+                fontSize: 'var(--font-size-base)',
+                fontWeight: 'var(--font-weight-medium)'
               }}>
                 {yesVal > 10 && `${yesVal}%`}
               </div>
@@ -581,15 +586,15 @@ const DashboardPage = () => {
                 alignItems: 'center',
                 justifyContent: 'center',
                 color: 'white',
-                fontSize: '14px',
-                fontWeight: '600'
+                fontSize: 'var(--font-size-base)',
+                fontWeight: 'var(--font-weight-medium)'
               }}>
                 {noVal > 10 && `${noVal}%`}
               </div>
             </div>
 
             {/* Legend */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--font-size-sm)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                 <div style={{ width: '12px', height: '12px', background: '#28a745', borderRadius: '2px' }} />
                 <span>{yesVal}%</span>
@@ -618,7 +623,7 @@ const DashboardPage = () => {
               placement="top"
               overlay={<Tooltip>{col.description || getColumnTitle(col, t)}</Tooltip>}
             >
-              <h6 style={{ fontSize: '14px', fontWeight: '600', marginBottom: '12px', cursor: 'help', borderBottom: '1px dotted #999', display: 'inline-block' }}>{getColumnTitle(col, t)}</h6>
+              <h6 style={{ fontSize: 'var(--font-size-base)', fontWeight: 'var(--font-weight-medium)', marginBottom: '12px', cursor: 'help', borderBottom: '1px dotted #999', display: 'inline-block' }}>{getColumnTitle(col, t)}</h6>
             </OverlayTrigger>
 
             {col.options.map((opt, idx) => (
@@ -640,7 +645,7 @@ const DashboardPage = () => {
                 </div>
 
                 {/* Labels below */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--font-size-sm)' }}>
                   <span>{opt.label}</span>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                     <span>{opt.percentage}%</span>
@@ -674,18 +679,18 @@ const DashboardPage = () => {
             <div>
               <ol className="breadcrumb mb-0">
                 <li className="breadcrumb-item">
-                  <Link to="/">Home</Link>
+                  <Link to="/">{t('breadcrumb.home')}</Link>
                 </li>
                 <div className="mx-1" style={{ height: 24 }}>
                   <IconifyIcon icon="bx:chevron-right" height={16} width={16} />
                 </div>
                 <li className="breadcrumb-item">
-                  <Link to="#">Menu</Link>
+                  <Link to="#">{t('breadcrumb.menu')}</Link>
                 </li>
                 <div className="mx-1" style={{ height: 24 }}>
                   <IconifyIcon icon="bx:chevron-right" height={16} width={16} />
                 </div>
-                <li className="breadcrumb-item active">Dashboard</li>
+                <li className="breadcrumb-item active">{t('breadcrumb.dashboard')}</li>
               </ol>
             </div>
           </div>
@@ -698,7 +703,7 @@ const DashboardPage = () => {
             {/* Left side - Stats and Filters */}
             <div className="d-flex align-items-center gap-2">
               <p className="text-muted mb-0">
-                Dashboard Total: {stats?.total_calls || 0} calls / 9 active speakers
+                {t('dashboard.dashboardTotal')}: {formatNumberAbbreviated(stats?.total_calls || 0)} {t('dashboard.calls')} / 9 {t('dashboard.activeSpeakers')}
               </p>
 
               {/* Columns Button */}

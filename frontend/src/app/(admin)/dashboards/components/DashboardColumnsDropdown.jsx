@@ -140,7 +140,7 @@ const DashboardColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFil
         {/* Column Title */}
         <div style={{ flex: 1 }}>
           <div style={{
-            fontSize: '15px',
+            fontSize: 'var(--font-size-md)',
             color: 'var(--bs-body-color)',
             fontWeight: '500',
             marginBottom: '2px'
@@ -148,7 +148,7 @@ const DashboardColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFil
             {getColumnTitle(column, t)}
           </div>
           <div style={{
-            fontSize: '12px',
+            fontSize: 'var(--font-size-xs)',
             color: 'rgba(255,255,255,0.4)',
             display: 'flex',
             alignItems: 'center',
@@ -185,7 +185,7 @@ const DashboardColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFil
     >
       {/* Header */}
       <div className="columns-header">
-        <span style={{ fontSize: '14px', fontWeight: '500', color: 'rgba(255,255,255,0.6)' }}>
+        <span style={{ fontSize: 'var(--font-size-base)', fontWeight: '500', color: 'rgba(255,255,255,0.6)' }}>
           {t('filters.columns')} ({selectedCount} / {columns.length})
         </span>
         <div style={{ display: 'flex', gap: '8px' }}>

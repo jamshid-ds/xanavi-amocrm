@@ -166,7 +166,7 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
               flex: 1,
               border: '1px solid var(--bs-border-color)',
               borderRadius: '6px',
-              fontSize: '14px',
+              fontSize: 'var(--font-size-base)',
               padding: '8px 12px'
             }}
           />
@@ -220,7 +220,7 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
                       style={{
                         flex: 1,
                         padding: '8px 16px',
-                        fontSize: '13px',
+                        fontSize: 'var(--font-size-sm)',
                         fontWeight: '500'
                       }}
                     >
@@ -229,7 +229,7 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
                   </div>
                   <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
                     <div style={{ flex: 1 }}>
-                      <label style={{ fontSize: '12px', marginBottom: '4px', display: 'block', color: '#666' }}>
+                      <label style={{ fontSize: 'var(--font-size-xs)', marginBottom: '4px', display: 'block', color: '#666' }}>
                         <IconifyIcon icon="mingcute:calendar-line" width={14} height={14} style={{ marginRight: '4px' }} />
                         From
                       </label>
@@ -250,11 +250,11 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
                             columnFilters
                           });
                         }}
-                        style={{ fontSize: '13px' }}
+                        style={{ fontSize: 'var(--font-size-sm)' }}
                       />
                     </div>
                     <div style={{ flex: 1 }}>
-                      <label style={{ fontSize: '12px', marginBottom: '4px', display: 'block', color: '#666' }}>
+                      <label style={{ fontSize: 'var(--font-size-xs)', marginBottom: '4px', display: 'block', color: '#666' }}>
                         <IconifyIcon icon="mingcute:calendar-line" width={14} height={14} style={{ marginRight: '4px' }} />
                         To
                       </label>
@@ -275,7 +275,7 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
                             columnFilters
                           });
                         }}
-                        style={{ fontSize: '13px' }}
+                        style={{ fontSize: 'var(--font-size-sm)' }}
                       />
                     </div>
                   </div>
@@ -318,7 +318,7 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
                       style={{
                         textAlign: 'left',
                         padding: '10px 16px',
-                        fontSize: '14px',
+                        fontSize: 'var(--font-size-base)',
                         fontWeight: dateMode === filter.key ? '500' : '400',
                         justifyContent: 'flex-start'
                       }}
@@ -368,7 +368,7 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
                 alignItems: 'center',
                 marginBottom: '16px'
               }}>
-                <h6 style={{ margin: 0, fontSize: '14px', fontWeight: '500' }}>
+                <h6 style={{ margin: 0, fontSize: 'var(--font-size-base)', fontWeight: '500' }}>
                   Filter by columns
                 </h6>
                 <Button
@@ -377,7 +377,7 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
                   onClick={handleClear}
                   style={{
                     color: '#dc3545',
-                    fontSize: '13px',
+                    fontSize: 'var(--font-size-sm)',
                     textDecoration: 'none',
                     padding: '0'
                   }}
@@ -401,7 +401,7 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
                   label="ID"
                   checked={columnVisibility['id'] !== false}
                   onChange={() => toggleColumnVisibility('id')}
-                  style={{ fontSize: '14px' }}
+                  style={{ fontSize: 'var(--font-size-base)' }}
                 />
                 <Form.Check
                   type="checkbox"
@@ -409,7 +409,7 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
                   label="Phone number"
                   checked={columnVisibility['phone_number'] !== false}
                   onChange={() => toggleColumnVisibility('phone_number')}
-                  style={{ fontSize: '14px' }}
+                  style={{ fontSize: 'var(--font-size-base)' }}
                 />
                 <Form.Check
                   type="checkbox"
@@ -417,7 +417,7 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
                   label="Creation Date"
                   checked={columnVisibility['creation_date'] !== false}
                   onChange={() => toggleColumnVisibility('creation_date')}
-                  style={{ fontSize: '14px' }}
+                  style={{ fontSize: 'var(--font-size-base)' }}
                 />
 
                 {/* Dynamic columns from database */}
@@ -429,7 +429,7 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
                     label={getColumnTitle(column, t)}
                     checked={columnVisibility[column.column_name] !== false}
                     onChange={() => toggleColumnVisibility(column.column_name)}
-                    style={{ fontSize: '14px' }}
+                    style={{ fontSize: 'var(--font-size-base)' }}
                   />
                 ))}
 
@@ -439,7 +439,7 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
                   label="Transcription"
                   checked={columnVisibility['transcription'] !== false}
                   onChange={() => toggleColumnVisibility('transcription')}
-                  style={{ fontSize: '14px' }}
+                  style={{ fontSize: 'var(--font-size-base)' }}
                 />
               </div>
             </Accordion.Body>
@@ -483,7 +483,7 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
                   alignItems: 'center',
                   marginBottom: '16px'
                 }}>
-                  <h6 style={{ margin: 0, fontSize: '14px', fontWeight: '500' }}>
+                  <h6 style={{ margin: 0, fontSize: 'var(--font-size-base)', fontWeight: '500' }}>
                     Filter by values
                   </h6>
                   <Button
@@ -492,7 +492,7 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
                     onClick={() => setColumnFilters({})}
                     style={{
                       color: '#dc3545',
-                      fontSize: '13px',
+                      fontSize: 'var(--font-size-sm)',
                       textDecoration: 'none',
                       padding: '0'
                     }}
@@ -522,7 +522,7 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
                         borderRadius: '6px',
                         border: '1px solid #dee2e6'
                       }}>
-                        <h6 style={{ fontSize: '14px', marginBottom: '10px', fontWeight: '500' }}>
+                        <h6 style={{ fontSize: 'var(--font-size-base)', marginBottom: '10px', fontWeight: '500' }}>
                           {getColumnTitle(column, t)}
                         </h6>
                         <div style={{ display: 'flex', gap: '16px' }}>
@@ -537,7 +537,7 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
                               delete newFilters[column.column_name];
                               setColumnFilters(newFilters);
                             }}
-                            style={{ fontSize: '14px' }}
+                            style={{ fontSize: 'var(--font-size-base)' }}
                           />
                           <Form.Check
                             type="radio"
@@ -546,7 +546,7 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
                             label={yesLabel}
                             checked={columnFilters[column.column_name] === yesLabel}
                             onChange={() => setColumnFilters(prev => ({ ...prev, [column.column_name]: yesLabel }))}
-                            style={{ fontSize: '14px' }}
+                            style={{ fontSize: 'var(--font-size-base)' }}
                           />
                           <Form.Check
                             type="radio"
@@ -555,7 +555,7 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
                             label={noLabel}
                             checked={columnFilters[column.column_name] === noLabel}
                             onChange={() => setColumnFilters(prev => ({ ...prev, [column.column_name]: noLabel }))}
-                            style={{ fontSize: '14px' }}
+                            style={{ fontSize: 'var(--font-size-base)' }}
                           />
                         </div>
                       </div>
@@ -573,7 +573,7 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
                         borderRadius: '6px',
                         border: '1px solid #dee2e6'
                       }}>
-                        <h6 style={{ fontSize: '14px', marginBottom: '10px', fontWeight: '500' }}>
+                        <h6 style={{ fontSize: 'var(--font-size-base)', marginBottom: '10px', fontWeight: '500' }}>
                           {getColumnTitle(column, t)}
                         </h6>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -587,7 +587,7 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
                               delete newFilters[column.column_name];
                               setColumnFilters(newFilters);
                             }}
-                            style={{ fontSize: '14px', fontWeight: '500' }}
+                            style={{ fontSize: 'var(--font-size-base)', fontWeight: '500' }}
                           />
                           {options.map((option, idx) => (
                             <Form.Check
@@ -612,7 +612,7 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
                                   }
                                 });
                               }}
-                              style={{ fontSize: '14px', marginLeft: '16px' }}
+                              style={{ fontSize: 'var(--font-size-base)', marginLeft: '16px' }}
                             />
                           ))}
                         </div>
@@ -638,7 +638,7 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
           onClick={handleCancel}
           style={{
             padding: '8px 24px',
-            fontSize: '14px',
+            fontSize: 'var(--font-size-base)',
             fontWeight: '500'
           }}
         >
@@ -649,7 +649,7 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
           onClick={handleApply}
           style={{
             padding: '8px 24px',
-            fontSize: '14px',
+            fontSize: 'var(--font-size-base)',
             fontWeight: '500',
             backgroundColor: '#28a745',
             borderColor: '#28a745'

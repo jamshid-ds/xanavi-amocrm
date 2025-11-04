@@ -481,11 +481,11 @@ const FilterDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, curre
         >
           {/* Header with Clear button */}
           <div className="columns-header">
-            <span style={{ fontSize: '14px', fontWeight: '500', color: 'var(--bs-body-color)' }}>
+            <span style={{ fontSize: 'var(--font-size-base)', fontWeight: 'var(--font-weight-medium)', color: 'var(--bs-body-color)' }}>
               {t('filters.columns')}
             </span>
             <span className="columns-clear-btn" onClick={clearColumns}>
-              Clear
+              {t('filters.clear')}
             </span>
           </div>
 

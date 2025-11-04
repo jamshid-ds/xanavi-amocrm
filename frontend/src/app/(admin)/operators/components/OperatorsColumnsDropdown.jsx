@@ -1,6 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import '../../calls/components/FilterDropdown.css';
+import { getColumnTitle } from '@/utils/columnTranslation';
+import IconifyIcon from '@/components/wrapper/IconifyIcon';
 
 const OperatorsColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, initialColumnVisibility = null }) => {
   const { t } = useTranslation();
@@ -107,54 +109,143 @@ const OperatorsColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFil
         top: `${position.top}px`,
         left: `${position.left}px`,
         maxHeight: `${window.innerHeight - position.top - 60}px`,
-        zIndex: 1051
+        zIndex: 1051,
+        minWidth: '420px'
       }}
       onClick={(e) => e.stopPropagation()}
     >
       {/* Header with Clear button */}
       <div className="columns-header">
-        <span style={{ fontSize: '14px', fontWeight: '500', color: 'var(--bs-body-color)' }}>
-          {t('filters.columns')}
+        <span style={{ fontSize: 'var(--font-size-base)', fontWeight: '500', color: 'rgba(255,255,255,0.6)' }}>
+          {t('filters.filterByColumns')}
         </span>
         <span className="columns-clear-btn" onClick={clearColumns}>
-          Clear
+          {t('filters.clear')}
         </span>
       </div>
 
       <div className="columns-list">
         {/* Static columns */}
-        <div className="column-checkbox-item" onClick={(e) => e.stopPropagation()}>
-          <input
-            type="checkbox"
-            id="col-operator-name"
-            checked={tempColumnVisibility['operator_name'] !== false}
-            onChange={() => toggleColumn('operator_name')}
-          />
-          <label htmlFor="col-operator-name">{t('operators.name')}</label>
+        <div
+          className="column-checkbox-item"
+          onClick={(e) => e.stopPropagation()}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '12px',
+            padding: '8px 16px',
+            backgroundColor: 'transparent',
+            transition: 'all 0.2s'
+          }}
+        >
+          <div
+            className={`custom-checkbox ${tempColumnVisibility['operator_name'] !== false ? 'checked' : ''}`}
+            onClick={() => toggleColumn('operator_name')}
+            style={{
+              width: '36px',
+              height: '36px',
+              borderRadius: '8px',
+              border: tempColumnVisibility['operator_name'] !== false ? 'none' : '2px solid rgba(255,255,255,0.2)',
+              background: tempColumnVisibility['operator_name'] !== false ? '#10b981' : 'transparent',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+              cursor: 'pointer',
+              transition: 'all 0.2s'
+            }}
+          >
+            {tempColumnVisibility['operator_name'] !== false && (
+              <IconifyIcon icon="mdi:check" width={22} height={22} style={{ color: 'white' }} />
+            )}
+          </div>
+          <label style={{ fontSize: 'var(--font-size-md)', color: 'var(--bs-body-color)', fontWeight: '500', cursor: 'pointer', flex: 1 }}>
+            {t('operators.name')}
+          </label>
         </div>
 
-        <div className="column-checkbox-item" onClick={(e) => e.stopPropagation()}>
-          <input
-            type="checkbox"
-            id="col-total-calls"
-            checked={tempColumnVisibility['total_calls'] !== false}
-            onChange={() => toggleColumn('total_calls')}
-          />
-          <label htmlFor="col-total-calls">{t('operators.totalCalls')}</label>
+        <div
+          className="column-checkbox-item"
+          onClick={(e) => e.stopPropagation()}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '12px',
+            padding: '8px 16px',
+            backgroundColor: 'transparent',
+            transition: 'all 0.2s'
+          }}
+        >
+          <div
+            className={`custom-checkbox ${tempColumnVisibility['total_calls'] !== false ? 'checked' : ''}`}
+            onClick={() => toggleColumn('total_calls')}
+            style={{
+              width: '36px',
+              height: '36px',
+              borderRadius: '8px',
+              border: tempColumnVisibility['total_calls'] !== false ? 'none' : '2px solid rgba(255,255,255,0.2)',
+              background: tempColumnVisibility['total_calls'] !== false ? '#10b981' : 'transparent',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+              cursor: 'pointer',
+              transition: 'all 0.2s'
+            }}
+          >
+            {tempColumnVisibility['total_calls'] !== false && (
+              <IconifyIcon icon="mdi:check" width={22} height={22} style={{ color: 'white' }} />
+            )}
+          </div>
+          <label style={{ fontSize: 'var(--font-size-md)', color: 'var(--bs-body-color)', fontWeight: '500', cursor: 'pointer', flex: 1 }}>
+            {t('operators.totalCalls')}
+          </label>
         </div>
 
         {/* Dynamic metric columns */}
-        {columns.map(column => (
-          <div key={column.id} className="column-checkbox-item" onClick={(e) => e.stopPropagation()}>
-            <input
-              type="checkbox"
-              id={`col-${column.id}`}
-              checked={tempColumnVisibility[column.column_name] !== false}
-              onChange={() => toggleColumn(column.column_name)}
-            />
-            <label htmlFor={`col-${column.id}`}>{column.column_title}</label>
-          </div>
-        ))}
+        {columns.map(column => {
+          const isVisible = tempColumnVisibility[column.column_name] !== false;
+          return (
+            <div
+              key={column.id}
+              className="column-checkbox-item"
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '12px',
+                padding: '8px 16px',
+                backgroundColor: 'transparent',
+                transition: 'all 0.2s'
+              }}
+            >
+              <div
+                className={`custom-checkbox ${isVisible ? 'checked' : ''}`}
+                onClick={() => toggleColumn(column.column_name)}
+                style={{
+                  width: '36px',
+                  height: '36px',
+                  borderRadius: '8px',
+                  border: isVisible ? 'none' : '2px solid rgba(255,255,255,0.2)',
+                  background: isVisible ? '#10b981' : 'transparent',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                  cursor: 'pointer',
+                  transition: 'all 0.2s'
+                }}
+              >
+                {isVisible && (
+                  <IconifyIcon icon="mdi:check" width={22} height={22} style={{ color: 'white' }} />
+                )}
+              </div>
+              <label style={{ fontSize: 'var(--font-size-md)', color: 'var(--bs-body-color)', fontWeight: '500', cursor: 'pointer', flex: 1 }}>
+                {getColumnTitle(column, t)}
+              </label>
+            </div>
+          );
+        })}
       </div>
 
       {/* Apply/Cancel Buttons */}

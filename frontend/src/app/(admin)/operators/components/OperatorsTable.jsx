@@ -8,7 +8,20 @@ import { useTranslation } from 'react-i18next';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import { Tooltip } from 'bootstrap';
 import OperatorsColumnsDropdown from './OperatorsColumnsDropdown';
-import { formatNumber } from '@/utils/numberFormat';
+import { formatNumber, formatNumberAbbreviated } from '@/utils/numberFormat';
+import { getColumnTitle } from '@/utils/columnTranslation';
+
+// Custom CSS for pagination buttons - green color
+const paginationStyles = `
+  .gridjs-pagination .gridjs-pages button.gridjs-currentPage {
+    background-color: #10b981 !important;
+    color: white !important;
+    border-color: #10b981 !important;
+  }
+  .gridjs-pagination .gridjs-pages button:hover {
+    color: #10b981 !important;
+  }
+`;
 
 const OperatorsTable = () => {
   const { t, i18n } = useTranslation();
@@ -210,7 +223,7 @@ const OperatorsTable = () => {
         operatorsData[0].metrics.forEach(metric => {
           const isVisible = activeFilters?.columnVisibility?.[metric.column_name] !== false;
           if (isVisible) {
-            headers.push(metric.column_title);
+            headers.push(getColumnTitle(metric, t));
           }
         });
       }
@@ -361,10 +374,11 @@ const OperatorsTable = () => {
         name: t('operators.totalCalls') || 'Total Calls',
         width: '120px',
         formatter: (cell) => {
+          const displayValue = cell >= 1000 ? formatNumberAbbreviated(cell) : cell;
           return h('div', {
             className: 'text-center',
             style: 'font-weight: 500;'
-          }, cell);
+          }, displayValue);
         }
       });
     }
@@ -386,12 +400,12 @@ const OperatorsTable = () => {
           }
 
           metricSummaries.push({
-            title: metric.column_title,
+            title: getColumnTitle(metric, t),
             summary: summary
           });
 
           columns.push({
-            name: metric.column_title,
+            name: getColumnTitle(metric, t),
             width: '150px',
             formatter: (cell) => {
               // Format based on type
@@ -404,7 +418,14 @@ const OperatorsTable = () => {
               if (typeof cell === 'number') {
                 // Number (average) - apply number_format if available
                 if (columnMeta && columnMeta.number_format) {
-                  displayValue = formatNumber(cell, columnMeta.number_format);
+                  const numberFormat = columnMeta.number_format;
+                  if (numberFormat === 'plain' && Math.abs(cell) >= 1000) {
+                    displayValue = formatNumberAbbreviated(cell);
+                  } else {
+                    displayValue = formatNumber(cell, numberFormat);
+                  }
+                } else if (Math.abs(cell) >= 1000) {
+                  displayValue = formatNumberAbbreviated(cell);
                 } else {
                   displayValue = cell.toFixed(1);
                 }
@@ -596,6 +617,9 @@ const OperatorsTable = () => {
 
   return (
     <>
+      {/* Custom CSS for pagination */}
+      <style>{paginationStyles}</style>
+
       {/* Page Title */}
       <Row>
         <Col xs={12}>
@@ -629,17 +653,27 @@ const OperatorsTable = () => {
               <p className="text-muted mb-0">
                 {t('operators.total')}: {operatorsData.length} {t('operators.operators')}
                 {(searchQuery || timeFilter !== 'all_time' || hiddenColumns) && (
-                  <Badge
-                    bg="primary"
+                  <span
                     className="ms-2"
-                    style={{ cursor: 'pointer' }}
+                    style={{
+                      cursor: 'pointer',
+                      backgroundColor: '#10b981',
+                      color: 'white',
+                      padding: '2px 8px',
+                      borderRadius: '4px',
+                      fontSize: '11px',
+                      fontWeight: '500',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '2px'
+                    }}
                     onClick={handleResetFilters}
                     title={t('calls.resetFilters') || 'Reset all filters'}
                   >
-                    <i className="bx bx-filter-alt me-1"></i>
-                    {t('calls.filterActive')}
-                    <i className="bx bx-x ms-1"></i>
-                  </Badge>
+                    <i className="bx bx-filter-alt" style={{ fontSize: '14px' }}></i>
+                    {t('filters.clearFilters')}
+                    <i className="bx bx-x" style={{ fontSize: '14px' }}></i>
+                  </span>
                 )}
               </p>
 
@@ -652,11 +686,32 @@ const OperatorsTable = () => {
                   display: 'flex',
                   alignItems: 'center',
                   gap: '6px',
-                  whiteSpace: 'nowrap'
+                  whiteSpace: 'nowrap',
+                  position: 'relative'
                 }}
               >
                 <IconifyIcon icon="mdi:table-column" width={16} height={16} />
                 {t('filters.columns')}
+                {(() => {
+                  const hiddenCount = Object.values(activeFilters?.columnVisibility || {}).filter(v => !v).length;
+                  return hiddenCount > 0 && (
+                    <Badge
+                      bg="primary"
+                      pill
+                      style={{
+                        fontSize: 'var(--font-size-xs)',
+                        padding: '2px 6px',
+                        minWidth: '18px',
+                        height: '18px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center'
+                      }}
+                    >
+                      {hiddenCount}
+                    </Badge>
+                  );
+                })()}
               </Button>
             </div>
 

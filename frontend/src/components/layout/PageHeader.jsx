@@ -105,7 +105,7 @@ const PageHeader = ({
             onChange={handleSearchChange}
             style={{
               borderLeft: 'none',
-              fontSize: '14px'
+              fontSize: 'var(--font-size-base)'
             }}
           />
         </InputGroup>
@@ -125,7 +125,7 @@ const PageHeader = ({
             alignItems: 'center',
             gap: '8px',
             padding: '6px 16px',
-            fontSize: '14px',
+            fontSize: 'var(--font-size-base)',
             fontWeight: '500'
           }}
         >

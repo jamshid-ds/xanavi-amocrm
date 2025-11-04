@@ -5,12 +5,11 @@
 
 // Quality column names (system columns with is_system=1)
 const QUALITY_COLUMNS = [
-  'total_score',
-  'opening_score',
-  'discovery_score',
-  'presentation_score',
-  'objection_score',
-  'closing_score',
+  'OPENING',
+  'DISCOVERY',
+  'PRESENTATION',
+  'OBJECTION_HANDLING',
+  'CLOSING',
   'source_type'
 ];
 
@@ -31,24 +30,20 @@ export function isQualityColumn(columnName) {
  */
 export function getColumnTitle(column, t) {
   if (!column) {
-    console.log('⚠️ getColumnTitle called with null/undefined column');
     return '';
   }
 
-  // Debug: Log every call to see what we're getting
-  console.log('🔍 getColumnTitle called:', {
-    column_name: column.column_name,
-    title: column.title,
-    is_system: column.is_system,
-    is_system_type: typeof column.is_system
-  });
+  // Support both 'title' and 'column_title' field names
+  const columnTitle = column.title || column.column_title || '';
 
   // Check if it's a quality column (is_system can be 1 or true)
   const isSystem = column.is_system === 1 || column.is_system === true;
   const isQuality = isQualityColumn(column.column_name);
 
-  console.log('🔍 Translation check:', {
+  console.log('🔍 getColumnTitle:', {
     column_name: column.column_name,
+    title: columnTitle,
+    is_system: column.is_system,
     isSystem,
     isQuality,
     willTranslate: isSystem && isQuality
@@ -56,17 +51,17 @@ export function getColumnTitle(column, t) {
 
   if (isSystem && isQuality) {
     const key = `quality.columns.${column.column_name}.title`;
-    const translated = t(key, { defaultValue: column.title });
+    const translated = t(key, { defaultValue: columnTitle });
 
-    console.log('✅ Column translation:', { column_name: column.column_name, key, translated, original: column.title, is_system: column.is_system });
+    console.log('✅ Translated:', { key, translated, currentLang: t('menu.dashboard') });
 
     // If translation returns the key itself, use original title
-    return translated === key ? column.title : translated;
+    return translated === key ? columnTitle : translated;
   }
 
   // Return original title for non-quality columns
-  console.log('⏭️ Returning original title for:', column.column_name);
-  return column.title;
+  console.log('⏭️ Non-quality column, returning original title:', columnTitle);
+  return columnTitle;
 }
 
 /**

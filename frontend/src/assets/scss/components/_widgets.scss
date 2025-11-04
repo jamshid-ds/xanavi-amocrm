@@ -75,7 +75,7 @@
         }
 
         i {
-            font-size: 12px;
+            font-size: var(--font-size-xs);
             font-style: normal;
         }
     }
@@ -91,7 +91,7 @@
 
         i {
             display: block;
-            font-size: 12px;
+            font-size: var(--font-size-xs);
             font-style: normal;
             font-weight: $font-weight-bold;
             position: relative;
@@ -105,7 +105,7 @@
 
     .conversation-text {
         float: left;
-        font-size: 12px;
+        font-size: var(--font-size-xs);
         margin-left: 12px;
         width: 70%;
     }
@@ -140,7 +140,7 @@
             text-align: center;
             content: "\F4FE";
             font-family: "bootstrap-icons";
-            font-size: 22px;
+            font-size: var(--font-size-2xl);
             color: $white;
             left: 56px;
             top: -6px;

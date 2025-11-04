@@ -1,5 +1,4 @@
-{
-  "menu": {
+{ "menu": {
     "title": "Главное меню",
     "dashboard": "Панель управления",
     "calls": "Сделки",
@@ -21,6 +20,8 @@
     "totalCalls": "Всего звонков",
     "total": "Всего",
     "calls": "звонков",
+    "activeSpeakers": "активных спикеров",
+    "dashboardTotal": "Итого по панели",
     "searchPlaceholder": "Поиск столбцов...",
     "weeklyCalls": "Звонков за неделю",
     "weeklyIncoming": "Входящих за неделю",
@@ -80,16 +81,21 @@
   },
   "calls": {
     "title": "Все звонки",
+    "allCalls": "Все звонки",
     "total": "Всего",
     "filtered": "Отфильтровано",
     "id": "ID",
     "phone": "Телефон",
     "createdAt": "Дата создания",
     "operator": "Оператор",
+    "client": "Клиент",
+    "caller": "Клиент",
+    "recording": "Запись",
     "direction": "Направление",
     "transcription": "Транскрипция",
     "loading": "Загрузка...",
     "noData": "Нет данных",
+    "noTranscription": "Нет транскрипции",
     "calls": "звонков",
     "columns": "Колонки",
     "filter": "Фильтр",
@@ -217,7 +223,7 @@
     "numberFormatHelp": "Выберите, как отображать числовые значения",
     "formats": {
       "plain": "Обычный (1234.5)",
-      "currency": "Валюта ($1,234.50)",
+      "currency": "Валюта (,234.50)",
       "percentage": "Проценты (85.5%)",
       "decimal": "Десятичный (1,234.50)",
       "integer": "Целое число (1,234)"
@@ -254,6 +260,8 @@
     "active": "Активен",
     "inactive": "Неактивен",
     "loading": "Загрузка...",
+    "play": "Воспроизвести",
+    "pause": "Пауза",
     "error": "Ошибка",
     "success": "Успешно",
     "warning": "Предупреждение",
@@ -266,11 +274,16 @@
     "of": "из",
     "results": "результатов",
     "apply": "Применить",
-    "from": "От"
+    "from": "От",
+    "download": "Скачать",
+    "read": "Читать",
+    "copied": "Скопировано!"
   },
   "breadcrumb": {
+    "home": "Главная",
+    "menu": "Меню",
     "dashboard": "Панель управления",
-    "columns": "Колонки"
+    "columns": "Умные поля"
   },
   "operators": {
     "title": "Аналитика операторов",
@@ -300,14 +313,26 @@
     "columns": "Колонки",
     "filter": "Фильтр",
     "filterByColumns": "Фильтр по колонкам",
-    "sourceType": "Тип источника",
+    "sourceType": "Источник",
     "dataType": "Тип данных",
+    "clear": "Очистить",
     "clearAll": "Очистить все",
+    "clearFilters": "Очистить фильтры",
     "selectAll": "Выбрать все",
     "phoneNumber": "Номер телефона",
     "creationDate": "Дата создания",
     "transcription": "Транскрипция",
-    "allManagers": "Все менеджеры"
+    "allManagers": "Все менеджеры",
+    "incomingCall": "Входящий звонок",
+    "outgoingCall": "Исходящий звонок",
+    "call": "Звонок",
+    "textFilter": "Текстовый фильтр",
+    "numberFilter": "Числовой фильтр",
+    "booleanFilter": "Логический фильтр",
+    "selectOption": "Выбор варианта",
+    "dateFilter": "Фильтр по дате",
+    "telegram": "Telegram",
+    "instagram": "Instagram"
   },
   "quality": {
     "statistics": "Оценка качества звонков",
@@ -325,32 +350,28 @@
     "avgObjection": "Средняя работа с возражениями",
     "avgClosing": "Среднее закрытие",
     "columns": {
-      "total_score": {
-        "title": "Общий балл",
-        "description": "Общая оценка качества звонка из 100 баллов"
-      },
-      "opening_score": {
+      "OPENING": {
         "title": "Открытие",
-        "description": "Оценка приветствия и установления контакта (0-10)"
+        "description": "Приветствие и установление контакта"
       },
-      "discovery_score": {
+      "DISCOVERY": {
         "title": "Выявление потребностей",
-        "description": "Оценка выявления потребностей и диагностики (0-25)"
+        "description": "Выявление потребностей и диагностика"
       },
-      "presentation_score": {
+      "PRESENTATION": {
         "title": "Презентация",
-        "description": "Оценка презентации решения и персонализации (0-30)"
+        "description": "Презентация решения и персонализация"
       },
-      "objection_score": {
+      "OBJECTION_HANDLING": {
         "title": "Работа с возражениями",
-        "description": "Оценка работы с возражениями (0-20)"
+        "description": "Работа с возражениями"
       },
-      "closing_score": {
+      "CLOSING": {
         "title": "Закрытие",
-        "description": "Оценка закрытия и следующих шагов (0-15)"
+        "description": "Закрытие и следующие шаги"
       },
       "source_type": {
-        "title": "Тип источника",
+        "title": "Источник",
         "description": "Тип канала связи"
       }
     }

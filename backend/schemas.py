@@ -104,7 +104,7 @@ class ColumnResponse(BaseModel):
     actual_values: Optional[List[str]] = None  # Actual unique values from DB (for boolean/list filters)
     is_active: bool
     is_system: bool = False  # System columns cannot be edited/deleted
-    created_at: str
+    created_at: Optional[str] = None
     amocrm_field_id: Optional[int] = None  # AmoCRM custom field ID
     icon: Optional[str] = None  # Icon name (e.g., "solar:user-outline")
     color: Optional[str] = None  # Hex color (e.g., "#3b82f6")
@@ -245,6 +245,7 @@ class OperatorMetric(BaseModel):
     summary: Optional[str] = None  # Short 3-4 word description for tooltip
     data_type: str
     value: Any  # Can be number (avg), string (percentage or top values), None
+    is_system: bool = False  # System columns can be localized
 
 
 class OperatorAnalytics(BaseModel):
@@ -320,6 +321,7 @@ class NumberColumnStats(BaseModel):
     avg: float
     std: float
     trends: Optional[TrendData] = None
+    is_system: bool = False
 
 
 class ListOptionStats(BaseModel):
@@ -335,6 +337,7 @@ class ListColumnStats(BaseModel):
     column_name: str
     title: str
     options: List[ListOptionStats]
+    is_system: bool = False
 
 
 class BooleanColumnStats(BaseModel):
@@ -347,6 +350,7 @@ class BooleanColumnStats(BaseModel):
     no_percentage: float
     yes_trend: Optional[float] = None
     no_trend: Optional[float] = None
+    is_system: bool = False
 
 
 class DashboardStatsResponse(BaseModel):

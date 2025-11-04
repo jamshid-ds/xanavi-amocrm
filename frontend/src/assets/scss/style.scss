@@ -2,13 +2,46 @@
 // app.scss
 //
 
-// Custom Font
+// Stolzl Fonts
 @font-face {
-  font-family: 'CustomFont';
-  src: url('../fonts/font.otf') format('opentype');
-  font-weight: normal;
+  font-family: 'Stolzl';
+  src: url('/fonts/stolzl_regular.otf') format('opentype');
+  font-weight: 400;
   font-style: normal;
   font-display: swap;
+}
+
+@font-face {
+  font-family: 'Stolzl';
+  src: url('/fonts/stolzl_medium.otf') format('opentype');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+// Font Size System - Standardized sizes only
+:root {
+  // Font Family
+  --font-family-base: 'Stolzl', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  // Font Sizes - Only use these sizes throughout the app
+  --font-size-xs: 12px;    // Small labels, captions
+  --font-size-sm: 13px;    // Secondary text, table cells
+  --font-size-base: 14px;  // Body text, buttons, inputs
+  --font-size-md: 15px;    // Emphasized text
+  --font-size-lg: 16px;    // Card titles, form labels
+  --font-size-xl: 18px;    // Section headings
+  --font-size-2xl: 20px;   // Page titles
+  --font-size-3xl: 24px;   // Main headings
+
+  // Font Weights - Only use these two
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+
+  // Line Heights
+  --line-height-tight: 1.25;
+  --line-height-normal: 1.5;
+  --line-height-relaxed: 1.75;
 }
 
 // Core files
@@ -73,3 +106,21 @@
 // @import "pages/custom-react";
 
 // @import "../fonts";
+
+// ==========================================
+// CUSTOM OVERRIDES - MUST BE LAST
+// ==========================================
+
+// Grid.js pagination - Green color override
+.gridjs-wrapper .gridjs-footer .gridjs-pagination .gridjs-pages button.gridjs-currentPage,
+.gridjs-pagination .gridjs-pages button.gridjs-currentPage {
+  background-color: #10b981 !important;
+  color: #ffffff !important;
+  border-color: #10b981 !important;
+}
+
+.gridjs-wrapper .gridjs-footer .gridjs-pagination .gridjs-pages button:hover:not(:disabled):not(.gridjs-spread),
+.gridjs-pagination .gridjs-pages button:hover:not(:disabled):not(.gridjs-spread) {
+  color: #10b981 !important;
+  background-color: transparent !important;
+}

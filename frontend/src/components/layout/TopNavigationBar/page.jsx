@@ -1,6 +1,5 @@
 import LeftSideBarToggle from './components/LeftSideBarToggle';
 import ProfileDropdown from './components/ProfileDropdown';
-import ThemeModeToggle from './components/ThemeModeToggle';
 import LanguageToggle from './components/LanguageToggle';
 import CallsFilters from './components/CallsFilters';
 import OperatorsFilters from './components/OperatorsFilters';
@@ -20,7 +19,6 @@ const page = () => {
         </div>
         <div className="d-flex align-items-center gap-2">
           <LanguageToggle />
-          <ThemeModeToggle />
           {/* <Notifications /> */}
           {/* <ProfileDropdown /> */}
         </div>

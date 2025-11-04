@@ -142,7 +142,7 @@ const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreat
                       <code>{column.column_name}</code>
                     </td>
                     <td>
-                      <span style={{ fontSize: '130%', fontWeight: '600' }}>{column.data_type}</span>
+                      <span style={{ fontSize: 'var(--font-size-xl)', fontWeight: 'var(--font-weight-medium)' }}>{column.data_type}</span>
                       {column.data_type === 'list' && column.list_options && (
                         <div className="mt-1">
                           <small className="text-muted">
@@ -153,7 +153,7 @@ const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreat
                       )}
                     </td>
                     <td>
-                      <span style={{ fontSize: '130%', fontWeight: '600' }}>{column.analyzed_calls}</span>
+                      <span style={{ fontSize: 'var(--font-size-xl)', fontWeight: 'var(--font-weight-medium)' }}>{column.analyzed_calls}</span>
                     </td>
                     <td>
                       <small className="text-muted">{new Date(column.created_at).toLocaleString()}</small>

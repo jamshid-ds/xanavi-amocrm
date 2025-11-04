@@ -21,6 +21,8 @@
     "totalCalls": "Jami qo'ng'iroqlar",
     "total": "Jami",
     "calls": "qo'ng'iroqlar",
+    "activeSpeakers": "faol spikerlar",
+    "dashboardTotal": "Jami natija",
     "searchPlaceholder": "Ustunlarni qidirish...",
     "weeklyCalls": "Haftalik qo'ng'iroqlar",
     "weeklyIncoming": "Haftalik kiruvchilar",
@@ -80,16 +82,21 @@
   },
   "calls": {
     "title": "Barcha qo'ng'iroqlar",
+    "allCalls": "Barcha qo'ng'iroqlar",
     "total": "Jami",
     "filtered": "Filtrlangan",
     "id": "ID",
     "phone": "Telefon",
     "createdAt": "Yaratilgan sana",
     "operator": "Operator",
+    "client": "Mijoz",
+    "caller": "Mijoz",
+    "recording": "Yozuv",
     "direction": "Yo'nalish",
     "transcription": "Transkripsiya",
     "loading": "Yuklanmoqda...",
     "noData": "Ma'lumot yo'q",
+    "noTranscription": "Transkripsiya mavjud emas",
     "calls": "qo'ng'iroqlar",
     "columns": "Ustunlar",
     "filter": "Filter",
@@ -254,6 +261,8 @@
     "active": "Faol",
     "inactive": "Faol emas",
     "loading": "Yuklanmoqda...",
+    "play": "Ijro etish",
+    "pause": "Pauza",
     "error": "Xatolik",
     "success": "Muvaffaqiyatli",
     "warning": "Ogohlantirish",
@@ -266,11 +275,16 @@
     "of": "jami",
     "results": "natija",
     "apply": "Qo'llash",
-    "from": "Dan"
+    "from": "Dan",
+    "download": "Yuklab olish",
+    "read": "O'qish",
+    "copied": "Nusxalandi!"
   },
   "breadcrumb": {
+    "home": "Bosh sahifa",
+    "menu": "Menyu",
     "dashboard": "Boshqaruv paneli",
-    "columns": "Ustunlar"
+    "columns": "Aqlli ustunlar"
   },
   "operators": {
     "title": "Operatorlar tahlili",
@@ -300,14 +314,26 @@
     "columns": "Ustunlar",
     "filter": "Filter",
     "filterByColumns": "Ustunlar bo'yicha filter",
-    "sourceType": "Manba turi",
+    "sourceType": "Manba",
     "dataType": "Ma'lumot turi",
+    "clear": "Tozalash",
     "clearAll": "Hammasini tozalash",
+    "clearFilters": "Filterlarni tozalash",
     "selectAll": "Hammasini tanlash",
     "phoneNumber": "Telefon raqami",
     "creationDate": "Yaratilgan sana",
     "transcription": "Transkripsiya",
-    "allManagers": "Barcha menejerlar"
+    "allManagers": "Barcha menejerlar",
+    "incomingCall": "Kiruvchi qo'ng'iroq",
+    "outgoingCall": "Chiquvchi qo'ng'iroq",
+    "call": "Qo'ng'iroq",
+    "textFilter": "Matn filtri",
+    "numberFilter": "Raqam filtri",
+    "booleanFilter": "Mantiqiy filtr",
+    "selectOption": "Variantni tanlang",
+    "dateFilter": "Sana filtri",
+    "telegram": "Telegram",
+    "instagram": "Instagram"
   },
   "quality": {
     "statistics": "Qo'ng'iroqlar sifatini baholash",
@@ -325,32 +351,28 @@
     "avgObjection": "O'rtacha e'tirozlar",
     "avgClosing": "O'rtacha yakunlash",
     "columns": {
-      "total_score": {
-        "title": "Umumiy ball",
-        "description": "Qo'ng'iroqning umumiy sifat bali 100 balldan"
-      },
-      "opening_score": {
+      "OPENING": {
         "title": "Ochilish",
-        "description": "Salomlashish va aloqa o'rnatish bali (0-10)"
+        "description": "Salomlashish va aloqa o'rnatish"
       },
-      "discovery_score": {
+      "DISCOVERY": {
         "title": "Ehtiyojlarni aniqlash",
-        "description": "Ehtiyojlarni aniqlash va diagnostika bali (0-25)"
+        "description": "Ehtiyojlarni aniqlash va diagnostika"
       },
-      "presentation_score": {
+      "PRESENTATION": {
         "title": "Taqdimot",
-        "description": "Yechim taqdimoti va shaxsiylashtirish bali (0-30)"
+        "description": "Yechim taqdimoti va shaxsiylashtirish"
       },
-      "objection_score": {
+      "OBJECTION_HANDLING": {
         "title": "E'tirozlar bilan ishlash",
-        "description": "E'tirozlar bilan ishlash bali (0-20)"
+        "description": "E'tirozlar bilan ishlash"
       },
-      "closing_score": {
+      "CLOSING": {
         "title": "Yakunlash",
-        "description": "Yakunlash va keyingi qadamlar bali (0-15)"
+        "description": "Yakunlash va keyingi qadamlar"
       },
       "source_type": {
-        "title": "Manba turi",
+        "title": "Manba",
         "description": "Aloqa kanali turi"
       }
     }

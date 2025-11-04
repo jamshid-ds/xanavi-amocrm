@@ -3,11 +3,21 @@ import { useTranslation } from 'react-i18next';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import './FilterDropdown.css';
 
-// Custom SVG Icons
-const CallsIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18" fill="none">
-    <path d="M4.375 0C4.875 0 6.875 4.5 6.875 5C6.875 6 5.375 7 4.875 8C4.375 9 5.375 10 6.375 11C6.765 11.39 8.375 13 9.375 12.5C10.375 12 11.375 10.5 12.375 10.5C12.875 10.5 17.375 12.5 17.375 13C17.375 15 15.875 16.5 14.375 17C12.875 17.5 11.875 17.5 9.875 17C7.875 16.5 6.375 16 3.875 13.5C1.375 11 0.875 9.5 0.375 7.5C-0.125 5.5 -0.125 4.5 0.375 3C0.875 1.5 2.375 0 4.375 0Z" fill="#00AA56"/>
-  </svg>
+// Custom Icons
+const IncomingCallIcon = () => (
+  <img
+    src="/incoming-call-icon.png"
+    alt="Incoming Call"
+    style={{ width: '18px', height: '18px' }}
+  />
+);
+
+const OutgoingCallIcon = () => (
+  <img
+    src="/outgoing-call-icon.png"
+    alt="Outgoing Call"
+    style={{ width: '18px', height: '18px' }}
+  />
 );
 
 const TelegramIcon = () => (
@@ -54,7 +64,8 @@ const SourceFilterDropdown = ({ show, onClose, anchorEl, onApplyFilter, initialS
 
   // Source type filters state
   const sourceTypes = [
-    { key: 'call', label: 'Calls', IconComponent: CallsIcon },
+    { key: 'call-incoming', label: t('filters.incomingCall'), IconComponent: IncomingCallIcon },
+    { key: 'call-outgoing', label: t('filters.outgoingCall'), IconComponent: OutgoingCallIcon },
     { key: 'telegram', label: 'Telegram', IconComponent: TelegramIcon },
     { key: 'instagram', label: 'Instagram', IconComponent: InstagramIcon }
   ];
@@ -67,7 +78,20 @@ const SourceFilterDropdown = ({ show, onClose, anchorEl, onApplyFilter, initialS
     let initialSelection = {};
 
     if (initialSourceTypes) {
-      initialSelection = { ...initialSourceTypes };
+      // Convert old "call" format to new "call-incoming" and "call-outgoing"
+      const converted = { ...initialSourceTypes };
+
+      // If old "call" key exists, convert it
+      if (converted.hasOwnProperty('call')) {
+        const callSelected = converted['call'];
+        delete converted['call'];
+
+        // Set both incoming and outgoing to the same state
+        converted['call-incoming'] = callSelected;
+        converted['call-outgoing'] = callSelected;
+      }
+
+      initialSelection = converted;
     } else {
       // Default: all selected
       sourceTypes.forEach(source => {
@@ -157,15 +181,15 @@ const SourceFilterDropdown = ({ show, onClose, anchorEl, onApplyFilter, initialS
         alignItems: 'center',
         padding: '16px'
       }}>
-        <h6 className="mb-0" style={{ color: 'rgba(255,255,255,0.6)', fontSize: '14px' }}>
+        <h6 className="mb-0" style={{ color: 'rgba(255,255,255,0.6)', fontSize: 'var(--font-size-base)' }}>
           {t('filters.sourceType')}
         </h6>
         <button
           className="btn btn-link text-danger p-0"
           onClick={clearAll}
-          style={{ fontSize: '14px', textDecoration: 'none' }}
+          style={{ fontSize: 'var(--font-size-base)', textDecoration: 'none' }}
         >
-          Clear
+          {t('filters.clear')}
         </button>
       </div>
 
@@ -221,7 +245,7 @@ const SourceFilterDropdown = ({ show, onClose, anchorEl, onApplyFilter, initialS
                 {/* Label */}
                 <span style={{
                   flex: 1,
-                  fontSize: '15px',
+                  fontSize: 'var(--font-size-md)',
                   color: 'var(--bs-body-color)',
                   fontWeight: '500'
                 }}>
@@ -244,7 +268,7 @@ const SourceFilterDropdown = ({ show, onClose, anchorEl, onApplyFilter, initialS
               border: 'none',
               color: 'var(--bs-body-color)',
               borderRadius: '8px',
-              fontSize: '14px',
+              fontSize: 'var(--font-size-base)',
               fontWeight: '500'
             }}
           >
@@ -257,7 +281,7 @@ const SourceFilterDropdown = ({ show, onClose, anchorEl, onApplyFilter, initialS
               padding: '12px',
               border: 'none',
               borderRadius: '8px',
-              fontSize: '14px',
+              fontSize: 'var(--font-size-base)',
               fontWeight: '500'
             }}
           >

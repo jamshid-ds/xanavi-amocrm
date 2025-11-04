@@ -25,7 +25,7 @@ const page = () => {
             padding: '6px',
             borderRadius: '4px',
             transition: 'all 0.3s',
-            color: isPinned ? 'var(--bs-primary)' : 'var(--bs-body-color)',
+            color: isPinned ? '#10b981' : 'var(--bs-body-color)',
             opacity: isPinned ? 1 : 0.6
           }}
           title={isPinned ? 'Unpin sidebar' : 'Pin sidebar'}
