@@ -157,6 +157,24 @@ const CallsTable = () => {
     }
   };
 
+  // Handle row click to show transcription chat
+  const handleRowClick = useCallback((call) => {
+    // Format contact based on source type
+    const contactDisplay = call.source_type === 'instagram'
+      ? (call.phone_number ? `@${call.phone_number}` : 'N/A')
+      : (call.phone_number || 'N/A');
+
+    setModalContent({
+      title: `${t('calls.transcription')} - ${contactDisplay}`,
+      contact: contactDisplay,  // Store contact separately for Recording title
+      content: call.transcription || 'No transcription',
+      isChat: true,
+      callId: call.id,  // Store call ID for audio
+      sourceType: call.source_type  // Store source type to check if audio exists
+    });
+    setShowContentModal(true);
+  }, [t]);
+
   useEffect(() => {
     fetchColumns();
     fetchOperators();
@@ -168,59 +186,70 @@ const CallsTable = () => {
     const handleDownloadClick = async (event) => {
       const callId = event.detail.id;
       const call = calls.find(c => c.id === callId);
-      if (call && call.audio_url) {
-        try {
-          // Get auth token
-          const authDataStr = localStorage.getItem('_DARKONE_AUTH_KEY_');
-          if (!authDataStr) {
-            alert('Please login first');
-            return;
-          }
-          const authData = JSON.parse(authDataStr);
 
-          // Fetch audio file
-          const response = await fetch(call.audio_url, {
-            headers: {
-              'Authorization': `Bearer ${authData.token}`
-            }
-          });
+      if (!call) {
+        alert('Call not found');
+        return;
+      }
 
-          if (!response.ok) {
-            throw new Error('Failed to download audio');
-          }
+      if (!call.audio_url) {
+        alert('No audio available for this call');
+        return;
+      }
 
-          // Create blob and download
-          const blob = await response.blob();
-          const blobUrl = URL.createObjectURL(blob);
-          const link = document.createElement('a');
-          link.href = blobUrl;
-          const contactDisplay = call.contact_name || call.phone_number || call.id;
-          link.download = `recording_${contactDisplay}.mp3`;
-          document.body.appendChild(link);
-          link.click();
-          document.body.removeChild(link);
-          URL.revokeObjectURL(blobUrl);
-        } catch (error) {
-          console.error('Download error:', error);
-          alert('Failed to download audio');
+      try {
+        // Get auth token
+        const authDataStr = localStorage.getItem('_DARKONE_AUTH_KEY_');
+        if (!authDataStr) {
+          alert('Please login first');
+          return;
         }
+        const authData = JSON.parse(authDataStr);
+
+        // Use backend API endpoint to download audio
+        const API_BASE_URL = import.meta.env.VITE_API_URL ||
+          (window.location.hostname === 'localhost' ? 'http://localhost:8000/api' : 'https://api.xanavi-ai.uz/api');
+        const audioUrl = `${API_BASE_URL}/calls/${call.id}/audio`;
+
+        // Fetch audio file from backend
+        const response = await fetch(audioUrl, {
+          headers: {
+            'Authorization': `Bearer ${authData.token}`
+          }
+        });
+
+        if (!response.ok) {
+          throw new Error('Failed to download audio');
+        }
+
+        // Create blob and download
+        const blob = await response.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = blobUrl;
+        const contactDisplay = call.contact_name || call.phone_number || call.id;
+        link.download = `recording_${contactDisplay}.mp3`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(blobUrl);
+      } catch (error) {
+        console.error('Download error:', error);
+        alert('Failed to download audio');
       }
     };
 
     const handleReadClick = (event) => {
       const callId = event.detail.id;
       const call = calls.find(c => c.id === callId);
-      if (call) {
-        // Open transcription modal
-        const contactDisplay = call.contact_name || call.phone_number || 'Unknown';
-        setModalContent({
-          show: true,
-          title: `${t('calls.transcription')} - ${contactDisplay}`,
-          audioUrl: call.audio_url,
-          content: call.transcription || 'No transcription',
-          callId: call.id
-        });
+
+      if (!call) {
+        alert('Call not found');
+        return;
       }
+
+      // Use the same function as clicking on a row
+      handleRowClick(call);
     };
 
     window.addEventListener('downloadTranscription', handleDownloadClick);
@@ -230,7 +259,7 @@ const CallsTable = () => {
       window.removeEventListener('downloadTranscription', handleDownloadClick);
       window.removeEventListener('readTranscription', handleReadClick);
     };
-  }, [calls, t]);
+  }, [calls, handleRowClick]);
 
   // Initialize activeFilters from URL when columns are loaded
   useEffect(() => {
@@ -578,24 +607,6 @@ const CallsTable = () => {
     }
     setSearchParams(params);
   };
-
-  // Handle row click to show transcription chat
-  const handleRowClick = useCallback((call) => {
-    // Format contact based on source type
-    const contactDisplay = call.source_type === 'instagram'
-      ? (call.phone_number ? `@${call.phone_number}` : 'N/A')
-      : (call.phone_number || 'N/A');
-
-    setModalContent({
-      title: `${t('calls.transcription')} - ${contactDisplay}`,
-      contact: contactDisplay,  // Store contact separately for Recording title
-      content: call.transcription || 'No transcription',
-      isChat: true,
-      callId: call.id,  // Store call ID for audio
-      sourceType: call.source_type  // Store source type to check if audio exists
-    });
-    setShowContentModal(true);
-  }, [t]);
 
   // Add row click listener to Grid.js table using stable ref
   useEffect(() => {
