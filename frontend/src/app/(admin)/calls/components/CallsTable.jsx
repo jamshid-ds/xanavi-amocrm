@@ -163,6 +163,75 @@ const CallsTable = () => {
     setLoading(false);
   }, []);
 
+  // Handle transcription button clicks
+  useEffect(() => {
+    const handleDownloadClick = async (event) => {
+      const callId = event.detail.id;
+      const call = calls.find(c => c.id === callId);
+      if (call && call.audio_url) {
+        try {
+          // Get auth token
+          const authDataStr = localStorage.getItem('_DARKONE_AUTH_KEY_');
+          if (!authDataStr) {
+            alert('Please login first');
+            return;
+          }
+          const authData = JSON.parse(authDataStr);
+
+          // Fetch audio file
+          const response = await fetch(call.audio_url, {
+            headers: {
+              'Authorization': `Bearer ${authData.token}`
+            }
+          });
+
+          if (!response.ok) {
+            throw new Error('Failed to download audio');
+          }
+
+          // Create blob and download
+          const blob = await response.blob();
+          const blobUrl = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = blobUrl;
+          const contactDisplay = call.contact_name || call.phone_number || call.id;
+          link.download = `recording_${contactDisplay}.mp3`;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          URL.revokeObjectURL(blobUrl);
+        } catch (error) {
+          console.error('Download error:', error);
+          alert('Failed to download audio');
+        }
+      }
+    };
+
+    const handleReadClick = (event) => {
+      const callId = event.detail.id;
+      const call = calls.find(c => c.id === callId);
+      if (call) {
+        // Open transcription modal
+        const contactDisplay = call.contact_name || call.phone_number || 'Unknown';
+        setModalContent({
+          show: true,
+          title: `${t('calls.transcription')} - ${contactDisplay}`,
+          audioUrl: call.audio_url,
+          content: call.transcription || 'No transcription',
+          callId: call.id
+        });
+      }
+    };
+
+    window.addEventListener('downloadTranscription', handleDownloadClick);
+    window.addEventListener('readTranscription', handleReadClick);
+
+    return () => {
+      window.removeEventListener('downloadTranscription', handleDownloadClick);
+      window.removeEventListener('readTranscription', handleReadClick);
+    };
+  }, [calls, t]);
+
   // Initialize activeFilters from URL when columns are loaded
   useEffect(() => {
     if (columns.length > 0) {
@@ -1256,15 +1325,83 @@ const CallsTable = () => {
       }
     });
 
-    // Add transcription at the end with truncation
+    // Add transcription at the end with action buttons
     gridColumns.push({
       name: t('calls.transcription'),
-      formatter: (cell) => {
-        const text = String(cell || 'No transcription');
-        return h('div', {
-          className: 'cell-truncate',
-          title: text
-        }, text);
+      width: '180px',
+      formatter: (_, row) => {
+        // SVG Icons
+        const playIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 17 17" fill="none">
+          <g clip-path="url(#clip0_play)">
+            <mask id="mask0_play" style="mask-type:luminance" maskUnits="userSpaceOnUse" x="0" y="0" width="17" height="17">
+              <path d="M8.50033 15.5832C12.4125 15.5832 15.5837 12.412 15.5837 8.49984C15.5837 4.58771 12.4125 1.4165 8.50033 1.4165C4.5882 1.4165 1.41699 4.58771 1.41699 8.49984C1.41699 12.412 4.5882 15.5832 8.50033 15.5832Z" fill="white" stroke="white" stroke-width="2" stroke-linejoin="round"/>
+              <path d="M7.08398 8.50005V6.04639L9.20898 7.27322L11.334 8.50005L9.20898 9.72689L7.08398 10.9537V8.50005Z" fill="black" stroke="black" stroke-width="2" stroke-linejoin="round"/>
+            </mask>
+            <g mask="url(#mask0_play)">
+              <path d="M0 0H17V17H0V0Z" fill="white"/>
+            </g>
+          </g>
+          <defs>
+            <clipPath id="clip0_play">
+              <rect width="17" height="17" fill="white"/>
+            </clipPath>
+          </defs>
+        </svg>`;
+
+        const readIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 17 17" fill="none">
+          <path d="M14.875 2.125H2.125C1.7453 2.125 1.38097 2.27616 1.11404 2.54354C0.847165 2.81092 0.696 3.17525 0.696 3.555V11.475C0.696 11.8547 0.847165 12.2191 1.11404 12.4865C1.38097 12.7538 1.7453 12.905 2.125 12.905H5.7L8.5 15.705L11.3 12.905H14.875C15.2547 12.905 15.619 12.7538 15.886 12.4865C16.1528 12.2191 16.304 11.8547 16.304 11.475V3.555C16.304 3.17525 16.1528 2.81092 15.886 2.54354C15.619 2.27616 15.2547 2.125 14.875 2.125Z" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+          <path d="M4.5 6.5H12.5" stroke="white" stroke-width="1.5" stroke-linecap="round"/>
+          <path d="M4.5 9.5H10" stroke="white" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>`;
+
+        return html(`
+          <div style="display: flex; gap: 8px; align-items: center; justify-content: center;">
+            <button
+              style="
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                padding: 6px 12px;
+                background: #4A90E2;
+                border: none;
+                border-radius: 20px;
+                color: white;
+                font-size: 13px;
+                font-weight: 500;
+                cursor: pointer;
+                transition: background 0.2s;
+              "
+              onmouseover="this.style.background='#357ABD'"
+              onmouseout="this.style.background='#4A90E2'"
+              onclick="event.stopPropagation(); window.dispatchEvent(new CustomEvent('downloadTranscription', { detail: { id: ${row.cells[0].data} } }))"
+            >
+              ${playIcon}
+              <span>Download</span>
+            </button>
+            <button
+              style="
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                padding: 6px 12px;
+                background: #50C878;
+                border: none;
+                border-radius: 20px;
+                color: white;
+                font-size: 13px;
+                font-weight: 500;
+                cursor: pointer;
+                transition: background 0.2s;
+              "
+              onmouseover="this.style.background='#45B369'"
+              onmouseout="this.style.background='#50C878'"
+              onclick="event.stopPropagation(); window.dispatchEvent(new CustomEvent('readTranscription', { detail: { id: ${row.cells[0].data} } }))"
+            >
+              ${readIcon}
+              <span>Read</span>
+            </button>
+          </div>
+        `);
       }
     });
 
