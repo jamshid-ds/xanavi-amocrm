@@ -9,7 +9,6 @@ import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import WaveSurfer from 'wavesurfer.js';
 import { Tooltip } from 'bootstrap';
 import ColumnsDropdown from './ColumnsDropdown';
-import SourceFilterDropdown from './SourceFilterDropdown';
 import { formatNumber, formatNumberAbbreviated } from '@/utils/numberFormat';
 import { getColumnTitle } from '@/utils/columnTranslation';
 
@@ -83,8 +82,6 @@ const CallsTable = () => {
   const [duration, setDuration] = useState(0);
   const [showColumnsDropdown, setShowColumnsDropdown] = useState(false);
   const [columnsAnchorEl, setColumnsAnchorEl] = useState(null);
-  const [showSourceFilterDropdown, setShowSourceFilterDropdown] = useState(false);
-  const [sourceFilterAnchorEl, setSourceFilterAnchorEl] = useState(null);
   const [showCopyTooltip, setShowCopyTooltip] = useState(false);
   const [selectedColumnMentions, setSelectedColumnMentions] = useState(null); // {columnName, mentionIndexes, currentIndex}
   const [currentPlayingMessageIndex, setCurrentPlayingMessageIndex] = useState(null);
@@ -568,12 +565,6 @@ const CallsTable = () => {
     setShowColumnsDropdown(!showColumnsDropdown);
   };
 
-  // Toggle source filter dropdown
-  const toggleSourceFilterDropdown = (event) => {
-    setSourceFilterAnchorEl(event.currentTarget);
-    setShowSourceFilterDropdown(!showSourceFilterDropdown);
-  };
-
   // Handle columns filter apply
   const handleApplyColumnsFilter = (filters) => {
     setActiveFilters((prev) => ({ ...prev, ...filters }));
@@ -611,25 +602,6 @@ const CallsTable = () => {
       }
     }
 
-    setSearchParams(params);
-  };
-
-  // Handle source filter apply
-  const handleApplySourceFilter = (filters) => {
-    setActiveFilters((prev) => ({ ...prev, ...filters }));
-
-    // Save source types to URL
-    const selectedSources = Object.entries(filters.sourceTypes || {})
-      .filter(([_, selected]) => selected)
-      .map(([type, _]) => type)
-      .join(',');
-
-    const params = new URLSearchParams(searchParams);
-    if (selectedSources) {
-      params.set('source_types', selectedSources);
-    } else {
-      params.delete('source_types');
-    }
     setSearchParams(params);
   };
 
@@ -1962,23 +1934,6 @@ const CallsTable = () => {
                   );
                 })()}
               </Button>
-
-              {/* Source Filter Button */}
-              <Button
-                variant="outline-secondary"
-                size="sm"
-                onClick={toggleSourceFilterDropdown}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  whiteSpace: 'nowrap',
-                  position: 'relative'
-                }}
-              >
-                <IconifyIcon icon="mdi:filter-outline" width={16} height={16} />
-                {t('filters.filter')}
-              </Button>
             </div>
 
             {/* Export button - Right side */}
@@ -2060,15 +2015,6 @@ const CallsTable = () => {
         )}
       </CardBody>
       </Card>
-
-      {/* Source Filter Dropdown */}
-      <SourceFilterDropdown
-        show={showSourceFilterDropdown}
-        onClose={() => setShowSourceFilterDropdown(false)}
-        anchorEl={sourceFilterAnchorEl}
-        onApplyFilter={handleApplySourceFilter}
-        initialSourceTypes={activeFilters?.sourceTypes}
-      />
 
       {/* Columns Dropdown */}
       <ColumnsDropdown
