@@ -88,6 +88,7 @@
     "id": "ID",
     "phone": "Phone",
     "createdAt": "Created At",
+    "responseTime": "Response Time",
     "operator": "Operator",
     "client": "Client",
     "caller": "Customer",
@@ -333,7 +334,12 @@
     "selectOption": "Select option",
     "dateFilter": "Date filter",
     "telegram": "Telegram",
-    "instagram": "Instagram"
+    "instagram": "Instagram",
+    "enterText": "Enter text...",
+    "minimum": "Minimum",
+    "maximum": "Maximum",
+    "minValue": "Min value...",
+    "maxValue": "Max value..."
   },
   "quality": {
     "statistics": "Call Quality Assessment",

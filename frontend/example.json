@@ -1,0 +1,246 @@
+{
+    "_page": 1,
+    "_links": {
+      "self": {
+        "href": "https://xanavi.amocrm.ru/api/v4/leads/notes?order%5Bupdated_at%5D=desc&limit=250&page=1"
+      },
+      "next": {
+        "href": "https://xanavi.amocrm.ru/api/v4/leads/notes?order%5Bupdated_at%5D=desc&limit=250&page=2"
+      }
+    },
+    "_embedded": {
+      "notes": [
+        {
+          "id": 87661411,
+          "entity_id": 21714081,
+          "created_by": 11131742,
+          "updated_by": 11131742,
+          "created_at": 1761915145,
+          "updated_at": 1761915315,
+          "responsible_user_id": 11131742,
+          "group_id": 0,
+          "note_type": "call_in",
+          "params": {
+            "uniq": "d4523e9f-bd92-4ecb-a7c1-f752af6a646e",
+            "duration": 132,
+            "source": "onlinePBX",
+            "link": "https://pbx31660.onpbx.ru/download_amocrm/eyJ1IjoiZDQ1MjNlOWYtYmQ5Mi00ZWNiLWE3YzEtZjc1MmFmNmE2NDZlIiwiZCI6MTY3LCJzcyI6MTc2MTkxNTE0NSwiZiI6Ijk0Njg3MDY2NCIsInQiOiJncm91cF81MTAwIiwiaWQiOiJ4VWFLZ0lOd0d4Ym9MRVFEIn0=_Epif7sTm3eQ6Ev8GmfRmIOfVsmXy3dwHwXAen6+JNvY=/rec.mp3",
+            "phone": "946870664",
+            "call_result": null,
+            "call_status": 4
+          },
+          "account_id": 31787838,
+          "_links": {
+            "self": {
+              "href": "https://xanavi.amocrm.ru/api/v4/leads/21714081/notes/87661411?order%5Bupdated_at%5D=desc&limit=250&page=1"
+            }
+          }
+        },
+        {
+          "id": 87660341,
+          "entity_id": 21714081,
+          "created_by": 11131742,
+          "updated_by": 11131742,
+          "created_at": 1761914923,
+          "updated_at": 1761915017,
+          "responsible_user_id": 11131742,
+          "group_id": 0,
+          "note_type": "call_in",
+          "params": {
+            "uniq": "10292670-ae59-4010-9855-2555457fd339",
+            "duration": 66,
+            "source": "onlinePBX",
+            "link": "https://pbx31660.onpbx.ru/download_amocrm/eyJ1IjoiMTAyOTI2NzAtYWU1OS00MDEwLTk4NTUtMjU1NTQ1N2ZkMzM5IiwiZCI6OTAsInNzIjoxNzYxOTE0OTIzLCJmIjoiOTQ2ODcwNjY0IiwidCI6Imdyb3VwXzUxMDAiLCJpZCI6InhVYUtnSU53R3hib0xFUUQifQ==_rhKeJ5yo8htzE3Qf014ZTVOL+8ODv1TLT5AyL1962mY=/rec.mp3",
+            "phone": "946870664",
+            "call_result": null,
+            "call_status": 4
+          },
+          "account_id": 31787838,
+          "_links": {
+            "self": {
+              "href": "https://xanavi.amocrm.ru/api/v4/leads/21714081/notes/87660341?order%5Bupdated_at%5D=desc&limit=250&page=1"
+            }
+          }
+        },
+        {
+          "id": 87659525,
+          "entity_id": 21714081,
+          "created_by": 11131742,
+          "updated_by": 11131742,
+          "created_at": 1761914717,
+          "updated_at": 1761914815,
+          "responsible_user_id": 11131742,
+          "group_id": 0,
+          "note_type": "call_in",
+          "params": {
+            "uniq": "f0807115-aa8c-4f4c-abce-91fa92032d97",
+            "duration": 60,
+            "source": "onlinePBX",
+            "link": "https://pbx31660.onpbx.ru/download_amocrm/eyJ1IjoiZjA4MDcxMTUtYWE4Yy00ZjRjLWFiY2UtOTFmYTkyMDMyZDk3IiwiZCI6OTUsInNzIjoxNzYxOTE0NzE3LCJmIjoiOTQ2ODcwNjY0IiwidCI6Imdyb3VwXzUxMDAiLCJpZCI6InhVYUtnSU53R3hib0xFUUQifQ==_WTRCf8FWloqL8fsjyLb3VCdB36Glnnll59Ax+wTgbxM=/rec.mp3",
+            "phone": "946870664",
+            "call_result": null,
+            "call_status": 4
+          },
+          "account_id": 31787838,
+          "_links": {
+            "self": {
+              "href": "https://xanavi.amocrm.ru/api/v4/leads/21714081/notes/87659525?order%5Bupdated_at%5D=desc&limit=250&page=1"
+            }
+          }
+        },
+        {
+          "id": 87605033,
+          "entity_id": 21710619,
+          "created_by": 11131742,
+          "updated_by": 11131742,
+          "created_at": 1761903817,
+          "updated_at": 1761903882,
+          "responsible_user_id": 11131742,
+          "group_id": 0,
+          "note_type": "call_in",
+          "params": {
+            "uniq": "42f42746-1659-4b55-9e33-b64c4612872d",
+            "duration": 34,
+            "source": "onlinePBX",
+            "link": "https://pbx31660.onpbx.ru/download_amocrm/eyJ1IjoiNDJmNDI3NDYtMTY1OS00YjU1LTllMzMtYjY0YzQ2MTI4NzJkIiwiZCI6NjEsInNzIjoxNzYxOTAzODE3LCJmIjoiNTAxMDExMTIxIiwidCI6Imdyb3VwXzUxMDAiLCJpZCI6InhVYUtnSU53R3hib0xFUUQifQ==_e3nZ1MPEJ+8j4m+2Gnq5P7kfGtCCVAz9jAmdwSbk0gA=/rec.mp3",
+            "phone": "501011121",
+            "call_result": null,
+            "call_status": 4
+          },
+          "account_id": 31787838,
+          "_links": {
+            "self": {
+              "href": "https://xanavi.amocrm.ru/api/v4/leads/21710619/notes/87605033?order%5Bupdated_at%5D=desc&limit=250&page=1"
+            }
+          }
+        },
+        {
+          "id": 87598953,
+          "entity_id": 0,
+          "created_by": null,
+          "updated_by": 11131742,
+          "created_at": null,
+          "updated_at": 1761903016,
+          "responsible_user_id": 11131742,
+          "group_id": 0,
+          "note_type": "call_in",
+          "params": {
+            "uniq": "a96423aa-96f3-4b31-8eaf-90c8d0526f4c",
+            "duration": 272,
+            "source": "onlinePBX",
+            "link": "https://pbx31660.onpbx.ru/download_amocrm/eyJ1IjoiYTk2NDIzYWEtOTZmMy00YjMxLThlYWYtOTBjOGQwNTI2ZjRjIiwiZCI6MzA4LCJzcyI6MTc2MTkwMjcwNSwiZiI6IjMzMjE2MjMwMSIsInQiOiJncm91cF81MTAwIiwiaWQiOiJ4VWFLZ0lOd0d4Ym9MRVFEIn0=_TetbV8KBoXk+uIHMetQnKgGofmLf4jQSCvCxP7bY6Kg=/rec.mp3",
+            "phone": "332162301",
+            "call_result": null,
+            "call_status": 4
+          },
+          "account_id": 31787838,
+          "_links": {
+            "self": {
+              "href": "https://xanavi.amocrm.ru/api/v4/leads/0/notes/87598953?order%5Bupdated_at%5D=desc&limit=250&page=1"
+            }
+          }
+        },
+        {
+          "id": 87593515,
+          "entity_id": 21709787,
+          "created_by": 0,
+          "updated_by": 0,
+          "created_at": 1761901537,
+          "updated_at": 1761901537,
+          "responsible_user_id": 11131742,
+          "group_id": 0,
+          "note_type": "call_in",
+          "params": {
+            "uniq": null,
+            "duration": 0,
+            "source": "onlinePBX",
+            "link": "https://pbx31660.onpbx.ru/download_amocrm/eyJ1IjoiZDMzYjYyNDAtNzg1MC00NzYyLWFlOWMtNGZlZjU2YTYwMmQ3IiwiZCI6OCwic3MiOjE3NjE5MDE1MjYsImYiOiIzMzIxNjIzMDEiLCJ0IjoiNTAwMCIsImlkIjoieFVhS2dJTndHeGJvTEVRRCJ9_IKFx16AtT1noyzbr4EtiyZQefKyoWrAUJbqmqHzDFGE=/rec.mp3",
+            "phone": "332162301",
+            "call_result": null,
+            "call_status": null
+          },
+          "account_id": 31787838,
+          "_links": {
+            "self": {
+              "href": "https://xanavi.amocrm.ru/api/v4/leads/21709787/notes/87593515?order%5Bupdated_at%5D=desc&limit=250&page=1"
+            }
+          }
+        },
+        {
+          "id": 87589281,
+          "entity_id": 21709399,
+          "created_by": 11131742,
+          "updated_by": 11131742,
+          "created_at": 1761900114,
+          "updated_at": 1761900140,
+          "responsible_user_id": 11131742,
+          "group_id": 0,
+          "note_type": "call_out",
+          "params": {
+            "uniq": "ccb87cfd-5bea-4f22-a407-b84fb0e1355b",
+            "duration": 16,
+            "source": "onlinePBX",
+            "link": "https://pbx31660.onpbx.ru/download_amocrm/eyJ1IjoiY2NiODdjZmQtNWJlYS00ZjIyLWE0MDctYjg0ZmIwZTEzNTViIiwiZCI6MjMsInNzIjoxNzYxOTAwMTE0LCJmIjoiMTAxIiwidCI6Iis5OTg5MTc5MDU1NTQiLCJpZCI6InhVYUtnSU53R3hib0xFUUQifQ==_l8S76dsJ3aJJdOZ2o7zqSVhVW0pQJr8fVPYJjZyB-FM=/rec.mp3",
+            "phone": "998917905554",
+            "call_result": null,
+            "call_status": 4
+          },
+          "account_id": 31787838,
+          "_links": {
+            "self": {
+              "href": "https://xanavi.amocrm.ru/api/v4/leads/21709399/notes/87589281?order%5Bupdated_at%5D=desc&limit=250&page=1"
+            }
+          }
+        },
+        {
+          "id": 87572793,
+          "entity_id": 21708281,
+          "created_by": 11131742,
+          "updated_by": 11131742,
+          "created_at": 1761896293,
+          "updated_at": 1761896303,
+          "responsible_user_id": 11131742,
+          "group_id": 0,
+          "note_type": "call_in",
+          "params": {
+            "uniq": "d001b0ce-deaf-4225-8ddd-2e7876265511",
+            "duration": 0,
+            "source": "onlinePBX",
+            "link": "https://pbx31660.onpbx.ru/download_amocrm/eyJ1IjoiZDAwMWIwY2UtZGVhZi00MjI1LThkZGQtMmU3ODc2MjY1NTExIiwiZCI6OCwic3MiOjE3NjE4OTYyOTMsImYiOiI4ODEyNzg4ODgiLCJ0IjoiNTAwMCIsImlkIjoieFVhS2dJTndHeGJvTEVRRCJ9_AyOQ3HuZnKhstylxKAaIh9meoRSkFozLUwrFC3le6iQ=/rec.mp3",
+            "phone": "881278888",
+            "call_result": null,
+            "call_status": 6
+          },
+          "account_id": 31787838,
+          "_links": {
+            "self": {
+              "href": "https://xanavi.amocrm.ru/api/v4/leads/21708281/notes/87572793?order%5Bupdated_at%5D=desc&limit=250&page=1"
+            }
+          }
+        },
+        {
+          "id": 87572665,
+          "entity_id": 21708281,
+          "created_by": 0,
+          "updated_by": 0,
+          "created_at": 1761896290,
+          "updated_at": 1761896290,
+          "responsible_user_id": 11131742,
+          "group_id": 0,
+          "note_type": "call_in",
+          "params": {
+            "uniq": null,
+            "duration": 0,
+            "source": "onlinePBX",
+            "link": "https://pbx31660.onpbx.ru/download_amocrm/eyJ1IjoiNzk4ZTk3NjQtNzJmNS00MTYyLThmNTQtZmFlZmEwOWM5N2E1IiwiZCI6OCwic3MiOjE3NjE4OTYyNzgsImYiOiI4ODEyNzg4ODgiLCJ0IjoiNTAwMCIsImlkIjoieFVhS2dJTndHeGJvTEVRRCJ9_wPStziJ3qpMwkLwzVosPshky3B63lHOn6vJ0Ax1Hye4=/rec.mp3",
+            "phone": "881278888",
+            "call_result": null,
+            "call_status": null
+          },
+          "account_id": 31787838,
+          "_links": {
+            "self": {
+              "href": "https://xanavi.amocrm.ru/api/v4/leads/21708281/notes/87572665?order%5Bupdated_at%5D=desc&limit=250&page=1"
+            }
+          }
+        }]}}

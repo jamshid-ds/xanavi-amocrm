@@ -1319,11 +1319,33 @@ const CallsTable = () => {
       },
       { name: t('calls.operator'), width: '150px' },
       { name: t('calls.createdAt'), width: '160px' },
+      {
+        name: t('calls.responseTime'),
+        width: '110px',
+        formatter: (cell) => {
+          if (!cell || cell === '-') return '-';
+          return `${cell}s`;
+        }
+      },
     ];
 
     // Add dynamic columns (only visible columns) with truncation
     // Also store column summaries for tooltip initialization
     const columnSummaries = [];
+
+    // Add response_time summary (static column)
+    const currentLang = i18n.language || 'en';
+    let responseTimeSummary = 'Shows how quickly operators respond to incoming calls';
+    if (currentLang.startsWith('ru')) {
+      responseTimeSummary = 'Показывает, как быстро операторы отвечают на входящие звонки';
+    } else if (currentLang.startsWith('uz')) {
+      responseTimeSummary = 'Operatorlar kiruvchi qo\'ng\'iroqlarga qanchalik tez javob berishini ko\'rsatadi';
+    }
+
+    columnSummaries.push({
+      title: t('calls.responseTime'),
+      summary: responseTimeSummary
+    });
 
     columns.forEach(column => {
       const isVisible = activeFilters?.columnVisibility?.[column.column_name] !== false;
@@ -1555,6 +1577,7 @@ const CallsTable = () => {
       contactDisplay,
       call.operator_name || '-',
       formattedDate,
+      call.response_time || '-',
     ];
 
     // Add dynamic column values (only visible columns)
@@ -1771,7 +1794,7 @@ const CallsTable = () => {
 
       // Initialize tooltips for dynamic columns (with summaries)
       if (gridColumns.columnSummaries) {
-        // Start from index 4 (skip ID, Phone, Operator, Date)
+        // Start from index 4 (skip ID, Phone, Operator, Date - Response Time is first in columnSummaries)
         const startIndex = 4;
 
         gridColumns.columnSummaries.forEach((colInfo, index) => {

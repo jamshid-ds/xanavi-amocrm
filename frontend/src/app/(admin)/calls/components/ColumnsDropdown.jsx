@@ -40,6 +40,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
         initialVisibility['phone_number'] = true;
         initialVisibility['call_direction'] = true;
         initialVisibility['creation_date'] = true;
+        initialVisibility['response_time'] = true;
         initialVisibility['transcription'] = true;
       }
 
@@ -288,6 +289,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
     allVisible['phone_number'] = true;
     allVisible['call_direction'] = true;
     allVisible['creation_date'] = true;
+    allVisible['response_time'] = true;
     allVisible['transcription'] = true;
 
     setTempColumnVisibility(allVisible);
@@ -435,7 +437,23 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
                   <IconifyIcon icon="mdi:calendar" width={16} height={16} style={{ flexShrink: 0 }} />
                 )}
                 <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {tempColumnFilters[columnName]}
+                  {(() => {
+                    const filterValue = tempColumnFilters[columnName];
+                    if (columnName === 'source_type' && filterValue) {
+                      // Translate each source type value
+                      const values = filterValue.split(',').map(v => v.trim());
+                      const translated = values.map(v => {
+                        if (v === 'call-incoming') return t('filters.incomingCall');
+                        if (v === 'call-outgoing') return t('filters.outgoingCall');
+                        if (v === 'call') return t('filters.call');  // For raw "call" value from DB
+                        if (v === 'telegram') return t('filters.telegram');
+                        if (v === 'instagram') return t('filters.instagram');
+                        return v;
+                      });
+                      return translated.join(', ');
+                    }
+                    return filterValue;
+                  })()}
                 </span>
                 {(dataType === 'date' || dataType === 'list') && (
                   <IconifyIcon icon="mdi:chevron-down" width={18} height={18} style={{ flexShrink: 0, opacity: 0.8 }} />
@@ -514,7 +532,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
               <input
                 type="text"
                 className="form-control"
-                placeholder="Enter text..."
+                placeholder={t('filters.enterText')}
                 value={submenuFilter}
                 onChange={(e) => updateTextFilter(e.target.value)}
                 autoFocus
@@ -545,12 +563,12 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
                   color: 'rgba(255,255,255,0.6)',
                   marginBottom: '8px'
                 }}>
-                  Minimum
+                  {t('filters.minimum')}
                 </label>
                 <input
                   type="number"
                   className="form-control"
-                  placeholder="Min value..."
+                  placeholder={t('filters.minValue')}
                   value={numberFilterMin}
                   onChange={(e) => updateNumberFilter('min', e.target.value)}
                   autoFocus
@@ -577,12 +595,12 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
                   color: 'rgba(255,255,255,0.6)',
                   marginBottom: '8px'
                 }}>
-                  Maximum
+                  {t('filters.maximum')}
                 </label>
                 <input
                   type="number"
                   className="form-control"
-                  placeholder="Max value..."
+                  placeholder={t('filters.maxValue')}
                   value={numberFilterMax}
                   onChange={(e) => updateNumberFilter('max', e.target.value)}
                   style={{
@@ -768,6 +786,9 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
             list_options: operators.map(op => op.name)
           })}
           {renderColumnRow('creation_date', t('filters.creationDate'))}
+          {renderColumnRow('response_time', t('calls.responseTime'), {
+            data_type: 'number'
+          })}
 
           {/* Dynamic Columns */}
           {columns.map(column => renderColumnRow(column.column_name, getColumnTitle(column, t), column))}

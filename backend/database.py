@@ -69,6 +69,9 @@ def init_database():
                 -- Token count for transcription
                 token_count INTEGER,
 
+                -- Response time (seconds operator took to answer)
+                response_time INTEGER,
+
                 -- Source type: 'call' or 'instagram'
                 source_type TEXT DEFAULT 'call',
 

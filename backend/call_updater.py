@@ -209,6 +209,20 @@ class AmoCRMClient:
                 if cursor.fetchone():
                     continue  # Already processed for this user
 
+                # Calculate response_time (operator answer time)
+                # Formula: response_time = (updated_at - created_at) - duration
+                # Only valid for incoming calls with created_at and duration > 0
+                response_time = None
+                created_at = note.get("created_at")
+                note_type = note.get("note_type")
+
+                if note_type == "call_in" and created_at and duration > 0:
+                    total_time = updated_at - created_at
+                    response_time = total_time - duration
+                    # Ensure response_time is non-negative
+                    if response_time < 0:
+                        response_time = None
+
                 # Valid new call
                 valid_calls.append({
                     "note_id": note["id"],
@@ -217,8 +231,9 @@ class AmoCRMClient:
                     "audio_url": audio_link,
                     "phone": note["params"].get("phone", ""),
                     "type": note["note_type"],
-                    "created_at": note.get("created_at") or updated_at,
+                    "created_at": created_at or updated_at,
                     "responsible_user_id": note.get("responsible_user_id"),
+                    "response_time": response_time,
                 })
 
         return valid_calls
@@ -850,12 +865,15 @@ JSON format:
                 # Determine call direction from note_type
                 call_direction = 'incoming' if call_data.get('note_type') == 'call_in' else 'outgoing'
 
+                # Get response_time from call_data
+                response_time = call_data.get('response_time')
+
                 cursor.execute("""
                     INSERT INTO calls (
                         amocrm_lead_id, note_id, created_at, call_created_at, audio_url,
                         transcription, phone_number, responsible_user_id, operator_name,
-                        token_count, user_id, call_direction
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        token_count, user_id, call_direction, response_time
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, (
                     str(call_data['entity_id']),
                     str(call_data['note_id']),
@@ -868,7 +886,8 @@ JSON format:
                     operator_name,
                     token_count,
                     int(self.user_id),
-                    call_direction
+                    call_direction,
+                    response_time
                 ))
 
                 call_id = cursor.lastrowid

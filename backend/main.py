@@ -751,6 +751,75 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                         is_system=is_system
                     ))
 
+        # Add response_time statistics (static column from calls table)
+        if calculate_trends:
+            cursor.execute("""
+                SELECT
+                    MIN(response_time) as min_val,
+                    MAX(response_time) as max_val,
+                    AVG(response_time) as avg_val,
+                    GROUP_CONCAT(response_time) as all_values
+                FROM calls
+                WHERE user_id = ?
+                  AND call_created_at >= ?
+                  AND call_created_at <= ?
+                  AND response_time IS NOT NULL
+            """, (user_id, start_date, end_date))
+        else:
+            cursor.execute("""
+                SELECT
+                    MIN(response_time) as min_val,
+                    MAX(response_time) as max_val,
+                    AVG(response_time) as avg_val,
+                    GROUP_CONCAT(response_time) as all_values
+                FROM calls
+                WHERE user_id = ?
+                  AND response_time IS NOT NULL
+            """, (user_id,))
+
+        current_response = cursor.fetchone()
+
+        if current_response and current_response[0] is not None:
+            min_val, max_val, avg_val, all_values = current_response
+
+            # Calculate std (standard deviation)
+            values = [float(v) for v in all_values.split(',') if v]
+            n = len(values)
+
+            if n > 1 and avg_val:
+                variance = sum((x - avg_val) ** 2 for x in values) / n
+                std_val = math.sqrt(variance)
+            else:
+                std_val = 0
+
+            # Calculate previous period (if trends enabled)
+            trends = None
+            if calculate_trends:
+                cursor.execute("""
+                    SELECT AVG(response_time)
+                    FROM calls
+                    WHERE user_id = ?
+                      AND call_created_at >= ?
+                      AND call_created_at < ?
+                      AND response_time IS NOT NULL
+                """, (user_id, prev_start, prev_end))
+                prev_avg = cursor.fetchone()[0]
+
+                if prev_avg and avg_val:
+                    avg_trend = round(((avg_val - prev_avg) / prev_avg) * 100, 1)
+                    trends = TrendData(avg=avg_trend)
+
+            number_columns.append(NumberColumnStats(
+                column_name='response_time',
+                title='Response Time',
+                min=round(min_val, 1) if min_val else 0,
+                max=round(max_val, 1) if max_val else 0,
+                avg=round(avg_val, 1) if avg_val else 0,
+                std=round(std_val, 1) if std_val else 0,
+                trends=trends,
+                is_system=False
+            ))
+
         return DashboardStatsResponse(
             total_calls=total_calls,
             date_range={"start": start_date, "end": end_date} if calculate_trends else None,
@@ -1024,7 +1093,7 @@ async def get_operators_analytics(
 
         # Get all active columns
         cursor.execute("""
-            SELECT id, column_name, title, data_type, summary_en, is_system
+            SELECT id, column_name, title, data_type, summary_en, summary_ru, summary_uz, is_system
             FROM dynamic_columns
             WHERE is_active = 1 AND user_id = ?
             ORDER BY created_at
@@ -1062,13 +1131,37 @@ async def get_operators_analytics(
             # Calculate metrics for each active column
             metrics = []
 
+            # Add response_time metric FIRST (static column from calls table)
+            cursor.execute(f"""
+                SELECT AVG(response_time)
+                FROM calls
+                WHERE {where_clause}
+                AND response_time IS NOT NULL
+            """, params)
+            avg_response_time = cursor.fetchone()[0]
+
+            # Always add response_time metric, even if no data (for consistent columns)
+            response_time_value = round(avg_response_time, 1) if avg_response_time is not None else "—"
+            metrics.append(OperatorMetric(
+                column_name='response_time',
+                column_title='Response Time',
+                summary_en='Average time taken by operator to answer calls',
+                summary_ru='Среднее время ответа оператора на звонки',
+                summary_uz='Operator qo\'ng\'iroqlarga javob berish uchun o\'rtacha vaqt',
+                data_type='number',
+                value=response_time_value,
+                is_system=False
+            ))
+
             for column in active_columns:
                 column_id = column[0]
                 column_name = column[1]
                 column_title = column[2]
                 data_type = column[3]
-                column_summary = column[4] if len(column) > 4 else None
-                is_system = column[5] if len(column) > 5 else False
+                summary_en = column[4] if len(column) > 4 else None
+                summary_ru = column[5] if len(column) > 5 else None
+                summary_uz = column[6] if len(column) > 6 else None
+                is_system = column[7] if len(column) > 7 else False
 
                 # Get values from dynamic_column_values table
                 cursor.execute(f"""
@@ -1135,13 +1228,13 @@ async def get_operators_analytics(
                 metrics.append(OperatorMetric(
                     column_name=column_name,
                     column_title=column_title,
-                    summary=column_summary,
+                    summary_en=summary_en,
+                    summary_ru=summary_ru,
+                    summary_uz=summary_uz,
                     data_type=data_type,
                     value=aggregated_value,
                     is_system=is_system
                 ))
-
-            # Quality metrics are now included in dynamic columns above (is_system=1)
 
             result_operators.append(OperatorAnalytics(
                 operator_id=operator_id,
@@ -1293,6 +1386,28 @@ async def get_calls(
                         # Single value
                         where_clauses.append("call_direction = ?")
                         params.append(direction_filter.strip())
+
+                # Response time filter - support min-max range format: "10-100" or "10-" or "-100"
+                if 'response_time' in filters_dict and filters_dict['response_time']:
+                    response_time_filter = filters_dict['response_time']
+                    if '-' in response_time_filter:
+                        parts = response_time_filter.split('-')
+                        min_val = parts[0].strip() if parts[0].strip() else None
+                        max_val = parts[1].strip() if len(parts) > 1 and parts[1].strip() else None
+
+                        conditions = ["response_time IS NOT NULL"]  # Exclude NULL values
+                        if min_val:
+                            conditions.append("response_time >= ?")
+                            params.append(int(min_val))
+                        if max_val:
+                            conditions.append("response_time <= ?")
+                            params.append(int(max_val))
+
+                        where_clauses.append(f"({' AND '.join(conditions)})")
+                    else:
+                        # Exact match (also exclude NULL)
+                        where_clauses.append("(response_time IS NOT NULL AND response_time = ?)")
+                        params.append(int(response_time_filter))
 
                 # Dynamic column filters - need to join with dynamic_column_values table
                 # Get all dynamic column names for this user
@@ -1473,6 +1588,7 @@ async def get_calls(
                 'phone_number': 'calls.phone_number',
                 'operator_name': 'calls.operator_name',
                 'creation_date': 'calls.call_created_at',
+                'response_time': 'calls.response_time',
                 'call_direction': 'calls.call_direction',
                 'transcription': 'calls.transcription',
                 'created_at': 'calls.call_created_at'
@@ -1825,6 +1941,38 @@ async def get_columns(current_user: dict = Depends(get_current_user)):
             )
 
             result.append(column_response)
+
+        # Add response_time as a virtual column (it's a static column in calls table)
+        # Count how many calls have response_time
+        cursor.execute("""
+            SELECT COUNT(*) FROM calls
+            WHERE response_time IS NOT NULL AND user_id = ?
+        """, (user_id,))
+        response_time_count = cursor.fetchone()[0]
+
+        # Add virtual response_time column
+        response_time_column = {
+            'id': 9999,  # Virtual ID
+            'column_name': 'response_time',
+            'title': 'Response Time',
+            'title_en': 'Response Time',
+            'title_ru': 'Время ответа',
+            'title_uz': 'Javob vaqti',
+            'description': 'Time taken by operator to answer the call (seconds)',
+            'data_type': 'number',
+            'number_format': 'plain',
+            'is_active': True,
+            'user_id': user_id,
+            'analyzed_calls': response_time_count,
+            'actual_values': None,
+            'list_options': None,
+            'icon': '⏱️',
+            'color': '#3498db',
+            'summary_en': 'Shows how quickly operators respond to incoming calls',
+            'summary_ru': 'Показывает, как быстро операторы отвечают на входящие звонки',
+            'summary_uz': 'Operatorlar kiruvchi qo\'ng\'iroqlarga qanchalik tez javob berishini ko\'rsatadi'
+        }
+        result.append(response_time_column)
 
         return result
 

@@ -87,6 +87,7 @@
     "id": "ID",
     "phone": "Телефон",
     "createdAt": "Дата создания",
+    "responseTime": "Время ответа",
     "operator": "Оператор",
     "client": "Клиент",
     "caller": "Клиент",
@@ -332,7 +333,12 @@
     "selectOption": "Выбор варианта",
     "dateFilter": "Фильтр по дате",
     "telegram": "Telegram",
-    "instagram": "Instagram"
+    "instagram": "Instagram",
+    "enterText": "Введите текст...",
+    "minimum": "Минимум",
+    "maximum": "Максимум",
+    "minValue": "Мин. значение...",
+    "maxValue": "Макс. значение..."
   },
   "quality": {
     "statistics": "Оценка качества звонков",

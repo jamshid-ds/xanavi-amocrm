@@ -88,6 +88,7 @@
     "id": "ID",
     "phone": "Telefon",
     "createdAt": "Yaratilgan sana",
+    "responseTime": "Javob vaqti",
     "operator": "Operator",
     "client": "Mijoz",
     "caller": "Mijoz",
@@ -333,7 +334,12 @@
     "selectOption": "Variantni tanlang",
     "dateFilter": "Sana filtri",
     "telegram": "Telegram",
-    "instagram": "Instagram"
+    "instagram": "Instagram",
+    "enterText": "Matn kiriting...",
+    "minimum": "Minimum",
+    "maximum": "Maksimum",
+    "minValue": "Min qiymat...",
+    "maxValue": "Maks qiymat..."
   },
   "quality": {
     "statistics": "Qo'ng'iroqlar sifatini baholash",

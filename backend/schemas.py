@@ -47,6 +47,7 @@ class CallResponse(BaseModel):
     token_count: Optional[str] = None  # Format: "1209 (120 so'm)"
     source_type: Optional[str] = "call"  # 'call' or 'instagram'
     call_direction: Optional[str] = None  # 'incoming' or 'outgoing'
+    response_time: Optional[int] = None  # Operator response time in seconds
 
     # Dinamik columnlar
     dynamic_columns: Dict[str, Any] = {}
@@ -242,7 +243,9 @@ class OperatorMetric(BaseModel):
     """Single metric for an operator"""
     column_name: str
     column_title: str
-    summary: Optional[str] = None  # Short 3-4 word description for tooltip
+    summary_en: Optional[str] = None  # English summary for tooltip
+    summary_ru: Optional[str] = None  # Russian summary for tooltip
+    summary_uz: Optional[str] = None  # Uzbek summary for tooltip
     data_type: str
     value: Any  # Can be number (avg), string (percentage or top values), None
     is_system: bool = False  # System columns can be localized
