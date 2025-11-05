@@ -71,6 +71,11 @@ export const testColumn = async (id) => {
   return response.data;
 };
 
+export const regenerateColumnIcon = async (id) => {
+  const response = await httpClient.post(`/columns/${id}/regenerate-icon`);
+  return response.data;
+};
+
 export const analyzeColumn = async (id, data) => {
   const response = await httpClient.post(`/columns/${id}/analyze`, data);
   return response.data;

@@ -11,20 +11,21 @@
      transition: all 0.3s ease-in-out;
      line-height: $topbar-height;
      padding: 0 calc($sidebar-width-sm * 0.5 - $logo-sm-height * 0.5);
- 
+     background: transparent;
+
      .logo-sm {
          display: none;
          height: $logo-sm-height;
      }
- 
+
      .logo-lg {
          height: $logo-lg-height;
      }
- 
+
      .logo-light {
          display: none;
      }
- 
+
      .logo-dark {
          display: block;
      }
@@ -40,12 +41,11 @@
      transition: all 0.3s ease-in-out;
      width: $sidebar-width;
      font-family: $font-family-secondary;
-     background: $sidebar-bg;
-     // background-image: url("../images/bg-pattern.svg") no-repeat;
+     background: transparent;
      min-width: $sidebar-width;
      padding-bottom: $spacer;
-     border: $card-border-width solid $sidebar-border-color !important;
-     border-radius: 16px;
+     border: none !important;
+     border-radius: 50px;
  
      .scrollbar {
          height: calc(100% - $topbar-height);
@@ -91,7 +91,7 @@
                  align-items: center;
                  white-space: nowrap;
                  transition: all 0.3s ease-in-out;
-                 border-radius: 8px;
+                 border-radius: 16px;
                  color: $sidebar-item-color;
                  font-size: $sidebar-item-font-size;
                  padding: $sidebar-item-padding-y $sidebar-item-padding-x;
@@ -194,11 +194,11 @@
          position: absolute;
          width: $sidebar-width-sm;
          min-width: $sidebar-width-sm;
- 
+
          .logo-box {
              top: 0;
              z-index: 1020 !important;
-             background: $sidebar-bg;
+             background: transparent;
  
              .logo-lg {
                  display: none;

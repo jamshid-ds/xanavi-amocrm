@@ -32,72 +32,97 @@
   opacity: 1;
 }
 
-/* Submenu */
+/* Submenu - Glassmorphism */
 .filter-submenu {
-  background: #14191f;
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  border-radius: 12px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  background: linear-gradient(180deg, rgba(26, 31, 44, 0.95) 3.33%, rgba(26, 31, 44, 0.88) 100%);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  box-shadow: -1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.4);
   overflow: hidden;
 }
 
 .date-range-submenu {
   min-width: 320px;
   max-width: 360px;
-  padding: 12px;
+  padding: 16px;
 }
 
-/* Current Filter Display */
+/* Current Filter Display - Glassmorphism */
 .current-filter-display {
-  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-  color: white;
-  padding: 8px 12px;
-  border-radius: 8px;
-  font-size: var(--font-size-base);
-  font-weight: 600;
+  background: linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%);
+  box-shadow: -1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25);
+  backdrop-filter: blur(7.5px);
+  -webkit-backdrop-filter: blur(7.5px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #787B84;
+  padding: 12px 20px;
+  border-radius: 50px;
+  font-size: 16px;
+  font-weight: 500;
   margin-bottom: 10px;
   cursor: pointer;
-  transition: transform 0.2s ease;
+  transition: all 0.3s ease;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
 }
 
 .current-filter-display:hover {
-  transform: translateY(-2px);
+  background: linear-gradient(180deg, rgba(26, 31, 44, 0.75) 3.33%, rgba(26, 31, 44, 0.63) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.95);
 }
 
-/* Date Pickers */
+.current-filter-display .arrow {
+  opacity: 0.7;
+  transition: opacity 0.3s ease;
+}
+
+.current-filter-display:hover .arrow {
+  opacity: 1;
+}
+
+/* Date Pickers - Glassmorphism */
 .date-pickers-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  margin-bottom: 10px;
+  gap: 12px;
+  margin-bottom: 12px;
 }
 
 .date-picker-item {
-  background: #10b981;
-  color: white;
-  padding: 10px 12px;
-  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%);
+  backdrop-filter: blur(7.5px);
+  -webkit-backdrop-filter: blur(7.5px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: -1px 1px 2px 0 #283044 inset, 0 4px 20px 0 rgba(0, 0, 0, 0.25);
+  color: #787B84;
+  padding: 12px 14px;
+  border-radius: 12px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
+  gap: 6px;
   font-size: var(--font-size-sm);
   font-weight: 500;
 }
 
 .date-picker-item .date-label {
   font-size: var(--font-size-xs);
-  opacity: 0.9;
+  opacity: 0.7;
   font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
 }
 
 .date-picker-item .date-value {
   font-size: var(--font-size-base);
   font-weight: 600;
   letter-spacing: 0.3px;
+  color: rgba(255, 255, 255, 0.9);
 }
 
 /* Calendar Section */
@@ -231,28 +256,34 @@
   display: none !important;
 }
 
-/* Quick Filters Submenu */
+/* Quick Filters Submenu - Glassmorphism */
 .quick-filters-submenu {
-  min-width: 160px;
-  padding: 8px 0;
+  min-width: 180px;
+  padding: 8px;
 }
 
 .filter-submenu-item {
-  padding: 10px 16px;
+  padding: 12px 16px;
   cursor: pointer;
-  transition: background-color 0.2s ease;
-  color: var(--bs-body-color);
+  transition: all 0.2s ease;
+  color: #787B84;
   font-size: var(--font-size-base);
+  border-radius: 8px;
+  margin: 2px 0;
 }
 
 .filter-submenu-item:hover {
-  background-color: #1e2330;
+  background-color: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.9);
 }
 
 .filter-submenu-item.active {
-  background-color: #1e2330;
-  color: #10b981;
-  font-weight: 500;
+  background: linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%);
+  backdrop-filter: blur(7.5px);
+  -webkit-backdrop-filter: blur(7.5px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #BEFF1D;
+  font-weight: 600;
 }
 
 /* Columns Submenu */

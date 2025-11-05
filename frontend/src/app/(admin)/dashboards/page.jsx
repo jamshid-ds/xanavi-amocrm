@@ -7,12 +7,14 @@ import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import DashboardColumnsDropdown from './components/DashboardColumnsDropdown';
 import { formatNumber, formatNumberAbbreviated } from '@/utils/numberFormat';
 import { getColumnTitle } from '@/utils/columnTranslation';
+import useGlobalTimeFilter from '@/hooks/useGlobalTimeFilter';
 
 const DashboardPage = () => {
   const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const columnsButtonRef = useRef(null);
+  const { timeFilter, dateRange, clearTimeFilter } = useGlobalTimeFilter();
   const [stats, setStats] = useState(null);
   const [columns, setColumns] = useState([]);
   const [selectedColumns, setSelectedColumns] = useState([]);
@@ -34,9 +36,7 @@ const DashboardPage = () => {
 
   // Read filters from URL
   const searchQuery = searchParams.get('search') || '';
-  const timeFilter = searchParams.get('time_filter') || 'all_time';
-  const startDateParam = searchParams.get('start_date');
-  const endDateParam = searchParams.get('end_date');
+  // timeFilter and dateRange now come from useGlobalTimeFilter hook above
   const columnsParam = searchParams.get('columns');
 
   useEffect(() => {
@@ -60,7 +60,7 @@ const DashboardPage = () => {
     if (selectedColumns.length > 0) {
       fetchStats();
     }
-  }, [selectedColumns, timeFilter, startDateParam, endDateParam]);
+  }, [selectedColumns, timeFilter, dateRange]);
 
   // Initialize numberMetrics when stats are loaded
   useEffect(() => {
@@ -122,16 +122,16 @@ const DashboardPage = () => {
     try {
       let start, end;
 
-      // Use date range from URL params if custom
-      if (timeFilter === 'custom' && startDateParam && endDateParam) {
-        start = parseInt(startDateParam);
-        end = parseInt(endDateParam);
+      // Use date range from hook if custom
+      if (timeFilter === 'custom' && dateRange) {
+        start = parseInt(dateRange.startDate);
+        end = parseInt(dateRange.endDate);
       } else if (timeFilter !== 'all_time') {
         // For quick filters, calculate date range
-        const dateRange = getDateRangeFromFilter(timeFilter);
-        if (dateRange) {
-          start = Math.floor(dateRange.start.getTime() / 1000);
-          end = Math.floor(dateRange.end.getTime() / 1000);
+        const calculatedRange = getDateRangeFromFilter(timeFilter);
+        if (calculatedRange) {
+          start = Math.floor(calculatedRange.start.getTime() / 1000);
+          end = Math.floor(calculatedRange.end.getTime() / 1000);
         }
       }
 
@@ -548,6 +548,14 @@ const DashboardPage = () => {
     const yesVal = col.yes_percentage;
     const noVal = col.no_percentage;
 
+    // Handler to navigate to calls page with column filter
+    const handleBooleanClick = (value) => {
+      const columnFilters = {
+        [col.column_name]: value  // Value should be string, not array
+      };
+      navigate(`/calls?column_filters=${encodeURIComponent(JSON.stringify(columnFilters))}`);
+    };
+
     return (
       <Col lg={4} md={6} key={col.column_name} style={{ marginBottom: '16px' }}>
         <Card>
@@ -567,40 +575,60 @@ const DashboardPage = () => {
               overflow: 'hidden',
               marginBottom: '12px'
             }}>
-              <div style={{
-                width: `${yesVal}%`,
-                background: '#28a745',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'white',
-                fontSize: 'var(--font-size-base)',
-                fontWeight: 'var(--font-weight-medium)'
-              }}>
+              <div
+                onClick={() => handleBooleanClick('Да')}
+                style={{
+                  width: `${yesVal}%`,
+                  background: '#28a745',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: 'white',
+                  fontSize: 'var(--font-size-base)',
+                  fontWeight: 'var(--font-weight-medium)',
+                  cursor: 'pointer',
+                  transition: 'opacity 0.2s'
+                }}
+                onMouseEnter={(e) => e.currentTarget.style.opacity = '0.8'}
+                onMouseLeave={(e) => e.currentTarget.style.opacity = '1'}
+              >
                 {yesVal > 10 && `${yesVal}%`}
               </div>
-              <div style={{
-                width: `${noVal}%`,
-                background: '#fd7e14',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'white',
-                fontSize: 'var(--font-size-base)',
-                fontWeight: 'var(--font-weight-medium)'
-              }}>
+              <div
+                onClick={() => handleBooleanClick('Нет')}
+                style={{
+                  width: `${noVal}%`,
+                  background: '#fd7e14',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: 'white',
+                  fontSize: 'var(--font-size-base)',
+                  fontWeight: 'var(--font-weight-medium)',
+                  cursor: 'pointer',
+                  transition: 'opacity 0.2s'
+                }}
+                onMouseEnter={(e) => e.currentTarget.style.opacity = '0.8'}
+                onMouseLeave={(e) => e.currentTarget.style.opacity = '1'}
+              >
                 {noVal > 10 && `${noVal}%`}
               </div>
             </div>
 
             {/* Legend */}
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--font-size-sm)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+              <div
+                onClick={() => handleBooleanClick('Да')}
+                style={{ display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}
+              >
                 <div style={{ width: '12px', height: '12px', background: '#28a745', borderRadius: '2px' }} />
                 <span>{yesVal}%</span>
                 {col.yes_trend !== null && renderTrendBadge(col.yes_trend)}
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+              <div
+                onClick={() => handleBooleanClick('Нет')}
+                style={{ display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}
+              >
                 <div style={{ width: '12px', height: '12px', background: '#fd7e14', borderRadius: '2px' }} />
                 <span>{noVal}%</span>
                 {col.no_trend !== null && renderTrendBadge(col.no_trend)}

@@ -206,35 +206,48 @@ async def generate_icon_with_gemini(column_name: str, column_type: str, descript
             return generate_icon_for_column(column_name, column_type, existing_icons)
 
         genai.configure(api_key=api_key)
-        model = genai.GenerativeModel('gemini-1.5-flash')
+
+        # Use higher temperature for more creative/diverse results
+        generation_config = genai.types.GenerationConfig(
+            temperature=1.2,  # Higher temperature = more randomness/creativity
+            top_p=0.95,
+            top_k=40,
+        )
+
+        model = genai.GenerativeModel('gemini-2.5-flash', generation_config=generation_config)
 
         # Format existing icons for prompt
         existing_icons_str = ", ".join(existing_icons) if existing_icons else "none"
 
         prompt = f"""
-You are an icon selector. Based on the column information, return ONLY the icon name from Solar Icons set.
+You are a creative icon selector. Based on the column information below, suggest ONE unique icon from Solar Icons set.
 
-Column name: {column_name}
-Column type: {column_type}
-Description: {description}
+Column Information:
+- Name: {column_name}
+- Type: {column_type}
+- Purpose: {description}
 
-IMPORTANT: These icons are already used by this user, DO NOT use them:
-{existing_icons_str}
+CRITICAL RULES:
+1. DO NOT suggest any of these already-used icons: {existing_icons_str}
+2. Choose an icon that best represents the PURPOSE and MEANING of this field
+3. Be creative and think about what visual metaphor fits this data best
 
-Available icon patterns:
-- Money/Financial: solar:dollar-outline, solar:card-outline
-- People: solar:user-outline, solar:user-id-outline, solar:users-group-rounded-outline
-- Time/Date: solar:calendar-outline, solar:alarm-outline, solar:clock-circle-outline
-- Communication: solar:phone-outline, solar:chat-line-outline, solar:letter-outline
-- Documents: solar:document-outline, solar:document-text-outline
-- Status: solar:flag-outline, solar:check-circle-outline, solar:danger-outline
-- Location: solar:map-point-outline, solar:city-outline
-- Business: solar:cart-outline, solar:bag-outline, solar:buildings-outline
-- Auto: solar:star-outline, solar:widget-outline, solar:calendar-mark-outline, solar:settings-outline
-- Generic: solar:widget-outline, solar:tag-outline, solar:list-outline, solar:notes-outline, solar:clipboard-outline
+Available Solar Icons (examples):
+- Money/Financial: solar:dollar-outline, solar:card-outline, solar:wallet-outline, solar:ruble-outline
+- People: solar:user-outline, solar:user-id-outline, solar:users-group-rounded-outline, solar:user-speak-outline
+- Time/Date: solar:calendar-outline, solar:alarm-outline, solar:clock-circle-outline, solar:history-outline
+- Communication: solar:phone-outline, solar:chat-line-outline, solar:letter-outline, solar:inbox-outline
+- Documents: solar:document-outline, solar:document-text-outline, solar:clipboard-outline, solar:notes-outline
+- Status: solar:flag-outline, solar:check-circle-outline, solar:danger-outline, solar:shield-check-outline
+- Location: solar:map-point-outline, solar:city-outline, solar:home-outline, solar:shop-outline
+- Business: solar:cart-outline, solar:bag-outline, solar:buildings-outline, solar:chart-outline
+- Rating: solar:star-outline, solar:like-outline, solar:dislike-outline, solar:medal-star-outline
+- Actions: solar:add-circle-outline, solar:refresh-outline, solar:settings-outline, solar:filter-outline
+- Generic: solar:widget-outline, solar:tag-outline, solar:list-outline, solar:book-outline
 
-Return ONLY the icon name (e.g., "solar:user-outline"), nothing else.
-Make sure the icon is NOT in the existing icons list.
+Think creatively about what icon best represents: {description[:150]}
+
+Return ONLY the icon name in format "solar:name-outline", nothing else. Be unique and avoid the used icons!
         """
 
         response = model.generate_content(prompt)

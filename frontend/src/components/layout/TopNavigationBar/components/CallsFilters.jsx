@@ -2,8 +2,9 @@ import { useState, useCallback, useEffect } from 'react';
 import { useSearchParams, useLocation } from 'react-router-dom';
 import { Button, Form } from 'react-bootstrap';
 import { useTranslation } from 'react-i18next';
-import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import TimeFilterDropdown from '@/app/(admin)/calls/components/TimeFilterDropdown';
+import SearchIcon from '@/components/icons/SearchIcon';
+import CalendarIcon from '@/components/icons/CalendarIcon';
 
 const CallsFilters = () => {
   const { t } = useTranslation();
@@ -128,18 +129,14 @@ const CallsFilters = () => {
   return (
     <div className="d-flex align-items-center gap-2">
       {/* Search */}
-      <div style={{ width: '250px' }}>
+      <div>
+        <SearchIcon />
         <Form.Control
           type="search"
           placeholder={t('common.search') || 'Search calls...'}
           value={searchQuery}
           onChange={(e) => handleSearch(e.target.value)}
           size="sm"
-          style={{
-            backgroundColor: 'var(--bs-body-bg)',
-            border: '1px solid var(--bs-border-color)',
-            color: 'var(--bs-body-color)'
-          }}
         />
       </div>
 
@@ -151,14 +148,9 @@ const CallsFilters = () => {
           setTimeFilterButtonRef(event.currentTarget);
           setShowTimeFilterDropdown(true);
         }}
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '6px'
-        }}
       >
-        <IconifyIcon icon="solar:calendar-outline" width={16} height={16} />
-        {getQuickFilterLabel(timeFilter)}
+        <CalendarIcon />
+        <span style={{ marginLeft: '20px' }}>{getQuickFilterLabel(timeFilter)}</span>
       </Button>
 
       {/* Time Filter Dropdown */}

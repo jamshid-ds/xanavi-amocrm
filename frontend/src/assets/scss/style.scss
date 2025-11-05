@@ -111,6 +111,9 @@
 // CUSTOM OVERRIDES - MUST BE LAST
 // ==========================================
 
+// Glassmorphism sidebar styles
+@import "custom-glass-morphism";
+
 // Grid.js pagination - Green color override
 .gridjs-wrapper .gridjs-footer .gridjs-pagination .gridjs-pages button.gridjs-currentPage,
 .gridjs-pagination .gridjs-pages button.gridjs-currentPage {

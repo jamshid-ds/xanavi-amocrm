@@ -10,6 +10,7 @@ import { Tooltip } from 'bootstrap';
 import OperatorsColumnsDropdown from './OperatorsColumnsDropdown';
 import { formatNumber, formatNumberAbbreviated } from '@/utils/numberFormat';
 import { getColumnTitle } from '@/utils/columnTranslation';
+import useGlobalTimeFilter from '@/hooks/useGlobalTimeFilter';
 
 // Custom CSS for pagination buttons - green color
 const paginationStyles = `
@@ -28,6 +29,7 @@ const OperatorsTable = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const cardBodyRef = useRef(null);
+  const { timeFilter, dateRange, clearTimeFilter } = useGlobalTimeFilter();
 
   const [operatorsData, setOperatorsData] = useState([]);
   const [columns, setColumns] = useState([]); // Store columns metadata for formatting
@@ -38,7 +40,7 @@ const OperatorsTable = () => {
 
   // Read filters from URL
   const searchQuery = searchParams.get('search') || '';
-  const timeFilter = searchParams.get('time_filter') || 'all_time';
+  // timeFilter now comes from useGlobalTimeFilter hook above
   const hiddenColumns = searchParams.get('hidden_columns') || '';
 
   // Helper function to get date range from time filter
@@ -107,11 +109,19 @@ const OperatorsTable = () => {
 
       // Add date range filter
       if (timeFilter && timeFilter !== 'all_time') {
-        const dateRange = getDateRangeFromFilter(timeFilter);
-        if (dateRange) {
-          params.start_date = Math.floor(dateRange.start.getTime() / 1000);
-          params.end_date = Math.floor(dateRange.end.getTime() / 1000);
-          console.log('🔍 Fetching with dates:', params.start_date, '-', params.end_date);
+        if (timeFilter === 'custom' && dateRange) {
+          // For custom filter, use dateRange from hook (contains start_date and end_date)
+          params.start_date = dateRange.startDate;
+          params.end_date = dateRange.endDate;
+          console.log('🔍 Fetching with custom dates:', params.start_date, '-', params.end_date);
+        } else {
+          // For quick filters (today, yesterday, etc.), calculate from filter key
+          const calculatedRange = getDateRangeFromFilter(timeFilter);
+          if (calculatedRange) {
+            params.start_date = Math.floor(calculatedRange.start.getTime() / 1000);
+            params.end_date = Math.floor(calculatedRange.end.getTime() / 1000);
+            console.log('🔍 Fetching with quick filter dates:', params.start_date, '-', params.end_date);
+          }
         }
       }
 
@@ -168,9 +178,13 @@ const OperatorsTable = () => {
   const handleResetFilters = useCallback(() => {
     // Clear all filters and reset to defaults
     setActiveFilters(null);
+
+    // Clear global time filter (localStorage + URL)
+    clearTimeFilter();
+
     // Reset URL params
     setSearchParams({});
-  }, [setSearchParams]);
+  }, [setSearchParams, clearTimeFilter]);
 
   // Toggle columns dropdown
   const toggleColumnsDropdown = (event) => {

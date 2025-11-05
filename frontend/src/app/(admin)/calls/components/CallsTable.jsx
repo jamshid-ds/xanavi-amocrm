@@ -11,6 +11,7 @@ import { Tooltip } from 'bootstrap';
 import ColumnsDropdown from './ColumnsDropdown';
 import { formatNumber, formatNumberAbbreviated } from '@/utils/numberFormat';
 import { getColumnTitle } from '@/utils/columnTranslation';
+import useGlobalTimeFilter from '@/hooks/useGlobalTimeFilter';
 
 // Custom CSS for pagination buttons - green color
 const paginationStyles = `
@@ -66,6 +67,7 @@ const SOURCE_TYPE_ICONS = {
 const CallsTable = () => {
   const { t, i18n } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { timeFilter, dateRange, clearTimeFilter } = useGlobalTimeFilter();
 
   const [columns, setColumns] = useState([]);
   const [operators, setOperators] = useState([]);
@@ -96,9 +98,13 @@ const CallsTable = () => {
   // Read filters from URL
   const searchQuery = searchParams.get('search') || '';
   const currentPage = parseInt(searchParams.get('page')) || 1;
-  const timeFilter = searchParams.get('time_filter') || 'all_time';
+  // timeFilter now comes from useGlobalTimeFilter hook above
   const operatorId = searchParams.get('operator_id') ? parseInt(searchParams.get('operator_id')) : null;
   const hiddenColumns = searchParams.get('hidden_columns') || '';
+  const sourceTypesParam = searchParams.get('source_types');
+  const columnFiltersParam = searchParams.get('column_filters');
+  const sortBy = searchParams.get('sort_by');
+  const sortOrder = searchParams.get('sort_order');
 
   // Helper function to get date range from time filter
   const getDateRangeFromFilter = (filterKey) => {
@@ -328,7 +334,7 @@ const CallsTable = () => {
   }, [setSearchParams]);
 
   // Fetch calls data
-  const fetchCalls = async () => {
+  const fetchCalls = useCallback(async () => {
     try {
       setLoadingCalls(true);
       const params = { page: currentPage, limit: 50 };
@@ -345,32 +351,26 @@ const CallsTable = () => {
 
       // Add date range filter
       if (timeFilter && timeFilter !== 'all_time') {
-        if (timeFilter === 'custom') {
-          // For custom date range, get from URL params directly
-          const startDate = searchParams.get('start_date');
-          const endDate = searchParams.get('end_date');
-          if (startDate && endDate) {
-            params.start_date = parseInt(startDate);
-            params.end_date = parseInt(endDate);
-          }
+        if (timeFilter === 'custom' && dateRange) {
+          // For custom date range, use dateRange from hook (already in Unix timestamp format)
+          params.start_date = dateRange.startDate;
+          params.end_date = dateRange.endDate;
         } else {
           // For quick filters, calculate date range
-          const dateRange = getDateRangeFromFilter(timeFilter);
-          if (dateRange) {
-            params.start_date = Math.floor(dateRange.start.getTime() / 1000);
-            params.end_date = Math.floor(dateRange.end.getTime() / 1000);
+          const calculatedRange = getDateRangeFromFilter(timeFilter);
+          if (calculatedRange) {
+            params.start_date = Math.floor(calculatedRange.start.getTime() / 1000);
+            params.end_date = Math.floor(calculatedRange.end.getTime() / 1000);
           }
         }
       }
 
       // Add source type filter
-      const sourceTypesParam = searchParams.get('source_types');
       if (sourceTypesParam) {
         params.source_types = sourceTypesParam;
       }
 
       // Add column filters
-      const columnFiltersParam = searchParams.get('column_filters');
       if (columnFiltersParam) {
         try {
           params.column_filters = columnFiltersParam; // Send as JSON string
@@ -380,14 +380,13 @@ const CallsTable = () => {
       }
 
       // Add sort parameters
-      const sortBy = searchParams.get('sort_by');
-      const sortOrder = searchParams.get('sort_order');
       if (sortBy) {
         params.sort_by = sortBy;
         params.sort_order = sortOrder || 'desc';
       }
 
       console.log('📊 Fetching calls with params:', params);
+      console.log('   columnFiltersParam:', columnFiltersParam);
       const data = await getCalls(params);
       console.log('✅ Calls response:', data);
       console.log('   data.data:', data.data);
@@ -402,12 +401,12 @@ const CallsTable = () => {
     } finally {
       setLoadingCalls(false);
     }
-  };
+  }, [currentPage, searchQuery, operatorId, timeFilter, dateRange, sourceTypesParam, columnFiltersParam, sortBy, sortOrder]);
 
-  // Fetch calls when URL params change
+  // Fetch calls when filters change
   useEffect(() => {
     fetchCalls();
-  }, [searchParams]);
+  }, [fetchCalls]);
 
   // Handle page change
   const handlePageChange = useCallback((newPage) => {
@@ -555,9 +554,12 @@ const CallsTable = () => {
     // Clear all filters and reset to defaults
     setActiveFilters(null);
 
+    // Clear global time filter (localStorage + URL)
+    clearTimeFilter();
+
     // Reset URL to just view=calls
     setSearchParams({ view: 'calls' });
-  }, [setSearchParams]);
+  }, [setSearchParams, clearTimeFilter]);
 
   // Toggle columns dropdown
   const toggleColumnsDropdown = (event) => {

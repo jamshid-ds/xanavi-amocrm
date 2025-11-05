@@ -1125,8 +1125,8 @@ async def get_operators_analytics(
             """, params)
             total_calls = cursor.fetchone()[0]
 
-            if total_calls == 0:
-                continue  # Skip operators with no calls
+            # Don't skip operators with 0 calls - show them with empty metrics
+            # This ensures all operators are always visible regardless of filters
 
             # Calculate metrics for each active column
             metrics = []
@@ -1242,6 +1242,9 @@ async def get_operators_analytics(
                 total_calls=total_calls,
                 metrics=metrics
             ))
+
+        # Sort operators by total_calls (filtered) in descending order
+        result_operators.sort(key=lambda op: op.total_calls, reverse=True)
 
     return OperatorsAnalyticsResponse(operators=result_operators)
 
@@ -2189,7 +2192,7 @@ async def update_column(
     current_user: dict = Depends(get_current_user)
 ):
     """
-    Update column description (faqat description edit qilish mumkin)
+    Update column (description, icon, color)
     Only allows updating user's own columns
     """
     user_id = current_user['id']
@@ -2202,12 +2205,31 @@ async def update_column(
         if not cursor.fetchone():
             raise HTTPException(status_code=404, detail="Column not found")
 
+        # Build UPDATE query dynamically based on provided fields
+        update_fields = []
+        update_values = []
+
+        if column_update.description is not None:
+            update_fields.append("description = ?")
+            update_values.append(column_update.description)
+
+        if column_update.icon is not None:
+            update_fields.append("icon = ?")
+            update_values.append(column_update.icon)
+
+        if column_update.color is not None:
+            update_fields.append("color = ?")
+            update_values.append(column_update.color)
+
+        if not update_fields:
+            raise HTTPException(status_code=400, detail="No fields to update")
+
+        # Add column_id and user_id to values
+        update_values.extend([column_id, user_id])
+
         # Update
-        cursor.execute("""
-            UPDATE dynamic_columns
-            SET description = ?
-            WHERE id = ? AND user_id = ?
-        """, (column_update.description, column_id, user_id))
+        query = f"UPDATE dynamic_columns SET {', '.join(update_fields)} WHERE id = ? AND user_id = ?"
+        cursor.execute(query, update_values)
 
         conn.commit()
 
@@ -2247,6 +2269,125 @@ async def delete_column(
         conn.commit()
 
         print(f"✅ Deleted column '{title}' (local_id={column_id}, amocrm_id={amocrm_field_id})")
+
+
+@app.post("/api/columns/{column_id}/regenerate-icon")
+async def regenerate_icon(
+    column_id: int,
+    current_user: dict = Depends(get_current_user)
+):
+    """
+    Generate new icon suggestions for column (excludes current icon)
+    Returns 3 icon suggestions
+    """
+    from backend.utils import get_existing_icons, generate_icon_for_column
+    import random
+
+    user_id = current_user['id']
+
+    with get_db() as conn:
+        cursor = conn.cursor()
+
+        # Get column and verify ownership
+        cursor.execute("""
+            SELECT column_name, title, data_type, icon, description
+            FROM dynamic_columns
+            WHERE id = ? AND user_id = ?
+        """, (column_id, user_id))
+
+        column = cursor.fetchone()
+        if not column:
+            raise HTTPException(status_code=404, detail="Column not found")
+
+        column_name = column[0]
+        column_title = column[1]
+        column_type = column[2]
+        current_icon = column[3]
+        description = column[4]
+
+    # Get existing icons (including current one)
+    existing_icons = get_existing_icons(user_id)
+
+    # Generate 3 unique icon suggestions using AI (exclude current icon)
+    suggestions = []
+    excluded_icons = set(existing_icons)  # Start with all existing icons
+
+    # Try to generate all 3 suggestions using AI
+    try:
+        from backend.utils import generate_icon_with_gemini
+        import asyncio
+
+        # Generate 3 icons in parallel using AI
+        print(f"🎨 Generating 3 AI icon suggestions for '{column_title}' ({column_type})")
+        print(f"   Description: {description[:100]}...")
+        print(f"   Excluded icons: {', '.join(excluded_icons) if excluded_icons else 'none'}")
+
+        async def generate_single_icon(variation: int):
+            """Generate a single icon with variation"""
+            # Different prompts for each variation to ensure diversity
+            variation_prompts = [
+                f"{description}\nFocus: Visual representation of the main purpose",
+                f"{description}\nFocus: Symbolic meaning and business context",
+                f"{description}\nFocus: User action or interaction perspective"
+            ]
+
+            prompt_variation = variation_prompts[variation] if variation < len(variation_prompts) else description
+
+            return await generate_icon_with_gemini(
+                f"{column_title}_v{variation}",  # Add variation to name for different hash
+                column_type,
+                prompt_variation,
+                list(excluded_icons)
+            )
+
+        # Generate 3 icons in parallel
+        ai_tasks = [generate_single_icon(i) for i in range(3)]
+        ai_icons = await asyncio.gather(*ai_tasks, return_exceptions=True)
+
+        # Process AI results
+        for ai_icon in ai_icons:
+            if isinstance(ai_icon, str) and ai_icon and ai_icon not in excluded_icons:
+                suggestions.append(ai_icon)
+                excluded_icons.add(ai_icon)
+                print(f"   ✅ AI suggested: {ai_icon}")
+
+    except Exception as e:
+        print(f"⚠️  AI icon generation failed: {e}")
+
+    # If AI didn't generate enough, use rule-based fallback
+    if len(suggestions) < 3:
+        print(f"⚠️  AI generated only {len(suggestions)} icons, using fallback...")
+        attempts = 0
+        max_attempts = 20
+
+        while len(suggestions) < 3 and attempts < max_attempts:
+            icon = generate_icon_for_column(
+                f"{column_title}_{attempts}",  # Add variation to get different results
+                column_type,
+                list(excluded_icons)
+            )
+
+            if icon not in excluded_icons:
+                suggestions.append(icon)
+                excluded_icons.add(icon)
+                print(f"   ✅ Fallback: {icon}")
+
+            attempts += 1
+
+    # Last resort: add generic icons if still not enough
+    if len(suggestions) < 3:
+        from backend.utils import GENERIC_ICONS
+        for icon in GENERIC_ICONS:
+            if len(suggestions) >= 3:
+                break
+            if icon not in excluded_icons:
+                suggestions.append(icon)
+                print(f"   ✅ Generic: {icon}")
+
+    return {
+        "suggestions": suggestions[:3],
+        "current_icon": current_icon
+    }
 
 
 # ============================================================================

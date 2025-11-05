@@ -3,7 +3,7 @@ export const MENU_ITEMS = [
   {
     key: 'dashboards',
     label: 'menu.dashboard',
-    icon: 'mingcute:home-3-line',
+    icon: 'custom:dashboard',
     url: '/dashboards'
   },
 

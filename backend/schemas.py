@@ -86,8 +86,10 @@ class ColumnCreate(BaseModel):
 
 
 class ColumnUpdate(BaseModel):
-    """Update column (faqat description)"""
-    description: str = Field(..., min_length=1)
+    """Update column (description, icon, color)"""
+    description: Optional[str] = Field(None, min_length=1)
+    icon: Optional[str] = None
+    color: Optional[str] = None
 
 
 class ColumnResponse(BaseModel):

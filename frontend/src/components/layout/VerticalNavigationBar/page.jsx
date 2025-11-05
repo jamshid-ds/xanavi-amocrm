@@ -7,38 +7,43 @@ import IconifyIcon from '@/components/wrapper/IconifyIcon';
 
 const page = () => {
   const menuItems = getMenuItems();
-  const { isPinned, togglePin } = useSidebarContext();
 
-  return <div className="app-sidebar">
-      <LogoBox />
-      <div style={{
-        padding: isPinned ? '0 20px 10px 20px' : '0 10px 10px 10px',
-        display: 'flex',
-        justifyContent: isPinned ? 'flex-end' : 'center'
-      }}>
-        <button
-          onClick={togglePin}
-          style={{
-            background: 'transparent',
-            border: 'none',
-            cursor: 'pointer',
-            padding: '6px',
-            borderRadius: '4px',
-            transition: 'all 0.3s',
-            color: isPinned ? '#10b981' : 'var(--bs-body-color)',
-            opacity: isPinned ? 1 : 0.6
-          }}
-          title={isPinned ? 'Unpin sidebar' : 'Pin sidebar'}
-        >
-          <IconifyIcon
-            icon={isPinned ? "solar:pin-bold" : "solar:pin-outline"}
-            width={16}
-            height={16}
-          />
-        </button>
-      </div>
+  // Split menu into sections (only icons, no text)
+  const mainMenuItems = menuItems.filter(item =>
+    !item.isTitle && ['dashboards', 'calls', 'operators', 'columns'].includes(item.key)
+  );
+
+  const settingsMenuItems = menuItems.filter(item =>
+    !item.isTitle && ['help', 'settings', 'logout'].includes(item.key)
+  );
+
+  return <div className="app-sidebar app-sidebar-icon-only">
       <SimplebarReactClient className="scrollbar" data-simplebar>
-        <AppMenu menuItems={menuItems} />
+        <div style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '20px',
+          height: '100%',
+          padding: '20px 16px'
+        }}>
+          {/* Logo Pill - Separate */}
+          <div className="logo-pill-container">
+            <img src="/images/logo-icon.svg" alt="Logo" style={{ width: '30px', height: '33px' }} />
+          </div>
+
+          {/* Main Menu Section - Separate Pill */}
+          <div className="menu-pill-container">
+            <AppMenu menuItems={mainMenuItems} />
+          </div>
+
+          {/* Spacer to push settings to bottom */}
+          <div style={{ flex: 1 }} />
+
+          {/* Settings Menu Section - Separate Pill */}
+          <div className="menu-pill-container">
+            <AppMenu menuItems={settingsMenuItems} />
+          </div>
+        </div>
       </SimplebarReactClient>
     </div>;
 };
