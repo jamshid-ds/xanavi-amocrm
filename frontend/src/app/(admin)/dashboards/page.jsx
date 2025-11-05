@@ -291,6 +291,16 @@ const DashboardPage = () => {
     a.click();
   };
 
+  // Handle reset filters
+  const handleResetFilters = () => {
+    // Clear global time filter from localStorage FIRST
+    localStorage.removeItem('xanavi_global_time_filter');
+    localStorage.removeItem('xanavi_global_date_range');
+
+    // Clear all URL parameters
+    setSearchParams({});
+  };
+
   const renderTrendBadge = (value) => {
     // If no trend data (null or undefined), don't show badge
     if (value === null || value === undefined) {
@@ -700,32 +710,141 @@ const DashboardPage = () => {
 
   return (
     <>
-      {/* Page Title */}
-      <Row>
-        <Col xs={12}>
-          <div className="page-title-box">
-            <div>
-              <ol className="breadcrumb mb-0">
-                <li className="breadcrumb-item">
-                  <Link to="/">{t('breadcrumb.home')}</Link>
-                </li>
-                <div className="mx-1" style={{ height: 24 }}>
-                  <IconifyIcon icon="bx:chevron-right" height={16} width={16} />
-                </div>
-                <li className="breadcrumb-item">
-                  <Link to="#">{t('breadcrumb.menu')}</Link>
-                </li>
-                <div className="mx-1" style={{ height: 24 }}>
-                  <IconifyIcon icon="bx:chevron-right" height={16} width={16} />
-                </div>
-                <li className="breadcrumb-item active">{t('breadcrumb.dashboard')}</li>
-              </ol>
-            </div>
-          </div>
-        </Col>
-      </Row>
+      {/* Refresh Button - Floating */}
+      <button
+        className="refresh-button-glassmorphism"
+        onClick={() => fetchStats()}
+        title={t('common.refresh') || 'Refresh'}
+        style={{
+          position: 'fixed',
+          top: '103px',
+          left: '205px',
+          zIndex: 1100,
+          width: '65px',
+          height: '65px',
+          borderRadius: '50%',
+          background: 'linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)',
+          border: '1px solid rgba(255, 255, 255, 0.08)',
+          color: 'rgba(255, 255, 255, 0.8)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          cursor: 'pointer',
+          backdropFilter: 'blur(7.5px)',
+          WebkitBackdropFilter: 'blur(7.5px)',
+          boxShadow: '-1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25)'
+        }}
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" width="25" height="26" viewBox="0 0 25 26" fill="none">
+          <path d="M23.4466 16.45C21.9815 21.1155 17.623 24.5 12.4733 24.5C7.3236 24.5 2.9651 21.1155 1.5 16.45V23.35M23.4466 2.65V9.55C21.9815 4.88445 17.623 1.5 12.4733 1.5C7.3236 1.5 2.9651 4.88445 1.5 9.55" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
+        </svg>
+      </button>
 
-      <Card>
+      {/* Filter Button - Floating */}
+      <button
+        className="filter-button-glassmorphism"
+        onClick={() => setShowColumnsDropdown(!showColumnsDropdown)}
+        title={t('common.filter') || 'Filter'}
+        style={{
+          position: 'fixed',
+          top: '103px',
+          left: '285px',
+          zIndex: 1100,
+          height: '65px',
+          minWidth: '160px',
+          padding: '0 24px',
+          borderRadius: '50px',
+          background: 'linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)',
+          border: '1px solid rgba(255, 255, 255, 0.08)',
+          color: '#787B84',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: '12px',
+          cursor: 'pointer',
+          backdropFilter: 'blur(7.5px)',
+          WebkitBackdropFilter: 'blur(7.5px)',
+          boxShadow: '-1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25)',
+          fontSize: '16px',
+          fontWeight: '600'
+        }}
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" width="31" height="16" viewBox="0 0 31 16" fill="none">
+          <path fillRule="evenodd" clipRule="evenodd" d="M0 1.37778C0 1.01237 0.181448 0.661925 0.504427 0.403542C0.827406 0.145159 1.26546 0 1.72222 0H29.2778C29.7345 0 30.1726 0.145159 30.4956 0.403542C30.8186 0.661925 31 1.01237 31 1.37778C31 1.74319 30.8186 2.09363 30.4956 2.35201C30.1726 2.6104 29.7345 2.75556 29.2778 2.75556H1.72222C1.26546 2.75556 0.827406 2.6104 0.504427 2.35201C0.181448 2.09363 0 1.74319 0 1.37778ZM3.44444 7.57778C3.44444 7.21237 3.62589 6.86193 3.94887 6.60354C4.27185 6.34516 4.7099 6.2 5.16667 6.2H25.8333C26.2901 6.2 26.7281 6.34516 27.0511 6.60354C27.3741 6.86193 27.5556 7.21237 27.5556 7.57778C27.5556 7.94319 27.3741 8.29363 27.0511 8.55201C26.7281 8.8104 26.2901 8.95556 25.8333 8.95556H5.16667C4.7099 8.95556 4.27185 8.8104 3.94887 8.55201C3.62589 8.29363 3.44444 7.94319 3.44444 7.57778ZM8.61111 13.7778C8.61111 13.4124 8.79256 13.0619 9.11554 12.8035C9.43852 12.5452 9.87657 12.4 10.3333 12.4H20.6667C21.1234 12.4 21.5615 12.5452 21.8845 12.8035C22.2074 13.0619 22.3889 13.4124 22.3889 13.7778C22.3889 14.1432 22.2074 14.4936 21.8845 14.752C21.5615 15.0104 21.1234 15.1556 20.6667 15.1556H10.3333C9.87657 15.1556 9.43852 15.0104 9.11554 14.752C8.79256 14.4936 8.61111 14.1432 8.61111 13.7778Z" fill="#787B84"/>
+        </svg>
+        <span>{t('common.filter') || 'ФИЛЬТР'}</span>
+        <svg width="12" height="8" viewBox="0 0 12 8" fill="none">
+          <path d="M1 1.5L6 6.5L11 1.5" stroke="#787B84" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+        </svg>
+      </button>
+
+      {/* Clear Filter Button - Floating (show if filters active) */}
+      {(() => {
+        const params = Array.from(searchParams.keys());
+        return params.length > 0 && !(params.length === 1 && params[0] === 'page' && searchParams.get('page') === '1');
+      })() && (
+        <button
+          className="clear-filter-button-glassmorphism"
+          onClick={handleResetFilters}
+          title={t('filters.clearFilters') || 'Clear filters'}
+          style={{
+            position: 'fixed',
+            top: '103px',
+            right: '200px',
+            zIndex: 1100,
+            width: '65px',
+            height: '65px',
+            borderRadius: '50%',
+            background: 'linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)',
+            border: '1px solid rgba(255, 255, 255, 0.08)',
+            color: 'rgba(255, 255, 255, 0.8)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            cursor: 'pointer',
+            backdropFilter: 'blur(7.5px)',
+            WebkitBackdropFilter: 'blur(7.5px)',
+            boxShadow: '-1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25)'
+          }}
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" width="22" height="24" viewBox="0 0 22 24" fill="none">
+            <path d="M20.2618 3.57562C20.5779 3.57562 20.8811 3.70119 21.1046 3.92471C21.3281 4.14823 21.4537 4.45138 21.4537 4.76749C21.4537 5.08359 21.3281 5.38675 21.1046 5.61027C20.8811 5.83379 20.5779 5.95936 20.2618 5.95936H19.07L19.0664 6.04398L17.9544 21.6229C17.9116 22.2243 17.6424 22.7872 17.2012 23.1981C16.76 23.609 16.1795 23.8375 15.5766 23.8374H5.87593C5.27301 23.8375 4.69248 23.609 4.25127 23.1981C3.81006 22.7872 3.54095 22.2243 3.49814 21.6229L2.38613 6.04517L2.38374 5.95936H1.19187C0.875768 5.95936 0.57261 5.83379 0.349091 5.61027C0.125572 5.38675 0 5.08359 0 4.76749C0 4.45138 0.125572 4.14823 0.349091 3.92471C0.57261 3.70119 0.875768 3.57562 1.19187 3.57562H20.2618ZM13.1106 0C13.4267 0 13.7299 0.125572 13.9534 0.349091C14.1769 0.57261 14.3025 0.875768 14.3025 1.19187C14.3025 1.50798 14.1769 1.81113 13.9534 2.03465C13.7299 2.25817 13.4267 2.38374 13.1106 2.38374H8.3431C8.027 2.38374 7.72384 2.25817 7.50032 2.03465C7.2768 1.81113 7.15123 1.50798 7.15123 1.19187C7.15123 0.875768 7.2768 0.57261 7.50032 0.349091C7.72384 0.125572 8.027 0 8.3431 0H13.1106Z" fill="white"/>
+          </svg>
+        </button>
+      )}
+
+      {/* Export Button - Floating */}
+      <button
+        className="export-button-glassmorphism"
+        onClick={exportToCSV}
+        title={t('common.export') || 'Export'}
+        style={{
+          position: 'fixed',
+          top: '103px',
+          right: '120px',
+          zIndex: 1100,
+          width: '65px',
+          height: '65px',
+          borderRadius: '50%',
+          background: 'linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)',
+          border: '1px solid rgba(255, 255, 255, 0.08)',
+          color: 'rgba(255, 255, 255, 0.8)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          cursor: 'pointer',
+          backdropFilter: 'blur(7.5px)',
+          WebkitBackdropFilter: 'blur(7.5px)',
+          boxShadow: '-1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25)'
+        }}
+      >
+        <svg width="24" height="24" viewBox="71 63 18 26" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M71 87.1914C71 86.8267 71.145 86.477 71.403 86.2191C71.661 85.9613 72.011 85.8164 72.3759 85.8164H87.969C88.3339 85.8164 88.6838 85.9613 88.9418 86.2191C89.1999 86.477 89.3448 86.8267 89.3448 87.1914C89.3448 87.5561 89.1999 87.9058 88.9418 88.1637C88.6838 88.4215 88.3339 88.5664 87.969 88.5664H72.3759C72.011 88.5664 71.661 88.4215 71.403 88.1637C71.145 87.9058 71 87.5561 71 87.1914Z" fill="white"/>
+          <path d="M73.2729 77.3453C73.1377 77.2194 73.0293 77.0676 72.9541 76.8989C72.8789 76.7303 72.8384 76.5482 72.8352 76.3636C72.8319 76.1789 72.8659 75.9956 72.9351 75.8243C73.0043 75.6531 73.1073 75.4976 73.2379 75.367C73.3686 75.2365 73.5242 75.1335 73.6955 75.0644C73.8669 74.9952 74.0504 74.9613 74.2351 74.9645C74.4198 74.9678 74.602 75.0082 74.7708 75.0833C74.9396 75.1585 75.0915 75.2668 75.2174 75.4019L79.29 79.4719V65.3736C79.29 65.0089 79.4349 64.6592 79.6929 64.4013C79.951 64.1435 80.3009 63.9986 80.6658 63.9986C81.0307 63.9986 81.3807 64.1435 81.6387 64.4013C81.8967 64.6592 82.0417 65.0089 82.0417 65.3736V79.4719L86.1142 75.4019C86.2402 75.2668 86.3921 75.1585 86.5609 75.0833C86.7296 75.0082 86.9118 74.9678 87.0966 74.9645C87.2813 74.9613 87.4648 74.9952 87.6361 75.0644C87.8074 75.1335 87.9631 75.2365 88.0937 75.367C88.2244 75.4976 88.3274 75.6531 88.3966 75.8243C88.4658 75.9956 88.4997 76.1789 88.4965 76.3636C88.4932 76.5482 88.4528 76.7303 88.3776 76.8989C88.3024 77.0676 88.194 77.2194 88.0588 77.3453L81.6381 83.7619C81.3801 84.0194 81.0304 84.1641 80.6658 84.1641C80.3012 84.1641 79.9515 84.0194 79.6936 83.7619L73.2729 77.3453Z" fill="white"/>
+        </svg>
+      </button>
+
+      <Card style={{ marginTop: '140px' }}>
         <CardHeader>
           <div className="d-flex justify-content-between align-items-center">
             {/* Left side - Stats and Filters */}
@@ -752,21 +871,6 @@ const DashboardPage = () => {
                 {t('filters.columns')} ({selectedColumnsCount})
               </Button>
             </div>
-
-            {/* Right side - Export */}
-            <Button
-              variant="outline-secondary"
-              size="sm"
-              onClick={exportToCSV}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px'
-              }}
-            >
-              <IconifyIcon icon="solar:download-outline" width={18} height={18} />
-              {t('common.export') || 'Export'}
-            </Button>
           </div>
         </CardHeader>
 

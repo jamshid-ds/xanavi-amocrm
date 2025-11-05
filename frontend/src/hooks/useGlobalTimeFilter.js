@@ -13,10 +13,10 @@ export const useGlobalTimeFilter = () => {
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Get time_filter from URL or localStorage
-  const timeFilter = (() => {
+  const timeFilter = useMemo(() => {
     const urlFilter = searchParams.get('time_filter');
     if (urlFilter) {
-      // URL has priority - save to localStorage
+      // URL has priority - sync to localStorage
       localStorage.setItem(TIME_FILTER_KEY, urlFilter);
 
       // If custom filter, also save date range
@@ -31,10 +31,10 @@ export const useGlobalTimeFilter = () => {
       return urlFilter;
     }
 
-    // Check localStorage
+    // Check localStorage for saved filter
     const savedFilter = localStorage.getItem(TIME_FILTER_KEY);
     return savedFilter || 'all_time';
-  })();
+  }, [searchParams]);
 
   // Get date range values from URL or localStorage
   const getDateRangeValues = () => {
@@ -47,7 +47,7 @@ export const useGlobalTimeFilter = () => {
       return { startDate: urlStart, endDate: urlEnd };
     }
 
-    // Priority 2: localStorage (for initial load before URL is synced)
+    // Priority 2: localStorage
     try {
       const saved = localStorage.getItem(DATE_RANGE_KEY);
       if (saved) {

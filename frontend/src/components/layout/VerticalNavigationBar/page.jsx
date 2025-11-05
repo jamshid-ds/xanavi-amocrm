@@ -24,7 +24,7 @@ const page = () => {
           flexDirection: 'column',
           gap: '20px',
           height: '100%',
-          padding: '20px 16px'
+          padding: '0 16px 20px 16px'
         }}>
           {/* Logo Pill - Separate */}
           <div className="logo-pill-container">

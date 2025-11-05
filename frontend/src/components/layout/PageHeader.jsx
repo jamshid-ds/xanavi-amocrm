@@ -86,7 +86,6 @@ const PageHeader = ({
       alignItems: 'center',
       gap: '12px',
       padding: '16px 0',
-      flexWrap: 'wrap'
     }}>
       {/* Search Input */}
       <div style={{ flex: '1', minWidth: '280px', maxWidth: '500px' }}>
@@ -135,7 +134,7 @@ const PageHeader = ({
       )}
 
       {/* Right side controls */}
-      <div style={{ display: 'flex', gap: '8px', marginLeft: showFilter ? '0' : 'auto' }}>
+      <div style={{ display: 'flex', gap: '8px', marginLeft: 'auto' }}>
         {/* View Switcher Dropdown */}
         {showViewSwitcher && (
           <Dropdown>

@@ -19,8 +19,10 @@ const page = () => {
         </div>
         <div className="d-flex align-items-center gap-2">
           <LanguageToggle />
-          {/* <Notifications /> */}
-          {/* <ProfileDropdown /> */}
+          <Notifications />
+          <div className="topbar-item">
+            <img src="/ava.png" alt="Profile" style={{ cursor: 'default' }} />
+          </div>
         </div>
       </div>
     </header>

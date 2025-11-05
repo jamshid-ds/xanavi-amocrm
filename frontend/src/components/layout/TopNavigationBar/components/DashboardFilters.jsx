@@ -132,15 +132,14 @@ const DashboardFilters = () => {
   return (
     <div className="d-flex align-items-center gap-2">
       {/* Search */}
-      <div className="d-flex align-items-center position-relative">
-        <SearchIcon style={{ position: 'absolute', left: '10px', zIndex: 1 }} />
+      <div>
+        <SearchIcon />
         <Form.Control
           type="search"
-          placeholder={t('dashboard.searchPlaceholder') || 'Search columns...'}
+          placeholder={t('common.search')}
           value={searchQuery}
           onChange={(e) => handleSearch(e.target.value)}
           size="sm"
-          style={{ paddingLeft: '35px' }}
         />
       </div>
 
