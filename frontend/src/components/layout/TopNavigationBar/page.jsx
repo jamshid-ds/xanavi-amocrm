@@ -4,7 +4,6 @@ import CallsFilters from './components/CallsFilters';
 import OperatorsFilters from './components/OperatorsFilters';
 import DashboardFilters from './components/DashboardFilters';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
-import Notifications from './components/Notifications';
 
 const page = () => {
   return (
@@ -17,7 +16,6 @@ const page = () => {
         </div>
         <div className="d-flex align-items-center gap-2">
           <LanguageToggle />
-          <Notifications />
           <div className="topbar-item">
             <img src="/ava.png" alt="Profile" style={{ cursor: 'default' }} />
           </div>
