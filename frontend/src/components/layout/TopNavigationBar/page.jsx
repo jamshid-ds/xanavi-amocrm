@@ -1,4 +1,3 @@
-import LeftSideBarToggle from './components/LeftSideBarToggle';
 import ProfileDropdown from './components/ProfileDropdown';
 import LanguageToggle from './components/LanguageToggle';
 import CallsFilters from './components/CallsFilters';
@@ -12,7 +11,6 @@ const page = () => {
     <header className="app-topbar">
       <div className="navbar-header">
         <div className="d-flex align-items-center gap-2">
-          <LeftSideBarToggle />
           <CallsFilters />
           <OperatorsFilters />
           <DashboardFilters />
