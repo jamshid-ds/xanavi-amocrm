@@ -1482,9 +1482,9 @@ const CallsTable = () => {
         </svg>`;
 
         const readIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 17 17" fill="none">
-          <path d="M14.875 2.125H2.125C1.7453 2.125 1.38097 2.27616 1.11404 2.54354C0.847165 2.81092 0.696 3.17525 0.696 3.555V11.475C0.696 11.8547 0.847165 12.2191 1.11404 12.4865C1.38097 12.7538 1.7453 12.905 2.125 12.905H5.7L8.5 15.705L11.3 12.905H14.875C15.2547 12.905 15.619 12.7538 15.886 12.4865C16.1528 12.2191 16.304 11.8547 16.304 11.475V3.555C16.304 3.17525 16.1528 2.81092 15.886 2.54354C15.619 2.27616 15.2547 2.125 14.875 2.125Z" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-          <path d="M4.5 6.5H12.5" stroke="white" stroke-width="1.5" stroke-linecap="round"/>
-          <path d="M4.5 9.5H10" stroke="white" stroke-width="1.5" stroke-linecap="round"/>
+          <path d="M14.875 2.125H2.125C1.7453 2.125 1.38097 2.27616 1.11404 2.54354C0.847165 2.81092 0.696 3.17525 0.696 3.555V11.475C0.696 11.8547 0.847165 12.2191 1.11404 12.4865C1.38097 12.7538 1.7453 12.905 2.125 12.905H5.7L8.5 15.705L11.3 12.905H14.875C15.2547 12.905 15.619 12.7538 15.886 12.4865C16.1528 12.2191 16.304 11.8547 16.304 11.475V3.555C16.304 3.17525 16.1528 2.81092 15.886 2.54354C15.619 2.27616 15.2547 2.125 14.875 2.125Z" stroke="#000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+          <path d="M4.5 6.5H12.5" stroke="#000" stroke-width="1.5" stroke-linecap="round"/>
+          <path d="M4.5 9.5H10" stroke="#000" stroke-width="1.5" stroke-linecap="round"/>
         </svg>`;
 
         return html(`
