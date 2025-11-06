@@ -58,6 +58,30 @@ const InlinedSvgIcon = ({ icon, style, fontSize }) => {
     return null;
 };
 
+const getBadgeColor = () => {
+        if (isTotalScore) {
+            return { background: "#FFF", color: "#020204" }; // Для 'total_score'
+        }
+
+        if (!isPositive) {
+            return { background: "#E53935", color: "#FFF" }; // Отрицательный (красный)
+        }
+
+        // Положительные значения
+        if (trendValue >= 1 && trendValue <= 20) {
+            return { background: "#FFA500", color: "#000" }; // 1-20% (оранжевый)
+        }
+        if (trendValue >= 21 && trendValue <= 50) {
+            return { background: "#FFEB3B", color: "#000" }; // 21-50% (желтый)
+        }
+        if (trendValue >= 51) {
+            return { background: "#4CAF50", color: "#FFF" }; // 51%+ (зеленый)
+        }
+        
+        // По умолчанию (включая 0)
+        return { background: "#4CAF50", color: "#FFF" };
+    };
+
 
 /**
  * Новый компонент карточки статистики с кастомным дизайном.
@@ -178,15 +202,7 @@ const NewStatCard = ({ cardType, title, subtitle, value, trend, iconSrc }) => {
         gap: "6.53px",
         borderRadius: "50px",
         flexShrink: 0, // Не сжимать бейдж
-        ...(isTotalScore
-            ? {
-                background: "#FFF",
-                color: "#020204",
-            }
-            : {
-                background: isPositive ? "#4CAF50" : "#E53935",
-                color: "#FFF",
-            }),
+        ...getBadgeColor(),
     };
 
     const badgeIconStyle = {
