@@ -23,13 +23,17 @@ const paginationStyles = `
   .gridjs-pagination .gridjs-pages button:hover {
     color: #BEFF1D !important;
   }
-  .gridjs-pagination button.gridjs-previous,
-  .gridjs-pagination button.gridjs-next {
+  .gridjs-pagination button {
     color: #BEFF1D !important;
+    border-color: #BEFF1D !important;
   }
-  .gridjs-pagination button.gridjs-previous:hover,
-  .gridjs-pagination button.gridjs-next:hover {
+  .gridjs-pagination button:hover {
     background-color: rgba(190, 255, 29, 0.1) !important;
+    border-color: #BEFF1D !important;
+  }
+  .gridjs-pagination button:disabled {
+    color: rgba(190, 255, 29, 0.3) !important;
+    border-color: rgba(190, 255, 29, 0.3) !important;
   }
 `;
 
