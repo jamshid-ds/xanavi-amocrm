@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Row, Col, Card, CardBody, CardHeader, Button, OverlayTrigger, Tooltip } from 'react-bootstrap';
+import { Row, Col, Card, CardBody, Button, OverlayTrigger, Tooltip } from 'react-bootstrap';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { getDashboardStats, getColumns } from '@/services/api';
@@ -226,10 +226,6 @@ const DashboardPage = () => {
     return selection;
   };
 
-  // Count selected columns for button label
-  const selectedColumnsCount = columnsParam
-    ? columnsParam.split(',').length
-    : columns.length;
 
   // Filter stats based on search
   const filteredStats = stats ? {
