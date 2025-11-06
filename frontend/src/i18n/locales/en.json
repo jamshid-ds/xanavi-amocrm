@@ -20,7 +20,7 @@
     "title": "Dashboard",
     "totalCalls": "Total Calls",
     "total": "Total",
-    "calls": "calls",
+    "calls": "deals",
     "activeSpeakers": "active speakers",
     "dashboardTotal": "Dashboard Total",
     "searchPlaceholder": "Search columns...",
@@ -81,8 +81,8 @@
     "billPayments": "Bill Payments"
   },
   "calls": {
-    "title": "All Calls",
-    "allCalls": "All calls",
+    "title": "All Deals",
+    "allCalls": "All deals",
     "total": "Total",
     "filtered": "Filtered",
     "id": "ID",
@@ -98,7 +98,7 @@
     "loading": "Loading...",
     "noData": "No data available",
     "noTranscription": "No transcription available",
-    "calls": "calls",
+    "calls": "deals",
     "columns": "Columns",
     "filter": "Filter",
     "filterTitle": "Filter Calls",
