@@ -1,8 +1,24 @@
-// Black background for the entire page
-body,
+// Force dark mode globally
+html {
+  &[data-bs-theme] {
+    color-scheme: dark !important;
+  }
+}
+
 html,
+body {
+  background: #000 !important;
+  background-color: #000 !important;
+  color: #fff !important;
+  color-scheme: dark !important;
+}
+
+// Ensure all containers are dark
 .wrapper,
-.app-wrapper {
+.app-wrapper,
+.page-content,
+.container,
+.container-fluid {
   background: #000 !important;
   background-color: #000 !important;
 }

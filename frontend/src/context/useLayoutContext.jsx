@@ -27,27 +27,18 @@ const LayoutProvider = ({
       size: 'custom-pin' // Custom value, our CSS handles everything
     }
   };
-  const [settings, setSettings] = useLocalStorage('__REBACK_NEXT_CONFIG__', INIT_STATE, override);
+
+  // Clear old localStorage and use new key to force dark mode
+  useEffect(() => {
+    localStorage.removeItem('__REBACK_NEXT_CONFIG__');
+  }, []);
+
+  const [settings, setSettings] = useState(INIT_STATE);
   const [offcanvasStates, setOffcanvasStates] = useState({
     showThemeCustomizer: false,
     showActivityStream: false,
     showBackdrop: false
   });
-
-  // Force dark mode on mount - override any saved settings
-  useEffect(() => {
-    if (settings.theme !== 'dark') {
-      setSettings({
-        ...settings,
-        theme: 'dark',
-        topbarTheme: 'dark',
-        menu: {
-          ...settings.menu,
-          theme: 'dark'
-        }
-      });
-    }
-  }, []);
 
   // update settings
   const updateSettings = _newSettings => setSettings({
@@ -55,11 +46,9 @@ const LayoutProvider = ({
     ..._newSettings
   });
 
-  // update theme mode - Force dark mode always
-  const changeTheme = newTheme => {
-    updateSettings({
-      theme: 'dark' // Always force dark mode
-    });
+  // Disable theme change - always dark mode
+  const changeTheme = () => {
+    // Do nothing - theme is always dark
   };
 
   // change topbar theme
