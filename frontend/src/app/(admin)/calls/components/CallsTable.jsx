@@ -1495,17 +1495,20 @@ const CallsTable = () => {
                 align-items: center;
                 gap: 6px;
                 padding: 6px 12px;
-                background: #4A90E2;
-                border: none;
+                background: linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%);
+                border: 1px solid rgba(255, 255, 255, 0.08);
                 border-radius: 20px;
-                color: white;
+                color: rgba(255, 255, 255, 0.8);
                 font-size: 13px;
                 font-weight: 500;
                 cursor: pointer;
-                transition: background 0.2s;
+                transition: all 0.2s;
+                backdrop-filter: blur(7.5px);
+                -webkit-backdrop-filter: blur(7.5px);
+                box-shadow: -1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25);
               "
-              onmouseover="this.style.background='#357ABD'"
-              onmouseout="this.style.background='#4A90E2'"
+              onmouseover="this.style.background='rgba(26, 31, 44, 0.8)'; this.style.borderColor='rgba(255, 255, 255, 0.15)'"
+              onmouseout="this.style.background='linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)'; this.style.borderColor='rgba(255, 255, 255, 0.08)'"
               onclick="event.stopPropagation(); window.dispatchEvent(new CustomEvent('downloadTranscription', { detail: { id: ${row.cells[0].data} } }))"
             >
               ${playIcon}
@@ -1517,17 +1520,17 @@ const CallsTable = () => {
                 align-items: center;
                 gap: 6px;
                 padding: 6px 12px;
-                background: #50C878;
+                background: #BEFF1D;
                 border: none;
                 border-radius: 20px;
-                color: white;
+                color: #000;
                 font-size: 13px;
-                font-weight: 500;
+                font-weight: 700;
                 cursor: pointer;
-                transition: background 0.2s;
+                transition: all 0.2s;
               "
-              onmouseover="this.style.background='#45B369'"
-              onmouseout="this.style.background='#50C878'"
+              onmouseover="this.style.background='#A3DD19'"
+              onmouseout="this.style.background='#BEFF1D'"
               onclick="event.stopPropagation(); window.dispatchEvent(new CustomEvent('readTranscription', { detail: { id: ${row.cells[0].data} } }))"
             >
               ${readIcon}
