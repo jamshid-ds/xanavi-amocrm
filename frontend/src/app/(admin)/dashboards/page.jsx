@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Row, Col, Card, CardBody, Button, OverlayTrigger, Tooltip } from 'react-bootstrap';
+import { Row, Col, Card, CardBody, CardHeader, Button, OverlayTrigger, Tooltip } from 'react-bootstrap';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { getDashboardStats, getColumns } from '@/services/api';
@@ -841,6 +841,11 @@ const DashboardPage = () => {
       </button>
 
       <Card style={{ marginTop: '140px', background: 'transparent', border: 'none', boxShadow: 'none' }}>
+        <CardHeader style={{ background: 'transparent', border: 'none' }}>
+          <p className="text-muted mb-0">
+            {t('dashboard.dashboardTotal')}: {formatNumberAbbreviated(stats?.total_calls || 0)} {t('dashboard.calls')} / 9 {t('dashboard.activeSpeakers')}
+          </p>
+        </CardHeader>
         <CardBody style={{ background: 'transparent' }}>
           {/* Number Columns - First Row(s) */}
           {filteredStats?.number_columns && filteredStats.number_columns.length > 0 && (

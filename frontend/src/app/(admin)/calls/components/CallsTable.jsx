@@ -2014,6 +2014,11 @@ const CallsTable = () => {
       </button>
 
       <Card style={{ marginTop: '140px', background: 'transparent', border: 'none', boxShadow: 'none' }}>
+        <CardHeader style={{ background: 'transparent', border: 'none' }}>
+          <p className="text-muted mb-0">
+            {t('calls.allCalls')}: {t('calls.total')}: {totalCalls} {t('calls.calls')} / {operators.length} {t('dashboard.activeSpeakers')}
+          </p>
+        </CardHeader>
         <CardBody ref={cardBodyRef} style={{ background: 'transparent' }}>
         {console.log('🎨 Render check:', { columnsLength: columns.length, callsLength: calls.length, loadingCalls })}
 

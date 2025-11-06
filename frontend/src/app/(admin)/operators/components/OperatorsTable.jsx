@@ -784,6 +784,11 @@ const OperatorsTable = () => {
       </button>
 
       <Card style={{ marginTop: '140px', background: 'transparent', border: 'none', boxShadow: 'none' }}>
+        <CardHeader style={{ background: 'transparent', border: 'none' }}>
+          <p className="text-muted mb-0">
+            {t('operators.total')}: {operatorsData.length} {t('operators.operators')}
+          </p>
+        </CardHeader>
         <CardBody ref={cardBodyRef} style={{ background: 'transparent' }}>
           {console.log('🎨 Operators render check:', { operatorsDataLength: operatorsData.length, gridDataLength: gridData.length, gridColumnsLength: gridColumns.length })}
           {operatorsData.length > 0 ? (
