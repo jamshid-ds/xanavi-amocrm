@@ -22,15 +22,17 @@ const paginationStyles = `
   .gridjs-pagination .gridjs-pages button:hover {
     color: #BEFF1D !important;
   }
-  .gridjs-pagination button {
+  .gridjs-pagination button.btn.btn-outline-primary {
     color: #BEFF1D !important;
     border-color: #BEFF1D !important;
+    background-color: transparent !important;
   }
-  .gridjs-pagination button:hover {
+  .gridjs-pagination button.btn.btn-outline-primary:hover {
     background-color: rgba(190, 255, 29, 0.1) !important;
     border-color: #BEFF1D !important;
+    color: #BEFF1D !important;
   }
-  .gridjs-pagination button:disabled {
+  .gridjs-pagination button.btn.btn-outline-primary:disabled {
     color: rgba(190, 255, 29, 0.3) !important;
     border-color: rgba(190, 255, 29, 0.3) !important;
   }

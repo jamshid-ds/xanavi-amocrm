@@ -34,6 +34,36 @@ body {
   box-shadow: none !important;
 }
 
+// Pagination buttons - green color #BEFF1D
+.gridjs-pagination {
+  .gridjs-pages button.gridjs-currentPage {
+    background-color: #BEFF1D !important;
+    color: #000 !important;
+    border-color: #BEFF1D !important;
+  }
+
+  .gridjs-pages button:hover {
+    color: #BEFF1D !important;
+  }
+
+  button.btn.btn-outline-primary {
+    color: #BEFF1D !important;
+    border-color: #BEFF1D !important;
+    background-color: transparent !important;
+
+    &:hover {
+      background-color: rgba(190, 255, 29, 0.1) !important;
+      border-color: #BEFF1D !important;
+      color: #BEFF1D !important;
+    }
+
+    &:disabled {
+      color: rgba(190, 255, 29, 0.3) !important;
+      border-color: rgba(190, 255, 29, 0.3) !important;
+    }
+  }
+}
+
 // Glassmorphism Sidebar Styles - Icon Only Mode
 .app-sidebar-icon-only {
   width: 120px !important;

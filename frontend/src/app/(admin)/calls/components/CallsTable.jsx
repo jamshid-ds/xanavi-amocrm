@@ -15,23 +15,17 @@ import useGlobalTimeFilter from '@/hooks/useGlobalTimeFilter';
 
 // Custom CSS for pagination buttons - green color
 const paginationStyles = `
-  .gridjs-pagination .gridjs-pages button.gridjs-currentPage {
-    background-color: #BEFF1D !important;
-    color: #000 !important;
-    border-color: #BEFF1D !important;
-  }
-  .gridjs-pagination .gridjs-pages button:hover {
-    color: #BEFF1D !important;
-  }
-  .gridjs-pagination button {
+  .custom-pagination .btn-outline-primary {
     color: #BEFF1D !important;
     border-color: #BEFF1D !important;
+    background-color: transparent !important;
   }
-  .gridjs-pagination button:hover {
+  .custom-pagination .btn-outline-primary:hover {
     background-color: rgba(190, 255, 29, 0.1) !important;
     border-color: #BEFF1D !important;
+    color: #BEFF1D !important;
   }
-  .gridjs-pagination button:disabled {
+  .custom-pagination .btn-outline-primary:disabled {
     color: rgba(190, 255, 29, 0.3) !important;
     border-color: rgba(190, 255, 29, 0.3) !important;
   }
@@ -2117,7 +2111,7 @@ const CallsTable = () => {
             </div>
 
             {/* Custom Pagination */}
-            <div className="d-flex justify-content-between align-items-center mt-3">
+            <div className="d-flex justify-content-between align-items-center mt-3 custom-pagination">
               <div>
                 {t('common.showing')} {((currentPage - 1) * 50) + 1} {t('common.to')} {Math.min(currentPage * 50, totalCalls)} {t('common.of')} {totalCalls} {t('common.results')}
               </div>
