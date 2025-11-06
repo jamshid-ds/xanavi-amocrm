@@ -783,7 +783,7 @@ const OperatorsTable = () => {
         </svg>
       </button>
 
-      <Card style={{ marginTop: '140px', background: 'transparent', border: 'none', boxShadow: 'none' }}>
+      <Card style={{ marginTop: '20px', background: 'transparent', border: 'none', boxShadow: 'none' }}>
         <CardHeader style={{ background: 'transparent', border: 'none' }}>
           <p className="text-muted mb-0">
             {t('operators.total')}: {operatorsData.length} {t('operators.operators')}
