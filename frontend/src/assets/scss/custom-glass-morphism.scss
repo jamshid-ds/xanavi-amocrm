@@ -7,6 +7,17 @@ html,
   background-color: #000 !important;
 }
 
+// Remove white background from all Cards
+.card,
+.card-header,
+.card-body,
+.card-footer {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
 // Glassmorphism Sidebar Styles - Icon Only Mode
 .app-sidebar-icon-only {
   width: 120px !important;
