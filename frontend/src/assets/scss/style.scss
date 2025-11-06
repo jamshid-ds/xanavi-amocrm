@@ -3,22 +3,45 @@
 //
 
 // Stolzl Fonts
+// @font-face {
+//   font-family: 'Stolzl';
+//   src: url('/fonts/stolzl_regular.otf') format('opentype');
+//   font-weight: 400;
+//   font-style: normal;
+//   font-display: swap;
+// }
+
+// @font-face {
+//   font-family: 'Stolzl';
+//   src: url('/fonts/stolzl_medium.otf') format('opentype');
+//   font-weight: 500;
+//   font-style: normal;
+//   font-display: swap;
+// }
+
 @font-face {
-  font-family: 'Stolzl';
-  src: url('/fonts/stolzl_regular.otf') format('opentype');
+  font-family: "Stolzl";
+  src: url("../fonts/stolzl_medium.otf") format("opentype");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Stolzl";
+  src: url("../fonts/stolzl_regular.otf") format("opentype");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: 'Stolzl';
-  src: url('/fonts/stolzl_medium.otf') format('opentype');
-  font-weight: 500;
+  font-family: "Stolzl";
+  src: url("../fonts/stolzl_light.otf") format("opentype");
+  font-weight: 300;
   font-style: normal;
   font-display: swap;
 }
-
 // Font Size System - Standardized sizes only
 :root {
   // Font Family
