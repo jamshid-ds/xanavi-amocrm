@@ -36,6 +36,26 @@ const paginationStyles = `
     color: rgba(190, 255, 29, 0.3) !important;
     border-color: rgba(190, 255, 29, 0.3) !important;
   }
+
+  /* Grid.js container needs max-height and scroll for sticky to work */
+  .gridjs-container {
+    max-height: calc(100vh - 300px) !important;
+    overflow-y: auto !important;
+  }
+
+  /* Remove overflow from wrapper */
+  .gridjs-wrapper {
+    overflow: visible !important;
+  }
+
+  /* Make table header sticky on top */
+  .gridjs-table thead th {
+    position: sticky !important;
+    top: 0 !important;
+    background: #0a0e14 !important;
+    z-index: 20 !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  }
 `;
 
 const OperatorsTable = () => {
