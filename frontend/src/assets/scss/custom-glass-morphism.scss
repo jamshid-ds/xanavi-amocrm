@@ -253,21 +253,21 @@ body {
 
 // Adjust page layout for icon-only sidebar
 .app-sidebar-icon-only ~ .page-content {
-  margin-left: 157px !important;
+  margin-left: 130px !important;
 }
 
 .app-sidebar-icon-only ~ * .app-topbar {
-  margin-left: 157px !important;
+  margin-left: 130px !important;
 }
 
 // Fix wrapper adjustment
 .wrapper:has(.app-sidebar-icon-only) {
   .page-content {
-    margin-left: 157px !important;
+    margin-left: 130px !important;
   }
 
   .app-topbar {
-    margin-left: 157px !important;
+    margin-left: 130px !important;
   }
 }
 
@@ -377,7 +377,7 @@ body {
     }
   }
 
-  // Search input glassmorphism - match logo height
+  // Search input glassmorphism - reduced height
   .form-control[type="search"] {
     border-radius: 50px !important;
     background: linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%) !important;
@@ -386,8 +386,8 @@ body {
     -webkit-backdrop-filter: blur(7.5px) !important;
     border: 1px solid rgba(255, 255, 255, 0.08) !important;
     color: rgba(255, 255, 255, 0.8) !important;
-    padding: 12px 32px 12px 68px !important;
-    height: 73px !important;
+    padding: 8px 32px 8px 68px !important;
+    height: 50px !important;
     font-size: 16px !important;
     width: 100% !important;
 
@@ -451,7 +451,7 @@ body {
     }
   }
 
-  // Calendar button glassmorphism - match logo height
+  // Calendar button glassmorphism - reduced height
   .navbar-header .d-flex.align-items-center.gap-2 .btn {
     border-radius: 50px !important;
     background: linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%) !important;
@@ -460,8 +460,8 @@ body {
     -webkit-backdrop-filter: blur(7.5px) !important;
     border: 1px solid rgba(255, 255, 255, 0.08) !important;
     color: #787B84 !important;
-    padding: 12px 32px !important;
-    height: 73px !important;
+    padding: 8px 32px !important;
+    height: 50px !important;
     font-size: 16px !important;
     transition: all 0.3s ease !important;
     white-space: nowrap !important;

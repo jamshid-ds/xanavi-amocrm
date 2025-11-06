@@ -1565,7 +1565,7 @@ const CallsTable = () => {
     // Get dynamic locale based on i18n language
     const lang = i18n.language || 'en';
 
-    let formattedDate;
+    let formattedDate, fullFormattedDate;
     if (lang.startsWith('uz')) {
       // Custom format for Uzbek (browser uz-UZ support is poor)
       const months = ['yan', 'fev', 'mar', 'apr', 'may', 'iyun', 'iyul', 'avg', 'sen', 'okt', 'noy', 'dek'];
@@ -1574,7 +1574,8 @@ const CallsTable = () => {
       const year = dateObj.getFullYear();
       const hours = String(dateObj.getHours()).padStart(2, '0');
       const minutes = String(dateObj.getMinutes()).padStart(2, '0');
-      formattedDate = `${day} ${month}. ${year}, ${hours}:${minutes}`;
+      fullFormattedDate = `${day} ${month}. ${year}, ${hours}:${minutes}`;
+      formattedDate = `${day} ${month}. ${hours}:${minutes}`; // Without year
     } else {
       // Use native locale for en/ru
       const localeMap = {
@@ -1583,8 +1584,18 @@ const CallsTable = () => {
       };
       const locale = localeMap[lang.split('-')[0]] || 'en-US';
 
-      formattedDate = dateObj.toLocaleString(locale, {
+      fullFormattedDate = dateObj.toLocaleString(locale, {
         year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+        timeZone: 'Asia/Tashkent'
+      });
+
+      // Short format without year
+      formattedDate = dateObj.toLocaleString(locale, {
         month: 'short',
         day: 'numeric',
         hour: '2-digit',
@@ -1599,11 +1610,20 @@ const CallsTable = () => {
       ? (call.phone_number ? `@${call.phone_number}` : 'N/A')
       : (call.phone_number || 'N/A');
 
+    // Create date cell with tooltip
+    const dateCell = h('span', {
+      'data-bs-toggle': 'tooltip',
+      'data-bs-placement': 'top',
+      'data-bs-title': fullFormattedDate,
+      className: 'date-cell-tooltip',
+      style: 'cursor: help; border-bottom: 1px dotted rgba(255,255,255,0.3);'
+    }, formattedDate);
+
     const row = [
       call.id,
       contactDisplay,
       call.operator_name || '-',
-      formattedDate,
+      dateCell,
       call.response_time || '-',
     ];
 
@@ -1685,6 +1705,7 @@ const CallsTable = () => {
     if (columnIndex === 1) return 'phone_number';
     if (columnIndex === 2) return 'operator_name';
     if (columnIndex === 3) return 'creation_date';
+    if (columnIndex === 4) return 'response_time';
 
     // Calculate dynamic column count
     const visibleDynamicColumns = columns.filter(col =>
@@ -1693,11 +1714,11 @@ const CallsTable = () => {
 
     console.log(`   Visible dynamic columns:`, visibleDynamicColumns.map(c => c.column_name));
 
-    const dynamicColumnsEnd = 4 + visibleDynamicColumns.length;
+    const dynamicColumnsEnd = 5 + visibleDynamicColumns.length;
 
     // Dynamic columns
     if (columnIndex < dynamicColumnsEnd) {
-      const dynamicIndex = columnIndex - 4;
+      const dynamicIndex = columnIndex - 5;
       const columnName = visibleDynamicColumns[dynamicIndex]?.column_name || 'unknown';
       console.log(`   → Dynamic column [${dynamicIndex}]: "${columnName}"`);
       return columnName;
@@ -1853,6 +1874,17 @@ const CallsTable = () => {
       }
 
       console.log('✅ Attached sort handlers to', thElements.length, 'column headers');
+
+      // Initialize tooltips for date cells
+      const dateCells = table.querySelectorAll('.date-cell-tooltip');
+      dateCells.forEach(cell => {
+        const tooltip = new Tooltip(cell, {
+          trigger: 'hover focus',
+          delay: { show: 200, hide: 100 }
+        });
+        tooltipList.push(tooltip);
+      });
+      console.log('✅ Initialized', dateCells.length, 'date cell tooltips');
     };
 
     // Start initialization after a short delay

@@ -59,15 +59,15 @@ td.gridjs-td {
 
 th.gridjs-th {
     border: 1px solid var(--#{$prefix}border-color);
-    padding: $table-cell-padding-y * 0.5 $table-cell-padding-x;
+    padding: $table-cell-padding-y * 0.75 $table-cell-padding-x * 1.2;
     font-family: var(--font-family-base);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size-base);
     font-weight: var(--font-weight-medium);
 }
 
 td.gridjs-td {
     border: 1px solid var(--#{$prefix}border-color);
-    padding: $table-cell-padding-y $table-cell-padding-x;
+    padding: $table-cell-padding-y * 0.6 $table-cell-padding-x;
     font-family: var(--font-family-base);
     font-size: var(--font-size-sm);
     font-weight: var(--font-weight-normal);
