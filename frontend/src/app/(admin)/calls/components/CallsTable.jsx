@@ -16,12 +16,20 @@ import useGlobalTimeFilter from '@/hooks/useGlobalTimeFilter';
 // Custom CSS for pagination buttons - green color
 const paginationStyles = `
   .gridjs-pagination .gridjs-pages button.gridjs-currentPage {
-    background-color: #10b981 !important;
-    color: white !important;
-    border-color: #10b981 !important;
+    background-color: #BEFF1D !important;
+    color: #000 !important;
+    border-color: #BEFF1D !important;
   }
   .gridjs-pagination .gridjs-pages button:hover {
-    color: #10b981 !important;
+    color: #BEFF1D !important;
+  }
+  .gridjs-pagination button.gridjs-previous,
+  .gridjs-pagination button.gridjs-next {
+    color: #BEFF1D !important;
+  }
+  .gridjs-pagination button.gridjs-previous:hover,
+  .gridjs-pagination button.gridjs-next:hover {
+    background-color: rgba(190, 255, 29, 0.1) !important;
   }
 `;
 
