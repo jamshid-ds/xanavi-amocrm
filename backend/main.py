@@ -1629,8 +1629,15 @@ async def get_calls(
                             WHERE call_id = calls.id AND column_id = {col_id}
                             LIMIT 1
                         ) {sort_dir} NULLS LAST, calls.call_created_at DESC"""
+                    elif data_type == 'boolean':
+                        # Boolean: map "Да" to 1, "Нет"/anything else to 0 for proper sorting
+                        order_by_clause = f"""ORDER BY (
+                            SELECT CASE WHEN value = 'Да' THEN 1 ELSE 0 END FROM dynamic_column_values
+                            WHERE call_id = calls.id AND column_id = {col_id}
+                            LIMIT 1
+                        ) {sort_dir} NULLS LAST, calls.call_created_at DESC"""
                     else:
-                        # Text, boolean, list - sort as text
+                        # Text, list - sort as text
                         order_by_clause = f"""ORDER BY (
                             SELECT value FROM dynamic_column_values
                             WHERE call_id = calls.id AND column_id = {col_id}
