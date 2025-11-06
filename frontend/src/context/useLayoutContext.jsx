@@ -34,6 +34,21 @@ const LayoutProvider = ({
     showBackdrop: false
   });
 
+  // Force dark mode on mount - override any saved settings
+  useEffect(() => {
+    if (settings.theme !== 'dark') {
+      setSettings({
+        ...settings,
+        theme: 'dark',
+        topbarTheme: 'dark',
+        menu: {
+          ...settings.menu,
+          theme: 'dark'
+        }
+      });
+    }
+  }, []);
+
   // update settings
   const updateSettings = _newSettings => setSettings({
     ...settings,
