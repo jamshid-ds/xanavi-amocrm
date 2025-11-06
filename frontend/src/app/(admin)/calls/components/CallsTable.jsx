@@ -48,6 +48,7 @@ const paginationStyles = `
   .gridjs-container {
     max-height: calc(100vh - 300px) !important;
     overflow-y: auto !important;
+    overflow-x: auto !important;
   }
 
   /* Remove overflow from wrapper */
