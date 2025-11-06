@@ -203,9 +203,7 @@
   opacity: 0.3;
 }
 
-.date-range-submenu .rdrDayToday .rdrDayNumber span:after {
-  background: #10b981 !important;
-}
+#BEFF1D
 
 /* Selected Range - GREEN */
 .date-range-submenu .rdrDayStartPreview,
@@ -215,7 +213,7 @@
 .date-range-submenu .rdrEndEdge,
 .date-range-submenu .rdrInRange,
 .date-range-submenu .rdrSelected {
-  background: #10b981 !important;
+  background: #BEFF1D !important;
 }
 
 .date-range-submenu .rdrStartEdge,
