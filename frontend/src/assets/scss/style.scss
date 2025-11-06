@@ -140,13 +140,13 @@
 // Grid.js pagination - Green color override
 .gridjs-wrapper .gridjs-footer .gridjs-pagination .gridjs-pages button.gridjs-currentPage,
 .gridjs-pagination .gridjs-pages button.gridjs-currentPage {
-  background-color: #10b981 !important;
-  color: #ffffff !important;
-  border-color: #10b981 !important;
+  background-color: #BEFF1D !important;
+  color: #000 !important;
+  border-color: #BEFF1D !important;
 }
 
 .gridjs-wrapper .gridjs-footer .gridjs-pagination .gridjs-pages button:hover:not(:disabled):not(.gridjs-spread),
 .gridjs-pagination .gridjs-pages button:hover:not(:disabled):not(.gridjs-spread) {
-  color: #10b981 !important;
+  color: #BEFF1D !important;
   background-color: transparent !important;
 }

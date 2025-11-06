@@ -133,7 +133,7 @@ const CallsFilters = () => {
         <SearchIcon />
         <Form.Control
           type="search"
-          placeholder={t('common.search') || 'Search calls...'}
+          placeholder={t('common.search')}
           value={searchQuery}
           onChange={(e) => handleSearch(e.target.value)}
           size="sm"

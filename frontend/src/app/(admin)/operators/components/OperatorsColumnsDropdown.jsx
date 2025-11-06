@@ -146,7 +146,7 @@ const OperatorsColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFil
               height: '36px',
               borderRadius: '8px',
               border: tempColumnVisibility['operator_name'] !== false ? 'none' : '2px solid rgba(255,255,255,0.2)',
-              background: tempColumnVisibility['operator_name'] !== false ? '#10b981' : 'transparent',
+              background: tempColumnVisibility['operator_name'] !== false ? '#BEFF1D' : 'transparent',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -156,7 +156,7 @@ const OperatorsColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFil
             }}
           >
             {tempColumnVisibility['operator_name'] !== false && (
-              <IconifyIcon icon="mdi:check" width={22} height={22} style={{ color: 'white' }} />
+              <IconifyIcon icon="mdi:check" width={22} height={22} style={{ color: '#000', fontWeight: 'bold' }} />
             )}
           </div>
           <label style={{ fontSize: 'var(--font-size-md)', color: 'var(--bs-body-color)', fontWeight: '500', cursor: 'pointer', flex: 1 }}>
@@ -184,7 +184,7 @@ const OperatorsColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFil
               height: '36px',
               borderRadius: '8px',
               border: tempColumnVisibility['total_calls'] !== false ? 'none' : '2px solid rgba(255,255,255,0.2)',
-              background: tempColumnVisibility['total_calls'] !== false ? '#10b981' : 'transparent',
+              background: tempColumnVisibility['total_calls'] !== false ? '#BEFF1D' : 'transparent',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -194,7 +194,7 @@ const OperatorsColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFil
             }}
           >
             {tempColumnVisibility['total_calls'] !== false && (
-              <IconifyIcon icon="mdi:check" width={22} height={22} style={{ color: 'white' }} />
+              <IconifyIcon icon="mdi:check" width={22} height={22} style={{ color: '#000', fontWeight: 'bold' }} />
             )}
           </div>
           <label style={{ fontSize: 'var(--font-size-md)', color: 'var(--bs-body-color)', fontWeight: '500', cursor: 'pointer', flex: 1 }}>
@@ -227,7 +227,7 @@ const OperatorsColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFil
                   height: '36px',
                   borderRadius: '8px',
                   border: isVisible ? 'none' : '2px solid rgba(255,255,255,0.2)',
-                  background: isVisible ? '#10b981' : 'transparent',
+                  background: isVisible ? '#BEFF1D' : 'transparent',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -237,7 +237,7 @@ const OperatorsColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFil
                 }}
               >
                 {isVisible && (
-                  <IconifyIcon icon="mdi:check" width={22} height={22} style={{ color: 'white' }} />
+                  <IconifyIcon icon="mdi:check" width={22} height={22} style={{ color: '#000', fontWeight: 'bold' }} />
                 )}
               </div>
               <label style={{ fontSize: 'var(--font-size-md)', color: 'var(--bs-body-color)', fontWeight: '500', cursor: 'pointer', flex: 1 }}>

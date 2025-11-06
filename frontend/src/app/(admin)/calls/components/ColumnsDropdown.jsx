@@ -380,7 +380,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
             height: '36px',
             borderRadius: '8px',
             border: isVisible ? 'none' : '2px solid rgba(255,255,255,0.2)',
-            background: isVisible ? '#10b981' : 'transparent',
+            background: isVisible ? '#BEFF1D' : 'transparent',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -390,7 +390,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
           }}
         >
           {isVisible && (
-            <IconifyIcon icon="mdi:check" width={22} height={22} style={{ color: 'white' }} />
+            <IconifyIcon icon="mdi:check" width={22} height={22} style={{ color: '#000', fontWeight: 'bold' }} />
           )}
         </div>
 
@@ -416,10 +416,11 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
             style={{
               flex: 1,
               padding: '10px 14px',
-              background: hasFilter ? '#10b981' : 'rgba(255,255,255,0.05)',
+              background: hasFilter ? '#BEFF1D' : 'rgba(255,255,255,0.05)',
               borderRadius: '8px',
               fontSize: 'var(--font-size-base)',
-              color: hasFilter ? 'white' : 'rgba(255,255,255,0.3)',
+              color: hasFilter ? '#000' : 'rgba(255,255,255,0.3)',
+              fontWeight: hasFilter ? '700' : 'normal',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
               whiteSpace: 'nowrap',
@@ -547,7 +548,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
                   outline: 'none',
                   transition: 'border-color 0.2s'
                 }}
-                onFocus={(e) => e.target.style.borderColor = '#10b981'}
+                onFocus={(e) => e.target.style.borderColor = '#BEFF1D'}
                 onBlur={(e) => e.target.style.borderColor = 'rgba(255,255,255,0.1)'}
               />
             </div>
@@ -583,7 +584,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
                     outline: 'none',
                     transition: 'border-color 0.2s'
                   }}
-                  onFocus={(e) => e.target.style.borderColor = '#10b981'}
+                  onFocus={(e) => e.target.style.borderColor = '#BEFF1D'}
                   onBlur={(e) => e.target.style.borderColor = 'rgba(255,255,255,0.1)'}
                 />
               </div>
@@ -614,7 +615,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
                     outline: 'none',
                     transition: 'border-color 0.2s'
                   }}
-                  onFocus={(e) => e.target.style.borderColor = '#10b981'}
+                  onFocus={(e) => e.target.style.borderColor = '#BEFF1D'}
                   onBlur={(e) => e.target.style.borderColor = 'rgba(255,255,255,0.1)'}
                 />
               </div>
@@ -633,7 +634,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
                     style={{
                       padding: '14px 16px',
                       background: isSelected ? 'rgba(16, 185, 129, 0.15)' : '#1e2330',
-                      border: isSelected ? '2px solid #10b981' : '2px solid transparent',
+                      border: isSelected ? '2px solid #BEFF1D' : '2px solid transparent',
                       borderRadius: '10px',
                       cursor: 'pointer',
                       transition: 'all 0.2s',
@@ -647,14 +648,14 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
                       height: '22px',
                       borderRadius: '50%',
                       border: isSelected ? 'none' : '2px solid rgba(255,255,255,0.3)',
-                      background: isSelected ? '#10b981' : 'transparent',
+                      background: isSelected ? '#BEFF1D' : 'transparent',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                       flexShrink: 0
                     }}>
                       {isSelected && (
-                        <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: 'white' }} />
+                        <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: '#000' }} />
                       )}
                     </div>
                     <span style={{ fontSize: 'var(--font-size-base)', fontWeight: isSelected ? '600' : '400' }}>
@@ -677,7 +678,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
                     style={{
                       padding: '14px 16px',
                       background: isSelected ? 'rgba(16, 185, 129, 0.15)' : '#1e2330',
-                      border: isSelected ? '2px solid #10b981' : '2px solid transparent',
+                      border: isSelected ? '2px solid #BEFF1D' : '2px solid transparent',
                       borderRadius: '10px',
                       cursor: 'pointer',
                       transition: 'all 0.2s',
@@ -693,7 +694,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
                         height: '24px',
                         borderRadius: '6px',
                         border: isSelected ? 'none' : '2px solid rgba(255,255,255,0.3)',
-                        background: isSelected ? '#10b981' : 'transparent',
+                        background: isSelected ? '#BEFF1D' : 'transparent',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -702,7 +703,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
                       }}
                     >
                       {isSelected && (
-                        <IconifyIcon icon="mdi:check" width={16} height={16} style={{ color: 'white' }} />
+                        <IconifyIcon icon="mdi:check" width={16} height={16} style={{ color: '#000', fontWeight: 'bold' }} />
                       )}
                     </div>
                     {/* Option Label */}

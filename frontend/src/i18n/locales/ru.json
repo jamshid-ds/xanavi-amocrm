@@ -19,7 +19,7 @@
     "title": "Панель управления",
     "totalCalls": "Всего звонков",
     "total": "Всего",
-    "calls": "звонков",
+    "calls": "сделок",
     "activeSpeakers": "активных спикеров",
     "dashboardTotal": "Итого по панели",
     "searchPlaceholder": "Поиск столбцов...",
@@ -80,8 +80,8 @@
     "listFields": "Списки"
   },
   "calls": {
-    "title": "Все звонки",
-    "allCalls": "Все звонки",
+    "title": "Все сделки",
+    "allCalls": "Все сделки",
     "total": "Всего",
     "filtered": "Отфильтровано",
     "id": "ID",
@@ -97,7 +97,7 @@
     "loading": "Загрузка...",
     "noData": "Нет данных",
     "noTranscription": "Нет транскрипции",
-    "calls": "звонков",
+    "calls": "сделок",
     "columns": "Колонки",
     "filter": "Фильтр",
     "filterTitle": "Фильтр звонков",

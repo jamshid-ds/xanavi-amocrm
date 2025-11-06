@@ -20,7 +20,7 @@
     "title": "Boshqaruv paneli",
     "totalCalls": "Jami qo'ng'iroqlar",
     "total": "Jami",
-    "calls": "qo'ng'iroqlar",
+    "calls": "bitimlar",
     "activeSpeakers": "faol spikerlar",
     "dashboardTotal": "Jami natija",
     "searchPlaceholder": "Ustunlarni qidirish...",
@@ -81,8 +81,8 @@
     "listFields": "Ro'yxatlar"
   },
   "calls": {
-    "title": "Barcha qo'ng'iroqlar",
-    "allCalls": "Barcha qo'ng'iroqlar",
+    "title": "Barcha bitimlar",
+    "allCalls": "Barcha bitimlar",
     "total": "Jami",
     "filtered": "Filtrlangan",
     "id": "ID",
@@ -98,7 +98,7 @@
     "loading": "Yuklanmoqda...",
     "noData": "Ma'lumot yo'q",
     "noTranscription": "Transkripsiya mavjud emas",
-    "calls": "qo'ng'iroqlar",
+    "calls": "bitimlar",
     "columns": "Ustunlar",
     "filter": "Filter",
     "filterTitle": "Qo'ng'iroqlarni filtrlash",

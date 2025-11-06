@@ -136,7 +136,7 @@ const OperatorsFilters = () => {
         <SearchIcon />
         <Form.Control
           type="search"
-          placeholder={t('operators.searchPlaceholder') || 'Search operators...'}
+          placeholder={t('common.search')}
           value={searchQuery}
           onChange={(e) => handleSearch(e.target.value)}
           size="sm"

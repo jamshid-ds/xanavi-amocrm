@@ -224,7 +224,7 @@ const SourceFilterDropdown = ({ show, onClose, anchorEl, onApplyFilter, initialS
                     height: '36px',
                     borderRadius: '8px',
                     border: isChecked ? 'none' : '2px solid rgba(255,255,255,0.2)',
-                    background: isChecked ? '#10b981' : 'transparent',
+                    background: isChecked ? '#BEFF1D' : 'transparent',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -233,7 +233,7 @@ const SourceFilterDropdown = ({ show, onClose, anchorEl, onApplyFilter, initialS
                   }}
                 >
                   {isChecked && (
-                    <IconifyIcon icon="mdi:check" width={22} height={22} style={{ color: 'white' }} />
+                    <IconifyIcon icon="mdi:check" width={22} height={22} style={{ color: '#000', fontWeight: 'bold' }} />
                   )}
                 </div>
 

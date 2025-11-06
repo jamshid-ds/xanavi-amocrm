@@ -124,7 +124,7 @@ const DashboardColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFil
             height: '36px',
             borderRadius: '8px',
             border: isSelected ? 'none' : '2px solid rgba(255,255,255,0.2)',
-            background: isSelected ? '#10b981' : 'transparent',
+            background: isSelected ? '#BEFF1D' : 'transparent',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -133,7 +133,7 @@ const DashboardColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFil
           }}
         >
           {isSelected && (
-            <IconifyIcon icon="mdi:check" width={22} height={22} style={{ color: 'white' }} />
+            <IconifyIcon icon="mdi:check" width={22} height={22} style={{ color: '#000', fontWeight: 'bold' }} />
           )}
         </div>
 

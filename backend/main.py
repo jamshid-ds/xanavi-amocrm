@@ -1415,16 +1415,18 @@ async def get_calls(
                 # Dynamic column filters - need to join with dynamic_column_values table
                 # Get all dynamic column names for this user
                 cursor.execute("SELECT id, column_name, data_type FROM dynamic_columns WHERE is_active = 1 AND user_id = ?", (user_id,))
-                dynamic_columns = {row[1]: (row[0], row[2]) for row in cursor.fetchall()}
+                dynamic_columns = {row[1].lower(): (row[0], row[2]) for row in cursor.fetchall()}
 
                 # Check which dynamic columns have filters
                 dynamic_filters = {}
-                for col_name, (col_id, data_type) in dynamic_columns.items():
-                    if col_name in filters_dict and filters_dict[col_name]:
-                        dynamic_filters[col_name] = {
+                for col_name_lower, (col_id, data_type) in dynamic_columns.items():
+                    # Match filter keys case-insensitively
+                    matching_filter_key = next((k for k in filters_dict.keys() if k.lower() == col_name_lower), None)
+                    if matching_filter_key and filters_dict[matching_filter_key]:
+                        dynamic_filters[col_name_lower] = {
                             'id': col_id,
                             'type': data_type,
-                            'value': filters_dict[col_name]
+                            'value': filters_dict[matching_filter_key]
                         }
 
                 # If there are dynamic filters, we need to add subqueries
@@ -1606,16 +1608,27 @@ async def get_calls(
                 order_by_clause = f"ORDER BY {db_column} {sort_dir} NULLS LAST, calls.call_created_at DESC"
             else:
                 # It might be a dynamic column - check if it exists
-                cursor.execute("SELECT id, data_type FROM dynamic_columns WHERE column_name = ? AND user_id = ?", (sort_by, user_id))
+                cursor.execute("SELECT id, data_type FROM dynamic_columns WHERE LOWER(column_name) = LOWER(?) AND user_id = ?", (sort_by, user_id))
                 dynamic_col = cursor.fetchone()
 
                 if dynamic_col:
                     col_id = dynamic_col[0]
                     data_type = dynamic_col[1]
 
+                    # Special handling for source_type - sort by source_type + call_direction
+                    if sort_by.lower() == 'source_type':
+                        # Sort by combination of source_type and call_direction
+                        # Format: "call-incoming" < "call-outgoing" < "instagram" < "telegram"
+                        order_by_clause = f"""ORDER BY (
+                            SELECT value FROM dynamic_column_values
+                            WHERE call_id = calls.id AND column_id = {col_id}
+                            LIMIT 1
+                        ) COLLATE NOCASE {sort_dir},
+                        calls.call_direction {sort_dir} NULLS LAST,
+                        calls.call_created_at DESC"""
                     # For dynamic columns, we need to LEFT JOIN and sort by the value
                     # Use proper CAST based on data type for correct sorting
-                    if data_type == 'number':
+                    elif data_type == 'number':
                         # Cast to REAL for numeric sorting
                         order_by_clause = f"""ORDER BY (
                             SELECT CAST(value AS REAL) FROM dynamic_column_values
@@ -1629,8 +1642,15 @@ async def get_calls(
                             WHERE call_id = calls.id AND column_id = {col_id}
                             LIMIT 1
                         ) {sort_dir} NULLS LAST, calls.call_created_at DESC"""
+                    elif data_type == 'boolean':
+                        # Boolean: map "Да" to 1, "Нет"/anything else to 0 for proper sorting
+                        order_by_clause = f"""ORDER BY (
+                            SELECT CASE WHEN value = 'Да' THEN 1 ELSE 0 END FROM dynamic_column_values
+                            WHERE call_id = calls.id AND column_id = {col_id}
+                            LIMIT 1
+                        ) {sort_dir} NULLS LAST, calls.call_created_at DESC"""
                     else:
-                        # Text, boolean, list - sort as text
+                        # Text, list - sort as text
                         order_by_clause = f"""ORDER BY (
                             SELECT value FROM dynamic_column_values
                             WHERE call_id = calls.id AND column_id = {col_id}

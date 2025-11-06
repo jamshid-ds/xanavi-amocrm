@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { useSearchParams, Link } from 'react-router-dom';
+import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { Grid } from 'gridjs-react';
 import { h, html } from 'gridjs';
 import { Card, CardBody, CardHeader, Badge, Button, Modal, Row, Col, Tooltip as BSTooltip, OverlayTrigger } from 'react-bootstrap';
@@ -13,15 +13,35 @@ import { formatNumber, formatNumberAbbreviated } from '@/utils/numberFormat';
 import { getColumnTitle } from '@/utils/columnTranslation';
 import useGlobalTimeFilter from '@/hooks/useGlobalTimeFilter';
 
-// Custom CSS for pagination buttons - green color
+// Custom CSS for pagination buttons and sticky columns
 const paginationStyles = `
-  .gridjs-pagination .gridjs-pages button.gridjs-currentPage {
-    background-color: #10b981 !important;
-    color: white !important;
-    border-color: #10b981 !important;
+  .custom-pagination .btn-outline-primary {
+    color: #BEFF1D !important;
+    border-color: #BEFF1D !important;
+    background-color: transparent !important;
   }
-  .gridjs-pagination .gridjs-pages button:hover {
-    color: #10b981 !important;
+  .custom-pagination .btn-outline-primary:hover {
+    background-color: rgba(190, 255, 29, 0.1) !important;
+    border-color: #BEFF1D !important;
+    color: #BEFF1D !important;
+  }
+  .custom-pagination .btn-outline-primary:disabled {
+    color: rgba(190, 255, 29, 0.3) !important;
+    border-color: rgba(190, 255, 29, 0.3) !important;
+  }
+
+  /* Make transcription column (last column) sticky on the right */
+  .gridjs-table td:last-child,
+  .gridjs-table th:last-child {
+    position: sticky !important;
+    right: 0 !important;
+    background: #0a0e14 !important;
+    z-index: 10 !important;
+    box-shadow: -2px 0 8px rgba(0, 0, 0, 0.3);
+  }
+
+  .gridjs-table th:last-child {
+    z-index: 11 !important;
   }
 `;
 
@@ -67,6 +87,7 @@ const SOURCE_TYPE_ICONS = {
 const CallsTable = () => {
   const { t, i18n } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const { timeFilter, dateRange, clearTimeFilter } = useGlobalTimeFilter();
 
   const [columns, setColumns] = useState([]);
@@ -554,12 +575,13 @@ const CallsTable = () => {
     // Clear all filters and reset to defaults
     setActiveFilters(null);
 
-    // Clear global time filter (localStorage + URL)
-    clearTimeFilter();
+    // Clear global time filter from localStorage FIRST
+    localStorage.removeItem('xanavi_global_time_filter');
+    localStorage.removeItem('xanavi_global_date_range');
 
-    // Reset URL to just view=calls
-    setSearchParams({ view: 'calls' });
-  }, [setSearchParams, clearTimeFilter]);
+    // Clear all URL parameters
+    setSearchParams({});
+  }, [setSearchParams]);
 
   // Toggle columns dropdown
   const toggleColumnsDropdown = (event) => {
@@ -1474,9 +1496,9 @@ const CallsTable = () => {
         </svg>`;
 
         const readIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 17 17" fill="none">
-          <path d="M14.875 2.125H2.125C1.7453 2.125 1.38097 2.27616 1.11404 2.54354C0.847165 2.81092 0.696 3.17525 0.696 3.555V11.475C0.696 11.8547 0.847165 12.2191 1.11404 12.4865C1.38097 12.7538 1.7453 12.905 2.125 12.905H5.7L8.5 15.705L11.3 12.905H14.875C15.2547 12.905 15.619 12.7538 15.886 12.4865C16.1528 12.2191 16.304 11.8547 16.304 11.475V3.555C16.304 3.17525 16.1528 2.81092 15.886 2.54354C15.619 2.27616 15.2547 2.125 14.875 2.125Z" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-          <path d="M4.5 6.5H12.5" stroke="white" stroke-width="1.5" stroke-linecap="round"/>
-          <path d="M4.5 9.5H10" stroke="white" stroke-width="1.5" stroke-linecap="round"/>
+          <path d="M14.875 2.125H2.125C1.7453 2.125 1.38097 2.27616 1.11404 2.54354C0.847165 2.81092 0.696 3.17525 0.696 3.555V11.475C0.696 11.8547 0.847165 12.2191 1.11404 12.4865C1.38097 12.7538 1.7453 12.905 2.125 12.905H5.7L8.5 15.705L11.3 12.905H14.875C15.2547 12.905 15.619 12.7538 15.886 12.4865C16.1528 12.2191 16.304 11.8547 16.304 11.475V3.555C16.304 3.17525 16.1528 2.81092 15.886 2.54354C15.619 2.27616 15.2547 2.125 14.875 2.125Z" stroke="#000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+          <path d="M4.5 6.5H12.5" stroke="#000" stroke-width="1.5" stroke-linecap="round"/>
+          <path d="M4.5 9.5H10" stroke="#000" stroke-width="1.5" stroke-linecap="round"/>
         </svg>`;
 
         return html(`
@@ -1487,17 +1509,20 @@ const CallsTable = () => {
                 align-items: center;
                 gap: 6px;
                 padding: 6px 12px;
-                background: #4A90E2;
-                border: none;
+                background: linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%);
+                border: 1px solid rgba(255, 255, 255, 0.08);
                 border-radius: 20px;
-                color: white;
+                color: rgba(255, 255, 255, 0.8);
                 font-size: 13px;
                 font-weight: 500;
                 cursor: pointer;
-                transition: background 0.2s;
+                transition: all 0.2s;
+                backdrop-filter: blur(7.5px);
+                -webkit-backdrop-filter: blur(7.5px);
+                box-shadow: -1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25);
               "
-              onmouseover="this.style.background='#357ABD'"
-              onmouseout="this.style.background='#4A90E2'"
+              onmouseover="this.style.background='rgba(26, 31, 44, 0.8)'; this.style.borderColor='rgba(255, 255, 255, 0.15)'"
+              onmouseout="this.style.background='linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)'; this.style.borderColor='rgba(255, 255, 255, 0.08)'"
               onclick="event.stopPropagation(); window.dispatchEvent(new CustomEvent('downloadTranscription', { detail: { id: ${row.cells[0].data} } }))"
             >
               ${playIcon}
@@ -1509,17 +1534,17 @@ const CallsTable = () => {
                 align-items: center;
                 gap: 6px;
                 padding: 6px 12px;
-                background: #50C878;
+                background: #BEFF1D;
                 border: none;
                 border-radius: 20px;
-                color: white;
+                color: #000;
                 font-size: 13px;
-                font-weight: 500;
+                font-weight: 700;
                 cursor: pointer;
-                transition: background 0.2s;
+                transition: all 0.2s;
               "
-              onmouseover="this.style.background='#45B369'"
-              onmouseout="this.style.background='#50C878'"
+              onmouseover="this.style.background='#A3DD19'"
+              onmouseout="this.style.background='#BEFF1D'"
               onclick="event.stopPropagation(); window.dispatchEvent(new CustomEvent('readTranscription', { detail: { id: ${row.cells[0].data} } }))"
             >
               ${readIcon}
@@ -1540,7 +1565,7 @@ const CallsTable = () => {
     // Get dynamic locale based on i18n language
     const lang = i18n.language || 'en';
 
-    let formattedDate;
+    let formattedDate, fullFormattedDate;
     if (lang.startsWith('uz')) {
       // Custom format for Uzbek (browser uz-UZ support is poor)
       const months = ['yan', 'fev', 'mar', 'apr', 'may', 'iyun', 'iyul', 'avg', 'sen', 'okt', 'noy', 'dek'];
@@ -1549,7 +1574,8 @@ const CallsTable = () => {
       const year = dateObj.getFullYear();
       const hours = String(dateObj.getHours()).padStart(2, '0');
       const minutes = String(dateObj.getMinutes()).padStart(2, '0');
-      formattedDate = `${day} ${month}. ${year}, ${hours}:${minutes}`;
+      fullFormattedDate = `${day} ${month}. ${year}, ${hours}:${minutes}`;
+      formattedDate = `${day} ${month}. ${hours}:${minutes}`; // Without year
     } else {
       // Use native locale for en/ru
       const localeMap = {
@@ -1558,8 +1584,18 @@ const CallsTable = () => {
       };
       const locale = localeMap[lang.split('-')[0]] || 'en-US';
 
-      formattedDate = dateObj.toLocaleString(locale, {
+      fullFormattedDate = dateObj.toLocaleString(locale, {
         year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+        timeZone: 'Asia/Tashkent'
+      });
+
+      // Short format without year
+      formattedDate = dateObj.toLocaleString(locale, {
         month: 'short',
         day: 'numeric',
         hour: '2-digit',
@@ -1574,11 +1610,20 @@ const CallsTable = () => {
       ? (call.phone_number ? `@${call.phone_number}` : 'N/A')
       : (call.phone_number || 'N/A');
 
+    // Create date cell with tooltip
+    const dateCell = h('span', {
+      'data-bs-toggle': 'tooltip',
+      'data-bs-placement': 'top',
+      'data-bs-title': fullFormattedDate,
+      className: 'date-cell-tooltip',
+      style: 'cursor: help; border-bottom: 1px dotted rgba(255,255,255,0.3);'
+    }, formattedDate);
+
     const row = [
       call.id,
       contactDisplay,
       call.operator_name || '-',
-      formattedDate,
+      dateCell,
       call.response_time || '-',
     ];
 
@@ -1660,6 +1705,7 @@ const CallsTable = () => {
     if (columnIndex === 1) return 'phone_number';
     if (columnIndex === 2) return 'operator_name';
     if (columnIndex === 3) return 'creation_date';
+    if (columnIndex === 4) return 'response_time';
 
     // Calculate dynamic column count
     const visibleDynamicColumns = columns.filter(col =>
@@ -1668,11 +1714,11 @@ const CallsTable = () => {
 
     console.log(`   Visible dynamic columns:`, visibleDynamicColumns.map(c => c.column_name));
 
-    const dynamicColumnsEnd = 4 + visibleDynamicColumns.length;
+    const dynamicColumnsEnd = 5 + visibleDynamicColumns.length;
 
     // Dynamic columns
     if (columnIndex < dynamicColumnsEnd) {
-      const dynamicIndex = columnIndex - 4;
+      const dynamicIndex = columnIndex - 5;
       const columnName = visibleDynamicColumns[dynamicIndex]?.column_name || 'unknown';
       console.log(`   → Dynamic column [${dynamicIndex}]: "${columnName}"`);
       return columnName;
@@ -1828,6 +1874,17 @@ const CallsTable = () => {
       }
 
       console.log('✅ Attached sort handlers to', thElements.length, 'column headers');
+
+      // Initialize tooltips for date cells
+      const dateCells = table.querySelectorAll('.date-cell-tooltip');
+      dateCells.forEach(cell => {
+        const tooltip = new Tooltip(cell, {
+          trigger: 'hover focus',
+          delay: { show: 200, hide: 100 }
+        });
+        tooltipList.push(tooltip);
+      });
+      console.log('✅ Initialized', dateCells.length, 'date cell tooltips');
     };
 
     // Start initialization after a short delay
@@ -1871,113 +1928,147 @@ const CallsTable = () => {
       {/* Custom CSS for pagination */}
       <style>{paginationStyles}</style>
 
-      {/* Page Title */}
-      <Row>
-        <Col xs={12}>
-          <div className="page-title-box">
-            <div>
-              <ol className="breadcrumb mb-0">
-                <li className="breadcrumb-item">
-                  <Link to="/dashboards">{t('menu.dashboard')}</Link>
-                </li>
-                <div
-                  className="mx-1"
-                  style={{
-                    height: 24,
-                  }}
-                >
-                  <IconifyIcon icon="bx:chevron-right" height={16} width={16} />
-                </div>
-                <li className="breadcrumb-item active">{t('menu.calls')}</li>
-              </ol>
-            </div>
-          </div>
-        </Col>
-      </Row>
+      {/* Refresh Button - Floating */}
+      <button
+        className="refresh-button-glassmorphism"
+        onClick={() => fetchCalls()}
+        title={t('common.refresh') || 'Refresh'}
+        style={{
+          position: 'fixed',
+          top: '103px',
+          left: '205px',
+          zIndex: 1040,
+          width: '65px',
+          height: '65px',
+          borderRadius: '50%',
+          background: 'linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)',
+          border: '1px solid rgba(255, 255, 255, 0.08)',
+          color: 'rgba(255, 255, 255, 0.8)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          cursor: 'pointer',
+          backdropFilter: 'blur(7.5px)',
+          WebkitBackdropFilter: 'blur(7.5px)',
+          boxShadow: '-1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25)'
+        }}
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" width="25" height="26" viewBox="0 0 25 26" fill="none">
+          <path d="M23.4466 16.45C21.9815 21.1155 17.623 24.5 12.4733 24.5C7.3236 24.5 2.9651 21.1155 1.5 16.45V23.35M23.4466 2.65V9.55C21.9815 4.88445 17.623 1.5 12.4733 1.5C7.3236 1.5 2.9651 4.88445 1.5 9.55" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
+        </svg>
+      </button>
 
-      <Card>
-        <CardHeader>
-          <div className="d-flex justify-content-between align-items-center">
-            {/* Stats and Columns Filter - Left side */}
-            <div className="d-flex align-items-center gap-2">
-              <p className="text-muted mb-0">
-                {t('calls.allCalls')}: {t('calls.total')}: {totalCalls} {t('calls.calls')} / {operators.length} {t('dashboard.activeSpeakers')}
-                {(activeFilters || timeFilter !== 'all_time' || searchQuery || operatorId) && (
-                  <span
-                    className="ms-2"
-                    style={{
-                      cursor: 'pointer',
-                      backgroundColor: '#10b981',
-                      color: 'white',
-                      padding: '2px 8px',
-                      borderRadius: '4px',
-                      fontSize: '11px',
-                      fontWeight: '500',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '2px'
-                    }}
-                    onClick={handleResetFilters}
-                    title={t('calls.resetFilters') || 'Reset all filters'}
-                  >
-                    <i className="bx bx-filter-alt" style={{ fontSize: '14px' }}></i>
-                    {t('filters.clearFilters')}
-                    <i className="bx bx-x" style={{ fontSize: '14px' }}></i>
-                  </span>
-                )}
-              </p>
+      {/* Filter Button - Floating */}
+      <button
+        className="filter-button-glassmorphism"
+        onClick={toggleColumnsDropdown}
+        title={t('common.filter') || 'Filter'}
+        style={{
+          position: 'fixed',
+          top: '103px',
+          left: '285px',
+          zIndex: 1040,
+          height: '65px',
+          minWidth: '160px',
+          padding: '0 24px',
+          borderRadius: '50px',
+          background: 'linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)',
+          border: '1px solid rgba(255, 255, 255, 0.08)',
+          color: '#787B84',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: '12px',
+          cursor: 'pointer',
+          backdropFilter: 'blur(7.5px)',
+          WebkitBackdropFilter: 'blur(7.5px)',
+          boxShadow: '-1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25)',
+          fontSize: '16px',
+          fontWeight: '600'
+        }}
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" width="31" height="16" viewBox="0 0 31 16" fill="none">
+          <path fillRule="evenodd" clipRule="evenodd" d="M0 1.37778C0 1.01237 0.181448 0.661925 0.504427 0.403542C0.827406 0.145159 1.26546 0 1.72222 0H29.2778C29.7345 0 30.1726 0.145159 30.4956 0.403542C30.8186 0.661925 31 1.01237 31 1.37778C31 1.74319 30.8186 2.09363 30.4956 2.35201C30.1726 2.6104 29.7345 2.75556 29.2778 2.75556H1.72222C1.26546 2.75556 0.827406 2.6104 0.504427 2.35201C0.181448 2.09363 0 1.74319 0 1.37778ZM3.44444 7.57778C3.44444 7.21237 3.62589 6.86193 3.94887 6.60354C4.27185 6.34516 4.7099 6.2 5.16667 6.2H25.8333C26.2901 6.2 26.7281 6.34516 27.0511 6.60354C27.3741 6.86193 27.5556 7.21237 27.5556 7.57778C27.5556 7.94319 27.3741 8.29363 27.0511 8.55201C26.7281 8.8104 26.2901 8.95556 25.8333 8.95556H5.16667C4.7099 8.95556 4.27185 8.8104 3.94887 8.55201C3.62589 8.29363 3.44444 7.94319 3.44444 7.57778ZM8.61111 13.7778C8.61111 13.4124 8.79256 13.0619 9.11554 12.8035C9.43852 12.5452 9.87657 12.4 10.3333 12.4H20.6667C21.1234 12.4 21.5615 12.5452 21.8845 12.8035C22.2074 13.0619 22.3889 13.4124 22.3889 13.7778C22.3889 14.1432 22.2074 14.4936 21.8845 14.752C21.5615 15.0104 21.1234 15.1556 20.6667 15.1556H10.3333C9.87657 15.1556 9.43852 15.0104 9.11554 14.752C8.79256 14.4936 8.61111 14.1432 8.61111 13.7778Z" fill="#787B84"/>
+        </svg>
+        <span>{t('common.filter') || 'ФИЛЬТР'}</span>
+        <svg width="12" height="8" viewBox="0 0 12 8" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M1 1.5L6 6.5L11 1.5" stroke="#787B84" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+        </svg>
+      </button>
 
-              {/* Columns Filter Button */}
-              <Button
-                variant="outline-secondary"
-                size="sm"
-                onClick={toggleColumnsDropdown}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  whiteSpace: 'nowrap',
-                  position: 'relative'
-                }}
-              >
-                <IconifyIcon icon="mdi:table-column" width={16} height={16} />
-                {t('filters.columns')}
-                {(() => {
-                  const hiddenCount = Object.values(activeFilters?.columnVisibility || {}).filter(v => !v).length;
-                  return hiddenCount > 0 && (
-                    <Badge
-                      bg="primary"
-                      pill
-                      style={{
-                        fontSize: 'var(--font-size-xs)',
-                        padding: '2px 6px',
-                        marginLeft: '4px'
-                      }}
-                    >
-                      {hiddenCount}
-                    </Badge>
-                  );
-                })()}
-              </Button>
-            </div>
+      {/* Clear Filter Button - Floating (show if filters active) */}
+      {(() => {
+        const params = Array.from(searchParams.keys());
+        return params.length > 0 && !(params.length === 1 && params[0] === 'page' && searchParams.get('page') === '1');
+      })() && (
+        <button
+          className="clear-filter-button-glassmorphism"
+          onClick={handleResetFilters}
+          title={t('filters.clearFilters') || 'Clear filters'}
+          style={{
+            position: 'fixed',
+            top: '103px',
+            right: '200px',
+            zIndex: 1040,
+            width: '65px',
+            height: '65px',
+            borderRadius: '50%',
+            background: 'linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)',
+            border: '1px solid rgba(255, 255, 255, 0.08)',
+            color: 'rgba(255, 255, 255, 0.8)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            cursor: 'pointer',
+            backdropFilter: 'blur(7.5px)',
+            WebkitBackdropFilter: 'blur(7.5px)',
+            boxShadow: '-1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25)'
+          }}
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" width="22" height="24" viewBox="0 0 22 24" fill="none">
+            <path d="M20.2618 3.57562C20.5779 3.57562 20.8811 3.70119 21.1046 3.92471C21.3281 4.14823 21.4537 4.45138 21.4537 4.76749C21.4537 5.08359 21.3281 5.38675 21.1046 5.61027C20.8811 5.83379 20.5779 5.95936 20.2618 5.95936H19.07L19.0664 6.04398L17.9544 21.6229C17.9116 22.2243 17.6424 22.7872 17.2012 23.1981C16.76 23.609 16.1795 23.8375 15.5766 23.8374H5.87593C5.27301 23.8375 4.69248 23.609 4.25127 23.1981C3.81006 22.7872 3.54095 22.2243 3.49814 21.6229L2.38613 6.04517L2.38374 5.95936H1.19187C0.875768 5.95936 0.57261 5.83379 0.349091 5.61027C0.125572 5.38675 0 5.08359 0 4.76749C0 4.45138 0.125572 4.14823 0.349091 3.92471C0.57261 3.70119 0.875768 3.57562 1.19187 3.57562H20.2618ZM13.1106 0C13.4267 0 13.7299 0.125572 13.9534 0.349091C14.1769 0.57261 14.3025 0.875768 14.3025 1.19187C14.3025 1.50798 14.1769 1.81113 13.9534 2.03465C13.7299 2.25817 13.4267 2.38374 13.1106 2.38374H8.3431C8.027 2.38374 7.72384 2.25817 7.50032 2.03465C7.2768 1.81113 7.15123 1.50798 7.15123 1.19187C7.15123 0.875768 7.2768 0.57261 7.50032 0.349091C7.72384 0.125572 8.027 0 8.3431 0H13.1106Z" fill="white"/>
+          </svg>
+        </button>
+      )}
 
-            {/* Export button - Right side */}
-            <Button
-              variant="outline-secondary"
-              size="sm"
-              onClick={handleExport}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px'
-              }}
-            >
-              <IconifyIcon icon="solar:download-outline" width={18} height={18} />
-              {t('common.export')}
-            </Button>
-          </div>
+      {/* Export Button - Floating */}
+      <button
+        className="export-button-glassmorphism"
+        onClick={handleExport}
+        title={t('common.export')}
+        style={{
+          position: 'fixed',
+          top: '103px',
+          right: '120px',
+          zIndex: 1040,
+          width: '65px',
+          height: '65px',
+          borderRadius: '50%',
+          background: 'linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)',
+          border: '1px solid rgba(255, 255, 255, 0.08)',
+          color: 'rgba(255, 255, 255, 0.8)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          cursor: 'pointer',
+          backdropFilter: 'blur(7.5px)',
+          WebkitBackdropFilter: 'blur(7.5px)',
+          boxShadow: '-1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25)'
+        }}
+      >
+        <svg width="24" height="24" viewBox="71 63 18 26" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M71 87.1914C71 86.8267 71.145 86.477 71.403 86.2191C71.661 85.9613 72.011 85.8164 72.3759 85.8164H87.969C88.3339 85.8164 88.6838 85.9613 88.9418 86.2191C89.1999 86.477 89.3448 86.8267 89.3448 87.1914C89.3448 87.5561 89.1999 87.9058 88.9418 88.1637C88.6838 88.4215 88.3339 88.5664 87.969 88.5664H72.3759C72.011 88.5664 71.661 88.4215 71.403 88.1637C71.145 87.9058 71 87.5561 71 87.1914Z" fill="white"/>
+          <path d="M73.2729 77.3453C73.1377 77.2194 73.0293 77.0676 72.9541 76.8989C72.8789 76.7303 72.8384 76.5482 72.8352 76.3636C72.8319 76.1789 72.8659 75.9956 72.9351 75.8243C73.0043 75.6531 73.1073 75.4976 73.2379 75.367C73.3686 75.2365 73.5242 75.1335 73.6955 75.0644C73.8669 74.9952 74.0504 74.9613 74.2351 74.9645C74.4198 74.9678 74.602 75.0082 74.7708 75.0833C74.9396 75.1585 75.0915 75.2668 75.2174 75.4019L79.29 79.4719V65.3736C79.29 65.0089 79.4349 64.6592 79.6929 64.4013C79.951 64.1435 80.3009 63.9986 80.6658 63.9986C81.0307 63.9986 81.3807 64.1435 81.6387 64.4013C81.8967 64.6592 82.0417 65.0089 82.0417 65.3736V79.4719L86.1142 75.4019C86.2402 75.2668 86.3921 75.1585 86.5609 75.0833C86.7296 75.0082 86.9118 74.9678 87.0966 74.9645C87.2813 74.9613 87.4648 74.9952 87.6361 75.0644C87.8074 75.1335 87.9631 75.2365 88.0937 75.367C88.2244 75.4976 88.3274 75.6531 88.3966 75.8243C88.4658 75.9956 88.4997 76.1789 88.4965 76.3636C88.4932 76.5482 88.4528 76.7303 88.3776 76.8989C88.3024 77.0676 88.194 77.2194 88.0588 77.3453L81.6381 83.7619C81.3801 84.0194 81.0304 84.1641 80.6658 84.1641C80.3012 84.1641 79.9515 84.0194 79.6936 83.7619L73.2729 77.3453Z" fill="white"/>
+        </svg>
+      </button>
+
+      <Card style={{ marginTop: '60px', background: 'transparent', border: 'none', boxShadow: 'none' }}>
+        <CardHeader style={{ background: 'transparent', border: 'none' }}>
+          <p className="text-muted mb-0">
+            {t('calls.allCalls')}: {t('calls.total')}: {totalCalls} {t('calls.calls')} / {operators.length} {t('dashboard.activeSpeakers')}
+          </p>
         </CardHeader>
-        <CardBody ref={cardBodyRef}>
+        <CardBody ref={cardBodyRef} style={{ background: 'transparent' }}>
         {console.log('🎨 Render check:', { columnsLength: columns.length, callsLength: calls.length, loadingCalls })}
 
         {loadingCalls ? (
@@ -2005,7 +2096,7 @@ const CallsTable = () => {
             </div>
 
             {/* Custom Pagination */}
-            <div className="d-flex justify-content-between align-items-center mt-3">
+            <div className="d-flex justify-content-between align-items-center mt-3 custom-pagination">
               <div>
                 {t('common.showing')} {((currentPage - 1) * 50) + 1} {t('common.to')} {Math.min(currentPage * 50, totalCalls)} {t('common.of')} {totalCalls} {t('common.results')}
               </div>
@@ -2342,7 +2433,7 @@ const CallsTable = () => {
                 console.log('  Filtered columns:', filteredColumns.length);
 
                 return (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                     {filteredColumns.map(col => {
                       // Get the value for this column
                       let value = currentCall.dynamic_columns?.[col.column_name];
@@ -2367,8 +2458,8 @@ const CallsTable = () => {
                           style={{
                             display: 'flex',
                             alignItems: 'center',
-                            gap: '12px',
-                            padding: '12px',
+                            gap: '8px',
+                            padding: '8px',
                             background: 'rgba(30, 41, 59, 0.3)',
                             border: '1px solid rgba(255, 255, 255, 0.1)',
                             borderRadius: '8px',
@@ -2467,10 +2558,10 @@ const CallsTable = () => {
                     onClick={() => handleMessageClick(message.timestamp)}
                     style={{
                       display: 'flex',
-                      gap: '12px',
-                      marginBottom: '16px',
+                      gap: '8px',
+                      marginBottom: '4px',
                       cursor: message.timestamp && wavesurfer ? 'pointer' : 'default',
-                      padding: '8px',
+                      padding: '4px',
                       borderRadius: '6px',
                       transition: 'all 0.3s',
                       background: background,
@@ -2512,9 +2603,9 @@ const CallsTable = () => {
                           <div
                             key={idx}
                             style={{
-                              width: '20px',
-                              height: '20px',
-                              borderRadius: '4px',
+                              width: '28px',
+                              height: '28px',
+                              borderRadius: '6px',
                               backgroundColor: mention.color,
                               display: 'flex',
                               alignItems: 'center',
@@ -2524,7 +2615,7 @@ const CallsTable = () => {
                             }}
                             title={`${mention.columnName}: ${mention.text}`}
                           >
-                            <IconifyIcon icon={mention.icon} width={12} height={12} />
+                            <IconifyIcon icon={mention.icon} width={16} height={16} />
                           </div>
                         ))}
                       </div>
@@ -2536,7 +2627,7 @@ const CallsTable = () => {
                     <div style={{
                       fontSize: 'var(--font-size-base)',
                       fontWeight: 'var(--font-weight-medium)',
-                      color: message.speaker === 'operator' ? '#10b981' : '#3b82f6',
+                      color: message.speaker === 'operator' ? '#BEFF1D' : '#3b82f6',
                       marginBottom: '4px'
                     }}>
                       {message.speaker === 'operator' ? t('calls.operator') : t('calls.caller')}

@@ -1,10 +1,67 @@
-// Black background for the entire page
-body,
+// Force dark mode globally
+html {
+  &[data-bs-theme] {
+    color-scheme: dark !important;
+  }
+}
+
 html,
-.wrapper,
-.app-wrapper {
+body {
   background: #000 !important;
   background-color: #000 !important;
+  color: #fff !important;
+  color-scheme: dark !important;
+}
+
+// Ensure all containers are dark
+.wrapper,
+.app-wrapper,
+.page-content,
+.container,
+.container-fluid {
+  background: #000 !important;
+  background-color: #000 !important;
+}
+
+// Remove white background from all Cards
+.card,
+.card-header,
+.card-body,
+.card-footer {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+// Pagination buttons - green color #BEFF1D
+.gridjs-pagination {
+  .gridjs-pages button.gridjs-currentPage {
+    background-color: #BEFF1D !important;
+    color: #000 !important;
+    border-color: #BEFF1D !important;
+  }
+
+  .gridjs-pages button:hover {
+    color: #BEFF1D !important;
+  }
+
+  button.btn.btn-outline-primary {
+    color: #BEFF1D !important;
+    border-color: #BEFF1D !important;
+    background-color: transparent !important;
+
+    &:hover {
+      background-color: rgba(190, 255, 29, 0.1) !important;
+      border-color: #BEFF1D !important;
+      color: #BEFF1D !important;
+    }
+
+    &:disabled {
+      color: rgba(190, 255, 29, 0.3) !important;
+      border-color: rgba(190, 255, 29, 0.3) !important;
+    }
+  }
 }
 
 // Glassmorphism Sidebar Styles - Icon Only Mode
@@ -27,11 +84,12 @@ html,
     height: 100% !important;
   }
 
-  // Logo pill container - separate glassmorphism pill for logo
+  // Logo pill container - separate glassmorphism pill for logo (circle)
   .logo-pill-container {
     background: linear-gradient(180deg, rgba(40, 48, 68, 0.6) 0%, rgba(35, 42, 60, 0.5) 100%);
-    border-radius: 50px;
-    padding: 20px;
+    border-radius: 50%;
+    width: 73px;
+    height: 73px;
     border: 1px solid rgba(255, 255, 255, 0.08);
     box-shadow: -1px 1px 2px 0 rgba(40, 48, 68, 0.3) inset,
                 0 4px 20px 0 rgba(0, 0, 0, 0.2);
@@ -42,11 +100,12 @@ html,
     justify-content: center;
   }
 
-  // Menu pill containers - separate glassmorphism pills
+  // Menu pill containers - separate glassmorphism pills (match logo width)
   .menu-pill-container {
     background: linear-gradient(180deg, rgba(40, 48, 68, 0.6) 0%, rgba(35, 42, 60, 0.5) 100%);
     border-radius: 50px;
-    padding: 20px 12px;
+    padding: 20px 0;
+    width: 73px;
     border: 1px solid rgba(255, 255, 255, 0.08);
     box-shadow: -1px 1px 2px 0 rgba(40, 48, 68, 0.3) inset,
                 0 4px 20px 0 rgba(0, 0, 0, 0.2);
@@ -148,9 +207,9 @@ html,
         }
 
         &.active {
-          background: linear-gradient(90deg, rgba(16, 185, 129, 0.25) 0%, rgba(16, 185, 129, 0.15) 100%) !important;
-          color: #10b981 !important;
-          box-shadow: 0 0 20px rgba(16, 185, 129, 0.15) !important;
+          background: linear-gradient(90deg, rgba(190, 255, 29, 0.25) 0%, rgba(190, 255, 29, 0.15) 100%) !important;
+          color: #BEFF1D !important;
+          box-shadow: 0 0 20px rgba(190, 255, 29, 0.15) !important;
         }
       }
     }
@@ -187,28 +246,28 @@ html,
   &:hover,
   &:focus,
   &.active {
-    color: #10b981 !important;
-    background-color: rgba(16, 185, 129, 0.2) !important;
+    color: #BEFF1D !important;
+    background-color: rgba(190, 255, 29, 0.2) !important;
   }
 }
 
 // Adjust page layout for icon-only sidebar
 .app-sidebar-icon-only ~ .page-content {
-  margin-left: 157px !important;
+  margin-left: 130px !important;
 }
 
 .app-sidebar-icon-only ~ * .app-topbar {
-  margin-left: 157px !important;
+  margin-left: 130px !important;
 }
 
 // Fix wrapper adjustment
 .wrapper:has(.app-sidebar-icon-only) {
   .page-content {
-    margin-left: 157px !important;
+    margin-left: 130px !important;
   }
 
   .app-topbar {
-    margin-left: 157px !important;
+    margin-left: 130px !important;
   }
 }
 
@@ -218,15 +277,93 @@ html,
   background-color: transparent !important;
   border: none !important;
 
-  // Search and calendar filters container - match sidebar height (only left side)
+  // Language toggle and notification buttons - glassmorphism circle
+  .navbar-header > .d-flex.align-items-center.gap-2:last-child {
+    margin-top: 12px !important;
+    margin-right: 36px !important;
+
+    button,
+    a,
+    .btn,
+    .dropdown-toggle {
+      width: 65px !important;
+      height: 65px !important;
+      min-width: 65px !important;
+      border-radius: 50% !important;
+      background: linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%) !important;
+      box-shadow: -1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25) !important;
+      backdrop-filter: blur(7.5px) !important;
+      -webkit-backdrop-filter: blur(7.5px) !important;
+      border: 1px solid rgba(255, 255, 255, 0.08) !important;
+      color: rgba(255, 255, 255, 0.8) !important;
+      padding: 0 !important;
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      transition: all 0.3s ease !important;
+      font-weight: 600 !important;
+      font-size: 14px !important;
+
+
+      &:hover,
+      &:focus {
+        background: linear-gradient(180deg, rgba(26, 31, 44, 0.75) 3.33%, rgba(26, 31, 44, 0.63) 100%) !important;
+        border: 1px solid rgba(255, 255, 255, 0.12) !important;
+        color: rgba(255, 255, 255, 0.95) !important;
+        box-shadow: -1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25) !important;
+      }
+
+      &:active {
+        background: linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%) !important;
+      }
+
+      // Notification badge positioning
+      .topbar-badge {
+        position: absolute !important;
+        top: 8px !important;
+        right: 8px !important;
+      }
+
+      // Icon size for notification
+      svg,
+      .iconify {
+        font-size: 24px !important;
+        width: 24px !important;
+        height: 24px !important;
+      }
+    }
+
+    // Profile avatar image - glassmorphism circle
+    img {
+      width: 65px !important;
+      height: 65px !important;
+      border-radius: 50% !important;
+      background: linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%) !important;
+      box-shadow: -1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25) !important;
+      border: 1px solid rgba(255, 255, 255, 0.08) !important;
+      object-fit: cover !important;
+      transition: all 0.3s ease !important;
+
+      &:hover {
+        border: 1px solid rgba(255, 255, 255, 0.12) !important;
+        box-shadow: -1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25) !important;
+      }
+    }
+  }
+
+  // Search and calendar filters container - wider for search
   .navbar-header > .d-flex.align-items-center.gap-2:first-child {
-    width: 565px !important;
+    width: auto !important;
+    max-width: none !important;
+    flex: 1 !important;
   }
 
   // Search container with icon
   .navbar-header .d-flex.align-items-center.gap-2 > div:has(.form-control[type="search"]) {
     position: relative;
-    flex: 1 !important;
+    width: 550px !important;
+    min-width: 550px !important;
+    flex: none !important;
 
     svg {
       position: absolute;
@@ -240,7 +377,7 @@ html,
     }
   }
 
-  // Search input glassmorphism
+  // Search input glassmorphism - reduced height
   .form-control[type="search"] {
     border-radius: 50px !important;
     background: linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%) !important;
@@ -249,8 +386,8 @@ html,
     -webkit-backdrop-filter: blur(7.5px) !important;
     border: 1px solid rgba(255, 255, 255, 0.08) !important;
     color: rgba(255, 255, 255, 0.8) !important;
-    padding: 12px 32px 12px 68px !important;
-    height: 56px !important;
+    padding: 8px 32px 8px 68px !important;
+    height: 50px !important;
     font-size: 16px !important;
     width: 100% !important;
 
@@ -266,7 +403,55 @@ html,
     }
   }
 
-  // Calendar button glassmorphism - only target buttons in filter components
+  // Export button glassmorphism - positioned below avatar in header area
+  .export-button-glassmorphism {
+    position: fixed !important;
+    top: 110px !important; // Below avatar (73px topbar height + some gap + avatar height)
+    right: 26px !important; // Aligned with header right buttons
+    z-index: 1000 !important;
+    width: 65px !important;
+    height: 65px !important;
+    min-width: 65px !important;
+    border-radius: 50% !important;
+    background: linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%) !important;
+    box-shadow: -1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25) !important;
+    backdrop-filter: blur(7.5px) !important;
+    -webkit-backdrop-filter: blur(7.5px) !important;
+    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    color: rgba(255, 255, 255, 0.8) !important;
+    padding: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    transition: all 0.3s ease !important;
+    cursor: pointer !important;
+
+    svg,
+    .iconify {
+      font-size: 24px !important;
+      width: 24px !important;
+      height: 24px !important;
+    }
+
+    &:hover,
+    &:focus {
+      background: linear-gradient(180deg, rgba(26, 31, 44, 0.75) 3.33%, rgba(26, 31, 44, 0.63) 100%) !important;
+      border: 1px solid rgba(255, 255, 255, 0.12) !important;
+      color: rgba(255, 255, 255, 0.95) !important;
+      box-shadow: -1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25) !important;
+    }
+
+    &:active {
+      background: linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%) !important;
+    }
+
+    // Override any Bootstrap button styles
+    &.btn {
+      border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    }
+  }
+
+  // Calendar button glassmorphism - reduced height
   .navbar-header .d-flex.align-items-center.gap-2 .btn {
     border-radius: 50px !important;
     background: linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%) !important;
@@ -275,15 +460,16 @@ html,
     -webkit-backdrop-filter: blur(7.5px) !important;
     border: 1px solid rgba(255, 255, 255, 0.08) !important;
     color: #787B84 !important;
-    padding: 12px 32px !important;
-    height: 56px !important;
+    padding: 8px 32px !important;
+    height: 50px !important;
     font-size: 16px !important;
     transition: all 0.3s ease !important;
     white-space: nowrap !important;
     display: flex !important;
     align-items: center !important;
+    justify-content: center !important;
     gap: 10px !important;
-    min-width: fit-content !important;
+    min-width: 198px !important;
 
     &:hover,
     &:focus {

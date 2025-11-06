@@ -17,7 +17,7 @@ const EditColumnModal = ({ show, onHide, column, onSuccess }) => {
   // Predefined color palette
   const colorPalette = [
     '#3b82f6', // Blue
-    '#10b981', // Green
+    '#BEFF1D', // Green
     '#f59e0b', // Orange
     '#8b5cf6', // Purple
     '#ef4444', // Red
