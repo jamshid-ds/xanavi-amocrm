@@ -13,7 +13,7 @@ import { formatNumber, formatNumberAbbreviated } from '@/utils/numberFormat';
 import { getColumnTitle } from '@/utils/columnTranslation';
 import useGlobalTimeFilter from '@/hooks/useGlobalTimeFilter';
 
-// Custom CSS for pagination buttons - green color
+// Custom CSS for pagination buttons and sticky columns
 const paginationStyles = `
   .custom-pagination .btn-outline-primary {
     color: #BEFF1D !important;
@@ -28,6 +28,20 @@ const paginationStyles = `
   .custom-pagination .btn-outline-primary:disabled {
     color: rgba(190, 255, 29, 0.3) !important;
     border-color: rgba(190, 255, 29, 0.3) !important;
+  }
+
+  /* Make transcription column (last column) sticky on the right */
+  .gridjs-table td:last-child,
+  .gridjs-table th:last-child {
+    position: sticky !important;
+    right: 0 !important;
+    background: #0a0e14 !important;
+    z-index: 10 !important;
+    box-shadow: -2px 0 8px rgba(0, 0, 0, 0.3);
+  }
+
+  .gridjs-table th:last-child {
+    z-index: 11 !important;
   }
 `;
 
