@@ -2384,7 +2384,7 @@ const CallsTable = () => {
                 console.log('  Filtered columns:', filteredColumns.length);
 
                 return (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                     {filteredColumns.map(col => {
                       // Get the value for this column
                       let value = currentCall.dynamic_columns?.[col.column_name];
@@ -2409,8 +2409,8 @@ const CallsTable = () => {
                           style={{
                             display: 'flex',
                             alignItems: 'center',
-                            gap: '12px',
-                            padding: '12px',
+                            gap: '8px',
+                            padding: '8px',
                             background: 'rgba(30, 41, 59, 0.3)',
                             border: '1px solid rgba(255, 255, 255, 0.1)',
                             borderRadius: '8px',
@@ -2509,10 +2509,10 @@ const CallsTable = () => {
                     onClick={() => handleMessageClick(message.timestamp)}
                     style={{
                       display: 'flex',
-                      gap: '12px',
-                      marginBottom: '8px',
+                      gap: '8px',
+                      marginBottom: '4px',
                       cursor: message.timestamp && wavesurfer ? 'pointer' : 'default',
-                      padding: '6px',
+                      padding: '4px',
                       borderRadius: '6px',
                       transition: 'all 0.3s',
                       background: background,
