@@ -233,7 +233,7 @@ const SourceFilterDropdown = ({ show, onClose, anchorEl, onApplyFilter, initialS
                   }}
                 >
                   {isChecked && (
-                    <IconifyIcon icon="mdi:check" width={22} height={22} style={{ color: 'white' }} />
+                    <IconifyIcon icon="mdi:check" width={22} height={22} style={{ color: '#000', fontWeight: 'bold' }} />
                   )}
                 </div>
 

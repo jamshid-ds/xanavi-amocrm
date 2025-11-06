@@ -390,7 +390,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
           }}
         >
           {isVisible && (
-            <IconifyIcon icon="mdi:check" width={22} height={22} style={{ color: 'white' }} />
+            <IconifyIcon icon="mdi:check" width={22} height={22} style={{ color: '#000', fontWeight: 'bold' }} />
           )}
         </div>
 
@@ -419,7 +419,8 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
               background: hasFilter ? '#BEFF1D' : 'rgba(255,255,255,0.05)',
               borderRadius: '8px',
               fontSize: 'var(--font-size-base)',
-              color: hasFilter ? 'white' : 'rgba(255,255,255,0.3)',
+              color: hasFilter ? '#000' : 'rgba(255,255,255,0.3)',
+              fontWeight: hasFilter ? '700' : 'normal',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
               whiteSpace: 'nowrap',
@@ -654,7 +655,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
                       flexShrink: 0
                     }}>
                       {isSelected && (
-                        <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: 'white' }} />
+                        <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: '#000' }} />
                       )}
                     </div>
                     <span style={{ fontSize: 'var(--font-size-base)', fontWeight: isSelected ? '600' : '400' }}>
@@ -702,7 +703,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
                       }}
                     >
                       {isSelected && (
-                        <IconifyIcon icon="mdi:check" width={16} height={16} style={{ color: 'white' }} />
+                        <IconifyIcon icon="mdi:check" width={16} height={16} style={{ color: '#000', fontWeight: 'bold' }} />
                       )}
                     </div>
                     {/* Option Label */}

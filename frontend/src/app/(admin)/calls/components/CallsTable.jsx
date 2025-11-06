@@ -2554,9 +2554,9 @@ const CallsTable = () => {
                           <div
                             key={idx}
                             style={{
-                              width: '20px',
-                              height: '20px',
-                              borderRadius: '4px',
+                              width: '28px',
+                              height: '28px',
+                              borderRadius: '6px',
                               backgroundColor: mention.color,
                               display: 'flex',
                               alignItems: 'center',
@@ -2566,7 +2566,7 @@ const CallsTable = () => {
                             }}
                             title={`${mention.columnName}: ${mention.text}`}
                           >
-                            <IconifyIcon icon={mention.icon} width={12} height={12} />
+                            <IconifyIcon icon={mention.icon} width={16} height={16} />
                           </div>
                         ))}
                       </div>

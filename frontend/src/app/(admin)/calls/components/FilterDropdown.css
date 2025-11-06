@@ -224,12 +224,13 @@
 .date-range-submenu .rdrInRange .rdrDayNumber span,
 .date-range-submenu .rdrStartEdge .rdrDayNumber span,
 .date-range-submenu .rdrEndEdge .rdrDayNumber span {
-  color: white !important;
-  font-weight: 600;
+  color: #000 !important;
+  font-weight: 700;
 }
 
 .date-range-submenu .rdrDay:hover .rdrDayNumber span {
-  color: white !important;
+  color: #000 !important;
+  font-weight: 700;
 }
 
 .date-range-submenu .rdrDayHovered {
@@ -374,7 +375,8 @@
 
 .columns-actions .apply-btn {
   background: #BEFF1D;
-  color: white;
+  color: #000;
+  font-weight: 700;
 }
 
 .columns-actions .apply-btn:hover {

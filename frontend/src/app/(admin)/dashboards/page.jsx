@@ -738,6 +738,7 @@ const DashboardPage = () => {
 
       {/* Filter Button - Floating */}
       <button
+        ref={columnsButtonRef}
         className="filter-button-glassmorphism"
         onClick={() => setShowColumnsDropdown(!showColumnsDropdown)}
         title={t('common.filter') || 'Filter'}
