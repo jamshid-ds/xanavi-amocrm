@@ -327,6 +327,8 @@ class NumberColumnStats(BaseModel):
     std: float
     trends: Optional[TrendData] = None
     is_system: bool = False
+    icon: Optional[str] = None
+    color: Optional[str] = None
 
 
 class ListOptionStats(BaseModel):
@@ -343,6 +345,8 @@ class ListColumnStats(BaseModel):
     title: str
     options: List[ListOptionStats]
     is_system: bool = False
+    icon: Optional[str] = None
+    color: Optional[str] = None
 
 
 class BooleanColumnStats(BaseModel):
@@ -356,6 +360,8 @@ class BooleanColumnStats(BaseModel):
     yes_trend: Optional[float] = None
     no_trend: Optional[float] = None
     is_system: bool = False
+    icon: Optional[str] = None
+    color: Optional[str] = None
 
 
 class DashboardStatsResponse(BaseModel):

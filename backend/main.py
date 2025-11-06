@@ -477,7 +477,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
 
         # Get active columns
         cursor.execute("""
-            SELECT id, column_name, title, data_type, list_options, is_system
+            SELECT id, column_name, title, data_type, list_options, is_system, icon, color
             FROM dynamic_columns
             WHERE is_active = 1 AND user_id = ?
             ORDER BY created_at
@@ -489,7 +489,80 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
         list_columns = []
 
         for col in columns:
-            col_id, col_name, col_title, col_type, list_options, is_system = col
+            col_id, col_name, col_title, col_type, list_options, is_system, col_icon, col_color = col
+
+            # Special handling for response_time - get data from calls table, not dynamic_column_values
+            if col_name == 'response_time' and col_type == 'number':
+                if calculate_trends:
+                    cursor.execute("""
+                        SELECT
+                            MIN(response_time) as min_val,
+                            MAX(response_time) as max_val,
+                            AVG(response_time) as avg_val,
+                            GROUP_CONCAT(response_time) as all_values
+                        FROM calls
+                        WHERE user_id = ?
+                          AND call_created_at >= ?
+                          AND call_created_at <= ?
+                          AND response_time IS NOT NULL
+                    """, (user_id, start_date, end_date))
+                else:
+                    cursor.execute("""
+                        SELECT
+                            MIN(response_time) as min_val,
+                            MAX(response_time) as max_val,
+                            AVG(response_time) as avg_val,
+                            GROUP_CONCAT(response_time) as all_values
+                        FROM calls
+                        WHERE user_id = ?
+                          AND response_time IS NOT NULL
+                    """, (user_id,))
+
+                current_response = cursor.fetchone()
+
+                if current_response and current_response[0] is not None:
+                    min_val, max_val, avg_val, all_values = current_response
+
+                    # Calculate std
+                    values = [float(v) for v in all_values.split(',') if v]
+                    n = len(values)
+
+                    if n > 1 and avg_val:
+                        variance = sum((x - avg_val) ** 2 for x in values) / n
+                        std_val = math.sqrt(variance)
+                    else:
+                        std_val = 0
+
+                    # Calculate trends
+                    trends = None
+                    if calculate_trends:
+                        cursor.execute("""
+                            SELECT AVG(response_time)
+                            FROM calls
+                            WHERE user_id = ?
+                              AND call_created_at >= ?
+                              AND call_created_at < ?
+                              AND response_time IS NOT NULL
+                        """, (user_id, prev_start, prev_end))
+                        prev_avg = cursor.fetchone()[0]
+
+                        if prev_avg and avg_val:
+                            avg_trend = round(((avg_val - prev_avg) / prev_avg) * 100, 1)
+                            trends = TrendData(avg=avg_trend)
+
+                    number_columns.append(NumberColumnStats(
+                        column_name=col_name,
+                        title=col_title,
+                        min=round(min_val, 1) if min_val else 0,
+                        max=round(max_val, 1) if max_val else 0,
+                        avg=round(avg_val, 1) if avg_val else 0,
+                        std=round(std_val, 1) if std_val else 0,
+                        trends=trends,
+                        is_system=is_system,
+                        icon=col_icon,
+                        color=col_color
+                    ))
+                continue  # Skip normal number column processing
 
             if col_type == 'number':
                 # Calculate current period stats
@@ -588,7 +661,9 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                         avg=round(current[2], 2),
                         std=round(std, 2),
                         trends=trends,
-                        is_system=is_system
+                        is_system=is_system,
+                        icon=col_icon,
+                        color=col_color
                     ))
 
             elif col_type == 'boolean':
@@ -672,7 +747,9 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                         no_percentage=no_pct,
                         yes_trend=yes_trend,
                         no_trend=no_trend,
-                        is_system=is_system
+                        is_system=is_system,
+                        icon=col_icon,
+                        color=col_color
                     ))
 
             elif col_type == 'list':
@@ -748,77 +825,10 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                         column_name=col_name,
                         title=col_title,
                         options=options,
-                        is_system=is_system
+                        is_system=is_system,
+                        icon=col_icon,
+                        color=col_color
                     ))
-
-        # Add response_time statistics (static column from calls table)
-        if calculate_trends:
-            cursor.execute("""
-                SELECT
-                    MIN(response_time) as min_val,
-                    MAX(response_time) as max_val,
-                    AVG(response_time) as avg_val,
-                    GROUP_CONCAT(response_time) as all_values
-                FROM calls
-                WHERE user_id = ?
-                  AND call_created_at >= ?
-                  AND call_created_at <= ?
-                  AND response_time IS NOT NULL
-            """, (user_id, start_date, end_date))
-        else:
-            cursor.execute("""
-                SELECT
-                    MIN(response_time) as min_val,
-                    MAX(response_time) as max_val,
-                    AVG(response_time) as avg_val,
-                    GROUP_CONCAT(response_time) as all_values
-                FROM calls
-                WHERE user_id = ?
-                  AND response_time IS NOT NULL
-            """, (user_id,))
-
-        current_response = cursor.fetchone()
-
-        if current_response and current_response[0] is not None:
-            min_val, max_val, avg_val, all_values = current_response
-
-            # Calculate std (standard deviation)
-            values = [float(v) for v in all_values.split(',') if v]
-            n = len(values)
-
-            if n > 1 and avg_val:
-                variance = sum((x - avg_val) ** 2 for x in values) / n
-                std_val = math.sqrt(variance)
-            else:
-                std_val = 0
-
-            # Calculate previous period (if trends enabled)
-            trends = None
-            if calculate_trends:
-                cursor.execute("""
-                    SELECT AVG(response_time)
-                    FROM calls
-                    WHERE user_id = ?
-                      AND call_created_at >= ?
-                      AND call_created_at < ?
-                      AND response_time IS NOT NULL
-                """, (user_id, prev_start, prev_end))
-                prev_avg = cursor.fetchone()[0]
-
-                if prev_avg and avg_val:
-                    avg_trend = round(((avg_val - prev_avg) / prev_avg) * 100, 1)
-                    trends = TrendData(avg=avg_trend)
-
-            number_columns.append(NumberColumnStats(
-                column_name='response_time',
-                title='Response Time',
-                min=round(min_val, 1) if min_val else 0,
-                max=round(max_val, 1) if max_val else 0,
-                avg=round(avg_val, 1) if avg_val else 0,
-                std=round(std_val, 1) if std_val else 0,
-                trends=trends,
-                is_system=False
-            ))
 
         return DashboardStatsResponse(
             total_calls=total_calls,

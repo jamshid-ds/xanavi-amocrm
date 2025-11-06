@@ -521,6 +521,8 @@ const DashboardPage = () => {
             value={parseFloat(yesVal || 0).toFixed(1)} // Значение из yes_percentage
             trend={yesTrend} // Тренд из yes_trend
             iconSrc={columnIcons[col.column_name] || defaultIcon}
+            iconName={col.icon} // Pass icon name from backend
+            iconColor={col.color} // Pass icon color from backend
           />
         </div>
       );
@@ -528,6 +530,12 @@ const DashboardPage = () => {
   };
 
   const renderNumberColumn = (col) => {
+    console.log('📊 Rendering number column:', {
+      name: col.column_name,
+      icon: col.icon,
+      hasIcon: !!col.icon
+    });
+
     const qualityColumnsMaxScores = {
       opening_score: 10,
       discovery_score: 25,
@@ -577,6 +585,8 @@ const DashboardPage = () => {
           value={totalValue.toFixed(1)}
           trend={metricData.trend}
           iconSrc={columnIcons[col.column_name]}
+          iconName={col.icon}
+          iconColor={col.color}
         />
       );
     }
@@ -615,6 +625,8 @@ const DashboardPage = () => {
         value={mainValue}
         trend={metricData.trend}
         iconSrc={columnIcons[col.column_name]}
+        iconName={col.icon}
+        iconColor={col.color}
       />
     );
   };
@@ -1131,33 +1143,6 @@ const DashboardPage = () => {
 
   return (
     <>
-      {/* Page Title */}
-      <Row>
-        <Col xs={12}>
-          <div className="page-title-box">
-            <div>
-              <ol className="breadcrumb mb-0">
-                <li className="breadcrumb-item">
-                  <Link to="/">{t("breadcrumb.home")}</Link>
-                </li>
-                <div className="mx-1" style={{ height: 24 }}>
-                  <IconifyIcon icon="bx:chevron-right" height={16} width={16} />
-                </div>
-                <li className="breadcrumb-item">
-                  <Link to="#">{t("breadcrumb.menu")}</Link>
-                </li>
-                <div className="mx-1" style={{ height: 24 }}>
-                  <IconifyIcon icon="bx:chevron-right" height={16} width={16} />
-                </div>
-                <li className="breadcrumb-item active">
-                  {t("breadcrumb.dashboard")}
-                </li>
-              </ol>
-            </div>
-          </div>
-        </Col>
-      </Row>
-
       {/* Refresh Button - Floating */}
       <button
         className="refresh-button-glassmorphism"

@@ -1,4 +1,5 @@
 import React from "react";
+import IconifyIcon from '@/components/wrapper/IconifyIcon';
 
 const InlinedSvgIcon = ({ icon, style, fontSize }) => {
     // Стиль для иконки в углу (mdi:arrow-top-right)
@@ -58,7 +59,25 @@ const InlinedSvgIcon = ({ icon, style, fontSize }) => {
     return null;
 };
 
-const getBadgeColor = () => {
+/**
+ * Новый компонент карточки статистики с кастомным дизайном.
+ * @param {object} props
+ * @param {'total_score' | 'default'} props.cardType - Тип карты для стилизации (светлая или темная).
+ * @param {string} props.title - Верхний заголовок (н.п. "Общий балл").
+ * @param {string} props.subtitle - Подзаголовок (н.п. "Среднее").
+ * @param {string | number} props.value - Большое значение (н.п. "31.2" или "15").
+ * @param {number} props.trend - Значение тренда в процентах (н.п. 50 или -3).
+ * @param {string} props.iconSrc - Путь к иконке (импортированный ресурс, н.п. import starIcon from '...').
+ * @param {string} props.iconName - Iconify icon name (н.п. "solar:hand-shake-bold").
+ * @param {string} props.iconColor - Icon color (н.п. "#00AA56").
+ */
+const NewStatCard = ({ cardType, title, subtitle, value, trend, iconSrc, iconName, iconColor }) => {
+    const isTotalScore = cardType === "total_score";
+
+    const trendValue = parseFloat(trend) || 0;
+    const isPositive = trendValue >= 0;
+
+    const getBadgeColor = () => {
         if (isTotalScore) {
             return { background: "#FFF", color: "#020204" }; // Для 'total_score'
         }
@@ -77,27 +96,10 @@ const getBadgeColor = () => {
         if (trendValue >= 51) {
             return { background: "#4CAF50", color: "#FFF" }; // 51%+ (зеленый)
         }
-        
+
         // По умолчанию (включая 0)
         return { background: "#4CAF50", color: "#FFF" };
     };
-
-
-/**
- * Новый компонент карточки статистики с кастомным дизайном.
- * @param {object} props
- * @param {'total_score' | 'default'} props.cardType - Тип карты для стилизации (светлая или темная).
- * @param {string} props.title - Верхний заголовок (н.п. "Общий балл").
- * @param {string} props.subtitle - Подзаголовок (н.п. "Среднее").
- * @param {string | number} props.value - Большое значение (н.п. "31.2" или "15").
- * @param {number} props.trend - Значение тренда в процентах (н.п. 50 или -3).
- * @param {string} props.iconSrc - Путь к иконке (импортированный ресурс, н.п. import starIcon from '...').
- */
-const NewStatCard = ({ cardType, title, subtitle, value, trend, iconSrc }) => {
-    const isTotalScore = cardType === "total_score";
-
-    const trendValue = parseFloat(trend) || 0;
-    const isPositive = trendValue >= 0;
 
     // --- Динамические стили ---
 
@@ -127,7 +129,7 @@ const NewStatCard = ({ cardType, title, subtitle, value, trend, iconSrc }) => {
             }
             : {
                 // ... (стили темной темы)
-                background: "#23232A",
+                background: "linear-gradient(65deg, #1A1F2C, rgba(26, 31, 44, 0.81))",
                 boxShadow: "0 4px 40px 0 rgba(0, 0, 0, 0.5)",
                 color: "#FFFFFF",
             }),
@@ -230,15 +232,35 @@ const NewStatCard = ({ cardType, title, subtitle, value, trend, iconSrc }) => {
                     gap: "12px",
                 }}
             >
-                <img 
-                    src={iconSrc} 
-                    alt="icon" 
-                    style={headerIconStyle} 
-                    onError={(e) => { 
-                        e.target.style.display = 'none'; 
-                    }}
-                />
-                
+                {iconName ? (
+                    <div style={{
+                        width: '44px',
+                        height: '45px',
+                        borderRadius: '8px',
+                        background: iconColor || (isTotalScore ? '#BEFF1D' : 'rgba(255, 255, 255, 0.1)'),
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0
+                    }}>
+                        <IconifyIcon
+                            icon={iconName}
+                            width={28}
+                            height={28}
+                            style={{ color: '#FFFFFF' }}
+                        />
+                    </div>
+                ) : iconSrc ? (
+                    <img
+                        src={iconSrc}
+                        alt="icon"
+                        style={headerIconStyle}
+                        onError={(e) => {
+                            e.target.style.display = 'none';
+                        }}
+                    />
+                ) : null}
+
                 {/* ❗️ ИЗМЕНЕНИЕ: Добавлен отступ справа, чтобы текст не "наезжал" на иконку */}
                 <div style={{ flex: 1, minWidth: 0, marginRight: "55px" }}> 
                     <div style={titleStyle}>{title}</div>
