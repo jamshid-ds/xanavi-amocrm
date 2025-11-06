@@ -844,8 +844,8 @@ const DashboardPage = () => {
         </svg>
       </button>
 
-      <Card style={{ marginTop: '140px' }}>
-        <CardHeader>
+      <Card style={{ marginTop: '140px', background: 'transparent', border: 'none', boxShadow: 'none' }}>
+        <CardHeader style={{ background: 'transparent', border: 'none' }}>
           <div className="d-flex justify-content-between align-items-center">
             {/* Left side - Stats and Filters */}
             <div className="d-flex align-items-center gap-2">
@@ -874,7 +874,7 @@ const DashboardPage = () => {
           </div>
         </CardHeader>
 
-        <CardBody>
+        <CardBody style={{ background: 'transparent' }}>
           {/* Number Columns - First Row(s) */}
           {filteredStats?.number_columns && filteredStats.number_columns.length > 0 && (
             <Row>

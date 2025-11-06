@@ -769,8 +769,8 @@ const OperatorsTable = () => {
         </svg>
       </button>
 
-      <Card style={{ marginTop: '140px' }}>
-        <CardHeader>
+      <Card style={{ marginTop: '140px', background: 'transparent', border: 'none', boxShadow: 'none' }}>
+        <CardHeader style={{ background: 'transparent', border: 'none' }}>
           <div className="d-flex justify-content-between align-items-center">
             {/* Stats and Columns Filter - Left side */}
             <div className="d-flex align-items-center gap-2">
@@ -843,7 +843,7 @@ const OperatorsTable = () => {
             </div>
           </div>
         </CardHeader>
-        <CardBody ref={cardBodyRef}>
+        <CardBody ref={cardBodyRef} style={{ background: 'transparent' }}>
           {console.log('🎨 Operators render check:', { operatorsDataLength: operatorsData.length, gridDataLength: gridData.length, gridColumnsLength: gridColumns.length })}
           {operatorsData.length > 0 ? (
             <Grid
