@@ -133,7 +133,7 @@ const DashboardColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFil
           }}
         >
           {isSelected && (
-            <IconifyIcon icon="mdi:check" width={22} height={22} style={{ color: 'white' }} />
+            <IconifyIcon icon="mdi:check" width={22} height={22} style={{ color: '#000', fontWeight: 'bold' }} />
           )}
         </div>
 
