@@ -133,8 +133,7 @@ th {
         }
 
         &:hover {
-            background-color: $card-bg;
-            color: #10b981 !important;
+            color: #BEFF1D !important;
         }
 
         &:focus {
@@ -145,14 +144,14 @@ th {
         &:first-child {
             &:hover {
                 background-color: transparent;
-                color: #10b981 !important;
+                color: #BEFF1D !important;
             }
         }
 
         &.gridjs-currentPage {
-            background-color: #10b981 !important;
-            color: white !important;
-            border-color: #10b981 !important;
+            background-color: #BEFF1D !important;
+            color: #000 !important;
+            border-color: #BEFF1D !important;
             font-weight: var(--font-weight-medium);
         }
 

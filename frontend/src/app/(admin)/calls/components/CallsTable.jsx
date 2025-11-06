@@ -2013,7 +2013,7 @@ const CallsTable = () => {
         </svg>
       </button>
 
-      <Card style={{ marginTop: '20px', background: 'transparent', border: 'none', boxShadow: 'none' }}>
+      <Card style={{ marginTop: '60px', background: 'transparent', border: 'none', boxShadow: 'none' }}>
         <CardHeader style={{ background: 'transparent', border: 'none' }}>
           <p className="text-muted mb-0">
             {t('calls.allCalls')}: {t('calls.total')}: {totalCalls} {t('calls.calls')} / {operators.length} {t('dashboard.activeSpeakers')}
@@ -2510,9 +2510,9 @@ const CallsTable = () => {
                     style={{
                       display: 'flex',
                       gap: '12px',
-                      marginBottom: '16px',
+                      marginBottom: '8px',
                       cursor: message.timestamp && wavesurfer ? 'pointer' : 'default',
-                      padding: '8px',
+                      padding: '6px',
                       borderRadius: '6px',
                       transition: 'all 0.3s',
                       background: background,

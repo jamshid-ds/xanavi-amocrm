@@ -207,9 +207,9 @@ body {
         }
 
         &.active {
-          background: linear-gradient(90deg, rgba(16, 185, 129, 0.25) 0%, rgba(16, 185, 129, 0.15) 100%) !important;
-          color: #10b981 !important;
-          box-shadow: 0 0 20px rgba(16, 185, 129, 0.15) !important;
+          background: linear-gradient(90deg, rgba(190, 255, 29, 0.25) 0%, rgba(190, 255, 29, 0.15) 100%) !important;
+          color: #BEFF1D !important;
+          box-shadow: 0 0 20px rgba(190, 255, 29, 0.15) !important;
         }
       }
     }
@@ -246,8 +246,8 @@ body {
   &:hover,
   &:focus,
   &.active {
-    color: #10b981 !important;
-    background-color: rgba(16, 185, 129, 0.2) !important;
+    color: #BEFF1D !important;
+    background-color: rgba(190, 255, 29, 0.2) !important;
   }
 }
 
