@@ -2578,7 +2578,7 @@ const CallsTable = () => {
                     <div style={{
                       fontSize: 'var(--font-size-base)',
                       fontWeight: 'var(--font-weight-medium)',
-                      color: message.speaker === 'operator' ? '#10b981' : '#3b82f6',
+                      color: message.speaker === 'operator' ? '#BEFF1D' : '#3b82f6',
                       marginBottom: '4px'
                     }}>
                       {message.speaker === 'operator' ? t('calls.operator') : t('calls.caller')}

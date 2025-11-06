@@ -338,7 +338,7 @@
   width: 18px;
   height: 18px;
   cursor: pointer;
-  accent-color: #10b981;
+  accent-color: #BEFF1D;
 }
 
 .column-checkbox-item label {
@@ -373,12 +373,12 @@
 }
 
 .columns-actions .apply-btn {
-  background: #10b981;
+  background: #BEFF1D;
   color: white;
 }
 
 .columns-actions .apply-btn:hover {
-  background: #059669;
+  background: #A3DD19;
 }
 
 .columns-actions .cancel-btn {
@@ -438,7 +438,7 @@
   width: 18px;
   height: 18px;
   cursor: pointer;
-  accent-color: #10b981;
+  accent-color: #BEFF1D;
   flex-shrink: 0;
 }
 
