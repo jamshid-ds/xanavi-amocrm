@@ -1065,6 +1065,8 @@ async def get_operators(current_user: dict = Depends(get_current_user)):
 async def get_operators_analytics(
     start_date: Optional[int] = None,
     end_date: Optional[int] = None,
+    sort_by: Optional[str] = None,
+    sort_order: Optional[str] = "desc",
     current_user: dict = Depends(get_current_user)
 ):
     """
@@ -1074,12 +1076,16 @@ async def get_operators_analytics(
     - boolean → count(True)/total*100
     - text → top 3 most common values
     - list → flatten, count, top 3
+
+    Sorting:
+    - sort_by: Column name to sort by (operator_name, total_calls, or any metric column_name)
+    - sort_order: 'asc' or 'desc' (default: 'desc')
     """
     import json
     from collections import Counter
 
     # Log received parameters for debugging
-    print(f"📊 Operators analytics - start_date: {start_date}, end_date: {end_date}")
+    print(f"📊 Operators analytics - start_date: {start_date}, end_date: {end_date}, sort_by: {sort_by}, sort_order: {sort_order}")
 
     user_id = current_user['id']
 
@@ -1253,8 +1259,50 @@ async def get_operators_analytics(
                 metrics=metrics
             ))
 
-        # Sort operators by total_calls (filtered) in descending order
-        result_operators.sort(key=lambda op: op.total_calls, reverse=True)
+        # Sort operators based on sort_by and sort_order parameters
+        if sort_by:
+            reverse = (sort_order == 'desc')
+
+            if sort_by == 'operator_name':
+                # Sort by operator name (string)
+                result_operators.sort(key=lambda op: op.operator_name.lower(), reverse=reverse)
+                print(f"🔄 Sorted by operator_name ({sort_order})")
+            elif sort_by == 'total_calls':
+                # Sort by total calls (number)
+                result_operators.sort(key=lambda op: op.total_calls, reverse=reverse)
+                print(f"🔄 Sorted by total_calls ({sort_order})")
+            else:
+                # Sort by metric column
+                def get_metric_sort_value(op):
+                    # Find metric with matching column_name
+                    for metric in op.metrics:
+                        if metric.column_name == sort_by:
+                            value = metric.value
+
+                            # Handle different value types
+                            if value == "—" or value is None:
+                                # Put empty values at the end
+                                return float('-inf') if reverse else float('inf')
+
+                            # Try to convert to number for numeric sorting
+                            try:
+                                # Remove % sign if present
+                                if isinstance(value, str) and value.endswith('%'):
+                                    return float(value.rstrip('%'))
+                                return float(value)
+                            except (ValueError, TypeError):
+                                # For text values, return as string for alphabetical sorting
+                                return str(value).lower()
+
+                    # If metric not found, put at end
+                    return float('-inf') if reverse else float('inf')
+
+                result_operators.sort(key=get_metric_sort_value, reverse=reverse)
+                print(f"🔄 Sorted by metric column '{sort_by}' ({sort_order})")
+        else:
+            # Default: Sort by total_calls descending
+            result_operators.sort(key=lambda op: op.total_calls, reverse=True)
+            print(f"🔄 Default sort by total_calls (desc)")
 
     return OperatorsAnalyticsResponse(operators=result_operators)
 
