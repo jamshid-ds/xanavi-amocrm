@@ -30,18 +30,23 @@ const paginationStyles = `
     border-color: rgba(190, 255, 29, 0.3) !important;
   }
 
-  /* Make transcription column (last column) sticky on the right */
-  .gridjs-table td:last-child,
-  .gridjs-table th:last-child {
+  /* Make transcription column (last column) sticky on the right - ONLY position, everything else same as other cells */
+  .gridjs-table td:last-child {
     position: sticky !important;
     right: 0 !important;
-    background: #0a0e14 !important;
     z-index: 10 !important;
-    box-shadow: -2px 0 8px rgba(0, 0, 0, 0.3);
   }
 
   .gridjs-table th:last-child {
-    z-index: 11 !important;
+    position: sticky !important;
+    right: 0 !important;
+    z-index: 21 !important;
+  }
+
+  /* Remove extra bottom gap from transcription header */
+  .gridjs-table thead tr th:last-child {
+    border-bottom: 0 !important;
+    padding-bottom: 12px !important;
   }
 
   /* Grid.js container needs max-height and scroll for sticky to work */
@@ -56,19 +61,94 @@ const paginationStyles = `
     overflow: visible !important;
   }
 
-  /* Make table header sticky on top */
+  /* Remove all table borders */
+  .gridjs-table {
+    border: none !important;
+    border-collapse: collapse !important;
+    border-spacing: 0 !important;
+  }
+
+  .gridjs-table thead {
+    border: none !important;
+  }
+
+  .gridjs-table thead tr {
+    border: none !important;
+  }
+
+  .gridjs-table th {
+    border: none !important;
+    border-left: none !important;
+    border-right: none !important;
+  }
+
+  /* Table body cells with borders and lighter design */
+  .gridjs-table td {
+    background: rgba(26, 31, 44, 0.6) !important;
+    border: 1px solid rgba(255, 255, 255, 0.05) !important;
+  }
+
+  /* Header row - glassmorphic style with sticky, NO gaps between cells */
   .gridjs-table thead th {
     position: sticky !important;
     top: 0 !important;
-    background: #0a0e14 !important;
     z-index: 20 !important;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    background: linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%) !important;
+    backdrop-filter: blur(2.5px) !important;
+    padding: 12px !important;
+    border: 0 !important;
+    border-width: 0 !important;
+    border-style: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+    margin: 0 !important;
   }
 
-  /* Last header cell (transcription) needs higher z-index for corner overlap */
-  .gridjs-table thead th:last-child {
-    z-index: 21 !important;
+  /* Single unified box-shadow for entire header row */
+  .gridjs-table thead tr {
+    box-shadow: -1px 1px 2px 0 #000 inset, 0 0 25px 0 rgba(0, 0, 0, 0.25) !important;
   }
+
+  /* Gap below header */
+  .gridjs-table thead tr th {
+    border-bottom: 16px solid transparent !important;
+  }
+
+  /* First header cell - rounded left corners */
+  .gridjs-table thead th:first-child {
+    border-top-left-radius: 32.5px !important;
+    border-bottom-left-radius: 32.5px !important;
+  }
+
+  /* Last header cell - rounded right corners */
+  .gridjs-table thead th:last-child {
+    border-top-right-radius: 32.5px !important;
+    border-bottom-right-radius: 32.5px !important;
+  }
+
+  /* Table body rows */
+  .gridjs-table tbody tr {
+    background: transparent !important;
+  }
+
+  /* First row - top corners rounded */
+  .gridjs-table tbody tr:first-child td:first-child {
+    border-top-left-radius: 32.5px !important;
+  }
+
+  .gridjs-table tbody tr:first-child td:last-child {
+    border-top-right-radius: 32.5px !important;
+  }
+
+  /* Last row - bottom corners rounded */
+  .gridjs-table tbody tr:last-child td:first-child {
+    border-bottom-left-radius: 32.5px !important;
+  }
+
+  .gridjs-table tbody tr:last-child td:last-child {
+    border-bottom-right-radius: 32.5px !important;
+  }
+
 `;
 
 // Source type icon SVG strings
@@ -1809,13 +1889,46 @@ const CallsTable = () => {
         const currentSortOrder = searchParams.get('sort_order') || 'desc';
         const columnName = getColumnName(index);
 
-        // Add sort indicator
+        // Remove old sort SVG if exists
+        const oldSvg = th.querySelector('.sort-icon');
+        if (oldSvg) oldSvg.remove();
+
+        // Create sort icon SVG
+        const sortSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        sortSvg.setAttribute('class', 'sort-icon');
+        sortSvg.setAttribute('width', '9');
+        sortSvg.setAttribute('height', '15');
+        sortSvg.setAttribute('viewBox', '0 0 9 15');
+        sortSvg.setAttribute('fill', 'none');
+        sortSvg.style.marginLeft = '0px';
+        sortSvg.style.display = 'inline-block';
+        sortSvg.style.verticalAlign = 'middle';
+        sortSvg.style.flexShrink = '0';
+
+        // Create paths for up and down arrows
+        const pathDown = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        pathDown.setAttribute('d', 'M0.756964 8.70573H8.24304C8.91615 8.70573 9.25271 9.68161 8.77776 10.2506L5.03472 14.7344C4.73905 15.0885 4.26095 15.0885 3.96843 14.7344L0.222245 10.2506C-0.252712 9.68161 0.0838466 8.70573 0.756964 8.70573Z');
+
+        const pathUp = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        pathUp.setAttribute('d', 'M8.77776 4.74943L5.03472 0.265637C4.73905 -0.0885456 4.26095 -0.0885456 3.96843 0.265637L0.222245 4.74943C-0.252712 5.31839 0.0838466 6.29427 0.756964 6.29427H8.24304C8.91615 6.29427 9.25271 5.31839 8.77776 4.74943Z');
+
+        // Set colors based on sort state
         if (currentSortBy === columnName) {
-          const indicator = currentSortOrder === 'asc' ? ' ↑' : ' ↓';
-          if (!th.textContent.includes('↑') && !th.textContent.includes('↓')) {
-            th.textContent = th.textContent + indicator;
+          if (currentSortOrder === 'asc') {
+            pathUp.setAttribute('fill', '#BEFF1D');
+            pathDown.setAttribute('fill', 'rgba(255, 255, 255, 0.3)');
+          } else {
+            pathUp.setAttribute('fill', 'rgba(255, 255, 255, 0.3)');
+            pathDown.setAttribute('fill', '#BEFF1D');
           }
+        } else {
+          pathUp.setAttribute('fill', 'rgba(255, 255, 255, 0.3)');
+          pathDown.setAttribute('fill', 'rgba(255, 255, 255, 0.3)');
         }
+
+        sortSvg.appendChild(pathUp);
+        sortSvg.appendChild(pathDown);
+        th.appendChild(sortSvg);
 
         // Remove old click handler if exists
         const oldHandler = th._sortClickHandler;
@@ -1960,7 +2073,7 @@ const CallsTable = () => {
         onClick={() => fetchCalls()}
         title={t('common.refresh') || 'Refresh'}
         style={{
-          position: 'fixed',
+          position: 'absolute',
           top: '103px',
           left: '205px',
           zIndex: 1040,
@@ -1990,7 +2103,7 @@ const CallsTable = () => {
         onClick={toggleColumnsDropdown}
         title={t('common.filter') || 'Filter'}
         style={{
-          position: 'fixed',
+          position: 'absolute',
           top: '103px',
           left: '285px',
           zIndex: 1040,
@@ -2032,7 +2145,7 @@ const CallsTable = () => {
           onClick={handleResetFilters}
           title={t('filters.clearFilters') || 'Clear filters'}
           style={{
-            position: 'fixed',
+            position: 'absolute',
             top: '103px',
             right: '200px',
             zIndex: 1040,
@@ -2063,7 +2176,7 @@ const CallsTable = () => {
         onClick={handleExport}
         title={t('common.export')}
         style={{
-          position: 'fixed',
+          position: 'absolute',
           top: '103px',
           right: '120px',
           zIndex: 1040,
@@ -2088,13 +2201,13 @@ const CallsTable = () => {
         </svg>
       </button>
 
-      <Card style={{ marginTop: '60px', background: 'transparent', border: 'none', boxShadow: 'none' }}>
-        <CardHeader style={{ background: 'transparent', border: 'none' }}>
+      <Card style={{ marginTop: '60px', marginBottom: '0', background: 'transparent', border: 'none', boxShadow: 'none' }}>
+        <CardHeader style={{ background: 'transparent', border: 'none', padding: '0', marginBottom: '0' }}>
           <p className="text-muted mb-0">
             {t('calls.allCalls')}: {t('calls.total')}: {totalCalls} {t('calls.calls')} / {operators.length} {t('dashboard.activeSpeakers')}
           </p>
         </CardHeader>
-        <CardBody ref={cardBodyRef} style={{ background: 'transparent' }}>
+        <CardBody ref={cardBodyRef} style={{ background: 'transparent', padding: '0', marginBottom: '0' }}>
         {console.log('🎨 Render check:', { columnsLength: columns.length, callsLength: calls.length, loadingCalls })}
 
         {loadingCalls ? (
@@ -2105,7 +2218,7 @@ const CallsTable = () => {
           </div>
         ) : calls.length > 0 ? (
           <>
-            <div style={{ maxHeight: '600px', overflow: 'auto' }}>
+            <div style={{ marginBottom: '0', paddingBottom: '0' }}>
               <Grid
                 key={`${i18n.language}-${columns.length}`}
                 ref={gridRef}
@@ -2116,13 +2229,13 @@ const CallsTable = () => {
                 sort={false}
                 fixedHeader={false}
                 className={{
-                  table: 'table table-bordered table-hover'
+                  table: 'table table-hover'
                 }}
               />
             </div>
 
             {/* Custom Pagination */}
-            <div className="d-flex justify-content-between align-items-center mt-3 custom-pagination">
+            <div className="d-flex justify-content-between align-items-center mt-3 custom-pagination" style={{ marginBottom: '0', paddingBottom: '0' }}>
               <div>
                 {t('common.showing')} {((currentPage - 1) * 50) + 1} {t('common.to')} {Math.min(currentPage * 50, totalCalls)} {t('common.of')} {totalCalls} {t('common.results')}
               </div>
