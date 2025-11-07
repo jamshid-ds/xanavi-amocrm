@@ -81,6 +81,16 @@ export const analyzeColumn = async (id, data) => {
   return response.data;
 };
 
+export const enableAmoCRMSync = async (id) => {
+  const response = await httpClient.post(`/columns/${id}/enable-amocrm-sync`);
+  return response.data;
+};
+
+export const disableAmoCRMSync = async (id) => {
+  const response = await httpClient.delete(`/columns/${id}/disable-amocrm-sync`);
+  return response.data;
+};
+
 export const getAnalysisProgress = async (taskId) => {
   const response = await httpClient.get(`/tasks/${taskId}`);
   return response.data;

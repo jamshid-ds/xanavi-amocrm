@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
-import { Card, CardBody, CardHeader, CardTitle, Button, Badge, Dropdown, OverlayTrigger, Tooltip } from 'react-bootstrap';
-import { getColumns, deleteColumn } from '@/services/api';
+import { Card, CardBody, CardHeader, CardTitle, Button, Badge, Dropdown, OverlayTrigger, Tooltip, Spinner, Form } from 'react-bootstrap';
+import { getColumns, deleteColumn, enableAmoCRMSync, disableAmoCRMSync } from '@/services/api';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import { useTranslation } from 'react-i18next';
 import deleteIcon from '@/assets/images/delete.png';
@@ -10,6 +10,7 @@ const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreat
   const { t, i18n } = useTranslation();
   const [columns, setColumns] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [syncingColumnIds, setSyncingColumnIds] = useState(new Set());
 
   const fetchColumns = async () => {
     try {
@@ -39,6 +40,36 @@ const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreat
     } catch (error) {
       console.error('Error deleting column:', error);
       alert('Failed to delete column');
+    }
+  };
+
+  const handleSyncToggle = async (column) => {
+    const isCurrentlyEnabled = column.amocrm_field_id !== null;
+
+    // Add to syncing set
+    setSyncingColumnIds(prev => new Set(prev).add(column.id));
+
+    try {
+      if (isCurrentlyEnabled) {
+        // Disable sync - delete from AmoCRM
+        await disableAmoCRMSync(column.id);
+      } else {
+        // Enable sync - create in AmoCRM
+        await enableAmoCRMSync(column.id);
+      }
+
+      // Refresh columns to get updated amocrm_field_id
+      await fetchColumns();
+    } catch (error) {
+      console.error('Error toggling AmoCRM sync:', error);
+      alert(error.response?.data?.detail || 'Failed to toggle AmoCRM sync');
+    } finally {
+      // Remove from syncing set
+      setSyncingColumnIds(prev => {
+        const newSet = new Set(prev);
+        newSet.delete(column.id);
+        return newSet;
+      });
     }
   };
 
@@ -105,6 +136,7 @@ const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreat
                   <th>{t('columns.analyzedCalls')}</th>
                   <th>{t('columns.createdAt')}</th>
                   <th>{t('columns.status')}</th>
+                  <th style={{ width: '100px' }}>AmoCRM Sync</th>
                   <th>{t('columns.actions')}</th>
                 </tr>
               </thead>
@@ -164,6 +196,33 @@ const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreat
                       </Badge>
                       {column.is_system && (
                         <Badge bg="info" className="ms-1">System</Badge>
+                      )}
+                    </td>
+                    <td>
+                      {!column.is_system && (
+                        <div className="d-flex align-items-center gap-2">
+                          {syncingColumnIds.has(column.id) ? (
+                            <Spinner animation="border" size="sm" />
+                          ) : (
+                            <Form.Check
+                              type="switch"
+                              id={`amocrm-sync-${column.id}`}
+                              checked={column.amocrm_field_id !== null}
+                              onChange={() => handleSyncToggle(column)}
+                              label=""
+                            />
+                          )}
+                          {column.amocrm_field_id && (
+                            <OverlayTrigger
+                              placement="top"
+                              overlay={<Tooltip>Field ID: {column.amocrm_field_id}</Tooltip>}
+                            >
+                              <Badge bg="success" style={{ cursor: 'help' }}>
+                                <IconifyIcon icon="solar:check-circle-bold" width={12} />
+                              </Badge>
+                            </OverlayTrigger>
+                          )}
+                        </div>
                       )}
                     </td>
                     <td>

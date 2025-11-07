@@ -2103,21 +2103,10 @@ UZ: Qoniqish darajasi"""
 
         print(f"✨ Generated summary: '{summary}'")
 
-        # Create field in AmoCRM
-        user_id = current_user['id']
-        amocrm_sync = get_amocrm_sync(user_id=user_id)
-        amocrm_field_id = amocrm_sync.create_custom_field(
-            column_name=column_name,
-            title=column.title,
-            data_type=column.data_type.value,
-            list_options=column.list_options
-        )
-
-        if not amocrm_field_id:
-            raise HTTPException(
-                status_code=500,
-                detail="Failed to create field in AmoCRM"
-            )
+        # NOTE: AmoCRM field NOT created automatically
+        # User must enable sync via checkbox in UI
+        # This makes sync optional and controlled by user
+        amocrm_field_id = None
 
         # Parse multilingual summaries
         summary_en = column.title[:40]  # Default fallback
@@ -2299,6 +2288,166 @@ async def delete_column(
         conn.commit()
 
         print(f"✅ Deleted column '{title}' (local_id={column_id}, amocrm_id={amocrm_field_id})")
+
+
+@app.post("/api/columns/{column_id}/enable-amocrm-sync")
+async def enable_amocrm_sync(
+    column_id: int,
+    current_user: dict = Depends(get_current_user)
+):
+    """
+    Enable AmoCRM sync for a column
+    Creates field in AmoCRM and saves field_id to database
+    """
+    from backend.amocrm_sync import get_amocrm_sync
+    import json
+
+    user_id = current_user['id']
+
+    with get_db() as conn:
+        cursor = conn.cursor()
+
+        # Get column and verify ownership
+        cursor.execute("""
+            SELECT id, column_name, title, data_type, list_options, amocrm_field_id
+            FROM dynamic_columns
+            WHERE id = ? AND user_id = ?
+        """, (column_id, user_id))
+
+        result = cursor.fetchone()
+        if not result:
+            raise HTTPException(status_code=404, detail="Column not found")
+
+        col_dict = dict(result)
+
+        # Check if already enabled and field exists in AmoCRM
+        if col_dict['amocrm_field_id']:
+            # Verify field still exists in AmoCRM
+            amocrm_sync = get_amocrm_sync(user_id=user_id)
+            existing_fields = amocrm_sync.get_custom_fields()
+            field_exists = any(f['id'] == col_dict['amocrm_field_id'] for f in existing_fields)
+
+            if field_exists:
+                return {
+                    "success": True,
+                    "message": "AmoCRM sync already enabled",
+                    "amocrm_field_id": col_dict['amocrm_field_id']
+                }
+            else:
+                # Field was deleted from AmoCRM, reset to NULL and create new one
+                print(f"⚠️  Field ID {col_dict['amocrm_field_id']} not found in AmoCRM, creating new field...")
+                cursor.execute("""
+                    UPDATE dynamic_columns
+                    SET amocrm_field_id = NULL
+                    WHERE id = ?
+                """, (column_id,))
+                conn.commit()
+
+        # Parse list_options
+        list_options = None
+        if col_dict.get('list_options'):
+            try:
+                list_options = json.loads(col_dict['list_options'])
+            except:
+                pass
+
+        # Create field in AmoCRM
+        try:
+            amocrm_sync = get_amocrm_sync(user_id=user_id)
+            amocrm_field_id = amocrm_sync.create_custom_field(
+                column_name=col_dict['column_name'],
+                title=col_dict['title'],
+                data_type=col_dict['data_type'],
+                list_options=list_options
+            )
+
+            if not amocrm_field_id:
+                raise HTTPException(
+                    status_code=500,
+                    detail="Failed to create field in AmoCRM"
+                )
+
+            # Save amocrm_field_id to database
+            cursor.execute("""
+                UPDATE dynamic_columns
+                SET amocrm_field_id = ?
+                WHERE id = ?
+            """, (amocrm_field_id, column_id))
+
+            conn.commit()
+
+            print(f"✅ Enabled AmoCRM sync for column '{col_dict['title']}' (field_id={amocrm_field_id})")
+
+            return {
+                "success": True,
+                "message": "AmoCRM sync enabled successfully",
+                "amocrm_field_id": amocrm_field_id
+            }
+
+        except Exception as e:
+            print(f"❌ Failed to enable AmoCRM sync: {e}")
+            raise HTTPException(
+                status_code=500,
+                detail=f"Failed to enable AmoCRM sync: {str(e)}"
+            )
+
+
+@app.delete("/api/columns/{column_id}/disable-amocrm-sync", status_code=204)
+async def disable_amocrm_sync(
+    column_id: int,
+    current_user: dict = Depends(get_current_user)
+):
+    """
+    Disable AmoCRM sync for a column
+    Deletes field from AmoCRM and sets field_id to NULL in database
+    """
+    from backend.amocrm_sync import get_amocrm_sync
+
+    user_id = current_user['id']
+
+    with get_db() as conn:
+        cursor = conn.cursor()
+
+        # Get column and verify ownership
+        cursor.execute("""
+            SELECT id, title, amocrm_field_id
+            FROM dynamic_columns
+            WHERE id = ? AND user_id = ?
+        """, (column_id, user_id))
+
+        result = cursor.fetchone()
+        if not result:
+            raise HTTPException(status_code=404, detail="Column not found")
+
+        col_dict = dict(result)
+        amocrm_field_id = col_dict['amocrm_field_id']
+
+        # Check if already disabled
+        if not amocrm_field_id:
+            return  # Already disabled, nothing to do
+
+        # Delete field from AmoCRM
+        try:
+            amocrm_sync = get_amocrm_sync(user_id=user_id)
+            amocrm_sync.delete_custom_field(amocrm_field_id)
+
+            # Set amocrm_field_id to NULL
+            cursor.execute("""
+                UPDATE dynamic_columns
+                SET amocrm_field_id = NULL
+                WHERE id = ?
+            """, (column_id,))
+
+            conn.commit()
+
+            print(f"✅ Disabled AmoCRM sync for column '{col_dict['title']}' (field_id={amocrm_field_id})")
+
+        except Exception as e:
+            print(f"❌ Failed to disable AmoCRM sync: {e}")
+            raise HTTPException(
+                status_code=500,
+                detail=f"Failed to disable AmoCRM sync: {str(e)}"
+            )
 
 
 @app.post("/api/columns/{column_id}/regenerate-icon")
@@ -3323,8 +3472,9 @@ async def startup_event():
     init_database()
     # migrate_old_data()  # Disabled: using new main.db
 
-    # Auto-sync columns to AmoCRM
-    sync_columns_to_amocrm()
+    # Auto-sync columns to AmoCRM - DISABLED
+    # AmoCRM sync is now OPTIONAL and controlled by user via UI checkbox
+    # sync_columns_to_amocrm()
 
     print("✅ Backend ready!")
     print("=" * 60)
