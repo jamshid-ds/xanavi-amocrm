@@ -1179,6 +1179,11 @@ async def get_operators_analytics(
                 summary_uz = column[6] if len(column) > 6 else None
                 is_system = column[7] if len(column) > 7 else False
 
+                # Skip response_time - already added manually above
+                if column_name == 'response_time':
+                    print(f"  ⏭️  Skipping duplicate response_time column from dynamic_columns")
+                    continue
+
                 # Get values from dynamic_column_values table
                 cursor.execute(f"""
                     SELECT dcv.value
