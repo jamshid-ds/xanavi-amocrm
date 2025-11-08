@@ -1116,6 +1116,12 @@ async def get_operators_analytics(
         """, (user_id,))
         active_columns = cursor.fetchall()
 
+        # Debug: Print all active columns
+        print(f"📋 Active columns from database:")
+        for col in active_columns:
+            print(f"  - {col[1]} (id={col[0]}, title={col[2]})")
+        print(f"  Total: {len(active_columns)} columns")
+
         result_operators = []
 
         for op_row in operators_data:
@@ -2720,6 +2726,7 @@ async def test_column(
             call_id=call_dict['id'],
             phone_number=call_dict.get('phone_number'),
             transcription_preview=preview,
+            transcription=transcription,  # Full transcription for chat display
             extracted_value=result.get('value'),
             confidence=result.get('confidence', 0.0)
         )

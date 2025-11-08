@@ -1150,8 +1150,8 @@ const DashboardPage = () => {
         title={t("common.refresh") || "Refresh"}
         style={{
           position: "fixed",
-          top: "103px",
-          left: "205px",
+          top: "85px",
+          left: "170px",
           zIndex: 1040,
           width: "65px",
           height: "65px",
@@ -1195,8 +1195,8 @@ const DashboardPage = () => {
         title={t("common.filter") || "Filter"}
         style={{
           position: "fixed",
-          top: "103px",
-          left: "285px",
+          top: "85px",
+          left: "250px",
           zIndex: 1040,
           height: "65px",
           minWidth: "160px",
@@ -1263,7 +1263,7 @@ const DashboardPage = () => {
           title={t("filters.clearFilters") || "Clear filters"}
           style={{
             position: "fixed",
-            top: "103px",
+            top: "85px",
             right: "200px",
             zIndex: 1040,
             width: "65px",
@@ -1305,7 +1305,7 @@ const DashboardPage = () => {
         title={t("common.export") || "Export"}
         style={{
           position: "fixed",
-          top: "103px",
+          top: "85px",
           right: "120px",
           zIndex: 1040,
           width: "65px",
@@ -1351,7 +1351,7 @@ const DashboardPage = () => {
           boxShadow: "none",
         }}
       >
-        <CardHeader style={{ background: "transparent", border: "none" }}>
+        <CardHeader style={{ background: "transparent", border: "none", marginTop: "80px" }}>
           <p className="text-muted mb-0">
             {t("dashboard.dashboardTotal")}:{" "}
             {formatNumberAbbreviated(stats?.total_calls || 0)}{" "}

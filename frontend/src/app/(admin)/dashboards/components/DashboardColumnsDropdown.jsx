@@ -122,7 +122,7 @@ const DashboardColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFil
           style={{
             width: '36px',
             height: '36px',
-            borderRadius: '8px',
+            borderRadius: '50%',
             border: isSelected ? 'none' : '2px solid rgba(255,255,255,0.2)',
             background: isSelected ? '#BEFF1D' : 'transparent',
             display: 'flex',
@@ -185,17 +185,29 @@ const DashboardColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFil
     >
       {/* Header */}
       <div className="columns-header">
-        <span style={{ fontSize: 'var(--font-size-base)', fontWeight: '500', color: 'rgba(255,255,255,0.6)' }}>
-          {t('filters.columns')} ({selectedCount} / {columns.length})
-        </span>
-        <div style={{ display: 'flex', gap: '8px' }}>
-          <span className="columns-clear-btn" onClick={selectAll}>
-            {t('filters.selectAll')}
-          </span>
-          <span className="columns-clear-btn" onClick={clearAll}>
-            {t('filters.clearAll')}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <IconifyIcon icon="mdi:menu" width={20} height={20} style={{ color: 'rgba(255,255,255,0.6)' }} />
+          <span style={{ fontSize: 'var(--font-size-md)', fontWeight: '500', color: 'var(--bs-body-color)' }}>
+            {t('filters.filter') || 'Фильтр'}
           </span>
         </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+          <IconifyIcon icon="mdi:delete-outline" width={16} height={16} style={{ color: '#ef4444' }} />
+          <span className="columns-clear-btn" onClick={clearAll}>
+            {t('filters.clear') || 'Очистить'}
+          </span>
+        </div>
+      </div>
+
+      {/* Select All Option */}
+      <div style={{ padding: '8px 16px', borderBottom: '1px solid rgba(255, 255, 255, 0.05)', display: 'flex', justifyContent: 'flex-end' }}>
+        <span
+          className="columns-clear-btn"
+          onClick={selectAll}
+          style={{ color: 'rgba(255,255,255,0.7)', fontSize: 'var(--font-size-sm)', cursor: 'pointer' }}
+        >
+          {t('filters.selectAll') || 'Выбрать все'}
+        </span>
       </div>
 
       {/* Columns List */}

@@ -273,6 +273,13 @@ body {
 
 // Header Glassmorphism Styles
 .app-topbar {
+  // Make topbar fixed
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  z-index: 1050 !important;
+
   // Make topbar background transparent
   background-color: transparent !important;
   border: none !important;
