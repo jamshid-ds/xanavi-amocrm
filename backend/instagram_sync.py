@@ -8,10 +8,12 @@ Multi-user support
 import os
 import time
 import json
+import asyncio
 import requests
 from datetime import datetime, timedelta
 from typing import List, Dict, Optional
-import google.generativeai as genai
+import google.genai as genai
+from google.genai import types as genai_types
 from dotenv import load_dotenv
 
 from backend.database import get_db
@@ -22,10 +24,9 @@ load_dotenv()
 
 # Configure Gemini API
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-if GEMINI_API_KEY:
-    genai.configure(api_key=GEMINI_API_KEY)
-else:
+if not GEMINI_API_KEY:
     print("⚠️  WARNING: GEMINI_API_KEY not configured - AI features will not work!")
+# Note: New google.genai SDK uses Client(api_key=...) instead of configure()
 
 RATE_LIMIT_DELAY = 1.3  # 50 req/min = 1.2s, safety margin
 
@@ -88,10 +89,20 @@ class InstagramSyncService:
         all_chats = []
         seen_ids = set()
         page = 1
+        pages_without_results = 0  # Stop if 5 consecutive pages have 0 Instagram chats
 
         while True:
-            response = requests.get(url, headers=self.headers, params=params)
-            self._rate_limit()
+            try:
+                print(f"   📡 Fetching page {page}... (limit=100)")
+                response = requests.get(url, headers=self.headers, params=params, timeout=30)
+                print(f"      ✅ Got response (status={response.status_code})")
+                self._rate_limit()
+            except requests.exceptions.Timeout as e:
+                print(f"❌ Request timeout on page {page}: {e}")
+                break
+            except Exception as e:
+                print(f"❌ Request error on page {page}: {e}")
+                break
 
             if response.status_code != 200:
                 print(f"❌ AmoCRM API Error: {response.status_code}")
@@ -106,11 +117,13 @@ class InstagramSyncService:
                 break
 
             talks = data.get("_embedded", {}).get("talks", [])
+            print(f"      📊 Got {len(talks)} talks on page {page}")
 
             if not talks:
                 break  # No more chats
 
             # Filter Instagram DIRECT MESSAGES only (not comments!)
+            filtered_count = 0
             for talk in talks:
                 chat_source = talk.get("chat_source")
                 category = talk.get("category")
@@ -129,13 +142,29 @@ class InstagramSyncService:
                             "last_message_timestamp": last_msg.get("last_message_at"),  # For detecting new messages
                         })
                         seen_ids.add(talk_id)
+                        filtered_count += 1
+
+            print(f"      ✅ Filtered {filtered_count} Instagram DM chats (total so far: {len(all_chats)})")
+
+            # Track consecutive pages without Instagram chats
+            if filtered_count == 0:
+                pages_without_results += 1
+            else:
+                pages_without_results = 0  # Reset counter if we found chats
+
+            # Stop if 5 consecutive pages with no Instagram DM chats
+            if pages_without_results >= 5:
+                print(f"      🛑 Stopping: {pages_without_results} consecutive pages with no Instagram chats")
+                break
 
             # Check for next page
             if len(talks) < 100:
+                print(f"      🏁 Last page reached (got {len(talks)} < 100 talks)")
                 break  # Last page
 
             page += 1
             params["page"] = page
+            print(f"      ➡️  Moving to page {page}...")
 
         print(f"✅ Found {len(all_chats)} Instagram direct message chats (comments filtered out)")
         return all_chats
@@ -197,7 +226,7 @@ class InstagramSyncService:
         url = f"{self.base_url}/ajax/v3/leads/{lead_id}/events_timeline"
 
         # Get first batch (newest 100 items)
-        response = requests.get(url, headers=self.headers, params={"limit": 100})
+        response = requests.get(url, headers=self.headers, params={"limit": 100}, timeout=30)
         self._rate_limit()
 
         if response.status_code != 200:
@@ -231,7 +260,8 @@ class InstagramSyncService:
                 response = requests.get(
                     url,
                     headers=self.headers,
-                    params={"limit": 100, "before_id": before_id}
+                    params={"limit": 100, "before_id": before_id},
+                    timeout=30
                 )
                 self._rate_limit()
 
@@ -275,10 +305,14 @@ class InstagramSyncService:
 
         return timeline_data
 
-    def extract_instagram_messages(self, timeline: Dict) -> List[Dict]:
+    def extract_instagram_messages(self, timeline: Dict, min_timestamp: int = None) -> List[Dict]:
         """
         Extract Instagram DIRECT MESSAGES from timeline (not comments!)
         Returns sorted list (oldest first) with: id, type, text, author, timestamp, voice data
+
+        Args:
+            timeline: Timeline data from AmoCRM API
+            min_timestamp: Optional minimum timestamp - only extract messages after this time
         """
         items = timeline.get("_embedded", {}).get("items", [])
         messages = []
@@ -304,20 +338,44 @@ class InstagramSyncService:
                 msg_type = message_data.get("type", "text")
                 is_voice = msg_type == "voice"
 
-                # For voice messages, extract audio URL and duration
+                # Handle different message types
                 audio_url = None
                 audio_duration = 0
+                text = message_data.get("text", "")
+
                 if is_voice:
+                    # Voice message - extract audio for transcription
                     audio_url = message_data.get("media", "")
                     audio_duration = message_data.get("media_duration", 0)
+                    if not text:  # Will be replaced with transcription later
+                        text = "[Голосовое сообщение]"
+                elif msg_type in ["picture", "image"]:
+                    # Image message
+                    text = "[Изображение]" if not text else f"[Изображение] {text}"
+                elif msg_type == "video":
+                    # Video message
+                    text = "[Видео]" if not text else f"[Видео] {text}"
+                elif msg_type == "story_mention":
+                    # Story mention
+                    text = "[Упоминание в сторис]" if not text else f"[Упоминание в сторис] {text}"
+                elif not text:
+                    # Unknown media type with no text
+                    text = f"[Медиа: {msg_type}]"
+
+                # Get timestamp
+                timestamp = item.get("date_create")
+
+                # Filter by date if min_timestamp is provided
+                if min_timestamp and timestamp < min_timestamp:
+                    continue  # Skip messages older than min_timestamp
 
                 messages.append({
                     "id": item.get("id"),
                     "type": "incoming" if event_type == 89 else "outgoing",
-                    "text": message_data.get("text", ""),
+                    "text": text,
                     "author_name": author_data.get("name", ""),
                     "author_username": author_data.get("origin_profile", ""),
-                    "timestamp": item.get("date_create"),
+                    "timestamp": timestamp,
                     "bot": author_data.get("bot", False),
                     "is_voice": is_voice,
                     "audio_url": audio_url,
@@ -345,7 +403,6 @@ class InstagramSyncService:
             import base64
             import requests
             import tempfile
-            import google.generativeai as genai
 
             # Download audio file
             print(f"    📥 Downloading voice message ({duration}s)...")
@@ -372,36 +429,38 @@ class InstagramSyncService:
                 return None
 
             # Transcribe with Gemini 2.5 Pro (best quality for voice)
-            print(f"    🎤 Transcribing with Gemini 2.5 Pro...")
-            model = genai.GenerativeModel("gemini-2.5-pro")
+            print(f"    🎤 Transcribing with Gemini 2.5 Pro (with thinking_budget=400)...")
+
+            client = genai.Client(api_key=GEMINI_API_KEY)
 
             # PARALLEL: Run in thread to enable parallel processing
             response = await asyncio.to_thread(
-                model.generate_content,
-                [
+                client.models.generate_content,
+                model="gemini-2.5-pro",
+                contents=[
                     "Транскрибируй голосовое сообщение. Верни только текст без комментариев.",
-                    {
-                        "mime_type": "audio/mp4",  # m4a is mp4 container
-                        "data": base64.b64encode(audio_data).decode('utf-8')
-                    }
+                    genai_types.Part.from_bytes(
+                        data=audio_data,
+                        mime_type="audio/mp4"  # m4a is mp4 container
+                    )
                 ],
-                generation_config={
-                    "temperature": 0
-                    # "thinking_budget": 400  # TODO: Enable when library supports it (v0.8.5 doesn't support)
-                }
+                config=genai_types.GenerateContentConfig(
+                    temperature=0,
+                    thinking_config={'thinking_budget': 400}  # Deep thinking for accurate transcription!
+                )
             )
 
             transcription = response.text.strip()
 
             # Track tokens from metadata (accurate!)
             usage = response.usage_metadata
-            input_tokens = usage.prompt_token_count
-            output_tokens = usage.candidates_token_count
-            total_tokens = usage.total_token_count
+            input_tokens = usage.prompt_token_count or 0
+            output_tokens = usage.candidates_token_count or 0
+            total_tokens = usage.total_token_count or (input_tokens + output_tokens)
 
             # Calculate cost (2.5-pro pricing * 4 as per user request)
-            INPUT_PRICE = 1.25 * 4   # $1.25 * 4 = $5 per 1M
-            OUTPUT_PRICE = 5.0 * 4   # $5 * 4 = $20 per 1M
+            INPUT_PRICE = 1.25 * 4    # $1.25 * 4 = $5 per 1M
+            OUTPUT_PRICE = 10.00 * 4  # $10.00 * 4 = $40 per 1M (FIXED!)
             UZS_RATE = 12800
 
             cost_usd = ((input_tokens / 1_000_000) * INPUT_PRICE +
@@ -460,16 +519,19 @@ class InstagramSyncService:
                 else:
                     msg["text"] = "[Голосовое сообщение - не удалось распознать]"
 
-        # Build conversation transcript (now includes voice transcriptions!)
+        # Build conversation transcript - call format with timestamps
+        # Format: "Клиент (MM:SS-MM:SS): text" or "Оператор (MM:SS-MM:SS): text"
         transcript_lines = []
+        start_time = messages[0]["timestamp"] if messages else 0
+
         for msg in messages:
             role = "Клиент" if msg["type"] == "incoming" else "Оператор"
-            if msg.get("bot"):
-                role = "Бот"
-            # Add (голос) marker for voice messages
-            if msg.get("is_voice"):
-                role = f"{role} (голос)"
-            transcript_lines.append(f"{role}: {msg['text']}")
+            # Calculate relative time from conversation start (in MM:SS format)
+            relative_seconds = msg["timestamp"] - start_time
+            minutes = int(relative_seconds // 60)
+            seconds = int(relative_seconds % 60)
+            timestamp = f"({minutes:02d}:{seconds:02d}-{minutes:02d}:{seconds:02d})"
+            transcript_lines.append(f"{role} {timestamp}: {msg['text']}")
 
         transcript = "\n".join(transcript_lines)
 
@@ -538,25 +600,26 @@ class InstagramSyncService:
 {{"{ '","'.join([row[0] for row in columns_data]) }":"значение"}}"""
 
         try:
-            model = genai.GenerativeModel("gemini-2.5-flash")  # Fast & stable
+            client = genai.Client(api_key=GEMINI_API_KEY)
 
             # PARALLEL: Run in thread to enable parallel processing
             response = await asyncio.to_thread(
-                model.generate_content,
-                prompt,
-                generation_config={
-                    "temperature": 0,
-                    "response_mime_type": "application/json"  # Force JSON output
-                }
+                client.models.generate_content,
+                model="gemini-2.5-flash",  # Fast & stable
+                contents=prompt,
+                config=genai_types.GenerateContentConfig(
+                    temperature=0,
+                    response_mime_type="application/json"  # Force JSON output
+                )
             )
 
             response_text = response.text.strip()
 
             # Track tokens from metadata
             usage = response.usage_metadata
-            analysis_tokens = usage.total_token_count
-            analysis_input = usage.prompt_token_count
-            analysis_output = usage.candidates_token_count
+            analysis_input = usage.prompt_token_count or 0
+            analysis_output = usage.candidates_token_count or 0
+            analysis_tokens = usage.total_token_count or (analysis_input + analysis_output)
 
             # Calculate cost (2.5-flash pricing * 4)
             INPUT_PRICE_FLASH = 0.075 * 4  # $0.3 per 1M
@@ -687,16 +750,19 @@ class InstagramSyncService:
             cursor.execute("SELECT id, column_name FROM dynamic_columns WHERE is_active = 1 AND user_id = ?", (self.user_id,))
             column_id_map = {row[1]: row[0] for row in cursor.fetchall()}
 
-            # 1. Build transcript from messages (include voice markers)
+            # 1. Build transcript from messages (call format with timestamps)
             transcript_lines = []
+            start_time = messages[0]["timestamp"] if messages else 0
+
             for msg in messages:
                 role = "Клиент" if msg["type"] == "incoming" else "Оператор"
-                if msg.get("bot"):
-                    role = "Бот"
-                # Add (голос) marker for voice messages
-                if msg.get("is_voice"):
-                    role = f"{role} (голос)"
-                transcript_lines.append(f"{role}: {msg['text']}")
+                # Calculate relative time from conversation start (in MM:SS format)
+                relative_seconds = msg["timestamp"] - start_time
+                minutes = int(relative_seconds // 60)
+                seconds = int(relative_seconds % 60)
+                timestamp = f"({minutes:02d}:{seconds:02d}-{minutes:02d}:{seconds:02d})"
+                transcript_lines.append(f"{role} {timestamp}: {msg['text']}")
+
             transcript = "\n".join(transcript_lines)
 
             # Get Instagram username from messages
@@ -763,19 +829,24 @@ class InstagramSyncService:
                 # No token stats provided
                 token_count_str = None
 
+            # Determine call direction based on who sent the first message
+            # incoming = client started the conversation
+            # outgoing = operator/bot started the conversation
+            call_direction = 'incoming' if messages[0]["type"] == "incoming" else 'outgoing'
+
             if existing:
                 # Update existing record
                 call_id, call_created_at = existing[0], existing[1]
-                # Use message timestamp from messages, not current time
-                message_timestamp = messages[-1]["timestamp"] if messages else int(time.time())
+                # Use FIRST message timestamp (conversation start time)
+                message_timestamp = messages[0]["timestamp"] if messages else int(time.time())
                 cursor.execute("""
                     UPDATE calls
-                    SET transcription = ?, phone_number = ?, created_at = ?, call_created_at = ?, response_time = ?, token_count = ?
+                    SET transcription = ?, phone_number = ?, created_at = ?, call_created_at = ?, response_time = ?, token_count = ?, call_direction = ?
                     WHERE id = ?
-                """, (transcript, instagram_username, message_timestamp, message_timestamp, response_time, token_count_str, call_id))
+                """, (transcript, instagram_username, message_timestamp, message_timestamp, response_time, token_count_str, call_direction, call_id))
             else:
-                # Insert new record with user_id - use message timestamp, not current time
-                message_timestamp = messages[-1]["timestamp"] if messages else int(time.time())
+                # Insert new record - use FIRST message timestamp (conversation start time)
+                message_timestamp = messages[0]["timestamp"] if messages else int(time.time())
                 cursor.execute("""
                     INSERT INTO calls (
                         amocrm_lead_id,
@@ -786,8 +857,9 @@ class InstagramSyncService:
                         source_type,
                         user_id,
                         response_time,
-                        token_count
-                    ) VALUES (?, ?, ?, ?, ?, 'instagram', ?, ?, ?)
+                        token_count,
+                        call_direction
+                    ) VALUES (?, ?, ?, ?, ?, 'instagram', ?, ?, ?, ?)
                 """, (
                     str(lead_id),
                     message_timestamp,
@@ -796,7 +868,8 @@ class InstagramSyncService:
                     instagram_username,
                     self.user_id,
                     response_time,
-                    token_count_str
+                    token_count_str,
+                    call_direction
                 ))
                 call_id = cursor.lastrowid
 
@@ -831,7 +904,7 @@ class InstagramSyncService:
                 try:
                     print(f"  📊 Analyzing call quality...")
                     quality_service = get_quality_service()
-                    assessment = quality_service.analyze_call(call_id, transcript)
+                    assessment, quality_tokens = quality_service.analyze_call(call_id, transcript)
 
                     if assessment:
                         quality_service.save_assessment(call_id, assessment)
@@ -862,10 +935,13 @@ class InstagramSyncService:
         if not timeline:
             return
 
-        # Extract messages
-        messages = self.extract_instagram_messages(timeline)
+        # Calculate 7 days ago timestamp for filtering
+        one_week_ago = int((datetime.now() - timedelta(days=7)).timestamp())
+
+        # Extract messages (only from last 7 days)
+        messages = self.extract_instagram_messages(timeline, min_timestamp=one_week_ago)
         if not messages:
-            print("  ℹ️  No messages found")
+            print("  ℹ️  No messages found in last 7 days")
             return
 
         # Count voice messages

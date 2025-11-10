@@ -1526,13 +1526,23 @@ const CallsTable = () => {
                 </div>`);
               }
 
-              // For telegram/instagram, show old SVG icon with text
+              // For telegram/instagram, show SVG icon with text + direction
               const iconSvg = SOURCE_TYPE_ICONS[sourceType];
               if (iconSvg) {
                 const capitalizedCell = sourceType.charAt(0).toUpperCase() + sourceType.slice(1);
+
+                // Add direction label for instagram
+                let label = capitalizedCell;
+                if (sourceType === 'instagram' && direction) {
+                  const directionLabel = direction === 'incoming'
+                    ? t('filters.incoming')
+                    : t('filters.outgoing');
+                  label = `${capitalizedCell} - ${directionLabel}`;
+                }
+
                 return html(`<div style="display: flex; align-items: center; gap: 8px; height: 100%;">
                   ${iconSvg}
-                  <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${capitalizedCell}</span>
+                  <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${label}</span>
                 </div>`);
               }
             }

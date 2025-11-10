@@ -34,7 +34,8 @@ from backend.instagram_sync import get_instagram_sync
 from backend.dependencies import get_current_user
 from backend.auth import register_user, login_user
 
-import google.generativeai as genai
+import google.genai as genai
+from google.genai import types as genai_types
 import os
 
 # Scheduler for background tasks
@@ -899,6 +900,68 @@ def _get_dashboard_data(user_id: int, start_date: Optional[int], end_date: Optio
                 "text": []
             }
         }
+
+        # Add built-in metrics: Response Time
+        cursor.execute(f"""
+            SELECT
+                COUNT(*) as count,
+                MIN(response_time) as min_val,
+                MAX(response_time) as max_val,
+                AVG(response_time) as avg_val
+            FROM calls
+            WHERE {where_clause}
+              AND response_time IS NOT NULL
+              AND response_time > 0
+        """, params)
+        res = cursor.fetchone()
+
+        if res and res['count'] > 0:
+            result['columns']['number'].append({
+                "id": "response_time",
+                "name": "response_time",
+                "title": "Response Time",
+                "analyzed_count": res['count'],
+                "stats": {
+                    "min": round(res['min_val'], 2) if res['min_val'] else 0,
+                    "max": round(res['max_val'], 2) if res['max_val'] else 0,
+                    "avg": round(res['avg_val'], 2) if res['avg_val'] else 0
+                }
+            })
+
+        # Add built-in metrics: Source Type distribution
+        cursor.execute(f"""
+            SELECT
+                CASE
+                    WHEN source_type = 'call' THEN 'call-' || COALESCE(call_direction, 'unknown')
+                    ELSE source_type
+                END as source,
+                COUNT(*) as count
+            FROM calls
+            WHERE {where_clause}
+            GROUP BY source
+            ORDER BY count DESC
+        """, params)
+        source_results = cursor.fetchall()
+
+        total_analyzed = sum(r['count'] for r in source_results)
+        source_distribution = []
+        for row in source_results:
+            source_distribution.append({
+                "value": row['source'],
+                "count": row['count'],
+                "percent": round(row['count'] / total_analyzed * 100, 1) if total_analyzed > 0 else 0
+            })
+
+        if total_analyzed > 0:
+            result['columns']['list'].append({
+                "id": "source_type",
+                "name": "source_type",
+                "title": "Source",
+                "analyzed_count": total_analyzed,
+                "stats": {
+                    "distribution": source_distribution
+                }
+            })
 
         # Aggregate each column by type
         for col in active_columns:
@@ -1770,9 +1833,19 @@ async def get_calls(
             dynamic_values = cursor.fetchall()
             dynamic_columns = {row[0]: row[1] for row in dynamic_values}
 
-            # Add source_type as a dynamic column for consistency
+            # Add source_type as a dynamic column with direction for calls
             if call_dict.get('source_type'):
-                dynamic_columns['source_type'] = call_dict['source_type']
+                source_type = call_dict['source_type']
+                # For calls, append direction with pipe separator (call|incoming or call|outgoing)
+                if source_type == 'call' and call_dict.get('call_direction'):
+                    dynamic_columns['source_type'] = f"{source_type}|{call_dict['call_direction']}"
+                else:
+                    # For instagram/telegram, just use source_type
+                    # But also append direction if available
+                    if call_dict.get('call_direction'):
+                        dynamic_columns['source_type'] = f"{source_type}|{call_dict['call_direction']}"
+                    else:
+                        dynamic_columns['source_type'] = source_type
 
             # operator_name is already in call_dict from database
             result.append(CallResponse(
@@ -2105,9 +2178,8 @@ async def create_column(
             # Always use Да/Нет for consistency across system
             list_options_json = json.dumps(["Да", "Нет"])
 
-        # Configure Gemini once
-        genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
-        model = genai.GenerativeModel("gemini-2.5-flash")
+        # Configure Gemini once (new SDK)
+        client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
 
         # Prepare prompts for parallel execution
         summary_prompt = f"""Generate a very short 3-4 word summary for this data field.
@@ -2139,7 +2211,14 @@ UZ: Qoniqish darajasi"""
         async def generate_summary_async():
             try:
                 loop = asyncio.get_event_loop()
-                response = await loop.run_in_executor(None, model.generate_content, summary_prompt)
+                response = await loop.run_in_executor(
+                    None,
+                    lambda: client.models.generate_content(
+                        model="gemini-2.5-flash",
+                        contents=summary_prompt,
+                        config=genai_types.GenerateContentConfig(temperature=0)
+                    )
+                )
                 return response.text.strip()[:100]
             except Exception as e:
                 print(f"⚠️  Failed to generate summary: {e}")
@@ -2148,7 +2227,14 @@ UZ: Qoniqish darajasi"""
         async def generate_multilang_async():
             try:
                 loop = asyncio.get_event_loop()
-                response = await loop.run_in_executor(None, model.generate_content, multilang_prompt)
+                response = await loop.run_in_executor(
+                    None,
+                    lambda: client.models.generate_content(
+                        model="gemini-2.5-flash",
+                        contents=multilang_prompt,
+                        config=genai_types.GenerateContentConfig(temperature=0)
+                    )
+                )
                 return response.text.strip()
             except Exception as e:
                 print(f"⚠️  Failed to generate multilingual summaries: {e}")
