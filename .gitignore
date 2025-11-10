@@ -47,8 +47,8 @@ tmp/
 temp/
 *.tmp
 
-# main.db
-# *.db
+main.db
+*.db
 *backup.db
 
 wby.py

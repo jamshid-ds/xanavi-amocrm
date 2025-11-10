@@ -35,10 +35,10 @@ p, span, div, a, button, input, textarea, select, label {
      position: relative;
      transition: all 0.3s ease-in-out;
      min-height: calc(100vh - $topbar-height - 48px);
-     padding: calc($spacer * 1.5) calc($spacer * 1.5) $footer-height calc($spacer * 1.5);
+     padding: calc($spacer * 1.5) calc($spacer * 1.5) 0 calc($spacer * 1.5);
      margin-left: calc($sidebar-width + 12px);
      margin-right: 12px;
-     margin-bottom: 25px;
+     margin-bottom: 0;
 }
 
 

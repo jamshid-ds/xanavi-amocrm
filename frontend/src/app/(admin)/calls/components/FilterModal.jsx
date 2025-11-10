@@ -639,7 +639,8 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
           style={{
             padding: '8px 24px',
             fontSize: 'var(--font-size-base)',
-            fontWeight: '500'
+            fontWeight: '500',
+            borderRadius: '20px'
           }}
         >
           Cancel
@@ -652,7 +653,8 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
             fontSize: 'var(--font-size-base)',
             fontWeight: '500',
             backgroundColor: '#28a745',
-            borderColor: '#28a745'
+            borderColor: '#28a745',
+            borderRadius: '20px'
           }}
         >
           Apply

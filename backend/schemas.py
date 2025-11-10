@@ -124,6 +124,7 @@ class TestCallResult(BaseModel):
     call_id: int
     phone_number: Optional[str] = None
     transcription_preview: str  # First 150 chars
+    transcription: str  # Full transcription for chat display
     extracted_value: Any
     confidence: float
 

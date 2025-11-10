@@ -12,35 +12,28 @@ import { formatNumber, formatNumberAbbreviated } from '@/utils/numberFormat';
 import { getColumnTitle } from '@/utils/columnTranslation';
 import useGlobalTimeFilter from '@/hooks/useGlobalTimeFilter';
 
-// Custom CSS for pagination buttons - green color
+// Custom CSS for pagination buttons and glassmorphic table design
 const paginationStyles = `
-  .gridjs-pagination .gridjs-pages button.gridjs-currentPage {
-    background-color: #BEFF1D !important;
-    color: #000 !important;
-    border-color: #BEFF1D !important;
-  }
-  .gridjs-pagination .gridjs-pages button:hover {
-    color: #BEFF1D !important;
-  }
-  .gridjs-pagination button.btn.btn-outline-primary {
+  .custom-pagination .btn-outline-primary {
     color: #BEFF1D !important;
     border-color: #BEFF1D !important;
     background-color: transparent !important;
   }
-  .gridjs-pagination button.btn.btn-outline-primary:hover {
+  .custom-pagination .btn-outline-primary:hover {
     background-color: rgba(190, 255, 29, 0.1) !important;
     border-color: #BEFF1D !important;
     color: #BEFF1D !important;
   }
-  .gridjs-pagination button.btn.btn-outline-primary:disabled {
+  .custom-pagination .btn-outline-primary:disabled {
     color: rgba(190, 255, 29, 0.3) !important;
     border-color: rgba(190, 255, 29, 0.3) !important;
   }
 
-  /* Grid.js container needs max-height and scroll for sticky to work */
+  /* Grid.js container needs max-height and scroll */
   .gridjs-container {
     max-height: calc(100vh - 300px) !important;
     overflow-y: auto !important;
+    overflow-x: auto !important;
   }
 
   /* Remove overflow from wrapper */
@@ -48,13 +41,92 @@ const paginationStyles = `
     overflow: visible !important;
   }
 
-  /* Make table header sticky on top */
+  /* Remove all table borders */
+  .gridjs-table {
+    border: none !important;
+    border-collapse: collapse !important;
+    border-spacing: 0 !important;
+  }
+
+  .gridjs-table thead {
+    border: none !important;
+  }
+
+  .gridjs-table thead tr {
+    border: none !important;
+  }
+
+  .gridjs-table th {
+    border: none !important;
+    border-left: none !important;
+    border-right: none !important;
+  }
+
+  /* Table body cells with glassmorphic design */
+  .gridjs-table td {
+    background: rgba(26, 31, 44, 0.6) !important;
+    border: 1px solid rgba(255, 255, 255, 0.05) !important;
+  }
+
+  /* Header row - glassmorphic style with sticky, NO gaps between cells */
   .gridjs-table thead th {
     position: sticky !important;
     top: 0 !important;
-    background: #0a0e14 !important;
     z-index: 20 !important;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    background: linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%) !important;
+    backdrop-filter: blur(2.5px) !important;
+    padding: 12px !important;
+    border: 0 !important;
+    border-width: 0 !important;
+    border-style: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+  }
+
+  /* Single unified box-shadow for entire header row */
+  .gridjs-table thead tr {
+    box-shadow: -1px 1px 2px 0 #000 inset, 0 0 25px 0 rgba(0, 0, 0, 0.25) !important;
+  }
+
+  /* Gap below header */
+  .gridjs-table thead tr th {
+    border-bottom: 16px solid transparent !important;
+  }
+
+  /* First header cell - rounded left corners */
+  .gridjs-table thead th:first-child {
+    border-top-left-radius: 32.5px !important;
+    border-bottom-left-radius: 32.5px !important;
+  }
+
+  /* Last header cell - rounded right corners */
+  .gridjs-table thead th:last-child {
+    border-top-right-radius: 32.5px !important;
+    border-bottom-right-radius: 32.5px !important;
+  }
+
+  /* Table body rows */
+  .gridjs-table tbody tr {
+    background: transparent !important;
+  }
+
+  /* First row - top corners rounded */
+  .gridjs-table tbody tr:first-child td:first-child {
+    border-top-left-radius: 32.5px !important;
+  }
+
+  .gridjs-table tbody tr:first-child td:last-child {
+    border-top-right-radius: 32.5px !important;
+  }
+
+  /* Last row - bottom corners rounded */
+  .gridjs-table tbody tr:last-child td:first-child {
+    border-bottom-left-radius: 32.5px !important;
+  }
+
+  .gridjs-table tbody tr:last-child td:last-child {
+    border-bottom-right-radius: 32.5px !important;
   }
 `;
 
@@ -157,6 +229,15 @@ const OperatorsTable = () => {
             console.log('🔍 Fetching with quick filter dates:', params.start_date, '-', params.end_date);
           }
         }
+      }
+
+      // Add sort parameters
+      const sortBy = searchParams.get('sort_by');
+      const sortOrder = searchParams.get('sort_order');
+      if (sortBy) {
+        params.sort_by = sortBy;
+        params.sort_order = sortOrder || 'desc';
+        console.log('🔄 Sorting by:', sortBy, sortOrder);
       }
 
       console.log('📊 Fetching operators analytics with params:', params);
@@ -503,7 +584,7 @@ const OperatorsTable = () => {
     columns.metricSummaries = metricSummaries;
 
     return columns;
-  }, [operatorsData, activeFilters, t, columns]);
+  }, [operatorsData, activeFilters, t, i18n.language]);
 
   // Format operator data for Grid.js
   const formatOperatorData = useCallback((operator) => {
@@ -575,79 +656,232 @@ const OperatorsTable = () => {
   // Memoize grid columns to prevent re-renders
   const gridColumns = useMemo(() => getGridColumns(), [getGridColumns]);
 
-  // Initialize tooltips for column headers
+  // Get column name by index for sorting
+  const getColumnName = useCallback((columnIndex) => {
+    console.log(`📍 getColumnName(${columnIndex})`);
+
+    // Static columns mapping
+    if (columnIndex === 0) return 'operator_name';
+    if (columnIndex === 1) return 'total_calls';
+
+    // Calculate dynamic metric columns
+    const visibleMetrics = operatorsData.length > 0 && operatorsData[0].metrics
+      ? operatorsData[0].metrics.filter(metric =>
+          activeFilters?.columnVisibility?.[metric.column_name] !== false
+        )
+      : [];
+
+    console.log(`   Visible metrics:`, visibleMetrics.map(m => m.column_name));
+
+    // Dynamic metric columns start from index 2
+    if (columnIndex >= 2 && columnIndex < 2 + visibleMetrics.length) {
+      const metricIndex = columnIndex - 2;
+      const columnName = visibleMetrics[metricIndex]?.column_name || 'total_calls';
+      console.log(`   → Metric column [${metricIndex}]: "${columnName}"`);
+      return columnName;
+    }
+
+    // Fallback
+    console.log(`   → Fallback: "total_calls"`);
+    return 'total_calls';
+  }, [operatorsData, activeFilters]);
+
+  // Initialize tooltips and custom sorting icons for column headers
   useEffect(() => {
     let tooltipList = [];
     let attempts = 0;
     const maxAttempts = 5;
 
-    const initTooltips = () => {
+    const initTooltipsAndSorting = () => {
       attempts++;
-
-      if (!gridColumns.metricSummaries) {
-        return;
-      }
 
       // Find all th elements in Grid.js table
       const table = cardBodyRef.current?.querySelector('table');
       if (!table) {
         if (attempts < maxAttempts) {
-          setTimeout(initTooltips, 200);
+          setTimeout(initTooltipsAndSorting, 200);
         }
         return;
       }
 
       const thElements = table.querySelectorAll('thead th');
+      console.log('🔍 Sorting/Tooltip Debug:', {
+        totalHeaders: thElements.length,
+        headerTexts: Array.from(thElements).map(th => th.textContent),
+        summaries: gridColumns.metricSummaries?.length || 0,
+        attempts: attempts
+      });
 
       // Check if table is fully rendered (has data rows)
       const rows = table.querySelectorAll('tbody tr');
       if (rows.length === 0 && attempts < maxAttempts) {
-        setTimeout(initTooltips, 200);
+        console.log('⏳ No data rows yet, retrying...');
+        setTimeout(initTooltipsAndSorting, 200);
         return;
       }
 
-      // DON'T dispose tooltips - just update them if needed
+      if (thElements.length === 0 && attempts < maxAttempts) {
+        console.log('⏳ No headers yet, retrying...');
+        setTimeout(initTooltipsAndSorting, 200);
+        return;
+      }
 
-      // Start from index 2 (skip Operator Name, Total Calls)
-      const startIndex = 2;
+      // Add click handlers for sorting to ALL column headers
+      thElements.forEach((th, index) => {
+        // Make all headers clickable and sortable
+        th.style.cursor = 'pointer';
+        th.style.userSelect = 'none';
 
-      gridColumns.metricSummaries.forEach((metricInfo, index) => {
-        const thElement = thElements[startIndex + index];
-        if (thElement && metricInfo.summary) {
-          // Check if tooltip already initialized on this element
-          const existingTooltip = tooltipList.find(t => t._element === thElement);
+        // Get current sort state
+        const currentSortBy = searchParams.get('sort_by');
+        const currentSortOrder = searchParams.get('sort_order') || 'desc';
+        const columnName = getColumnName(index);
 
-          if (existingTooltip) {
-            // Update existing tooltip title
-            thElement.setAttribute('title', metricInfo.summary);
+        // Remove old sort SVG if exists
+        const oldSvg = th.querySelector('.sort-icon');
+        if (oldSvg) oldSvg.remove();
+
+        // Create sort icon SVG
+        const sortSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        sortSvg.setAttribute('class', 'sort-icon');
+        sortSvg.setAttribute('width', '9');
+        sortSvg.setAttribute('height', '15');
+        sortSvg.setAttribute('viewBox', '0 0 9 15');
+        sortSvg.setAttribute('fill', 'none');
+        sortSvg.style.marginLeft = '0px';
+        sortSvg.style.display = 'inline-block';
+        sortSvg.style.verticalAlign = 'middle';
+        sortSvg.style.flexShrink = '0';
+
+        // Create paths for up and down arrows
+        const pathDown = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        pathDown.setAttribute('d', 'M0.756964 8.70573H8.24304C8.91615 8.70573 9.25271 9.68161 8.77776 10.2506L5.03472 14.7344C4.73905 15.0885 4.26095 15.0885 3.96843 14.7344L0.222245 10.2506C-0.252712 9.68161 0.0838466 8.70573 0.756964 8.70573Z');
+
+        const pathUp = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        pathUp.setAttribute('d', 'M8.77776 4.74943L5.03472 0.265637C4.73905 -0.0885456 4.26095 -0.0885456 3.96843 0.265637L0.222245 4.74943C-0.252712 5.31839 0.0838466 6.29427 0.756964 6.29427H8.24304C8.91615 6.29427 9.25271 5.31839 8.77776 4.74943Z');
+
+        // Set colors based on sort state
+        if (currentSortBy === columnName) {
+          if (currentSortOrder === 'asc') {
+            pathUp.setAttribute('fill', '#BEFF1D');
+            pathDown.setAttribute('fill', 'rgba(255, 255, 255, 0.3)');
           } else {
-            // Create new tooltip
-            thElement.setAttribute('data-bs-toggle', 'tooltip');
-            thElement.setAttribute('data-bs-placement', 'top');
-            thElement.setAttribute('title', metricInfo.summary);
-            thElement.style.borderBottom = '1px dotted #999';
-            thElement.style.cursor = 'help';
-
-            const tooltip = new Tooltip(thElement, {
-              trigger: 'hover focus',
-              delay: { show: 200, hide: 100 }
-            });
-            tooltipList.push(tooltip);
+            pathUp.setAttribute('fill', 'rgba(255, 255, 255, 0.3)');
+            pathDown.setAttribute('fill', '#BEFF1D');
           }
+        } else {
+          pathUp.setAttribute('fill', 'rgba(255, 255, 255, 0.3)');
+          pathDown.setAttribute('fill', 'rgba(255, 255, 255, 0.3)');
         }
+
+        sortSvg.appendChild(pathUp);
+        sortSvg.appendChild(pathDown);
+        th.appendChild(sortSvg);
+
+        // Remove old click handler if exists
+        const oldHandler = th._sortClickHandler;
+        if (oldHandler) {
+          th.removeEventListener('click', oldHandler);
+        }
+
+        // Add new click handler with 3 states: desc → asc → none
+        const clickHandler = (e) => {
+          console.log(`🖱️ CLICK detected on column ${index}`, e.target);
+          const columnName = getColumnName(index);
+          console.log(`🔄 Sorting column ${index}: "${columnName}"`);
+
+          // Get fresh sort state from URL
+          const currentParams = new URLSearchParams(window.location.search);
+          const currentSortBy = currentParams.get('sort_by');
+          const currentSortOrder = currentParams.get('sort_order') || 'desc';
+
+          // Update URL parameters
+          const params = new URLSearchParams(window.location.search);
+
+          if (currentSortBy === columnName) {
+            // Clicking same column: cycle through desc → asc → none
+            if (currentSortOrder === 'desc') {
+              // desc → asc
+              console.log(`  ↑ Switching to ASC`);
+              params.set('sort_by', columnName);
+              params.set('sort_order', 'asc');
+            } else {
+              // asc → none (remove sorting)
+              console.log(`  ✕ Removing sort`);
+              params.delete('sort_by');
+              params.delete('sort_order');
+            }
+          } else {
+            // Clicking different column: start with desc
+            console.log(`  ↓ Starting with DESC`);
+            params.set('sort_by', columnName);
+            params.set('sort_order', 'desc');
+          }
+
+          // Trigger data reload
+          setSearchParams(params);
+        };
+
+        th._sortClickHandler = clickHandler;
+        th.addEventListener('click', clickHandler);
       });
 
-      console.log('✅ Initialized', tooltipList.length, 'tooltips');
+      // Initialize tooltips for metric columns (with summaries)
+      if (gridColumns.metricSummaries) {
+        // Start from index 2 (skip Operator Name, Total Calls)
+        const startIndex = 2;
+
+        gridColumns.metricSummaries.forEach((metricInfo, index) => {
+          const thElement = thElements[startIndex + index];
+          if (thElement && metricInfo.summary) {
+            // Check if tooltip already initialized on this element
+            const existingTooltip = tooltipList.find(t => t._element === thElement);
+
+            if (existingTooltip) {
+              // Update existing tooltip title
+              thElement.setAttribute('title', metricInfo.summary);
+            } else {
+              // Create new tooltip
+              thElement.setAttribute('data-bs-toggle', 'tooltip');
+              thElement.setAttribute('data-bs-placement', 'top');
+              thElement.setAttribute('title', metricInfo.summary);
+              thElement.style.borderBottom = '1px dotted #999';
+
+              const tooltip = new Tooltip(thElement, {
+                trigger: 'hover focus',
+                delay: { show: 200, hide: 100 }
+              });
+              tooltipList.push(tooltip);
+            }
+          }
+        });
+
+        console.log('✅ Initialized', tooltipList.length, 'tooltips');
+      }
+
+      console.log('✅ Attached sort handlers to', thElements.length, 'column headers');
     };
 
     // Start initialization after a short delay
-    const timer = setTimeout(initTooltips, 300);
+    const timer = setTimeout(initTooltipsAndSorting, 300);
 
     return () => {
       clearTimeout(timer);
       tooltipList.forEach(tooltip => tooltip.dispose());
+      // Remove click handlers on cleanup
+      const table = cardBodyRef.current?.querySelector('table');
+      if (table) {
+        const thElements = table.querySelectorAll('thead th');
+        thElements.forEach(th => {
+          const handler = th._sortClickHandler;
+          if (handler) {
+            th.removeEventListener('click', handler);
+            delete th._sortClickHandler;
+          }
+        });
+      }
     };
-  }, [gridData, gridColumns]);
+  }, [gridData, gridColumns]); // Remove getColumnName, searchParams, setSearchParams to prevent too many re-renders
 
   if (loading) {
     return (
@@ -676,8 +910,8 @@ const OperatorsTable = () => {
         title={t('common.refresh') || 'Refresh'}
         style={{
           position: 'fixed',
-          top: '103px',
-          left: '205px',
+          top: '85px',
+          left: '170px',
           zIndex: 1040,
           width: '65px',
           height: '65px',
@@ -706,8 +940,8 @@ const OperatorsTable = () => {
         title={t('common.filter') || 'Filter'}
         style={{
           position: 'fixed',
-          top: '103px',
-          left: '285px',
+          top: '85px',
+          left: '250px',
           zIndex: 1040,
           height: '65px',
           minWidth: '160px',
@@ -748,7 +982,7 @@ const OperatorsTable = () => {
           title={t('filters.clearFilters') || 'Clear filters'}
           style={{
             position: 'fixed',
-            top: '103px',
+            top: '85px',
             right: '200px',
             zIndex: 1040,
             width: '65px',
@@ -779,7 +1013,7 @@ const OperatorsTable = () => {
         title={t('common.export')}
         style={{
           position: 'fixed',
-          top: '103px',
+          top: '85px',
           right: '120px',
           zIndex: 1040,
           width: '65px',
@@ -803,27 +1037,29 @@ const OperatorsTable = () => {
         </svg>
       </button>
 
-      <Card style={{ marginTop: '60px', background: 'transparent', border: 'none', boxShadow: 'none' }}>
-        <CardHeader style={{ background: 'transparent', border: 'none' }}>
+      <Card style={{ marginTop: '60px', marginBottom: '0', background: 'transparent', border: 'none', boxShadow: 'none' }}>
+        <CardHeader style={{ background: 'transparent', border: 'none', padding: '0', marginBottom: '0', marginTop: '80px' }}>
           <p className="text-muted mb-0">
             {t('operators.total')}: {operatorsData.length} {t('operators.operators')}
           </p>
         </CardHeader>
-        <CardBody ref={cardBodyRef} style={{ background: 'transparent' }}>
+        <CardBody ref={cardBodyRef} style={{ background: 'transparent', padding: '0', marginBottom: '0' }}>
           {console.log('🎨 Operators render check:', { operatorsDataLength: operatorsData.length, gridDataLength: gridData.length, gridColumnsLength: gridColumns.length })}
           {operatorsData.length > 0 ? (
-            <Grid
-              key={`${i18n.language}-${operatorsData.length}-${hiddenColumns}`}
-              columns={gridColumns}
-              data={gridData}
-              pagination={false}
-              search={false}
-              sort={true}
-              fixedHeader={false}
-              className={{
-                table: 'table table-bordered table-hover'
-              }}
-            />
+            <div style={{ marginBottom: '0', paddingBottom: '0' }}>
+              <Grid
+                key={`${i18n.language}-${operatorsData.length}-${hiddenColumns}`}
+                columns={gridColumns}
+                data={gridData}
+                pagination={false}
+                search={false}
+                sort={false}
+                fixedHeader={false}
+                className={{
+                  table: 'table table-hover'
+                }}
+              />
+            </div>
           ) : (
             <div className="text-center py-4">
               <p className="text-muted">{t('operators.noData') || 'No operators data available'}</p>
@@ -852,13 +1088,14 @@ const OperatorsTable = () => {
           background-color: rgba(0, 123, 255, 0.05);
         }
         .gridjs-table td {
-          padding: 6px 8px !important;
+          padding: 4px 10px !important;
           text-align: left !important;
           vertical-align: middle !important;
-          max-height: 48px !important;
+          height: 38px !important;
+          max-height: 38px !important;
         }
         .gridjs-table th {
-          padding: 8px 8px !important;
+          padding: 6px 10px !important;
           text-align: left !important;
         }
         .gridjs-table .text-center {
