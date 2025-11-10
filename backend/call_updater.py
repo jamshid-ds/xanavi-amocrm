@@ -1413,6 +1413,18 @@ JSON format:
             print(f"\n⏸️  Initial sync SKIPPED (DISABLE_AUTO_ANALYSIS=true)")
             return
 
+        # ONLY allow initial sync for 'jns' account
+        import sqlite3
+        conn = sqlite3.connect("main.db")
+        cursor = conn.cursor()
+        cursor.execute("SELECT username FROM users WHERE id = ?", (self.user_id,))
+        user = cursor.fetchone()
+        conn.close()
+
+        if user and user[0] != 'jns':
+            print(f"\n⏭️  Initial sync SKIPPED for '{user[0]}' (only 'jns' enabled)")
+            return
+
         print(f"\n{'='*60}")
         print(f"📞 Fetching last week's calls for user {self.user_id}")
         print(f"{'='*60}\n")
@@ -1583,6 +1595,11 @@ async def run_multi_user_updater():
                 for user in users:
                     user_id = user['id']
                     username = user['username']
+
+                    # ONLY process auto-updates for 'jns' account
+                    if username != 'jns':
+                        print(f"⏭️  Skipping auto-update for '{username}' (only 'jns' enabled)")
+                        continue
 
                     try:
                         print(f"\n{'='*60}")
