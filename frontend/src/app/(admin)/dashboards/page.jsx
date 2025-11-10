@@ -51,7 +51,45 @@ const DashboardPage = () => {
       return {};
     }
   });
-  const [showMetricDropdown, setShowMetricDropdown] = useState(null); // columnName or null
+
+  const [dropdown, setDropdown] = useState({
+    columnName: null,
+    anchorEl: null,
+    position: null, // Позиция вычисляется и хранится здесь
+  });
+
+  // Вспомогательная переменная (если нужна)
+  const showMetricDropdown = dropdown.columnName;
+
+  // 2. Ваша функция 'setShowMetricDropdown' теперь выглядит так:
+  const setShowMetricDropdown = (columnName, anchorEl) => {
+    // 1. Если ЗАКРЫВАЕМ модалку
+    if (!anchorEl || !columnName) {
+      setDropdown({ columnName: null, anchorEl: null, position: null });
+      return;
+    }
+
+    // 2. Если ОТКРЫВАЕМ:
+    // ❗️ Оборачиваем вычисление в requestAnimationFrame
+    requestAnimationFrame(() => {
+      // Получаем координаты иконки (теперь DOM 100% стабилен)
+      const rect = anchorEl.getBoundingClientRect();
+
+      // Считаем позицию для "position: fixed"
+      const position = {
+        top: rect.bottom + 2, // 2px под иконкой
+        left: rect.right, // По правому краю иконки
+      };
+
+      // 3. Устанавливаем ВСЕ данные АТОМАРНО
+      setDropdown({
+        columnName: columnName,
+        anchorEl: anchorEl,
+        position: position,
+      });
+    });
+  };
+
   const metricButtonRefs = useRef({}); // Store refs for each metric button
 
   // Read filters from URL
@@ -530,10 +568,10 @@ const DashboardPage = () => {
   };
 
   const renderNumberColumn = (col) => {
-    console.log('📊 Rendering number column:', {
+    console.log("📊 Rendering number column:", {
       name: col.column_name,
       icon: col.icon,
-      hasIcon: !!col.icon
+      hasIcon: !!col.icon,
     });
 
     const qualityColumnsMaxScores = {
@@ -544,6 +582,8 @@ const DashboardPage = () => {
       closing_score: 15,
       total_score: 100,
     };
+
+    const isDropdownOpen = showMetricDropdown === col.column_name;
 
     // --- Логика для "Общий балл" (total_score) ---
     if (col.column_name === "total_score") {
@@ -587,6 +627,13 @@ const DashboardPage = () => {
           iconSrc={columnIcons[col.column_name]}
           iconName={col.icon}
           iconColor={col.color}
+          onCornerIconClick={(e) =>
+            setShowMetricDropdown(
+              isDropdownOpen ? null : col.column_name,
+              // Передаем сам DOM-элемент иконки
+              isDropdownOpen ? null : e.currentTarget
+            )
+          }
         />
       );
     }
@@ -627,6 +674,13 @@ const DashboardPage = () => {
         iconSrc={columnIcons[col.column_name]}
         iconName={col.icon}
         iconColor={col.color}
+        onCornerIconClick={(e) =>
+          setShowMetricDropdown(
+            isDropdownOpen ? null : col.column_name,
+            // Передаем сам DOM-элемент иконки
+            isDropdownOpen ? null : e.currentTarget
+          )
+        }
       />
     );
   };
@@ -904,148 +958,842 @@ const DashboardPage = () => {
   //   );
   // };
 
+  // const renderBooleanColumn = (col) => {
+  //   const yesVal = col.yes_percentage;
+  //   const noVal = col.no_percentage;
+
+  //   // Handler to navigate to calls page with column filter
+  //   const handleBooleanClick = (value) => {
+  //     const columnFilters = {
+  //       [col.column_name]: value, // Value should be string, not array
+  //     };
+  //     navigate(
+  //       `/calls?column_filters=${encodeURIComponent(JSON.stringify(columnFilters))}`
+  //     );
+  //   };
+
+  //   return (
+  //     <Col lg={4} md={6} key={col.column_name} style={{ marginBottom: "16px" }}>
+  //       <Card>
+  //         <CardBody>
+  //           <OverlayTrigger
+  //             placement="top"
+  //             overlay={
+  //               <Tooltip>{col.description || getColumnTitle(col, t)}</Tooltip>
+  //             }
+  //           >
+  //             <h6
+  //               style={{
+  //                 fontSize: "var(--font-size-base)",
+  //                 fontWeight: "var(--font-weight-medium)",
+  //                 marginBottom: "12px",
+  //                 cursor: "help",
+  //                 borderBottom: "1px dotted #999",
+  //                 display: "inline-block",
+  //               }}
+  //             >
+  //               {getColumnTitle(col, t)}
+  //             </h6>
+  //           </OverlayTrigger>
+
+  //           {/* Progress bar */}
+  //           <div
+  //             style={{
+  //               display: "flex",
+  //               height: "40px",
+  //               borderRadius: "8px",
+  //               overflow: "hidden",
+  //               marginBottom: "12px",
+  //             }}
+  //           >
+  //             <div
+  //               onClick={() => handleBooleanClick("Да")}
+  //               style={{
+  //                 width: `${yesVal}%`,
+  //                 background: "#28a745",
+  //                 display: "flex",
+  //                 alignItems: "center",
+  //                 justifyContent: "center",
+  //                 color: "white",
+  //                 fontSize: "var(--font-size-base)",
+  //                 fontWeight: "var(--font-weight-medium)",
+  //                 cursor: "pointer",
+  //                 transition: "opacity 0.2s",
+  //               }}
+  //               onMouseEnter={(e) => (e.currentTarget.style.opacity = "0.8")}
+  //               onMouseLeave={(e) => (e.currentTarget.style.opacity = "1")}
+  //             >
+  //               {yesVal > 10 && `${yesVal}%`}
+  //             </div>
+  //             <div
+  //               onClick={() => handleBooleanClick("Нет")}
+  //               style={{
+  //                 width: `${noVal}%`,
+  //                 background: "#fd7e14",
+  //                 display: "flex",
+  //                 alignItems: "center",
+  //                 justifyContent: "center",
+  //                 color: "white",
+  //                 fontSize: "var(--font-size-base)",
+  //                 fontWeight: "var(--font-weight-medium)",
+  //                 cursor: "pointer",
+  //                 transition: "opacity 0.2s",
+  //               }}
+  //               onMouseEnter={(e) => (e.currentTarget.style.opacity = "0.8")}
+  //               onMouseLeave={(e) => (e.currentTarget.style.opacity = "1")}
+  //             >
+  //               {noVal > 10 && `${noVal}%`}
+  //             </div>
+  //           </div>
+
+  //           {/* Legend */}
+  //           <div
+  //             style={{
+  //               display: "flex",
+  //               justifyContent: "space-between",
+  //               fontSize: "var(--font-size-sm)",
+  //             }}
+  //           >
+  //             <div
+  //               onClick={() => handleBooleanClick("Да")}
+  //               style={{
+  //                 display: "flex",
+  //                 alignItems: "center",
+  //                 gap: "4px",
+  //                 cursor: "pointer",
+  //               }}
+  //             >
+  //               <div
+  //                 style={{
+  //                   width: "12px",
+  //                   height: "12px",
+  //                   background: "#28a745",
+  //                   borderRadius: "2px",
+  //                 }}
+  //               />
+  //               <span>{yesVal}%</span>
+  //               {col.yes_trend !== null && renderTrendBadge(col.yes_trend)}
+  //             </div>
+  //             <div
+  //               onClick={() => handleBooleanClick("Нет")}
+  //               style={{
+  //                 display: "flex",
+  //                 alignItems: "center",
+  //                 gap: "4px",
+  //                 cursor: "pointer",
+  //               }}
+  //             >
+  //               <div
+  //                 style={{
+  //                   width: "12px",
+  //                   height: "12px",
+  //                   background: "#fd7e14",
+  //                   borderRadius: "2px",
+  //                 }}
+  //               />
+  //               <span>{noVal}%</span>
+  //               {col.no_trend !== null && renderTrendBadge(col.no_trend)}
+  //             </div>
+  //           </div>
+  //         </CardBody>
+  //       </Card>
+  //     </Col>
+  //   );
+  // };
+
+  // --- НАЧАЛО ОБНОВЛЕННОЙ ФУНКЦИИ ---
+
+  // --- НАЧАЛО ОБНОВЛЕННОЙ ФУНКЦИИ (v3) ---
+
+  // --- НАЧАЛО ФУНКЦИИ С ВАШИМИ СТИЛЯМИ ---
+
   const renderBooleanColumn = (col) => {
     const yesVal = col.yes_percentage;
     const noVal = col.no_percentage;
+    const isDropdownOpen = showMetricDropdown === col.column_name;
 
     // Handler to navigate to calls page with column filter
     const handleBooleanClick = (value) => {
       const columnFilters = {
-        [col.column_name]: value, // Value should be string, not array
+        [col.column_name]: value,
       };
       navigate(
         `/calls?column_filters=${encodeURIComponent(JSON.stringify(columnFilters))}`
       );
     };
 
+    // Вспомогательная функция для рендеринга тренда
+    // (Этот блок не требует изменений)
+    const renderTrend = (value, trend, color, arrowFill) => {
+      // Логика цвета
+      let dynamicArrowFill;
+      if (trend <= 0) {
+        dynamicArrowFill = "#FB4040"; // Красный
+      } else if (trend > 0 && trend <= 50) {
+        dynamicArrowFill = "#FF834B"; // Оранжевый
+      } else {
+        // trend > 50
+        dynamicArrowFill = "#BEFF1D"; // Зеленый
+      }
+
+      const containerStyle = {
+        display: "inline-flex",
+        // <-- ИЗМЕНЕНИЕ 1: Выравнивание по центру
+        alignItems: "center",
+        gap: "6px",
+      };
+      const textStyle = {
+        // Убрали 'height', чтобы не конфликтовать с lineHeight
+        color: color,
+        fontFamily: "Stolzl",
+        fontSize: "20px",
+        fontStyle: "normal",
+        fontWeight: "400",
+        lineHeight: "30px",
+        whiteSpace: "nowrap",
+      };
+      const arrowStyle = {
+        width: "8px",
+        height: "15px",
+        transform: trend >= 0 ? "rotate(0deg)" : "rotate(180deg)",
+        flexShrink: 0,
+      };
+      const trendTextStyle = {
+        color: dynamicArrowFill, // Используем новый цвет
+        fontFamily: "Stolzl",
+        fontSize: "20px",
+        fontStyle: "normal",
+        fontWeight: "400",
+        lineHeight: "30px",
+        whiteSpace: "nowrap",
+      };
+      const trendValue = Math.abs(trend);
+
+      return (
+        <div style={containerStyle}>
+          {/* "78,3%" */}
+          <span style={textStyle}>
+            {value.toLocaleString("ru-RU", { maximumFractionDigits: 1 })}%
+          </span>
+          {/* Разделитель "|" */}
+          <div
+            style={{ width: "2px", height: "18px", background: "#787B84" }}
+          ></div>
+          {/* SVG стрелки */}
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="8"
+            height="15"
+            viewBox="0 0 8 15"
+            fill="none"
+            style={arrowStyle}
+          >
+            <path
+              d="M0.146447 4.03516C-0.0488155 3.83989 -0.0488155 3.52339 0.146447 3.32812L3.32809 0.146484C3.52335 -0.0487776 3.83986 -0.0487776 4.03512 0.146484L7.21676 3.32812C7.41202 3.52339 7.41202 3.83989 7.21676 4.03516C7.0215 4.23042 6.70499 4.23042 6.50973 4.03516L4.1816 1.70703L4.1816 14.5H3.1816L3.1816 1.70703L0.853478 4.03516C0.658216 4.23042 0.341709 4.23042 0.146447 4.03516Z"
+              fill={dynamicArrowFill} // Используем новый цвет
+            />
+          </svg>
+          {/* Текст тренда "1,8%" */}
+          {trend !== null && trend !== undefined && (
+            <span style={trendTextStyle}>
+              {trendValue.toLocaleString("ru-RU", { maximumFractionDigits: 1 })}
+              %
+            </span>
+          )}
+        </div>
+      );
+    };
+
+    // Стили иконки в углу
+    const cornerIconStyle = {
+      width: "61px",
+      height: "61px",
+      flexShrink: 0,
+      borderRadius: "50%",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      background: "rgba(0, 0, 0, 0.81)",
+      color: "#3D4559",
+      position: "absolute",
+      top: "15px",
+      right: "15px",
+      cursor: "pointer",
+      zIndex: 10,
+    };
+
     return (
-      <Col lg={4} md={6} key={col.column_name} style={{ marginBottom: "16px" }}>
-        <Card>
-          <CardBody>
-            <OverlayTrigger
-              placement="top"
-              overlay={
-                <Tooltip>{col.description || getColumnTitle(col, t)}</Tooltip>
-              }
+      <div
+        key={col.column_name}
+        style={{
+          // flex: "0 0 33%", // lg={6} -> 6/12 = 50%
+          // maxWidth: "33%",
+          position: "relative",
+          // width: "100%",
+          // paddingRight: "15px", // Стандартный отступ bootstrap
+          // paddingLeft: "15px",
+          marginBottom: "16px", // Ваш отступ
+        }}
+      >
+        {/* == КАРТОЧКА == */}
+        <div
+          style={{
+            fontFamily: "Stolzl, sans-serif",
+            borderRadius: "50px",
+            background:
+              "linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)",
+            boxShadow:
+              "-1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25)",
+            backdropFilter: "blur(7.5px)",
+            padding: "30px",
+            position: "relative",
+            overflow: "hidden",
+            width: "680.136px",
+            height: "303.999px",
+            boxSizing: "border-box",
+          }}
+        >
+          {/* Иконка в правом углу */}
+          <div
+            style={cornerIconStyle}
+            onClick={(e) =>
+              setShowMetricDropdown(
+                isDropdownOpen ? null : col.column_name,
+                isDropdownOpen ? null : e.currentTarget
+              )
+            }
+          >
+            <svg
+              width="30px"
+              height="30px"
+              viewBox="0 0 24 24"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              style={{ color: "inherit" }}
             >
-              <h6
-                style={{
-                  fontSize: "var(--font-size-base)",
-                  fontWeight: "var(--font-weight-medium)",
-                  marginBottom: "12px",
-                  cursor: "help",
-                  borderBottom: "1px dotted #999",
-                  display: "inline-block",
-                }}
-              >
-                {getColumnTitle(col, t)}
-              </h6>
-            </OverlayTrigger>
-
-            {/* Progress bar */}
-            <div
-              style={{
-                display: "flex",
-                height: "40px",
-                borderRadius: "8px",
-                overflow: "hidden",
-                marginBottom: "12px",
-              }}
-            >
+              <path
+                d="M6 18L18 6M18 6V17M18 6H7"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </div>
+          {/* == 1. ВЕРХНИЙ РЯД: Заголовок + Главный процент == */}
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "flex-start",
+              marginBottom: "40px",
+            }}
+          >
+            {/* Иконка + Заголовок */}
+            <div style={{ display: "flex", alignItems: "center" }}>
               <div
-                onClick={() => handleBooleanClick("Да")}
                 style={{
-                  width: `${yesVal}%`,
-                  background: "#28a745",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  color: "white",
-                  fontSize: "var(--font-size-base)",
-                  fontWeight: "var(--font-weight-medium)",
-                  cursor: "pointer",
-                  transition: "opacity 0.2s",
+                  width: "21px",
+                  height: "13px",
+                  flexShrink: 0,
+                  marginRight: "10px",
+                  background: "#00BCF9",
                 }}
-                onMouseEnter={(e) => (e.currentTarget.style.opacity = "0.8")}
-                onMouseLeave={(e) => (e.currentTarget.style.opacity = "1")}
+              ></div>
+              <OverlayTrigger
+                placement="top"
+                overlay={
+                  <Tooltip>{col.description || getColumnTitle(col, t)}</Tooltip>
+                }
               >
-                {yesVal > 10 && `${yesVal}%`}
-              </div>
-              <div
-                onClick={() => handleBooleanClick("Нет")}
-                style={{
-                  width: `${noVal}%`,
-                  background: "#fd7e14",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  color: "white",
-                  fontSize: "var(--font-size-base)",
-                  fontWeight: "var(--font-weight-medium)",
-                  cursor: "pointer",
-                  transition: "opacity 0.2s",
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.opacity = "0.8")}
-                onMouseLeave={(e) => (e.currentTarget.style.opacity = "1")}
-              >
-                {noVal > 10 && `${noVal}%`}
-              </div>
+                <h6
+                  style={{
+                    width: "200px",
+                    color: "#FFF",
+                    fontFamily: "Stolzl",
+                    fontSize: "25px",
+                    fontStyle: "normal",
+                    fontWeight: "300",
+                    lineHeight: "30px",
+                    margin: 0,
+                    cursor: "help",
+                  }}
+                >
+                  {getColumnTitle(col, t)}
+                </h6>
+              </OverlayTrigger>
             </div>
 
-            {/* Legend */}
+            {/* "большой текст с %" (Контейнер) */}
             <div
               style={{
+                flexShrink: 0,
                 display: "flex",
-                justifyContent: "space-between",
-                fontSize: "var(--font-size-sm)",
+                flexDirection: "column",
+                alignItems: "flex-end",
+                marginRight: "50px",
               }}
             >
-              <div
-                onClick={() => handleBooleanClick("Да")}
+              {/* "78,3" (Число) */}
+              <span
                 style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "4px",
-                  cursor: "pointer",
+                  color: "#FFF",
+                  fontFamily: "Stolzl",
+                  fontSize: "40px",
+                  fontStyle: "normal",
+                  fontWeight: "300",
+                  lineHeight: "1.1",
+                  whiteSpace: "nowrap",
                 }}
               >
-                <div
-                  style={{
-                    width: "12px",
-                    height: "12px",
-                    background: "#28a745",
-                    borderRadius: "2px",
-                  }}
-                />
-                <span>{yesVal}%</span>
-                {col.yes_trend !== null && renderTrendBadge(col.yes_trend)}
-              </div>
-              <div
-                onClick={() => handleBooleanClick("Нет")}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "4px",
-                  cursor: "pointer",
-                }}
-              >
-                <div
-                  style={{
-                    width: "12px",
-                    height: "12px",
-                    background: "#fd7e14",
-                    borderRadius: "2px",
-                  }}
-                />
-                <span>{noVal}%</span>
-                {col.no_trend !== null && renderTrendBadge(col.no_trend)}
-              </div>
+                {yesVal.toLocaleString("ru-RU", { maximumFractionDigits: 1 }) +
+                  "%"}
+              </span>
             </div>
-          </CardBody>
-        </Card>
-      </Col>
+          </div>{" "}
+          {/* Конец Верхнего Ряда */}
+          {/*
+            == ИЗМЕНЕНИЕ 1: Добавлен контейнер для центрирования
+               и фиксации ширины (557px) для графика и процентов над ним
+          */}
+          <div style={{ display: "flex", justifyContent: "center" }}>
+            <div style={{ width: "557px", position: "relative" }}>
+              {/* == 2. СРЕДНИЙ РЯД: Статистика "Да" и "Нет" с трендами == */}
+              <div
+                style={{
+                  display: "flex",
+                  // <-- ИЗМЕНЕНИЕ 2: Статичное расположение
+                  justifyContent: "space-between",
+                  alignItems: "flex-end", // Оставляем, чтобы выровнять по низу
+                  marginBottom: "10px",
+                }}
+              >
+                {/* "проценты над графиком" (Да) */}
+                <div
+                  onClick={() => handleBooleanClick("Да")}
+                  // Убраны 'width: %' и 'justifyContent'
+                  style={{ cursor: "pointer" }}
+                >
+                  {renderTrend(yesVal, col.yes_trend, "#00BCF9", "#A8E41A")}
+                </div>
+
+                {/* "проценты над графиком" (Нет) */}
+                <div
+                  onClick={() => handleBooleanClick("Нет")}
+                  // Убраны 'width: %' и 'justifyContent'
+                  style={{ cursor: "pointer" }}
+                >
+                  {renderTrend(noVal, col.no_trend, "#F04DC0", "#F04DC0")}
+                </div>
+              </div>
+
+              {/* == 3. НИЖНИЙ РЯД: Прогресс-бар и подписи == */}
+              <div>
+                {/* == "график 'да'" == */}
+                <div
+                  onClick={() => handleBooleanClick("Да")}
+                  style={{
+                    display: "flex",
+                    width: "100%",
+                    height: "84px",
+                    alignItems: "center",
+                    flexShrink: 0,
+                    borderRadius: "50px",
+                    background: "#00BCF9",
+                    position: "relative",
+                    overflow: "hidden",
+                    cursor: "pointer",
+                  }}
+                >
+                  {/* "сами слова 'да'" */}
+                  <span
+                    style={{
+                      color: "#0F1119",
+                      fontFamily: "Stolzl",
+                      fontSize: "16px",
+                      fontWeight: "400",
+                      lineHeight: "30px",
+                      marginLeft: "34px",
+                      zIndex: 2,
+                    }}
+                  >
+                    Да
+                  </span>
+
+                  {/* == "график 'нет'" == */}
+                  <div
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleBooleanClick("Нет");
+                    }}
+                    style={{
+                      display: "flex",
+                      width: `${noVal}%`,
+                      height: "84px",
+                      alignItems: "center",
+                      justifyContent: "flex-end",
+                      flexShrink: 0,
+                      borderRadius: "50px",
+                      background: "#F04DC0",
+                      position: "absolute",
+                      right: 0,
+                      top: 0,
+                      cursor: "pointer",
+                    }}
+                  >
+                    {/* "сами слова 'нет'" */}
+                    <span
+                      style={{
+                        color: "#0F1119",
+                        fontFamily: "Stolzl",
+                        fontSize: "16px",
+                        fontWeight: "400",
+                        lineHeight: "30px",
+                        marginRight: "18px",
+                        textAlign: "right",
+                      }}
+                    >
+                      Нет
+                    </span>
+                  </div>
+                </div>
+
+                {/* "проценты по бокам графика" (0% / 100%) */}
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    marginTop: "8px",
+                  }}
+                >
+                  <span
+                    style={{
+                      height: "22px",
+                      color: "#787B84",
+                      fontFamily: "Stolzl",
+                      fontSize: "15px",
+                      fontWeight: "400",
+                      lineHeight: "30px",
+                    }}
+                  >
+                    0%
+                  </span>
+                  <span
+                    style={{
+                      height: "22px",
+                      color: "#787B84",
+                      fontFamily: "Stolzl",
+                      fontSize: "15px",
+                      fontWeight: "400",
+                      lineHeight: "30px",
+                      textAlign: "right",
+                    }}
+                  >
+                    100%
+                  </span>
+                </div>
+              </div>
+
+              {/* == 2.5. НОВАЯ ЛИНИЯ == */}
+              {/* <-- ИЗМЕНЕНИЕ 3: Блок линии полностью удален --> */}
+            </div>{" "}
+            {/* Конец 557px-контейнера */}
+          </div>{" "}
+          {/* Конец flex-center-контейнера */}
+        </div>{" "}
+        {/* Конец Карточки */}
+      </div>
     );
   };
+
+  const renderTextColumn = (col) => {
+    // --- Мок-данные (для демонстрации) ---
+    // Используем ТОЛЬКО ЭТОТ массив, как вы и просили.
+    const mockData = [
+      { name: "BYD", value: 30, color: "#F98C4E" },
+      { name: "Leapmotor", value: 10, color: "#00BCF9" },
+      { name: "Leopard", value: 15, color: "#15C189" },
+      { name: "Denza", value: 20, color: "#A8E41A" },
+      { name: "Lync & Co", value: 25, color: "#F04D5B" },
+    ];
+
+    // --- Получаем данные из 'col' или используем 'mockData' ---
+    const data = col.data || mockData;
+
+    // --- Стили (без изменений) ---
+    const labelStyle = {
+      color: "#FFF",
+      fontFamily: "Stolzl",
+      fontSize: "9px",
+      fontStyle: "normal",
+      fontWeight: "400",
+      lineHeight: "normal",
+      position: "absolute",
+      transform: "translate(-50%, -50%)",
+      whiteSpace: "nowrap",
+      pointerEvents: "none",
+    };
+    const R = 74;
+    const centerX = 92;
+    const centerY = 92;
+    const legendTextStyle = {
+      color: "#FFF",
+      fontFamily: "Stolzl",
+      fontSize: "20px",
+      fontStyle: "normal",
+      fontWeight: "400",
+      lineHeight: "30px",
+    };
+    const cornerIconStyle = {
+      width: "61px",
+      height: "61px",
+      flexShrink: 0,
+      borderRadius: "50%",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      background: "rgba(0, 0, 0, 0.81)",
+      color: "#3D4559",
+      position: "absolute",
+      top: "15px",
+      right: "15px",
+      cursor: "pointer",
+      zIndex: 10,
+    };
+    // --- Конец стилей ---
+
+    // --- 1. Динамическая генерация ---
+
+    // 1.1 Генерируем уникальные элементы легенды из `data`
+    const legendItems = data.reduce((acc, item) => {
+      if (!acc.find((i) => i.name === item.name)) {
+        acc.push({ name: item.name, color: item.color });
+      }
+      return acc;
+    }, []);
+
+    const total = data.reduce((acc, item) => acc + item.value, 0);
+
+    let currentPercentage = 0;
+    const gradientSegments = [];
+    const labelElements = [];
+
+    if (total > 0) {
+      data.forEach((item, index) => {
+        const valuePercentage = (item.value / total) * 100;
+
+        // 1.2. Сегмент для CSS-градиента
+        const startPercentage = currentPercentage;
+        const endPercentage = currentPercentage + valuePercentage;
+        gradientSegments.push(
+          `${item.color} ${startPercentage}% ${endPercentage}%`
+        );
+
+        // 1.3. Позиция для метки (процента)
+        const midPercentage = startPercentage + valuePercentage / 2;
+        const midPercentageAsDecimal = midPercentage / 100;
+
+        // (Логика верна: 90 = 12 часов)
+        const angleDeg = 90 - midPercentageAsDecimal * 360;
+        const angleRad = angleDeg * (Math.PI / 180);
+        const left = centerX + R * Math.cos(angleRad);
+        const top = centerY - R * Math.sin(angleRad);
+
+        // 1.4. JSX-элемент для метки
+        labelElements.push(
+          <span
+            key={index}
+            style={{
+              ...labelStyle,
+              top: `${top}px`,
+              left: `${left}px`,
+            }}
+          >
+            {item.value.toLocaleString("ru-RU", {
+              maximumFractionDigits: 1,
+            })}
+            %
+          </span>
+        );
+
+        currentPercentage = endPercentage;
+      });
+    }
+
+    // 1.5. Финальная строка градиента
+    // ИСПРАВЛЕНИЕ: `from 90deg` (12 часов), а не `-90deg` (3 часа)
+    const chartGradient = `conic-gradient(${gradientSegments.join(
+      ", "
+    )})`;
+
+    // Состояние дропдауна (для совместимости)
+    const isDropdownOpen = showMetricDropdown === col.column_name;
+
+    // --- 2. JSX-разметка ---
+
+    return (
+      <div
+        key={col.column_name}
+        style={{
+          position: "relative",
+          marginBottom: "16px",
+        }}
+      >
+        {/* == КАРТОЧКА == */}
+        <div
+          style={{
+            fontFamily: "Stolzl, sans-serif",
+            borderRadius: "50px",
+            background:
+              "linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)",
+            boxShadow:
+              "-1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25)",
+            backdropFilter: "blur(7.5px)",
+            padding: "30px",
+            position: "relative",
+            overflow: "hidden",
+            width: "680.136px",
+            height: "303.999px",
+            boxSizing: "border-box",
+          }}
+        >
+          {/* Иконка в правом углу */}
+          <div
+            style={cornerIconStyle}
+            onClick={(e) =>
+              setShowMetricDropdown(
+                isDropdownOpen ? null : col.column_name,
+                isDropdownOpen ? null : e.currentTarget
+              )
+            }
+          >
+            <svg
+              width="30px"
+              height="30px"
+              viewBox="0 0 24 24"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              style={{ color: "inherit" }}
+            >
+              <path
+                d="M6 18L18 6M18 6V17M18 6H7"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </div>
+
+          {/* == 1. ВЕРХНИЙ РЯД: Заголовок == */}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "flex-start",
+              marginBottom: "30px",
+            }}
+          >
+            <h6
+              style={{
+                color: "#FFF",
+                fontFamily: "Stolzl",
+                fontSize: "25px",
+                fontStyle: "normal",
+                fontWeight: "400",
+                lineHeight: "30px",
+                margin: 0,
+              }}
+            >
+              {col.title || "Бренды"}
+            </h6>
+          </div>
+
+          {/* == 2. ОСНОВНОЙ КОНТЕНТ: Диаграмма + Легенда == */}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              paddingLeft: "20px",
+              paddingRight: "60px",
+              justifyContent: "space-between",
+              gap: "60px",
+              width: "100%",
+            }}
+          >
+            {/* Левая часть: Динамическая Диаграмма */}
+            <div
+              style={{
+                width: "184px",
+                height: "184px",
+                flexShrink: 0,
+                borderRadius: "50%",
+                background: chartGradient, // <-- ДИНАМИЧЕСКИЙ ГРАДИЕНТ
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                position: "relative",
+              }}
+            >
+              {/* Внутренний круг */}
+              <div
+                style={{
+                  width: "110.4px",
+                  height: "110.4px",
+                  flexShrink: 0,
+                  borderRadius: "50%",
+                  background: "#1A1F2C",
+                }}
+              ></div>
+
+              {/* Рендерим динамические метки */}
+              {labelElements}
+            </div>
+
+            {/* Правая часть: Динамическая Легенда */}
+            <div
+              style={{
+                width: "136px",
+                display: "flex",
+                flexDirection: "column",
+                flexShrink: 0,
+              }}
+            >
+              {/* Итерируем массив легенды */}
+              {legendItems.map((item) => (
+                <div
+                  key={item.name}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "15px",
+                  }}
+                >
+                  {/* Кружок */}
+                  <div
+                    style={{
+                      width: "10px",
+                      height: "10px",
+                      flexShrink: 0,
+                      borderRadius: "50%",
+                      backgroundColor: item.color,
+                    }}
+                  ></div>
+                  {/* Текст */}
+                  <span style={legendTextStyle}>{item.name}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // --- КОНЕЦ ФУНКЦИИ ---
+
+  // --- КОНЕЦ ОБНОВЛЕННОЙ ФУНКЦИИ (v3) ---
+
+  // --- КОНЕЦ ОБНОВЛЕННОЙ ФУНКЦИИ ---
 
   const renderListColumn = (col) => {
     const colors = [
@@ -1359,7 +2107,13 @@ const DashboardPage = () => {
           </p>
         </CardHeader>
 
-        <CardBody style={{ background: "transparent" }}>
+        <CardBody
+          style={{
+            background: "transparent",
+            maxWidth: "2155.01px", // <-- Результат расчета
+            margin: "0 auto",
+          }}
+        >
           {/* Number Columns - First Row(s) */}
           {filteredStats?.number_columns &&
             filteredStats.number_columns.length > 0 && (
@@ -1378,16 +2132,64 @@ const DashboardPage = () => {
           {/* Boolean Columns - Separate Row(s) */}
           {filteredStats?.boolean_columns &&
             filteredStats.boolean_columns.length > 0 && (
-              <Row>
-                {filteredStats.boolean_columns.map(renderBooleanColumn)}
-              </Row>
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: "33.301px", // <-- Это будет отступ МЕЖДУ колонками
+                  paddingBottom: "20px",
+                  // Этот div - это 'row'
+                }}
+              >
+                {/* ======================================= */}
+                {/* КОЛОНКА 1 (для твоего первого .map) */}
+                {/* ======================================= */}
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column", // <-- Выстраиваем карточки вертикально
+                    gap: "33.301px", // <-- Отступ МЕЖДУ карточками в этой колонке
+                    width: "680.136px", // <-- Фиксируем ширину колонки
+                  }}
+                >
+                  {filteredStats.boolean_columns.map(renderTextColumn)}
+                </div>
+
+                {/* ======================================= */}
+                {/* КОЛОНКА 2 (для твоего второго .map) */}
+                {/* ======================================= */}
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "33.301px",
+                    width: "680.136px",
+                  }}
+                >
+                  {filteredStats.boolean_columns.map(renderBooleanColumn)}
+                </div>
+
+                {/* ======================================= */}
+                {/* КОЛОНКА 3 (для твоего третьего .map) */}
+                {/* ======================================= */}
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "33.301px",
+                    width: "680.136px",
+                  }}
+                >
+                  {filteredStats.boolean_columns.map(renderBooleanColumn)}
+                </div>
+              </div>
             )}
 
           {/* List Columns - Separate Row(s) */}
-          {filteredStats?.list_columns &&
+          {/* {filteredStats?.list_columns &&
             filteredStats.list_columns.length > 0 && (
               <Row>{filteredStats.list_columns.map(renderListColumn)}</Row>
-            )}
+            )} */}
         </CardBody>
       </Card>
 
@@ -1402,10 +2204,10 @@ const DashboardPage = () => {
       />
 
       {/* Metric Selector Dropdown */}
-      {showMetricDropdown &&
+      {dropdown.position &&
         (() => {
-          const position = getMetricDropdownPosition(showMetricDropdown);
-          const currentMetric = numberMetrics[showMetricDropdown] || "min";
+          const columnName = dropdown.columnName;
+          const currentMetric = numberMetrics[columnName] || "min";
           const metrics = [
             { key: "min", label: t("dashboard.minimum") },
             { key: "max", label: t("dashboard.maximum") },
@@ -1415,12 +2217,19 @@ const DashboardPage = () => {
 
           return (
             <div
-              id={`metric-dropdown-${showMetricDropdown}`}
+              id={`metric-dropdown-${columnName}`}
               className="filter-submenu quick-filters-submenu"
               style={{
+                // ❗️ "fixed" — позиция относительно окна браузера
                 position: "fixed",
-                top: `${position.top}px`,
-                left: `${position.left}px`,
+
+                // ❗️ Берем ВЫЧИСЛЕННЫЕ top/left
+                top: `${dropdown.position.top}px`,
+                left: `${dropdown.position.left}px`,
+
+                // ❗️ 'transform' для выравнивания по правому краю
+                // transform: "translateX(-100%)",
+
                 zIndex: 1051,
                 minWidth: "160px",
               }}
@@ -1428,10 +2237,14 @@ const DashboardPage = () => {
               {metrics.map((metric) => (
                 <div
                   key={metric.key}
-                  className={`filter-submenu-item ${currentMetric === metric.key ? "active" : ""}`}
-                  onClick={() =>
-                    handleMetricChange(showMetricDropdown, metric.key)
-                  }
+                  className={`filter-submenu-item ${
+                    currentMetric === metric.key ? "active" : ""
+                  }`}
+                  onClick={() => {
+                    handleMetricChange(columnName, metric.key);
+                    // Закрываем модалку
+                    setShowMetricDropdown(null, null);
+                  }}
                   style={{ padding: "12px 16px", cursor: "pointer" }}
                 >
                   <span>{metric.label}</span>
