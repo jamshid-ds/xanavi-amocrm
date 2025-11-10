@@ -2186,10 +2186,10 @@ const DashboardPage = () => {
             )}
 
           {/* List Columns - Separate Row(s) */}
-          {/* {filteredStats?.list_columns &&
+          {filteredStats?.list_columns &&
             filteredStats.list_columns.length > 0 && (
               <Row>{filteredStats.list_columns.map(renderListColumn)}</Row>
-            )} */}
+            )}
         </CardBody>
       </Card>
 

@@ -332,6 +332,8 @@
     "allManagers": "Все менеджеры",
     "incomingCall": "Входящий звонок",
     "outgoingCall": "Исходящий звонок",
+    "incoming": "Входящий",
+    "outgoing": "Исходящий",
     "call": "Звонок",
     "textFilter": "Текстовый фильтр",
     "numberFilter": "Числовой фильтр",

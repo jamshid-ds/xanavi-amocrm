@@ -333,6 +333,8 @@
     "allManagers": "Barcha menejerlar",
     "incomingCall": "Kiruvchi qo'ng'iroq",
     "outgoingCall": "Chiquvchi qo'ng'iroq",
+    "incoming": "Kiruvchi",
+    "outgoing": "Chiquvchi",
     "call": "Qo'ng'iroq",
     "textFilter": "Matn filtri",
     "numberFilter": "Raqam filtri",

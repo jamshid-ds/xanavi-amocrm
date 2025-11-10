@@ -832,7 +832,7 @@ class InstagramSyncService:
             # Determine call direction based on who sent the first message
             # incoming = client started the conversation
             # outgoing = operator/bot started the conversation
-            call_direction = 'incoming' if messages[0]["type"] == "incoming" else 'outgoing'
+            call_direction = 'incoming' if (messages and messages[0]["type"] == "incoming") else 'outgoing'
 
             if existing:
                 # Update existing record

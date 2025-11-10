@@ -1534,6 +1534,7 @@ const CallsTable = () => {
                 // Add direction label for instagram
                 let label = capitalizedCell;
                 if (sourceType === 'instagram' && direction) {
+                  // Use localized labels
                   const directionLabel = direction === 'incoming'
                     ? t('filters.incoming')
                     : t('filters.outgoing');

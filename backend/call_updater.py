@@ -11,7 +11,8 @@ import requests
 import tempfile
 from datetime import datetime
 from typing import List, Dict, Any, Optional
-import google.generativeai as genai
+import google.genai as genai
+from google.genai import types as genai_types
 from dotenv import load_dotenv
 
 from backend.database import get_db
@@ -22,10 +23,9 @@ load_dotenv()
 
 # Configure Gemini API
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-if GEMINI_API_KEY:
-    genai.configure(api_key=GEMINI_API_KEY)
-else:
+if not GEMINI_API_KEY:
     print("⚠️  WARNING: GEMINI_API_KEY not configured - AI features will not work!")
+# Note: New google.genai SDK uses Client(api_key=...) instead of configure()
 
 # Update interval: 15 minutes (900 seconds)
 UPDATE_INTERVAL = int(os.getenv("CALL_UPDATER_INTERVAL", "900"))
@@ -167,11 +167,24 @@ class AmoCRMClient:
             days_back: How many days back to filter (default 1 for live polling, 7 for initial sync)
         """
         import time
+        from datetime import datetime
 
         valid_calls = []
 
+        # Counters for logging
+        stats = {
+            'total': len(notes),
+            'not_call': 0,
+            'too_old': 0,
+            'short_duration': 0,
+            'no_audio': 0,
+            'already_in_db': 0,
+            'valid': 0
+        }
+
         # Filter calls from last N days to prevent old call reprocessing
         cutoff_timestamp = int(time.time()) - (days_back * 24 * 60 * 60)
+        cutoff_date = datetime.fromtimestamp(cutoff_timestamp).strftime('%Y-%m-%d %H:%M:%S')
 
         with get_db() as conn:
             cursor = conn.cursor()
@@ -179,22 +192,27 @@ class AmoCRMClient:
             for note in notes:
                 # Check if it's a call note
                 if note.get("note_type") not in ["call_in", "call_out"]:
+                    stats['not_call'] += 1
                     continue
 
                 # Check if call is within timeframe (prevent very old calls)
-                # Use updated_at (when note was last modified in AmoCRM)
-                updated_at = note.get("updated_at")
-                if not updated_at or updated_at < cutoff_timestamp:
+                # Use created_at (NOT updated_at - to prevent reprocessing when call is modified)
+                created_at = note.get("created_at")
+                updated_at = note.get("updated_at")  # Still needed for response_time calculation
+                if not created_at or created_at < cutoff_timestamp:
+                    stats['too_old'] += 1
                     continue  # Skip calls outside timeframe
 
                 # Check duration
                 duration = note.get("params", {}).get("duration", 0)
                 if duration <= 12:
+                    stats['short_duration'] += 1
                     continue
 
                 # Check audio link
                 audio_link = note.get("params", {}).get("link")
                 if not audio_link:
+                    stats['no_audio'] += 1
                     continue
 
                 # Get entity_id (can be 0 for calls not attached to leads yet)
@@ -207,13 +225,13 @@ class AmoCRMClient:
                     (str(note_id), self.user_id)
                 )
                 if cursor.fetchone():
+                    stats['already_in_db'] += 1
                     continue  # Already processed for this user
 
                 # Calculate response_time (operator answer time)
                 # Formula: response_time = (updated_at - created_at) - duration
                 # Only valid for incoming calls with created_at and duration > 0
                 response_time = None
-                created_at = note.get("created_at")
                 note_type = note.get("note_type")
 
                 if note_type == "call_in" and created_at and duration > 0:
@@ -224,6 +242,7 @@ class AmoCRMClient:
                         response_time = None
 
                 # Valid new call
+                stats['valid'] += 1
                 valid_calls.append({
                     "note_id": note["id"],
                     "entity_id": entity_id,
@@ -235,6 +254,16 @@ class AmoCRMClient:
                     "responsible_user_id": note.get("responsible_user_id"),
                     "response_time": response_time,
                 })
+
+        # Log filtering statistics
+        print(f"\n🔍 FILTER STATISTICS (cutoff: {cutoff_date}, {days_back} day(s)):")
+        print(f"   📊 Total notes: {stats['total']:,}")
+        print(f"   ❌ Not call notes: {stats['not_call']:,}")
+        print(f"   ⏰ Too old (created before cutoff): {stats['too_old']:,}")
+        print(f"   ⏱️  Short duration (≤12s): {stats['short_duration']:,}")
+        print(f"   🔇 No audio link: {stats['no_audio']:,}")
+        print(f"   💾 Already in database: {stats['already_in_db']:,}")
+        print(f"   ✅ Valid NEW calls: {stats['valid']:,}")
 
         return valid_calls
 
@@ -395,36 +424,32 @@ IMPORTANT:
   Client (00:13-00:15): Alaykum assalom
 """
 
-            model = genai.GenerativeModel("gemini-2.5-pro")
+            client = genai.Client(api_key=GEMINI_API_KEY)
 
-            # Approximate prompt tokens (4 chars ≈ 1 token)
-            prompt_tokens = len(prompt) // 4
-
-            # Call API with audio
+            # Call API with audio (with thinking_budget for deep thinking)
             response = await asyncio.to_thread(
-                model.generate_content,
-                [
+                client.models.generate_content,
+                model="gemini-2.5-pro",
+                contents=[
                     prompt,
-                    {
-                        "mime_type": "audio/mp3",
-                        "data": base64.b64encode(audio_data).decode('utf-8')
-                    }
+                    genai_types.Part.from_bytes(
+                        data=audio_data,
+                        mime_type="audio/mp3"
+                    )
                 ],
-                generation_config={
-                    "temperature": 0
-                    # "thinking_budget": 400  # TODO: Enable when library supports it (v0.8.5 doesn't support)
-                }
+                config=genai_types.GenerateContentConfig(
+                    temperature=0,
+                    thinking_config={'thinking_budget': 400}  # Deep thinking for accurate transcription!
+                )
             )
 
             transcription = response.text.strip()
 
-            # Approximate output tokens
-            output_tokens = len(transcription) // 4
-
-            # Calculate cost
-            total_input_tokens = audio_input_tokens + prompt_tokens
-            total_output_tokens = output_tokens
-            total_tokens = total_input_tokens + total_output_tokens
+            # Get tokens from metadata (accurate!)
+            usage = response.usage_metadata
+            total_input_tokens = usage.prompt_token_count or 0
+            total_output_tokens = usage.candidates_token_count or 0
+            total_tokens = usage.total_token_count or (total_input_tokens + total_output_tokens)
 
             # Pricing with ×4 multiplier (gemini-2.5-pro)
             INPUT_PRICE = 1.25 * 4    # $5.00 per 1M
@@ -535,22 +560,26 @@ JSON format:
   "total_score": 0-100
 }}"""
 
-            model = genai.GenerativeModel("gemini-2.5-flash")
-
-            # Approximate tokens
-            prompt_tokens = len(prompt) // 4
+            client = genai.Client(api_key=GEMINI_API_KEY)
 
             # Call Flash API
             response = await asyncio.to_thread(
-                model.generate_content,
-                prompt,
-                generation_config={
-                    "temperature": 0,
-                    "response_mime_type": "application/json"
-                }
+                client.models.generate_content,
+                model="gemini-2.5-flash",
+                contents=prompt,
+                config=genai_types.GenerateContentConfig(
+                    temperature=0,
+                    response_mime_type="application/json"
+                )
             )
 
             response_text = response.text.strip()
+
+            # Get tokens from metadata (accurate!)
+            usage = response.usage_metadata
+            prompt_tokens = usage.prompt_token_count or 0
+            output_tokens = usage.candidates_token_count or 0
+            total_tokens = usage.total_token_count or (prompt_tokens + output_tokens)
 
             # Remove markdown if present
             if response_text.startswith('```'):
@@ -570,14 +599,12 @@ JSON format:
                 "closing": {"score": parsed.get("closing_score", 0)}
             }
 
-            # Remove quality scores from columns
+            # Separate quality scores from regular columns
             quality_keys = ["opening_score", "discovery_score", "presentation_score",
                            "objection_score", "closing_score", "total_score"]
-            columns_json = {k: v for k, v in parsed.items() if k not in quality_keys}
 
-            # Calculate tokens
-            output_tokens = len(response_text) // 4
-            total_tokens = prompt_tokens + output_tokens
+            # Include ALL columns (both regular AND quality columns if they're configured as dynamic columns)
+            columns_json = parsed  # Don't filter out quality keys - user might have them as dynamic columns!
 
             # Flash pricing with ×4 multiplier (gemini-2.5-flash)
             INPUT_PRICE_FLASH = 0.075 * 4   # $0.30 per 1M
@@ -659,8 +686,10 @@ JSON format:
 
         # STEP 2: Extract columns + quality with Flash
         column_values, extract_token_count, quality_assessment = await self.extract_columns_from_transcription(transcription)
+
+        # Even if column extraction fails, still return transcription (don't waste the Pro API call!)
         if not column_values:
-            return None, None, None, None
+            column_values = {}  # Empty dict instead of None
 
         # Combine token counts
         import re
@@ -730,37 +759,33 @@ JSON format:
   Клиент (00:13-00:15): Алайкум ассалом
 """
 
-            model = genai.GenerativeModel("gemini-2.5-pro")  # Using 2.5 Pro for transcription
+            client = genai.Client(api_key=GEMINI_API_KEY)
 
-            # Count prompt tokens
-            prompt_tokens = model.count_tokens(prompt).total_tokens
-
-            # Use inline audio (bypasses ragStoreName issue)
+            # Use inline audio with thinking_budget for deep analysis
             # PARALLEL: Run in thread to enable parallel processing
             response = await asyncio.to_thread(
-                model.generate_content,
-                [
+                client.models.generate_content,
+                model="gemini-2.5-pro",
+                contents=[
                     prompt,
-                    {
-                        "mime_type": "audio/mp3",
-                        "data": base64.b64encode(audio_data).decode('utf-8')
-                    }
+                    genai_types.Part.from_bytes(
+                        data=audio_data,
+                        mime_type="audio/mp3"
+                    )
                 ],
-                generation_config={
-                    "temperature": 0
-                    # "thinking_budget": 400  # TODO: Enable when library supports it (v0.8.5 doesn't support)
-                }
+                config=genai_types.GenerateContentConfig(
+                    temperature=0,
+                    thinking_config={'thinking_budget': 400}  # Deep thinking for accurate transcription!
+                )
             )
 
             transcription = response.text.strip()
 
-            # Count output tokens
-            output_tokens = model.count_tokens(transcription).total_tokens
-
-            # Calculate total tokens and cost
-            total_input_tokens = audio_input_tokens + prompt_tokens
-            total_output_tokens = output_tokens
-            total_tokens = total_input_tokens + total_output_tokens
+            # Get tokens from metadata (accurate!)
+            usage = response.usage_metadata
+            total_input_tokens = usage.prompt_token_count or 0
+            total_output_tokens = usage.candidates_token_count or 0
+            total_tokens = usage.total_token_count or (total_input_tokens + total_output_tokens)
 
             # Pricing with ×4 multiplier (gemini-2.5-pro)
             INPUT_PRICE = 1.25 * 4    # $5.00 per 1M input tokens
@@ -813,7 +838,13 @@ JSON format:
             True if successful
         """
         call_id = call_data['entity_id']
-        print(f"\n📞 [{call_id}] Processing call: phone={call_data['phone']}")
+
+        # Format created_at for logging
+        created_at_timestamp = call_data.get('created_at', 0)
+        from datetime import datetime
+        created_at_str = datetime.fromtimestamp(created_at_timestamp).strftime('%Y-%m-%d %H:%M:%S') if created_at_timestamp else 'unknown'
+
+        print(f"\n📞 [{call_id}] Processing call: phone={call_data['phone']}, created={created_at_str}")
 
         # 1. Download audio (ASYNC for parallel processing!)
         print(f"  📥 Downloading audio...")
@@ -1360,8 +1391,8 @@ JSON format:
         notes = self.amocrm.fetch_call_notes(limit=250, max_pages=15)  # Fetch up to 3,750 notes - respecting rate limit
         print(f"✅ Fetched {len(notes)} total notes from AmoCRM")
 
-        # 3. Filter new calls (7 days back for recent calls)
-        new_calls = self.amocrm.filter_new_calls(notes, days_back=7)
+        # 3. Filter new calls (1 day back for 15-min updates - unique check prevents duplicates)
+        new_calls = self.amocrm.filter_new_calls(notes, days_back=1)
         print(f"📋 Found {len(new_calls)} new calls to process")
 
         if not new_calls:

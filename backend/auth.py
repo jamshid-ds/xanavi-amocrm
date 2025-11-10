@@ -31,6 +31,18 @@ def get_db():
 # Quality column definitions (system columns created for each new user)
 QUALITY_COLUMNS = [
     {
+        "column_name": "source_type",
+        "title": "Source Type",
+        "description": "Source of the conversation (call or instagram)",
+        "summary_en": "Where this conversation came from (call/instagram)",
+        "summary_ru": "Источник разговора (звонок/instagram)",
+        "summary_uz": "Suhbat manbai (qo'ng'iroq/instagram)",
+        "data_type": "list",
+        "list_options": '["call", "instagram"]',
+        "icon": "solar:tag-outline",
+        "color": "#6366f1"
+    },
+    {
         "column_name": "total_score",
         "title": "Total Score",
         "description": "Overall call quality score out of 100 points",
@@ -122,9 +134,9 @@ def create_quality_columns_for_user(user_id: int, username: str):
                 INSERT INTO dynamic_columns (
                     column_name, title, description,
                     summary, summary_en, summary_ru, summary_uz,
-                    data_type, is_active, is_system,
+                    data_type, list_options, is_active, is_system,
                     user_id, icon, color
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?)
             """, (
                 col["column_name"],
                 col["title"],
@@ -134,6 +146,7 @@ def create_quality_columns_for_user(user_id: int, username: str):
                 col["summary_ru"],
                 col["summary_uz"],
                 col["data_type"],
+                col.get("list_options"),  # For list type columns (like source_type)
                 user_id,
                 col["icon"],
                 col["color"]

@@ -7,7 +7,7 @@ pydantic==2.10.3
 chromadb==0.5.23
 
 # AI & ML
-google-generativeai==0.8.3
+google-genai  # NEW SDK with thinking_budget support
 
 # HTTP & API
 requests==2.31.0

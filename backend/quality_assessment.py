@@ -8,7 +8,8 @@ import os
 import json
 import time
 from typing import Dict, Optional
-import google.generativeai as genai
+import google.genai as genai
+from google.genai import types as genai_types
 from dotenv import load_dotenv
 
 from backend.database import get_db
@@ -25,8 +26,8 @@ class QualityAssessmentService:
         if not api_key:
             raise ValueError("GEMINI_API_KEY not found in environment")
 
-        genai.configure(api_key=api_key)
-        self.model = genai.GenerativeModel("gemini-2.5-flash")  # Latest flash model
+        self.client = genai.Client(api_key=api_key)
+        self.model_name = "gemini-2.5-flash"  # Latest flash model
 
     def analyze_call(self, call_id: int, transcription: str) -> Optional[Dict]:
         """
@@ -171,18 +172,22 @@ class QualityAssessmentService:
 Отвечай ТОЛЬКО JSON, без пояснений."""
 
         try:
-            # Count input tokens
-            input_tokens = self.model.count_tokens(prompt).total_tokens
-
-            response = self.model.generate_content(
-                prompt,
-                generation_config={"temperature": 0.1}
+            # Call Gemini with new SDK
+            response = self.client.models.generate_content(
+                model=self.model_name,
+                contents=prompt,
+                config=genai_types.GenerateContentConfig(
+                    temperature=0.1,
+                    response_mime_type="application/json"
+                )
             )
 
             response_text = response.text.strip()
 
-            # Count output tokens
-            output_tokens = self.model.count_tokens(response_text).total_tokens
+            # Get tokens from metadata (new SDK method)
+            usage = response.usage_metadata
+            input_tokens = usage.prompt_token_count or 0
+            output_tokens = usage.candidates_token_count or 0
 
             # Token stats
             token_stats = {
