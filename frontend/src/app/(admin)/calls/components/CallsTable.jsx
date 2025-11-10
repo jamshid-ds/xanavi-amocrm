@@ -583,7 +583,7 @@ const CallsTable = () => {
       columns.forEach(col => {
         const isVisible = activeFilters?.columnVisibility?.[col.column_name] !== false;
         if (isVisible) {
-          headers.push(getColumnTitle(col, t));
+          headers.push(getColumnTitle(col, t, i18n.language));
         }
       });
       headers.push('Tokens');
@@ -1490,12 +1490,12 @@ const CallsTable = () => {
         }
 
         columnSummaries.push({
-          title: getColumnTitle(column, t),
+          title: getColumnTitle(column, t, currentLang),
           summary: summary
         });
 
         gridColumns.push({
-          name: getColumnTitle(column, t),
+          name: getColumnTitle(column, t, currentLang),
           width: '120px',
           formatter: (cell, row) => {
             // Special formatter for source_type - show icon + text based on direction
@@ -2714,7 +2714,7 @@ const CallsTable = () => {
                               textTransform: 'uppercase',
                               letterSpacing: '0.5px'
                             }}>
-                              {getColumnTitle(col, t)}
+                              {getColumnTitle(col, t, i18n.language)}
                             </div>
                             <div style={{
                               fontSize: 'var(--font-size-md)',
