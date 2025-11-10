@@ -189,21 +189,91 @@ class InstagramSyncService:
             print(f"✅ Database synced")
 
     def get_lead_timeline(self, lead_id: int) -> Optional[Dict]:
-        """Get full event timeline for a lead (includes all Instagram messages)"""
+        """
+        Get full event timeline for a lead with pagination support
+        Timeline API limit: 100 items per request
+        Uses before_id parameter for pagination to get ALL messages
+        """
         url = f"{self.base_url}/ajax/v3/leads/{lead_id}/events_timeline"
 
-        response = requests.get(url, headers=self.headers)
+        # Get first batch (newest 100 items)
+        response = requests.get(url, headers=self.headers, params={"limit": 100})
         self._rate_limit()
 
-        if response.status_code == 200:
-            try:
-                return response.json()
-            except requests.exceptions.JSONDecodeError:
-                print(f"❌ Invalid JSON response for lead {lead_id}")
-                return None
-        else:
+        if response.status_code != 200:
             print(f"❌ Failed to get timeline for lead {lead_id}: {response.status_code}")
             return None
+
+        try:
+            timeline_data = response.json()
+        except requests.exceptions.JSONDecodeError:
+            print(f"❌ Invalid JSON response for lead {lead_id}")
+            return None
+
+        all_items = timeline_data.get("_embedded", {}).get("items", [])
+
+        # Check if pagination needed (if we got 100 items, there might be more)
+        if len(all_items) >= 100:
+            print(f"  📄 Pagination: Got {len(all_items)} items, fetching more...")
+
+            # Pagination: use before_id to get older messages
+            max_pages = 10  # Safety limit to prevent infinite loops
+            page = 1
+
+            while page < max_pages:
+                # Get ID of oldest item (last in array)
+                before_id = all_items[-1].get("id")
+
+                if not before_id:
+                    break
+
+                # Fetch next batch (older messages)
+                response = requests.get(
+                    url,
+                    headers=self.headers,
+                    params={"limit": 100, "before_id": before_id}
+                )
+                self._rate_limit()
+
+                if response.status_code != 200:
+                    print(f"  ⚠️  Pagination stopped at page {page}: status {response.status_code}")
+                    break
+
+                try:
+                    next_data = response.json()
+                except requests.exceptions.JSONDecodeError:
+                    print(f"  ⚠️  Pagination stopped at page {page}: invalid JSON")
+                    break
+
+                next_items = next_data.get("_embedded", {}).get("items", [])
+
+                if not next_items or len(next_items) == 0:
+                    # No more items
+                    break
+
+                # Check if we got new items (not duplicates)
+                first_new_id = next_items[0].get("id")
+                if first_new_id == before_id:
+                    # Got same item, stop
+                    break
+
+                all_items.extend(next_items)
+                page += 1
+
+                print(f"  📄 Page {page}: +{len(next_items)} items (total: {len(all_items)})")
+
+                # If we got less than 100, we've reached the end
+                if len(next_items) < 100:
+                    break
+
+            print(f"  ✅ Total items fetched: {len(all_items)}")
+
+        # Update timeline_data with all items
+        if "_embedded" not in timeline_data:
+            timeline_data["_embedded"] = {}
+        timeline_data["_embedded"]["items"] = all_items
+
+        return timeline_data
 
     def extract_instagram_messages(self, timeline: Dict) -> List[Dict]:
         """
@@ -259,7 +329,7 @@ class InstagramSyncService:
 
         return messages
 
-    async def transcribe_voice_message(self, audio_url: str, duration: int) -> Optional[str]:
+    async def transcribe_voice_message(self, audio_url: str, duration: int) -> tuple[Optional[str], Dict]:
         """
         Transcribe Instagram voice message using Gemini 2.5 Pro
 
@@ -268,7 +338,8 @@ class InstagramSyncService:
             duration: Duration in seconds
 
         Returns:
-            Transcribed text or None
+            Tuple of (transcribed_text, token_stats) or (None, {})
+            token_stats: {"tokens": int, "cost_uzs": int}
         """
         try:
             import base64
@@ -300,9 +371,9 @@ class InstagramSyncService:
                 print(f"    ⚠️  Audio too large ({file_size_mb:.2f}MB)")
                 return None
 
-            # Transcribe with Gemini 2.5 Flash (faster & cheaper for voice)
-            print(f"    🎤 Transcribing with Gemini 2.5 Flash...")
-            model = genai.GenerativeModel("gemini-2.5-flash")
+            # Transcribe with Gemini 2.5 Pro (best quality for voice)
+            print(f"    🎤 Transcribing with Gemini 2.5 Pro...")
+            model = genai.GenerativeModel("gemini-2.5-pro")
 
             # PARALLEL: Run in thread to enable parallel processing
             response = await asyncio.to_thread(
@@ -314,43 +385,78 @@ class InstagramSyncService:
                         "data": base64.b64encode(audio_data).decode('utf-8')
                     }
                 ],
-                generation_config={"temperature": 0}
+                generation_config={
+                    "temperature": 0
+                    # "thinking_budget": 400  # TODO: Enable when library supports it (v0.8.5 doesn't support)
+                }
             )
 
             transcription = response.text.strip()
+
+            # Track tokens from metadata (accurate!)
+            usage = response.usage_metadata
+            input_tokens = usage.prompt_token_count
+            output_tokens = usage.candidates_token_count
+            total_tokens = usage.total_token_count
+
+            # Calculate cost (2.5-pro pricing * 4 as per user request)
+            INPUT_PRICE = 1.25 * 4   # $1.25 * 4 = $5 per 1M
+            OUTPUT_PRICE = 5.0 * 4   # $5 * 4 = $20 per 1M
+            UZS_RATE = 12800
+
+            cost_usd = ((input_tokens / 1_000_000) * INPUT_PRICE +
+                       (output_tokens / 1_000_000) * OUTPUT_PRICE)
+            cost_uzs = int(cost_usd * UZS_RATE)
+
             print(f"    ✅ Transcribed: {transcription[:50]}...")
+            print(f"    📊 Tokens: {total_tokens} (in:{input_tokens}, out:{output_tokens})")
+            print(f"    💰 Cost: {cost_uzs} so'm")
 
             # Clean up temp file
             import os
             os.unlink(temp_file.name)
 
-            return transcription
+            # Return transcription + token stats
+            token_stats = {
+                "tokens": total_tokens,
+                "cost_uzs": cost_uzs,
+                "input_tokens": input_tokens,
+                "output_tokens": output_tokens
+            }
+
+            return transcription, token_stats
 
         except Exception as e:
             print(f"    ❌ Transcription error: {e}")
-            return None
+            return None, {}
 
-    async def analyze_chat_with_ai(self, lead_id: int, messages: List[Dict]) -> Optional[Dict]:
+    async def analyze_chat_with_ai(self, lead_id: int, messages: List[Dict]) -> tuple[Optional[Dict], Dict]:
         """
         Analyze Instagram chat with Gemini 2.5 Flash
         Transcribes voice messages first, then analyzes
-        Returns dict of {column_name: {value, confidence}}
+        Returns tuple of (column_values, token_stats)
         """
         if not messages:
-            return None
+            return None, {}
 
         print(f"\n🤖 Analyzing chat for lead {lead_id} with Gemini 2.5 Flash...")
+
+        # Track total tokens
+        total_voice_tokens = 0
+        total_voice_cost = 0
 
         # First, transcribe all voice messages
         for msg in messages:
             if msg.get("is_voice") and msg.get("audio_url"):
                 print(f"  🎙️  Voice message detected ({msg['audio_duration']}s)")
-                transcription = await self.transcribe_voice_message(
+                transcription, token_stats = await self.transcribe_voice_message(
                     msg["audio_url"],
                     msg["audio_duration"]
                 )
                 if transcription:
                     msg["text"] = transcription  # Update text with transcription
+                    total_voice_tokens += token_stats.get("tokens", 0)
+                    total_voice_cost += token_stats.get("cost_uzs", 0)
                 else:
                     msg["text"] = "[Голосовое сообщение - не удалось распознать]"
 
@@ -432,7 +538,7 @@ class InstagramSyncService:
 {{"{ '","'.join([row[0] for row in columns_data]) }":"значение"}}"""
 
         try:
-            model = genai.GenerativeModel("gemini-2.0-flash-exp")  # Fast & cheap
+            model = genai.GenerativeModel("gemini-2.5-flash")  # Fast & stable
 
             # PARALLEL: Run in thread to enable parallel processing
             response = await asyncio.to_thread(
@@ -446,10 +552,24 @@ class InstagramSyncService:
 
             response_text = response.text.strip()
 
+            # Track tokens from metadata
+            usage = response.usage_metadata
+            analysis_tokens = usage.total_token_count
+            analysis_input = usage.prompt_token_count
+            analysis_output = usage.candidates_token_count
+
+            # Calculate cost (2.5-flash pricing * 4)
+            INPUT_PRICE_FLASH = 0.075 * 4  # $0.3 per 1M
+            OUTPUT_PRICE_FLASH = 0.30 * 4  # $1.2 per 1M
+            UZS_RATE = 12800
+
+            analysis_cost = int(((analysis_input / 1_000_000) * INPUT_PRICE_FLASH +
+                                (analysis_output / 1_000_000) * OUTPUT_PRICE_FLASH) * UZS_RATE)
+
             # Check if response is empty
             if not response_text:
                 print(f"  ⚠️  Empty response from Gemini")
-                return None
+                return None, {}
 
             # Remove markdown if present
             if response_text.startswith('```'):
@@ -468,11 +588,11 @@ class InstagramSyncService:
                 else:
                     print(f"  ⚠️  Unexpected JSON format (empty or invalid array)")
                     print(f"  📄 Response: {response_text[:200]}")
-                    return None
+                    return None, {}
             elif not isinstance(columns_json, dict):
                 print(f"  ⚠️  Unexpected JSON format (got {type(columns_json).__name__}, expected dict)")
                 print(f"  📄 Response: {response_text[:200]}")
-                return None
+                return None, {}
 
             # Convert to standard format
             column_values = {}
@@ -498,17 +618,65 @@ class InstagramSyncService:
                         "confidence": confidence
                     }
 
+            # Combine token stats from voice + analysis
+            total_tokens = total_voice_tokens + analysis_tokens
+            total_cost = total_voice_cost + analysis_cost
+
+            token_stats = {
+                "tokens": total_tokens,
+                "cost_uzs": total_cost,
+                "voice_tokens": total_voice_tokens,
+                "analysis_tokens": analysis_tokens
+            }
+
             print(f"  ✅ Analyzed {len(column_values)} fields")
-            return column_values
+            print(f"  📊 Total tokens: {total_tokens} (voice:{total_voice_tokens}, analysis:{analysis_tokens})")
+            print(f"  💰 Total cost: {total_cost} so'm")
+
+            return column_values, token_stats
 
         except Exception as e:
             print(f"  ❌ AI analysis error: {e}")
             import traceback
             traceback.print_exc()
-            return None
+            return None, {}
+
+    def _calculate_response_time(self, messages: List[Dict]) -> Optional[int]:
+        """
+        Calculate average response time for Instagram chat
+
+        Logic:
+        - For each incoming message (client), find the next outgoing message (operator/bot)
+        - Calculate time difference (response_time)
+        - Return average of all response times
+
+        Returns:
+            Average response time in seconds, or None if no responses found
+        """
+        response_times = []
+
+        for i, msg in enumerate(messages):
+            # Find incoming messages (client messages)
+            if msg["type"] == "incoming":
+                # Find next outgoing message (operator or bot reply)
+                for j in range(i + 1, len(messages)):
+                    next_msg = messages[j]
+                    if next_msg["type"] == "outgoing":
+                        response_time = next_msg["timestamp"] - msg["timestamp"]
+                        # Only count positive response times
+                        if response_time > 0:
+                            response_times.append(response_time)
+                        break  # Found first reply, move to next incoming message
+
+        # Calculate average
+        if response_times:
+            avg_response_time = int(sum(response_times) / len(response_times))
+            return avg_response_time
+
+        return None
 
     def save_analysis_results(self, lead_id: int, column_values: Dict, last_message_id: str,
-                            messages: List[Dict], chat_info: Dict):
+                            messages: List[Dict], chat_info: Dict, token_stats: Dict):
         """Save chat transcription and AI analysis results to database"""
         # Even if column_values is empty, we still want to save the transcription
 
@@ -551,13 +719,49 @@ class InstagramSyncService:
             if not instagram_username:
                 instagram_username = chat_info.get("contact_name", "Unknown")
 
-            # 2. Check if Instagram chat already exists in calls for this user
+            # 2. Calculate response_time (average time from client message to operator/bot reply)
+            response_time = self._calculate_response_time(messages)
+            if response_time:
+                print(f"  ⏱️  Average response time: {response_time}s ({response_time//60}m {response_time%60}s)")
+
+            # 3. Check if Instagram chat already exists in calls for this user
             cursor.execute("""
-                SELECT id, call_created_at FROM calls
+                SELECT id, call_created_at, token_count FROM calls
                 WHERE amocrm_lead_id = ? AND source_type = 'instagram' AND user_id = ?
             """, (str(lead_id), self.user_id))
 
             existing = cursor.fetchone()
+
+            # 4. Calculate cumulative token count
+            if token_stats:
+                new_tokens = token_stats.get("tokens", 0)
+                new_cost = token_stats.get("cost_uzs", 0)
+
+                if existing and existing[2]:  # existing[2] is token_count
+                    # Parse existing token_count: "1209 (120 so'm)"
+                    import re
+                    match = re.search(r'(\d+)\s*\((\d+)\s*so\'m\)', existing[2])
+                    if match:
+                        existing_tokens = int(match.group(1))
+                        existing_cost = int(match.group(2))
+                        # CUMULATIVE: Add new tokens to existing
+                        total_tokens = existing_tokens + new_tokens
+                        total_cost = existing_cost + new_cost
+                        print(f"  📊 Tokens: {existing_tokens} + {new_tokens} = {total_tokens}")
+                        print(f"  💰 Cost: {existing_cost} + {new_cost} = {total_cost} so'm")
+                    else:
+                        # Failed to parse, use new tokens only
+                        total_tokens = new_tokens
+                        total_cost = new_cost
+                else:
+                    # New record, use new tokens only
+                    total_tokens = new_tokens
+                    total_cost = new_cost
+
+                token_count_str = f"{total_tokens} ({total_cost} so'm)"
+            else:
+                # No token stats provided
+                token_count_str = None
 
             if existing:
                 # Update existing record
@@ -566,9 +770,9 @@ class InstagramSyncService:
                 message_timestamp = messages[-1]["timestamp"] if messages else int(time.time())
                 cursor.execute("""
                     UPDATE calls
-                    SET transcription = ?, phone_number = ?, created_at = ?, call_created_at = ?
+                    SET transcription = ?, phone_number = ?, created_at = ?, call_created_at = ?, response_time = ?, token_count = ?
                     WHERE id = ?
-                """, (transcript, instagram_username, message_timestamp, message_timestamp, call_id))
+                """, (transcript, instagram_username, message_timestamp, message_timestamp, response_time, token_count_str, call_id))
             else:
                 # Insert new record with user_id - use message timestamp, not current time
                 message_timestamp = messages[-1]["timestamp"] if messages else int(time.time())
@@ -580,19 +784,23 @@ class InstagramSyncService:
                         transcription,
                         phone_number,
                         source_type,
-                        user_id
-                    ) VALUES (?, ?, ?, ?, ?, 'instagram', ?)
+                        user_id,
+                        response_time,
+                        token_count
+                    ) VALUES (?, ?, ?, ?, ?, 'instagram', ?, ?, ?)
                 """, (
                     str(lead_id),
                     message_timestamp,
                     message_timestamp,
                     transcript,
                     instagram_username,
-                    self.user_id
+                    self.user_id,
+                    response_time,
+                    token_count_str
                 ))
                 call_id = cursor.lastrowid
 
-            # 3. Save dynamic column values
+            # 4. Save dynamic column values
             for col_name, col_data in column_values.items():
                 if col_name in column_id_map:
                     column_id = column_id_map[col_name]
@@ -607,7 +815,7 @@ class InstagramSyncService:
                         col_data.get("confidence", 0.8)
                     ))
 
-            # 4. Update instagram_chats tracking
+            # 5. Update instagram_chats tracking
             cursor.execute("""
                 UPDATE instagram_chats
                 SET last_analyzed_message_id = ?, analyzed_at = ?
@@ -618,7 +826,7 @@ class InstagramSyncService:
 
             print(f"  ✅ Saved to calls table (call_id={call_id}) with {len(column_values)} dynamic fields")
 
-            # 5. Auto-analyze call quality (live)
+            # 6. Auto-analyze call quality (live)
             if call_id and transcript and len(transcript) > 50:
                 try:
                     print(f"  📊 Analyzing call quality...")
@@ -674,15 +882,15 @@ class InstagramSyncService:
         print(f"  🆕 New messages detected, analyzing...")
 
         # Analyze (async - will transcribe voice messages)
-        column_values = await self.analyze_chat_with_ai(lead_id, messages)
+        column_values, token_stats = await self.analyze_chat_with_ai(lead_id, messages)
 
         # Save results (even if AI analysis failed, we want the transcription saved)
         if column_values:
-            self.save_analysis_results(lead_id, column_values, latest_msg_id, messages, chat_db_row)
+            self.save_analysis_results(lead_id, column_values, latest_msg_id, messages, chat_db_row, token_stats)
         else:
             # AI analysis failed, but save the chat without column values
             print(f"  ⚠️  AI analysis failed, saving chat without extracted fields")
-            self.save_analysis_results(lead_id, {}, latest_msg_id, messages, chat_db_row)
+            self.save_analysis_results(lead_id, {}, latest_msg_id, messages, chat_db_row, token_stats)
 
     async def sync_for_user(self):
         """
@@ -716,16 +924,28 @@ class InstagramSyncService:
                 print("📭 No recent chats to process")
                 return
 
-            # Step 4: Process recent chats (limit to 20 for initial sync)
-            processed = 0
-            for idx, chat in enumerate(recent_chats[:20], 1):
-                print(f"\n[{idx}/{min(len(recent_chats), 20)}]", end=" ")
+            # Step 4: Process recent chats (limit to 20 for initial sync) - PARALLEL!
+            chats_to_sync = recent_chats[:20]
+            for chat in chats_to_sync:
                 chat["last_analyzed_message_id"] = None  # Force analysis
-                await self.process_chat(chat)
-                processed += 1
+
+            print(f"\n🚀 Processing {len(chats_to_sync)} chats in PARALLEL...")
+
+            # Process all chats in parallel
+            results = await asyncio.gather(
+                *[self.process_chat(chat) for chat in chats_to_sync],
+                return_exceptions=True
+            )
+
+            # Check results
+            error_count = sum(1 for r in results if isinstance(r, Exception))
+            success_count = len(results) - error_count
 
             print(f"\n{'='*60}")
-            print(f"✅ Initial Instagram sync completed: {processed} chats processed")
+            print(f"✅ Initial Instagram sync completed")
+            print(f"   Processed: {success_count}/{len(chats_to_sync)} chats")
+            if error_count > 0:
+                print(f"   ⚠️  Errors: {error_count}")
             print(f"{'='*60}\n")
 
         except Exception as e:
@@ -798,13 +1018,27 @@ class InstagramSyncService:
             print("✅ All chats are up to date!")
             return
 
-        # Step 5: Process ONLY chats with new messages (async)
-        for idx, chat in enumerate(chats_to_process, 1):
-            print(f"\n[{idx}/{len(chats_to_process)}]", end=" ")
-            await self.process_chat(chat)
+        # Step 5: Process ONLY chats with new messages (PARALLEL!)
+        print(f"\n{'='*80}")
+        print(f"🚀 Processing {len(chats_to_process)} chats in PARALLEL...")
+        print(f"{'='*80}\n")
+
+        # Process all chats in parallel with asyncio.gather
+        # Gemini API supports high concurrency, no semaphore needed
+        results = await asyncio.gather(
+            *[self.process_chat(chat) for chat in chats_to_process],
+            return_exceptions=True
+        )
+
+        # Check for errors
+        error_count = sum(1 for r in results if isinstance(r, Exception))
+        success_count = len(results) - error_count
 
         print(f"\n{'='*80}")
         print(f"✅ INSTAGRAM SYNC COMPLETED")
+        print(f"   Processed: {success_count}/{len(chats_to_process)} chats")
+        if error_count > 0:
+            print(f"   ⚠️  Errors: {error_count}")
         print(f"{'='*80}\n")
 
 

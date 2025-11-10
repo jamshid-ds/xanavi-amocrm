@@ -409,7 +409,11 @@ IMPORTANT:
                         "mime_type": "audio/mp3",
                         "data": base64.b64encode(audio_data).decode('utf-8')
                     }
-                ]
+                ],
+                generation_config={
+                    "temperature": 0
+                    # "thinking_budget": 400  # TODO: Enable when library supports it (v0.8.5 doesn't support)
+                }
             )
 
             transcription = response.text.strip()
@@ -422,9 +426,10 @@ IMPORTANT:
             total_output_tokens = output_tokens
             total_tokens = total_input_tokens + total_output_tokens
 
-            INPUT_PRICE = 1.25
-            OUTPUT_PRICE = 10.00
-            UZS_RATE = 12500
+            # Pricing with ×4 multiplier (gemini-2.5-pro)
+            INPUT_PRICE = 1.25 * 4    # $5.00 per 1M
+            OUTPUT_PRICE = 10.00 * 4  # $40.00 per 1M
+            UZS_RATE = 12800
 
             total_cost_usd = ((total_input_tokens / 1_000_000) * INPUT_PRICE +
                               (total_output_tokens / 1_000_000) * OUTPUT_PRICE)
@@ -574,10 +579,10 @@ JSON format:
             output_tokens = len(response_text) // 4
             total_tokens = prompt_tokens + output_tokens
 
-            # Flash pricing (much cheaper!)
-            INPUT_PRICE_FLASH = 0.075   # $0.075 per 1M
-            OUTPUT_PRICE_FLASH = 0.30   # $0.30 per 1M
-            UZS_RATE = 12500
+            # Flash pricing with ×4 multiplier (gemini-2.5-flash)
+            INPUT_PRICE_FLASH = 0.075 * 4   # $0.30 per 1M
+            OUTPUT_PRICE_FLASH = 0.30 * 4   # $1.20 per 1M
+            UZS_RATE = 12800
 
             total_cost_usd = ((prompt_tokens / 1_000_000) * INPUT_PRICE_FLASH +
                               (output_tokens / 1_000_000) * OUTPUT_PRICE_FLASH)
@@ -740,7 +745,11 @@ JSON format:
                         "mime_type": "audio/mp3",
                         "data": base64.b64encode(audio_data).decode('utf-8')
                     }
-                ]
+                ],
+                generation_config={
+                    "temperature": 0
+                    # "thinking_budget": 400  # TODO: Enable when library supports it (v0.8.5 doesn't support)
+                }
             )
 
             transcription = response.text.strip()
@@ -753,10 +762,10 @@ JSON format:
             total_output_tokens = output_tokens
             total_tokens = total_input_tokens + total_output_tokens
 
-            # Pricing (per 1M tokens)
-            INPUT_PRICE = 1.25   # $1.25 per 1M input tokens
-            OUTPUT_PRICE = 10.00  # $10.00 per 1M output tokens
-            UZS_RATE = 12500      # 1 USD = 12,500 UZS
+            # Pricing with ×4 multiplier (gemini-2.5-pro)
+            INPUT_PRICE = 1.25 * 4    # $5.00 per 1M input tokens
+            OUTPUT_PRICE = 10.00 * 4  # $40.00 per 1M output tokens
+            UZS_RATE = 12800      # 1 USD = 12,800 UZS
 
             total_cost_usd = ((total_input_tokens / 1_000_000) * INPUT_PRICE +
                               (total_output_tokens / 1_000_000) * OUTPUT_PRICE)
@@ -1083,10 +1092,10 @@ JSON format:
         extraction_input = extraction_stats.get('input_tokens', 0)
         extraction_output = extraction_stats.get('output_tokens', 0)
 
-        # Calculate extraction cost
-        INPUT_PRICE = 1.25
-        OUTPUT_PRICE = 10.00
-        UZS_RATE = 12500
+        # Calculate extraction cost with ×4 multiplier (gemini-2.5-flash)
+        INPUT_PRICE = 0.075 * 4   # $0.30 per 1M (Flash pricing)
+        OUTPUT_PRICE = 0.30 * 4   # $1.20 per 1M (Flash pricing)
+        UZS_RATE = 12800
 
         extraction_cost_usd = ((extraction_input / 1_000_000) * INPUT_PRICE +
                               (extraction_output / 1_000_000) * OUTPUT_PRICE)

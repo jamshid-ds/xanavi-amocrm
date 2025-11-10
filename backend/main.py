@@ -2107,7 +2107,7 @@ async def create_column(
 
         # Configure Gemini once
         genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
-        model = genai.GenerativeModel("gemini-2.0-flash-exp")
+        model = genai.GenerativeModel("gemini-2.5-flash")
 
         # Prepare prompts for parallel execution
         summary_prompt = f"""Generate a very short 3-4 word summary for this data field.
