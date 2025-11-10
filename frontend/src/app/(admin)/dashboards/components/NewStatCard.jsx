@@ -83,6 +83,7 @@ const NewStatCard = ({
     onCornerIconClick,
 }) => {
     const isTotalScore = cardType === "total_score";
+    const scale = 0.5;
 
     const trendValue = parseFloat(trend) || 0;
     const isPositive = trendValue >= 0;
@@ -115,11 +116,11 @@ const NewStatCard = ({
 
     // 1. Стили Карточки
     const cardStyle = {
-        width: "322.913px",
-        height: "300.636px",
+        width: `${322.913 * scale}px`, // 322.913px
+        height: `${300.636 * scale}px`, // 300.636px
         flexShrink: 0,
-        borderRadius: "50px",
-        padding: "25px",
+        borderRadius: `${50 * scale}px`, // 50px
+        padding: `${25 * scale}px`, // 25px
         display: "flex",
         flexDirection: "column",
         justifyContent: "space-evenly",
@@ -128,115 +129,102 @@ const NewStatCard = ({
         boxSizing: "border-box",
         ...(isTotalScore
             ? {
-                // ... (стили светлой темы - ВЕРНО)
+                // ... (стили светлой темы)
                 background:
                     "linear-gradient(167deg, #BEFF1D -31.63%, rgba(190, 255, 29, 0.81) 96.75%)",
-                boxShadow:
-                    "-1px 1px 2px 0 #376110 inset, 0 4px 40px 0 rgba(1, 28, 1, 0.70)",
-                backdropFilter: "blur(7.5px)",
+                boxShadow: `-${1 * scale}px ${1 * scale}px ${2 * scale}px 0 #376110 inset, 0 ${4 * scale}px ${40 * scale}px 0 rgba(1, 28, 1, 0.70)`, // -1px 1px 2px 0 ... 0 4px 40px 0
+                backdropFilter: `blur(${7.5 * scale}px)`, // 7.5px
                 color: "#030304",
             }
             : {
-                // ... (стили темной темы - ИСПРАВЛЕНО)
+                // ... (стили темной темы)
                 background:
                     "linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)",
-                boxShadow:
-                    "-1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25)",
-                backdropFilter: "blur(7.5px)", // <--- ДОБАВЛЕНО
+                boxShadow: `-${1 * scale}px ${1 * scale}px ${2 * scale}px 0 #283044 inset, 0 ${4 * scale}px ${40 * scale}px 0 rgba(0, 0, 0, 0.25)`, // -1px 1px 2px 0 ... 0 4px 40px 0
+                backdropFilter: `blur(${7.5 * scale}px)`, // 7.5px
                 color: "#FFFFFF",
             }),
     };
 
     // 2. Стили Заголовка
     const headerIconStyle = {
-        width: "44px",
-        height: "45px",
-        flexShrink: 0, // ВАЖНО: Иконка не должна сжиматься
+        width: `${44 * scale}px`, // 44px
+        height: `${45 * scale}px`, // 45px
+        flexShrink: 0,
     };
 
     const titleStyle = {
-        fontSize: "20px",
+        fontSize: `${20 * scale}px`, // 20px
         fontFamily: "Stolzl",
         fontWeight: 300,
-        lineHeight: "25px",
+        lineHeight: `${25 * scale}px`, // 25px
         color: isTotalScore ? "#030304" : "#FFFFFF",
-        wordBreak: "break-word", // Для переноса длинных слов
+        wordBreak: "break-word",
     };
 
     const subtitleStyle = {
-        fontSize: "15px",
+        fontSize: `${15 * scale}px`, // 15px
         fontFamily: "Stolzl",
         fontWeight: 300,
-        lineHeight: "25px",
+        lineHeight: `${25 * scale}px`, // 25px
         color: isTotalScore ? "#030304" : "#FFFFFF",
         opacity: 0.8,
     };
 
     // 3. Иконка в углу
     const cornerIconStyle = {
-        width: "61px",
-        height: "61px",
+        width: `${61 * scale}px`, // 61px
+        height: `${61 * scale}px`, // 61px
         flexShrink: 0,
         borderRadius: "50%",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-
-        // --- ИЗМЕНЕННЫЕ СТРОКИ ---
         background: isTotalScore
-            ? "rgba(0, 0, 0, 0.25)" // #000000 · 25% (из скриншота 2)
-            : "rgba(0, 0, 0, 0.81)", // #000000 · 81% (из скриншота 1)
-
-        color: isTotalScore
-            ? "#020304" // (из скриншота 2)
-            : "#3D4559", // (из скриншота 1)
-        // --- КОНЕЦ ИЗМЕНЕНИЙ ---
-
+            ? "rgba(0, 0, 0, 0.25)"
+            : "rgba(0, 0, 0, 0.81)",
+        color: isTotalScore ? "#020304" : "#3D4559",
         position: "absolute",
-        top: "15px",
-        right: "15px",
+        top: `${15 * scale}px`, // 15px
+        right: `${15 * scale}px`, // 15px
         cursor: "pointer",
     };
 
-    // 4. ❗️ Большое значение (ИЗМЕНЕНЫ СТИЛИ)
+    // 4. Большое значение
     const valueString = String(value);
-    // ❗️ ИЗМЕНЕНИЕ: 6+ символов считаются длинными (н.п. "273.5M")
     const isLongValue = valueString.length > 5;
 
     const valueStyle = {
-        // ❗️ ИЗМЕНЕНИЕ: Уменьшен шрифт для длинных значений
-        fontSize: "50px",
-        lineHeight: "50px",
+        fontSize: `${50 * scale}px`, // 50px
+        lineHeight: `${50 * scale}px`, // 50px
         fontFamily: "Stolzl",
         fontWeight: 300,
         color: isTotalScore ? "#000" : "#FFFFFF",
-        // ❗️ ИЗМЕНЕНИЕ: Убрано обрезание, разрешен перенос
         wordBreak: "break-word",
     };
 
     // 5. Бейдж с процентами
     const badgeStyle = {
         display: "flex",
-        width: "81px",
-        padding: "1px 9px 2px 7.807px",
+        width: `${81 * scale}px`, // 81px
+        padding: `${1 * scale}px ${9 * scale}px ${2 * scale}px ${7.807 * scale}px`, // 1px 9px 2px 7.807px
         justifyContent: "center",
         alignItems: "center",
-        gap: "6.53px",
-        borderRadius: "50px",
-        flexShrink: 0, // Не сжимать бейдж
+        gap: `${6.53 * scale}px`, // 6.53px
+        borderRadius: `${50 * scale}px`, // 50px
+        flexShrink: 0,
         ...getBadgeColor(),
     };
 
     const badgeIconStyle = {
-        width: "13.663px",
-        height: "8.438px",
+        width: `${13.663 * scale}px`, // 13.663px
+        height: `${8.438 * scale}px`, // 8.438px
         flexShrink: 0,
         color: "inherit",
     };
 
-    // ❗️ ИЗМЕНЕНИЕ: Убран lineHeight для лучшего выравнивания
     const badgeTextStyle = {
-        fontSize: "18px",
+        fontSize: `${18 * scale}px`, // 18px
         fontFamily: "Stolzl",
         fontWeight: 300,
         color: "inherit",
@@ -248,16 +236,16 @@ const NewStatCard = ({
             <div
                 style={{
                     display: "flex",
-                    alignItems: "flex-start", // Выравнивание по верху
-                    gap: "12px",
+                    alignItems: "flex-start",
+                    gap: `${12 * scale}px`, // 12px
                 }}
             >
                 {iconName ? (
                     <div
                         style={{
-                            width: "44px",
-                            height: "45px",
-                            borderRadius: "8px",
+                            width: `${44 * scale}px`, // 44px
+                            height: `${45 * scale}px`, // 45px
+                            borderRadius: `${8 * scale}px`, // 8px
                             background:
                                 iconColor ||
                                 (isTotalScore ? "#BEFF1D" : "rgba(255, 255, 255, 0.1)"),
@@ -269,8 +257,8 @@ const NewStatCard = ({
                     >
                         <IconifyIcon
                             icon={iconName}
-                            width={28}
-                            height={28}
+                            width={28 * scale} // 28
+                            height={28 * scale} // 28
                             style={{ color: "#FFFFFF" }}
                         />
                     </div>
@@ -285,25 +273,23 @@ const NewStatCard = ({
                     />
                 ) : null}
 
-                {/* ❗️ ИЗМЕНЕНИЕ: Добавлен отступ справа, чтобы текст не "наезжал" на иконку */}
-                <div style={{ flex: 1, minWidth: 0, marginRight: "55px" }}>
+                <div style={{ flex: 1, minWidth: 0, marginRight: `${55 * scale}px` }}> {/* 55px */}
                     <div style={titleStyle}>{title}</div>
                     <div style={subtitleStyle}>{subtitle}</div>
                 </div>
 
                 <div style={cornerIconStyle} onClick={onCornerIconClick}>
-                    <InlinedSvgIcon icon="arrow-top-right" fontSize="30px" />
+                    <InlinedSvgIcon icon="arrow-top-right" fontSize={`${30 * scale}px`} /> {/* 30px */}
                 </div>
             </div>
 
-            {/* --- ❗️ Нижняя часть (ИЗМЕНЕНЫ СТИЛИ) --- */}
+            {/* --- Нижняя часть --- */}
             <div
                 style={{
                     display: "flex",
                     justifyContent: "space-between",
-                    // ❗️ ИЗМЕНЕНИЕ: Выравнивание по низу
                     alignItems: "flex-end",
-                    gap: "12px",
+                    gap: `${12 * scale}px`, // 12px
                 }}
             >
                 <div style={valueStyle}>{value}</div>
