@@ -1173,31 +1173,34 @@ const DashboardPage = () => {
           <span style={textStyle}>
             {value.toLocaleString("ru-RU", { maximumFractionDigits: 1 })}%
           </span>
-          <div
-            style={{
-              width: `${2 * scale}px`, // 2px
-              height: `${18 * scale}px`, // 18px
-              background: "#787B84",
-            }}
-          ></div>
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width={8 * scale} // 8
-            height={15 * scale} // 15
-            viewBox="0 0 8 15"
-            fill="none"
-            style={arrowStyle}
-          >
-            <path
-              d="M0.146447 4.03516C-0.0488155 3.83989 -0.0488155 3.52339 0.146447 3.32812L3.32809 0.146484C3.52335 -0.0487776 3.83986 -0.0487776 4.03512 0.146484L7.21676 3.32812C7.41202 3.52339 7.41202 3.83989 7.21676 4.03516C7.0215 4.23042 6.70499 4.23042 6.50973 4.03516L4.1816 1.70703L4.1816 14.5H3.1816L3.1816 1.70703L0.853478 4.03516C0.658216 4.23042 0.341709 4.23042 0.146447 4.03516Z"
-              fill={dynamicArrowFill}
-            />
-          </svg>
           {trend !== null && trend !== undefined && (
-            <span style={trendTextStyle}>
-              {trendValue.toLocaleString("ru-RU", { maximumFractionDigits: 1 })}
-              %
-            </span>
+            <>
+              <div
+                style={{
+                  width: `${2 * scale}px`, // 2px
+                  height: `${18 * scale}px`, // 18px
+                  background: "#787B84",
+                }}
+              ></div>
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width={8 * scale} // 8
+                height={15 * scale} // 15
+                viewBox="0 0 8 15"
+                fill="none"
+                style={arrowStyle}
+              >
+                <path
+                  d="M0.146447 4.03516C-0.0488155 3.83989 -0.0488155 3.52339 0.146447 3.32812L3.32809 0.146484C3.52335 -0.0487776 3.83986 -0.0487776 4.03512 0.146484L7.21676 3.32812C7.41202 3.52339 7.41202 3.83989 7.21676 4.03516C7.0215 4.23042 6.70499 4.23042 6.50973 4.03516L4.1816 1.70703L4.1816 14.5H3.1816L3.1816 1.70703L0.853478 4.03516C0.658216 4.23042 0.341709 4.23042 0.146447 4.03516Z"
+                  fill={dynamicArrowFill}
+                />
+              </svg>
+
+              <span style={trendTextStyle}>
+                {trendValue.toLocaleString("ru-RU", { maximumFractionDigits: 1 })}
+                %
+              </span>
+            </>
           )}
         </div>
       );
@@ -2080,6 +2083,7 @@ const DashboardPage = () => {
             background: "transparent",
             border: "none",
             marginTop: "80px",
+            paddingBottom: "0px"
           }}
         >
           <p className="text-muted mb-0">
@@ -2093,7 +2097,8 @@ const DashboardPage = () => {
           style={{
             background: "transparent",
             maxWidth: `1101,481px`, // <-- 2155.01px
-            margin: "0 auto",
+            margin: "0px",
+            paddindTop: "0px",
           }}
         >
           {/* Number Columns - First Row(s) */}
@@ -2104,7 +2109,7 @@ const DashboardPage = () => {
                   display: "flex",
                   flexWrap: "wrap",
                   gap: `${33.301 * scale}px`, // 33.301px
-                  paddingBottom: `${20 * scale}px`, // 20px
+                  paddingBottom: `${33.301 * scale}px`, // 20px
                 }}
               >
                 {filteredStats.number_columns.map(renderNumberColumn)}
