@@ -30,7 +30,7 @@ import openingIcon from "../../../assets/icons/open_arrow.svg"; // Пример
 import objectionIcon from "../../../assets/icons/complains.svg"; // Пример
 
 const DashboardPage = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const columnsButtonRef = useRef(null);
@@ -40,7 +40,7 @@ const DashboardPage = () => {
   const [selectedColumns, setSelectedColumns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showColumnsDropdown, setShowColumnsDropdown] = useState(false);
-  const scale = 0.5; 
+  const scale = 0.5;
 
   // Number metrics state: which metric to show (min, max, avg, std)
   // Load from localStorage on mount
@@ -343,7 +343,7 @@ const DashboardPage = () => {
         const metricData = getMetricData(col, currentMetric);
         rows.push(
           [
-            getColumnTitle(col, t),
+            getColumnTitle(col, t, i18n.language),
             "Number",
             metricData.label,
             metricData.value,
@@ -358,7 +358,7 @@ const DashboardPage = () => {
       if (selectedColumns.includes(col.column_name)) {
         rows.push(
           [
-            getColumnTitle(col, t),
+            getColumnTitle(col, t, i18n.language),
             "Boolean",
             "Yes %",
             col.yes_percentage,
@@ -367,7 +367,7 @@ const DashboardPage = () => {
         );
         rows.push(
           [
-            getColumnTitle(col, t),
+            getColumnTitle(col, t, i18n.language),
             "Boolean",
             "No %",
             col.no_percentage,
@@ -383,7 +383,7 @@ const DashboardPage = () => {
         col.options.forEach((opt) => {
           rows.push(
             [
-              getColumnTitle(col, t),
+              getColumnTitle(col, t, i18n.language),
               "List",
               opt.label,
               `${opt.percentage}%`,
@@ -551,11 +551,11 @@ const DashboardPage = () => {
           key={col.column_name}
           onClick={handleSpecialClick}
           style={{ cursor: "pointer" }}
-          title={`Нажмите, чтобы отфильтровать по "${getColumnTitle(col, t)}: Да"`}
+          title={`Нажмите, чтобы отфильтровать по "${getColumnTitle(col, t, i18n.language)}: Да"`}
         >
           <NewStatCard
             cardType={cardType} // 'total_score' или 'default'
-            title={getColumnTitle(col, t)}
+            title={getColumnTitle(col, t, i18n.language)}
             subtitle={"Процент 'Да'"} // Подзаголовок
             value={parseFloat(yesVal || 0).toFixed(1)} // Значение из yes_percentage
             trend={yesTrend} // Тренд из yes_trend
@@ -621,7 +621,7 @@ const DashboardPage = () => {
         <NewStatCard
           key={col.column_name}
           cardType="total_score"
-          title={getColumnTitle(col, t)}
+          title={getColumnTitle(col, t, i18n.language)}
           subtitle={metricData.label}
           value={totalValue.toFixed(1)}
           trend={metricData.trend}
@@ -668,7 +668,7 @@ const DashboardPage = () => {
       <NewStatCard
         key={col.column_name}
         cardType="default"
-        title={getColumnTitle(col, t)}
+        title={getColumnTitle(col, t, i18n.language)}
         subtitle={metricData.label}
         value={mainValue}
         trend={metricData.trend}
@@ -1791,7 +1791,7 @@ const DashboardPage = () => {
             <OverlayTrigger
               placement="top"
               overlay={
-                <Tooltip>{col.description || getColumnTitle(col, t)}</Tooltip>
+                <Tooltip>{col.description || getColumnTitle(col, t, i18n.language)}</Tooltip>
               }
             >
               <h6
@@ -1804,7 +1804,7 @@ const DashboardPage = () => {
                   display: "inline-block",
                 }}
               >
-                {getColumnTitle(col, t)}
+                {getColumnTitle(col, t, i18n.language)}
               </h6>
             </OverlayTrigger>
 
@@ -2078,14 +2078,7 @@ const DashboardPage = () => {
           boxShadow: "none",
         }}
       >
-        <CardHeader
-          style={{
-            background: "transparent",
-            border: "none",
-            marginTop: "80px",
-            paddingBottom: "0px"
-          }}
-        >
+        <CardHeader style={{ background: "transparent", border: "none", marginTop: "80px" }}>
           <p className="text-muted mb-0">
             {t("dashboard.dashboardTotal")}:{" "}
             {formatNumberAbbreviated(stats?.total_calls || 0)}{" "}
@@ -2172,10 +2165,10 @@ const DashboardPage = () => {
             )}
 
           {/* List Columns - Separate Row(s) */}
-          {filteredStats?.list_columns &&
-            filteredStats.list_columns.length > 0 && (
-              <Row>{filteredStats.list_columns.map(renderListColumn)}</Row>
-            )}
+          {/* {filteredStats?.list_columns &&
+    	       filteredStats.list_columns.length > 0 && (
+              <Row>{filteredStats.list_columns.map(renderListColumn)}</Row>
+            )} */}
         </CardBody>
       </Card>
 
