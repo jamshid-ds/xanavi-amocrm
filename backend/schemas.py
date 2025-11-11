@@ -86,7 +86,8 @@ class ColumnCreate(BaseModel):
 
 
 class ColumnUpdate(BaseModel):
-    """Update column (description, icon, color)"""
+    """Update column (title, description, icon, color)"""
+    title: Optional[str] = Field(None, min_length=1)
     description: Optional[str] = Field(None, min_length=1)
     icon: Optional[str] = None
     color: Optional[str] = None

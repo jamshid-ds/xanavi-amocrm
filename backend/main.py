@@ -2551,7 +2551,7 @@ async def update_column(
     current_user: dict = Depends(get_current_user)
 ):
     """
-    Update column (description, icon, color)
+    Update column (title, description, icon, color)
     Only allows updating user's own columns
     """
     user_id = current_user['id']
@@ -2567,6 +2567,10 @@ async def update_column(
         # Build UPDATE query dynamically based on provided fields
         update_fields = []
         update_values = []
+
+        if column_update.title is not None:
+            update_fields.append("title = ?")
+            update_values.append(column_update.title)
 
         if column_update.description is not None:
             update_fields.append("description = ?")
