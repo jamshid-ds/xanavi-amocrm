@@ -1562,20 +1562,17 @@ const CallsTable = () => {
               const maxScore = qualityColumnsMaxScores[column.column_name];
 
               if (maxScore) {
-                // Quality column - cell is already percentage, calculate raw score
+                // Quality column - cell is already percentage, show only percentage
                 const percentage = parseFloat(cell); // cell is already percentage
-                const scoreValue = (percentage / 100) * maxScore; // calculate raw score
-                const formatted = `${percentage.toFixed(0)}% (${scoreValue.toFixed(1)}/${maxScore})`;
+                const formatted = `${percentage.toFixed(0)}%`;
                 return h('div', {
                   className: 'cell-truncate',
                   title: formatted
                 }, formatted);
               } else if (column.column_name === 'total_score') {
-                // Total score - cell is already percentage
-                const maxTotalScore = 100;
+                // Total score - cell is already percentage, show only percentage
                 const percentage = parseFloat(cell); // cell is already percentage
-                const scoreValue = (percentage / 100) * maxTotalScore; // calculate raw score
-                const formatted = `${percentage.toFixed(0)}% (${scoreValue.toFixed(0)}/${maxTotalScore})`;
+                const formatted = `${percentage.toFixed(0)}%`;
                 return h('div', {
                   className: 'cell-truncate',
                   title: formatted
@@ -1802,8 +1799,7 @@ const CallsTable = () => {
         } else if (maxScore) {
             if (value !== null && value !== undefined && value !== '-') {
                 const percentage = parseFloat(value); // value is already percentage
-                const scoreValue = (percentage / 100) * maxScore; // calculate raw score
-                value = `${percentage.toFixed(0)}% (${scoreValue.toFixed(1)}/${maxScore})`;
+                value = `${percentage.toFixed(0)}%`;
             }
         } else if (column.column_name === 'total_score') {
           const qualityColumns = ['opening_score', 'discovery_score', 'presentation_score', 'objection_score', 'closing_score'];
@@ -1815,9 +1811,7 @@ const CallsTable = () => {
             }
           });
           const percentage = totalPercentage; // already percentage
-          const maxTotalScore = 100;
-          const scoreValue = (percentage / 100) * maxTotalScore; // calculate raw score
-          value = `${percentage.toFixed(0)}% (${scoreValue.toFixed(0)}/${maxTotalScore})`;
+          value = `${percentage.toFixed(0)}%`;
         }
 
         const displayValue = value || '-';
@@ -2699,6 +2693,48 @@ const CallsTable = () => {
                           }
                         });
                         value = totalScore;
+                      }
+
+                      // Special handling for source_type - translate to user's language
+                      if (col.column_name === 'source_type' && value && value !== '-') {
+                        let sourceType = value;
+                        let direction = 'outgoing';
+
+                        if (value.includes('|')) {
+                          const parts = value.split('|');
+                          sourceType = parts[0];
+                          direction = parts[1] || 'outgoing';
+                        }
+
+                        // Translate call source types
+                        if (sourceType === 'call') {
+                          value = direction === 'incoming'
+                            ? t('filters.incomingCall')
+                            : t('filters.outgoingCall');
+                        } else if (sourceType === 'instagram') {
+                          const directionLabel = direction === 'incoming'
+                            ? t('filters.incoming')
+                            : t('filters.outgoing');
+                          value = `Instagram - ${directionLabel}`;
+                        }
+                      }
+
+                      // Special handling for quality score columns - show percentage format
+                      const qualityColumnsMaxScores = {
+                        opening_score: 10,
+                        discovery_score: 25,
+                        presentation_score: 30,
+                        objection_score: 20,
+                        closing_score: 15,
+                        total_score: 100
+                      };
+
+                      const maxScore = qualityColumnsMaxScores[col.column_name];
+                      if (maxScore && value !== null && value !== undefined && value !== '-') {
+                        const percentage = parseFloat(value); // value is already percentage
+                        if (!isNaN(percentage)) {
+                          value = `${percentage.toFixed(0)}%`;
+                        }
                       }
 
                       return (

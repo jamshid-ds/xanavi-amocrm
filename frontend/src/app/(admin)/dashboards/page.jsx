@@ -306,21 +306,21 @@ const DashboardPage = () => {
       ...stats,
       number_columns: stats.number_columns?.filter(
         (col) =>
-          getColumnTitle(col, t)
+          getColumnTitle(col, t, i18n.language)
             .toLowerCase()
             .includes(searchQuery.toLowerCase()) &&
           selectedColumns.includes(col.column_name)
       ),
       boolean_columns: stats.boolean_columns?.filter(
         (col) =>
-          getColumnTitle(col, t)
+          getColumnTitle(col, t, i18n.language)
             .toLowerCase()
             .includes(searchQuery.toLowerCase()) &&
           selectedColumns.includes(col.column_name)
       ),
       list_columns: stats.list_columns?.filter(
         (col) =>
-          getColumnTitle(col, t)
+          getColumnTitle(col, t, i18n.language)
             .toLowerCase()
             .includes(searchQuery.toLowerCase()) &&
           selectedColumns.includes(col.column_name)
@@ -1298,7 +1298,7 @@ const DashboardPage = () => {
               <OverlayTrigger
                 placement="top"
                 overlay={
-                  <Tooltip>{col.description || getColumnTitle(col, t)}</Tooltip>
+                  <Tooltip>{col.description || getColumnTitle(col, t, i18n.language)}</Tooltip>
                 }
               >
                 <h6
@@ -1314,7 +1314,7 @@ const DashboardPage = () => {
                     cursor: "help",
                   }}
                 >
-                  {getColumnTitle(col, t)}
+                  {getColumnTitle(col, t, i18n.language)}
                 </h6>
               </OverlayTrigger>
             </div>
@@ -1683,7 +1683,7 @@ const DashboardPage = () => {
                 margin: 0,
               }}
             >
-              {col.title || "Бренды"}
+              {getColumnTitle(col, t, i18n.language) || "Бренды"}
             </h6>
           </div>
 
