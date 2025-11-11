@@ -1562,18 +1562,20 @@ const CallsTable = () => {
               const maxScore = qualityColumnsMaxScores[column.column_name];
 
               if (maxScore) {
-                // Quality column - show percentage (score/maxScore * 100%)
-                const percentage = (parseFloat(cell) / maxScore) * 100;
-                const formatted = `${percentage.toFixed(0)}% (${parseFloat(cell).toFixed(0)}/${maxScore})`;
+                // Quality column - cell is already percentage, calculate raw score
+                const percentage = parseFloat(cell); // cell is already percentage
+                const scoreValue = (percentage / 100) * maxScore; // calculate raw score
+                const formatted = `${percentage.toFixed(0)}% (${scoreValue.toFixed(1)}/${maxScore})`;
                 return h('div', {
                   className: 'cell-truncate',
                   title: formatted
                 }, formatted);
               } else if (column.column_name === 'total_score') {
-                // Total score - show percentage out of 100
+                // Total score - cell is already percentage
                 const maxTotalScore = 100;
-                const percentage = (parseFloat(cell) / maxTotalScore) * 100;
-                const formatted = `${percentage.toFixed(0)}% (${parseFloat(cell).toFixed(0)}/${maxTotalScore})`;
+                const percentage = parseFloat(cell); // cell is already percentage
+                const scoreValue = (percentage / 100) * maxTotalScore; // calculate raw score
+                const formatted = `${percentage.toFixed(0)}% (${scoreValue.toFixed(0)}/${maxTotalScore})`;
                 return h('div', {
                   className: 'cell-truncate',
                   title: formatted
@@ -1799,22 +1801,23 @@ const CallsTable = () => {
           }
         } else if (maxScore) {
             if (value !== null && value !== undefined && value !== '-') {
-                const percentage = (parseFloat(value) / maxScore) * 100;
-                value = `${percentage.toFixed(0)}% (${parseFloat(value).toFixed(0)}/${maxScore})`;
+                const percentage = parseFloat(value); // value is already percentage
+                const scoreValue = (percentage / 100) * maxScore; // calculate raw score
+                value = `${percentage.toFixed(0)}% (${scoreValue.toFixed(1)}/${maxScore})`;
             }
         } else if (column.column_name === 'total_score') {
           const qualityColumns = ['opening_score', 'discovery_score', 'presentation_score', 'objection_score', 'closing_score'];
-          let totalScore = 0;
+          let totalPercentage = 0;
           qualityColumns.forEach(colName => {
             const score = call.dynamic_columns?.[colName];
             if (score !== null && score !== undefined) {
-              totalScore += parseFloat(score) || 0;
+              totalPercentage += parseFloat(score) || 0; // scores are percentages
             }
           });
-          value = totalScore;
+          const percentage = totalPercentage; // already percentage
           const maxTotalScore = 100;
-          const percentage = (totalScore / maxTotalScore) * 100;
-          value = `${percentage.toFixed(0)}% (${totalScore.toFixed(0)}/${maxTotalScore})`;
+          const scoreValue = (percentage / 100) * maxTotalScore; // calculate raw score
+          value = `${percentage.toFixed(0)}% (${scoreValue.toFixed(0)}/${maxTotalScore})`;
         }
 
         const displayValue = value || '-';
