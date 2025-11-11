@@ -30,7 +30,7 @@ import openingIcon from "../../../assets/icons/open_arrow.svg"; // Пример
 import objectionIcon from "../../../assets/icons/complains.svg"; // Пример
 
 const DashboardPage = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const columnsButtonRef = useRef(null);
@@ -305,21 +305,21 @@ const DashboardPage = () => {
         ...stats,
         number_columns: stats.number_columns?.filter(
           (col) =>
-            getColumnTitle(col, t)
+            getColumnTitle(col, t, i18n.language)
               .toLowerCase()
               .includes(searchQuery.toLowerCase()) &&
             selectedColumns.includes(col.column_name)
         ),
         boolean_columns: stats.boolean_columns?.filter(
           (col) =>
-            getColumnTitle(col, t)
+            getColumnTitle(col, t, i18n.language)
               .toLowerCase()
               .includes(searchQuery.toLowerCase()) &&
             selectedColumns.includes(col.column_name)
         ),
         list_columns: stats.list_columns?.filter(
           (col) =>
-            getColumnTitle(col, t)
+            getColumnTitle(col, t, i18n.language)
               .toLowerCase()
               .includes(searchQuery.toLowerCase()) &&
             selectedColumns.includes(col.column_name)
@@ -342,7 +342,7 @@ const DashboardPage = () => {
         const metricData = getMetricData(col, currentMetric);
         rows.push(
           [
-            getColumnTitle(col, t),
+            getColumnTitle(col, t, i18n.language),
             "Number",
             metricData.label,
             metricData.value,
@@ -357,7 +357,7 @@ const DashboardPage = () => {
       if (selectedColumns.includes(col.column_name)) {
         rows.push(
           [
-            getColumnTitle(col, t),
+            getColumnTitle(col, t, i18n.language),
             "Boolean",
             "Yes %",
             col.yes_percentage,
@@ -366,7 +366,7 @@ const DashboardPage = () => {
         );
         rows.push(
           [
-            getColumnTitle(col, t),
+            getColumnTitle(col, t, i18n.language),
             "Boolean",
             "No %",
             col.no_percentage,
@@ -382,7 +382,7 @@ const DashboardPage = () => {
         col.options.forEach((opt) => {
           rows.push(
             [
-              getColumnTitle(col, t),
+              getColumnTitle(col, t, i18n.language),
               "List",
               opt.label,
               `${opt.percentage}%`,
@@ -550,11 +550,11 @@ const DashboardPage = () => {
           key={col.column_name}
           onClick={handleSpecialClick}
           style={{ cursor: "pointer" }}
-          title={`Нажмите, чтобы отфильтровать по "${getColumnTitle(col, t)}: Да"`}
+          title={`Нажмите, чтобы отфильтровать по "${getColumnTitle(col, t, i18n.language)}: Да"`}
         >
           <NewStatCard
             cardType={cardType} // 'total_score' или 'default'
-            title={getColumnTitle(col, t)}
+            title={getColumnTitle(col, t, i18n.language)}
             subtitle={"Процент 'Да'"} // Подзаголовок
             value={parseFloat(yesVal || 0).toFixed(1)} // Значение из yes_percentage
             trend={yesTrend} // Тренд из yes_trend
@@ -620,7 +620,7 @@ const DashboardPage = () => {
         <NewStatCard
           key={col.column_name}
           cardType="total_score"
-          title={getColumnTitle(col, t)}
+          title={getColumnTitle(col, t, i18n.language)}
           subtitle={metricData.label}
           value={totalValue.toFixed(1)}
           trend={metricData.trend}
@@ -667,7 +667,7 @@ const DashboardPage = () => {
       <NewStatCard
         key={col.column_name}
         cardType="default"
-        title={getColumnTitle(col, t)}
+        title={getColumnTitle(col, t, i18n.language)}
         subtitle={metricData.label}
         value={mainValue}
         trend={metricData.trend}
@@ -1303,7 +1303,7 @@ const DashboardPage = () => {
               <OverlayTrigger
                 placement="top"
                 overlay={
-                  <Tooltip>{col.description || getColumnTitle(col, t)}</Tooltip>
+                  <Tooltip>{col.description || getColumnTitle(col, t, i18n.language)}</Tooltip>
                 }
               >
                 <h6
@@ -1319,7 +1319,7 @@ const DashboardPage = () => {
                     cursor: "help",
                   }}
                 >
-                  {getColumnTitle(col, t)}
+                  {getColumnTitle(col, t, i18n.language)}
                 </h6>
               </OverlayTrigger>
             </div>
@@ -1812,7 +1812,7 @@ const DashboardPage = () => {
             <OverlayTrigger
               placement="top"
               overlay={
-                <Tooltip>{col.description || getColumnTitle(col, t)}</Tooltip>
+                <Tooltip>{col.description || getColumnTitle(col, t, i18n.language)}</Tooltip>
               }
             >
               <h6
@@ -1825,7 +1825,7 @@ const DashboardPage = () => {
                   display: "inline-block",
                 }}
               >
-                {getColumnTitle(col, t)}
+                {getColumnTitle(col, t, i18n.language)}
               </h6>
             </OverlayTrigger>
 
