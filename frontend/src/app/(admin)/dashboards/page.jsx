@@ -40,6 +40,7 @@ const DashboardPage = () => {
   const [selectedColumns, setSelectedColumns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showColumnsDropdown, setShowColumnsDropdown] = useState(false);
+  const scale = 0.5;
 
   // Number metrics state: which metric to show (min, max, avg, std)
   // Load from localStorage on mount
@@ -302,29 +303,29 @@ const DashboardPage = () => {
   // Filter stats based on search
   const filteredStats = stats
     ? {
-        ...stats,
-        number_columns: stats.number_columns?.filter(
-          (col) =>
-            getColumnTitle(col, t)
-              .toLowerCase()
-              .includes(searchQuery.toLowerCase()) &&
-            selectedColumns.includes(col.column_name)
-        ),
-        boolean_columns: stats.boolean_columns?.filter(
-          (col) =>
-            getColumnTitle(col, t)
-              .toLowerCase()
-              .includes(searchQuery.toLowerCase()) &&
-            selectedColumns.includes(col.column_name)
-        ),
-        list_columns: stats.list_columns?.filter(
-          (col) =>
-            getColumnTitle(col, t)
-              .toLowerCase()
-              .includes(searchQuery.toLowerCase()) &&
-            selectedColumns.includes(col.column_name)
-        ),
-      }
+      ...stats,
+      number_columns: stats.number_columns?.filter(
+        (col) =>
+          getColumnTitle(col, t)
+            .toLowerCase()
+            .includes(searchQuery.toLowerCase()) &&
+          selectedColumns.includes(col.column_name)
+      ),
+      boolean_columns: stats.boolean_columns?.filter(
+        (col) =>
+          getColumnTitle(col, t)
+            .toLowerCase()
+            .includes(searchQuery.toLowerCase()) &&
+          selectedColumns.includes(col.column_name)
+      ),
+      list_columns: stats.list_columns?.filter(
+        (col) =>
+          getColumnTitle(col, t)
+            .toLowerCase()
+            .includes(searchQuery.toLowerCase()) &&
+          selectedColumns.includes(col.column_name)
+      ),
+    }
     : null;
 
   const exportToCSV = () => {
@@ -1108,11 +1109,13 @@ const DashboardPage = () => {
   // --- НАЧАЛО ФУНКЦИИ С ВАШИМИ СТИЛЯМИ ---
 
   const renderBooleanColumn = (col) => {
+    // ❗️ 1. Коэффициент масштабирования
+    const scale = 0.5; // 0.5 = 50% размера
+
     const yesVal = col.yes_percentage;
     const noVal = col.no_percentage;
-    const isDropdownOpen = showMetricDropdown === col.column_name;
+    const isDropdownOpen = showMetricDropdown === col.column_name; // Handler to navigate to calls page with column filter
 
-    // Handler to navigate to calls page with column filter
     const handleBooleanClick = (value) => {
       const columnFilters = {
         [col.column_name]: value,
@@ -1120,10 +1123,8 @@ const DashboardPage = () => {
       navigate(
         `/calls?column_filters=${encodeURIComponent(JSON.stringify(columnFilters))}`
       );
-    };
+    }; // Вспомогательная функция для рендеринга тренда
 
-    // Вспомогательная функция для рендеринга тренда
-    // (Этот блок не требует изменений)
     const renderTrend = (value, trend, color, arrowFill) => {
       // Логика цвета
       let dynamicArrowFill;
@@ -1138,63 +1139,40 @@ const DashboardPage = () => {
 
       const containerStyle = {
         display: "inline-flex",
-        // <-- ИЗМЕНЕНИЕ 1: Выравнивание по центру
         alignItems: "center",
-        gap: "6px",
+        gap: `${6 * scale}px`, // 6px
       };
       const textStyle = {
-        // Убрали 'height', чтобы не конфликтовать с lineHeight
         color: color,
         fontFamily: "Stolzl",
-        fontSize: "20px",
+        fontSize: `${20 * scale}px`, // 20px
         fontStyle: "normal",
         fontWeight: "400",
-        lineHeight: "30px",
+        lineHeight: `${30 * scale}px`, // 30px
         whiteSpace: "nowrap",
       };
       const arrowStyle = {
-        width: "8px",
-        height: "15px",
+        width: `${8 * scale}px`, // 8px
+        height: `${15 * scale}px`, // 15px
         transform: trend >= 0 ? "rotate(0deg)" : "rotate(180deg)",
         flexShrink: 0,
       };
       const trendTextStyle = {
-        color: dynamicArrowFill, // Используем новый цвет
+        color: dynamicArrowFill,
         fontFamily: "Stolzl",
-        fontSize: "20px",
+        fontSize: `${20 * scale}px`, // 20px
         fontStyle: "normal",
         fontWeight: "400",
-        lineHeight: "30px",
+        lineHeight: `${30 * scale}px`, // 30px
         whiteSpace: "nowrap",
       };
       const trendValue = Math.abs(trend);
 
       return (
         <div style={containerStyle}>
-          {/* "78,3%" */}
           <span style={textStyle}>
             {value.toLocaleString("ru-RU", { maximumFractionDigits: 1 })}%
           </span>
-
-          {/* Разделитель "|" */}
-          <div
-            style={{ width: "2px", height: "18px", background: "#787B84" }}
-          ></div>
-          {/* SVG стрелки */}
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="8"
-            height="15"
-            viewBox="0 0 8 15"
-            fill="none"
-            style={arrowStyle}
-          >
-            <path
-              d="M0.146447 4.03516C-0.0488155 3.83989 -0.0488155 3.52339 0.146447 3.32812L3.32809 0.146484C3.52335 -0.0487776 3.83986 -0.0487776 4.03512 0.146484L7.21676 3.32812C7.41202 3.52339 7.41202 3.83989 7.21676 4.03516C7.0215 4.23042 6.70499 4.23042 6.50973 4.03516L4.1816 1.70703L4.1816 14.5H3.1816L3.1816 1.70703L0.853478 4.03516C0.658216 4.23042 0.341709 4.23042 0.146447 4.03516Z"
-              fill={dynamicArrowFill} // Используем новый цвет
-            />
-          </svg>
-          {/* Текст тренда "1,8%" */}
           {trend !== null && trend !== undefined && (
             <>
               <div
@@ -1226,12 +1204,11 @@ const DashboardPage = () => {
           )}
         </div>
       );
-    };
+    }; // Стили иконки в углу
 
-    // Стили иконки в углу
     const cornerIconStyle = {
-      width: "61px",
-      height: "61px",
+      width: `${61 * scale}px`, // 61px
+      height: `${61 * scale}px`, // 61px
       flexShrink: 0,
       borderRadius: "50%",
       display: "flex",
@@ -1240,8 +1217,8 @@ const DashboardPage = () => {
       background: "rgba(0, 0, 0, 0.81)",
       color: "#3D4559",
       position: "absolute",
-      top: "15px",
-      right: "15px",
+      top: `${15 * scale}px`, // 15px
+      right: `${15 * scale}px`, // 15px
       cursor: "pointer",
       zIndex: 10,
     };
@@ -1250,30 +1227,24 @@ const DashboardPage = () => {
       <div
         key={col.column_name}
         style={{
-          // flex: "0 0 33%", // lg={6} -> 6/12 = 50%
-          // maxWidth: "33%",
           position: "relative",
-          // width: "100%",
-          // paddingRight: "15px", // Стандартный отступ bootstrap
-          // paddingLeft: "15px",
-          marginBottom: "16px", // Ваш отступ
+          marginBottom: `${16 * scale}px`, // 16px
         }}
       >
         {/* == КАРТОЧКА == */}
         <div
           style={{
             fontFamily: "Stolzl, sans-serif",
-            borderRadius: "50px",
+            borderRadius: `${50 * scale}px`, // 50px
             background:
-              "linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)",
-            boxShadow:
-              "-1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25)",
-            backdropFilter: "blur(7.5px)",
-            padding: "30px",
+              "linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)", // ❗️ -1px 1px 2px 0 ... 0 4px 40px 0
+            boxShadow: `-${1 * scale}px ${1 * scale}px ${2 * scale}px 0 #283044 inset, 0 ${4 * scale}px ${40 * scale}px 0 rgba(0, 0, 0, 0.25)`,
+            backdropFilter: `blur(${7.5 * scale}px)`, // 7.5px
+            padding: `${30 * scale}px`, // 30px
             position: "relative",
             overflow: "hidden",
-            width: "680.136px",
-            height: "303.999px",
+            width: `${680.136 * scale}px`, // 680.136px
+            height: `${303.999 * scale}px`, // 303.999px
             boxSizing: "border-box",
           }}
         >
@@ -1288,8 +1259,8 @@ const DashboardPage = () => {
             }
           >
             <svg
-              width="30px"
-              height="30px"
+              width={`${30 * scale}px`} // 30px
+              height={`${30 * scale}px`} // 30px
               viewBox="0 0 24 24"
               fill="none"
               xmlns="http://www.w3.org/2000/svg"
@@ -1310,17 +1281,17 @@ const DashboardPage = () => {
               display: "flex",
               justifyContent: "space-between",
               alignItems: "flex-start",
-              marginBottom: "40px",
+              marginBottom: `${40 * scale}px`, // 40px
             }}
           >
             {/* Иконка + Заголовок */}
             <div style={{ display: "flex", alignItems: "center" }}>
               <div
                 style={{
-                  width: "21px",
-                  height: "13px",
+                  width: `${21 * scale}px`, // 21px
+                  height: `${13 * scale}px`, // 13px
                   flexShrink: 0,
-                  marginRight: "10px",
+                  marginRight: `${10 * scale}px`, // 10px
                   background: "#00BCF9",
                 }}
               ></div>
@@ -1332,13 +1303,13 @@ const DashboardPage = () => {
               >
                 <h6
                   style={{
-                    width: "200px",
+                    width: `${200 * scale}px`, // 200px
                     color: "#FFF",
                     fontFamily: "Stolzl",
-                    fontSize: "25px",
+                    fontSize: `${25 * scale}px`, // 25px
                     fontStyle: "normal",
                     fontWeight: "300",
-                    lineHeight: "30px",
+                    lineHeight: `${30 * scale}px`, // 30px
                     margin: 0,
                     cursor: "help",
                   }}
@@ -1347,7 +1318,6 @@ const DashboardPage = () => {
                 </h6>
               </OverlayTrigger>
             </div>
-
             {/* "большой текст с %" (Контейнер) */}
             <div
               style={{
@@ -1355,7 +1325,7 @@ const DashboardPage = () => {
                 display: "flex",
                 flexDirection: "column",
                 alignItems: "flex-end",
-                marginRight: "50px",
+                marginRight: `${50 * scale}px`, // 50px
               }}
             >
               {/* "78,3" (Число) */}
@@ -1363,7 +1333,7 @@ const DashboardPage = () => {
                 style={{
                   color: "#FFF",
                   fontFamily: "Stolzl",
-                  fontSize: "40px",
+                  fontSize: `${40 * scale}px`, // 40px
                   fontStyle: "normal",
                   fontWeight: "300",
                   lineHeight: "1.1",
@@ -1376,41 +1346,34 @@ const DashboardPage = () => {
             </div>
           </div>{" "}
           {/* Конец Верхнего Ряда */}
-          {/*
-            == ИЗМЕНЕНИЕ 1: Добавлен контейнер для центрирования
-               и фиксации ширины (557px) для графика и процентов над ним
-          */}
+          {/* Контейнер для центрирования */}
           <div style={{ display: "flex", justifyContent: "center" }}>
-            <div style={{ width: "557px", position: "relative" }}>
+            <div style={{ width: `${557 * scale}px`, position: "relative" }}>
+              {/* 557px */}
               {/* == 2. СРЕДНИЙ РЯД: Статистика "Да" и "Нет" с трендами == */}
               <div
                 style={{
                   display: "flex",
-                  // <-- ИЗМЕНЕНИЕ 2: Статичное расположение
                   justifyContent: "space-between",
-                  alignItems: "flex-end", // Оставляем, чтобы выровнять по низу
-                  marginBottom: "10px",
+                  alignItems: "flex-end",
+                  marginBottom: `${10 * scale}px`, // 10px
                 }}
               >
                 {/* "проценты над графиком" (Да) */}
                 <div
                   onClick={() => handleBooleanClick("Да")}
-                  // Убраны 'width: %' и 'justifyContent'
                   style={{ cursor: "pointer" }}
                 >
                   {renderTrend(yesVal, col.yes_trend, "#00BCF9", "#A8E41A")}
                 </div>
-
                 {/* "проценты над графиком" (Нет) */}
                 <div
                   onClick={() => handleBooleanClick("Нет")}
-                  // Убраны 'width: %' и 'justifyContent'
                   style={{ cursor: "pointer" }}
                 >
                   {renderTrend(noVal, col.no_trend, "#F04DC0", "#F04DC0")}
                 </div>
               </div>
-
               {/* == 3. НИЖНИЙ РЯД: Прогресс-бар и подписи == */}
               <div>
                 {/* == "график 'да'" == */}
@@ -1419,10 +1382,10 @@ const DashboardPage = () => {
                   style={{
                     display: "flex",
                     width: "100%",
-                    height: "84px",
+                    height: `${84 * scale}px`, // 84px
                     alignItems: "center",
                     flexShrink: 0,
-                    borderRadius: "50px",
+                    borderRadius: `${50 * scale}px`, // 50px
                     background: "#00BCF9",
                     position: "relative",
                     overflow: "hidden",
@@ -1434,16 +1397,15 @@ const DashboardPage = () => {
                     style={{
                       color: "#0F1119",
                       fontFamily: "Stolzl",
-                      fontSize: "16px",
+                      fontSize: `${16 * scale}px`, // 16px
                       fontWeight: "400",
-                      lineHeight: "30px",
-                      marginLeft: "34px",
+                      lineHeight: `${30 * scale}px`, // 30px
+                      marginLeft: `${34 * scale}px`, // 34px
                       zIndex: 2,
                     }}
                   >
                     Да
                   </span>
-
                   {/* == "график 'нет'" == */}
                   <div
                     onClick={(e) => {
@@ -1452,12 +1414,12 @@ const DashboardPage = () => {
                     }}
                     style={{
                       display: "flex",
-                      width: `${noVal}%`,
-                      height: "84px",
+                      width: `${noVal}%`, // Это значение в % - НЕ МАСШТАБИРУЕМ
+                      height: `${84 * scale}px`, // 84px
                       alignItems: "center",
                       justifyContent: "flex-end",
                       flexShrink: 0,
-                      borderRadius: "50px",
+                      borderRadius: `${50 * scale}px`, // 50px
                       background: "#F04DC0",
                       position: "absolute",
                       right: 0,
@@ -1470,10 +1432,10 @@ const DashboardPage = () => {
                       style={{
                         color: "#0F1119",
                         fontFamily: "Stolzl",
-                        fontSize: "16px",
+                        fontSize: `${16 * scale}px`, // 16px
                         fontWeight: "400",
-                        lineHeight: "30px",
-                        marginRight: "18px",
+                        lineHeight: `${30 * scale}px`, // 30px
+                        marginRight: `${18 * scale}px`, // 18px
                         textAlign: "right",
                       }}
                     >
@@ -1481,35 +1443,34 @@ const DashboardPage = () => {
                     </span>
                   </div>
                 </div>
-
                 {/* "проценты по бокам графика" (0% / 100%) */}
                 <div
                   style={{
                     display: "flex",
                     justifyContent: "space-between",
-                    marginTop: "8px",
+                    marginTop: `${8 * scale}px`, // 8px
                   }}
                 >
                   <span
                     style={{
-                      height: "22px",
+                      height: `${22 * scale}px`, // 22px
                       color: "#787B84",
                       fontFamily: "Stolzl",
-                      fontSize: "15px",
+                      fontSize: `${15 * scale}px`, // 15px
                       fontWeight: "400",
-                      lineHeight: "30px",
+                      lineHeight: `${30 * scale}px`, // 30px
                     }}
                   >
                     0%
                   </span>
                   <span
                     style={{
-                      height: "22px",
+                      height: `${22 * scale}px`, // 22px
                       color: "#787B84",
                       fontFamily: "Stolzl",
-                      fontSize: "15px",
+                      fontSize: `${15 * scale}px`, // 15px
                       fontWeight: "400",
-                      lineHeight: "30px",
+                      lineHeight: `${30 * scale}px`, // 30px
                       textAlign: "right",
                     }}
                   >
@@ -1517,9 +1478,6 @@ const DashboardPage = () => {
                   </span>
                 </div>
               </div>
-
-              {/* == 2.5. НОВАЯ ЛИНИЯ == */}
-              {/* <-- ИЗМЕНЕНИЕ 3: Блок линии полностью удален --> */}
             </div>{" "}
             {/* Конец 557px-контейнера */}
           </div>{" "}
@@ -1531,8 +1489,10 @@ const DashboardPage = () => {
   };
 
   const renderTextColumn = (col) => {
+    // ❗️ 1. Коэффициент масштабирования
+    const scale = 0.5; // 0.5 = 50% размера
+
     // --- Мок-данные (для демонстрации) ---
-    // Используем ТОЛЬКО ЭТОТ массив, как вы и просили.
     const mockData = [
       { name: "BYD", value: 30, color: "#F98C4E" },
       { name: "Leapmotor", value: 10, color: "#00BCF9" },
@@ -1544,11 +1504,11 @@ const DashboardPage = () => {
     // --- Получаем данные из 'col' или используем 'mockData' ---
     const data = col.data || mockData;
 
-    // --- Стили (без изменений) ---
+    // --- Стили (С МАСШТАБИРОВАНИЕМ) ---
     const labelStyle = {
       color: "#FFF",
       fontFamily: "Stolzl",
-      fontSize: "9px",
+      fontSize: `${9 * scale}px`, // 9px
       fontStyle: "normal",
       fontWeight: "400",
       lineHeight: "normal",
@@ -1557,20 +1517,24 @@ const DashboardPage = () => {
       whiteSpace: "nowrap",
       pointerEvents: "none",
     };
-    const R = 74;
-    const centerX = 92;
-    const centerY = 92;
+
+    // ❗️ Масштабируем константы для вычислений
+    const R = 74 * scale; // 74
+    const centerX = 92 * scale; // 92
+    const centerY = 92 * scale; // 92
+
     const legendTextStyle = {
       color: "#FFF",
       fontFamily: "Stolzl",
-      fontSize: "20px",
+      fontSize: `${20 * scale}px`, // 20px
       fontStyle: "normal",
       fontWeight: "400",
-      lineHeight: "30px",
+      lineHeight: `${30 * scale}px`, // 30px
     };
+
     const cornerIconStyle = {
-      width: "61px",
-      height: "61px",
+      width: `${61 * scale}px`, // 61px
+      height: `${61 * scale}px`, // 61px
       flexShrink: 0,
       borderRadius: "50%",
       display: "flex",
@@ -1579,8 +1543,8 @@ const DashboardPage = () => {
       background: "rgba(0, 0, 0, 0.81)",
       color: "#3D4559",
       position: "absolute",
-      top: "15px",
-      right: "15px",
+      top: `${15 * scale}px`, // 15px
+      right: `${15 * scale}px`, // 15px
       cursor: "pointer",
       zIndex: 10,
     };
@@ -1588,7 +1552,6 @@ const DashboardPage = () => {
 
     // --- 1. Динамическая генерация ---
 
-    // 1.1 Генерируем уникальные элементы легенды из `data`
     const legendItems = data.reduce((acc, item) => {
       if (!acc.find((i) => i.name === item.name)) {
         acc.push({ name: item.name, color: item.color });
@@ -1606,31 +1569,29 @@ const DashboardPage = () => {
       data.forEach((item, index) => {
         const valuePercentage = (item.value / total) * 100;
 
-        // 1.2. Сегмент для CSS-градиента
         const startPercentage = currentPercentage;
         const endPercentage = currentPercentage + valuePercentage;
         gradientSegments.push(
           `${item.color} ${startPercentage}% ${endPercentage}%`
         );
 
-        // 1.3. Позиция для метки (процента)
         const midPercentage = startPercentage + valuePercentage / 2;
         const midPercentageAsDecimal = midPercentage / 100;
 
-        // (Логика верна: 90 = 12 часов)
         const angleDeg = 90 - midPercentageAsDecimal * 360;
         const angleRad = angleDeg * (Math.PI / 180);
+
+        // ❗️ Вычисления `left` и `top` теперь используют масштабированные centerX, centerY и R
         const left = centerX + R * Math.cos(angleRad);
         const top = centerY - R * Math.sin(angleRad);
 
-        // 1.4. JSX-элемент для метки
         labelElements.push(
           <span
             key={index}
             style={{
               ...labelStyle,
-              top: `${top}px`,
-              left: `${left}px`,
+              top: `${top}px`, // ❗️ Результат уже в масштабе
+              left: `${left}px`, // ❗️ Результат уже в масштабе
             }}
           >
             {item.value.toLocaleString("ru-RU", {
@@ -1644,13 +1605,7 @@ const DashboardPage = () => {
       });
     }
 
-    // 1.5. Финальная строка градиента
-    // ИСПРАВЛЕНИЕ: `from 90deg` (12 часов), а не `-90deg` (3 часа)
-    const chartGradient = `conic-gradient(${gradientSegments.join(
-      ", "
-    )})`;
-
-    // Состояние дропдауна (для совместимости)
+    const chartGradient = `conic-gradient(${gradientSegments.join(", ")})`;
     const isDropdownOpen = showMetricDropdown === col.column_name;
 
     // --- 2. JSX-разметка ---
@@ -1660,24 +1615,24 @@ const DashboardPage = () => {
         key={col.column_name}
         style={{
           position: "relative",
-          marginBottom: "16px",
+          marginBottom: `${16 * scale}px`, // 16px
         }}
       >
         {/* == КАРТОЧКА == */}
         <div
           style={{
             fontFamily: "Stolzl, sans-serif",
-            borderRadius: "50px",
+            borderRadius: `${50 * scale}px`, // 50px
             background:
               "linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)",
-            boxShadow:
-              "-1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25)",
-            backdropFilter: "blur(7.5px)",
-            padding: "30px",
+            // ❗️ -1px 1px 2px 0 ... 0 4px 40px 0
+            boxShadow: `-${1 * scale}px ${1 * scale}px ${2 * scale}px 0 #283044 inset, 0 ${4 * scale}px ${40 * scale}px 0 rgba(0, 0, 0, 0.25)`,
+            backdropFilter: `blur(${7.5 * scale}px)`, // 7.5px
+            padding: `${30 * scale}px`, // 30px
             position: "relative",
             overflow: "hidden",
-            width: "680.136px",
-            height: "303.999px",
+            width: `${680.136 * scale}px`, // 680.136px
+            height: `${303.999 * scale}px`, // 303.999px
             boxSizing: "border-box",
           }}
         >
@@ -1692,8 +1647,8 @@ const DashboardPage = () => {
             }
           >
             <svg
-              width="30px"
-              height="30px"
+              width={`${30 * scale}px`} // 30px
+              height={`${30 * scale}px`} // 30px
               viewBox="0 0 24 24"
               fill="none"
               xmlns="http://www.w3.org/2000/svg"
@@ -1714,17 +1669,17 @@ const DashboardPage = () => {
             style={{
               display: "flex",
               alignItems: "flex-start",
-              marginBottom: "30px",
+              marginBottom: `${30 * scale}px`, // 30px
             }}
           >
             <h6
               style={{
                 color: "#FFF",
                 fontFamily: "Stolzl",
-                fontSize: "25px",
+                fontSize: `${25 * scale}px`, // 25px
                 fontStyle: "normal",
                 fontWeight: "400",
-                lineHeight: "30px",
+                lineHeight: `${30 * scale}px`, // 30px
                 margin: 0,
               }}
             >
@@ -1737,21 +1692,21 @@ const DashboardPage = () => {
             style={{
               display: "flex",
               alignItems: "center",
-              paddingLeft: "20px",
-              paddingRight: "60px",
+              paddingLeft: `${20 * scale}px`, // 20px
+              paddingRight: `${60 * scale}px`, // 60px
               justifyContent: "space-between",
-              gap: "60px",
+              gap: `${60 * scale}px`, // 60px
               width: "100%",
             }}
           >
             {/* Левая часть: Динамическая Диаграмма */}
             <div
               style={{
-                width: "184px",
-                height: "184px",
+                width: `${184 * scale}px`, // 184px
+                height: `${184 * scale}px`, // 184px
                 flexShrink: 0,
                 borderRadius: "50%",
-                background: chartGradient, // <-- ДИНАМИЧЕСКИЙ ГРАДИЕНТ
+                background: chartGradient,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -1761,8 +1716,8 @@ const DashboardPage = () => {
               {/* Внутренний круг */}
               <div
                 style={{
-                  width: "110.4px",
-                  height: "110.4px",
+                  width: `${110.4 * scale}px`, // 110.4px
+                  height: `${110.4 * scale}px`, // 110.4px
                   flexShrink: 0,
                   borderRadius: "50%",
                   background: "#1A1F2C",
@@ -1776,7 +1731,7 @@ const DashboardPage = () => {
             {/* Правая часть: Динамическая Легенда */}
             <div
               style={{
-                width: "136px",
+                width: `${136 * scale}px`, // 136px
                 display: "flex",
                 flexDirection: "column",
                 flexShrink: 0,
@@ -1789,14 +1744,14 @@ const DashboardPage = () => {
                   style={{
                     display: "flex",
                     alignItems: "center",
-                    gap: "15px",
+                    gap: `${15 * scale}px`, // 15px
                   }}
                 >
                   {/* Кружок */}
                   <div
                     style={{
-                      width: "10px",
-                      height: "10px",
+                      width: `${10 * scale}px`, // 10px
+                      height: `${10 * scale}px`, // 10px
                       flexShrink: 0,
                       borderRadius: "50%",
                       backgroundColor: item.color,
@@ -2029,46 +1984,46 @@ const DashboardPage = () => {
           )
         );
       })() && (
-        <button
-          className="clear-filter-button-glassmorphism"
-          onClick={handleResetFilters}
-          title={t("filters.clearFilters") || "Clear filters"}
-          style={{
-            position: "fixed",
-            top: "85px",
-            right: "200px",
-            zIndex: 1040,
-            width: "65px",
-            height: "65px",
-            borderRadius: "50%",
-            background:
-              "linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)",
-            border: "1px solid rgba(255, 255, 255, 0.08)",
-            color: "rgba(255, 255, 255, 0.8)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            cursor: "pointer",
-            backdropFilter: "blur(7.5px)",
-            WebkitBackdropFilter: "blur(7.5px)",
-            boxShadow:
-              "-1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25)",
-          }}
-        >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="22"
-            height="24"
-            viewBox="0 0 22 24"
-            fill="none"
+          <button
+            className="clear-filter-button-glassmorphism"
+            onClick={handleResetFilters}
+            title={t("filters.clearFilters") || "Clear filters"}
+            style={{
+              position: "fixed",
+              top: "85px",
+              right: "200px",
+              zIndex: 1040,
+              width: "65px",
+              height: "65px",
+              borderRadius: "50%",
+              background:
+                "linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)",
+              border: "1px solid rgba(255, 255, 255, 0.08)",
+              color: "rgba(255, 255, 255, 0.8)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              cursor: "pointer",
+              backdropFilter: "blur(7.5px)",
+              WebkitBackdropFilter: "blur(7.5px)",
+              boxShadow:
+                "-1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25)",
+            }}
           >
-            <path
-              d="M20.2618 3.57562C20.5779 3.57562 20.8811 3.70119 21.1046 3.92471C21.3281 4.14823 21.4537 4.45138 21.4537 4.76749C21.4537 5.08359 21.3281 5.38675 21.1046 5.61027C20.8811 5.83379 20.5779 5.95936 20.2618 5.95936H19.07L19.0664 6.04398L17.9544 21.6229C17.9116 22.2243 17.6424 22.7872 17.2012 23.1981C16.76 23.609 16.1795 23.8375 15.5766 23.8374H5.87593C5.27301 23.8375 4.69248 23.609 4.25127 23.1981C3.81006 22.7872 3.54095 22.2243 3.49814 21.6229L2.38613 6.04517L2.38374 5.95936H1.19187C0.875768 5.95936 0.57261 5.83379 0.349091 5.61027C0.125572 5.38675 0 5.08359 0 4.76749C0 4.45138 0.125572 4.14823 0.349091 3.92471C0.57261 3.70119 0.875768 3.57562 1.19187 3.57562H20.2618ZM13.1106 0C13.4267 0 13.7299 0.125572 13.9534 0.349091C14.1769 0.57261 14.3025 0.875768 14.3025 1.19187C14.3025 1.50798 14.1769 1.81113 13.9534 2.03465C13.7299 2.25817 13.4267 2.38374 13.1106 2.38374H8.3431C8.027 2.38374 7.72384 2.25817 7.50032 2.03465C7.2768 1.81113 7.15123 1.50798 7.15123 1.19187C7.15123 0.875768 7.2768 0.57261 7.50032 0.349091C7.72384 0.125572 8.027 0 8.3431 0H13.1106Z"
-              fill="white"
-            />
-          </svg>
-        </button>
-      )}
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="22"
+              height="24"
+              viewBox="0 0 22 24"
+              fill="none"
+            >
+              <path
+                d="M20.2618 3.57562C20.5779 3.57562 20.8811 3.70119 21.1046 3.92471C21.3281 4.14823 21.4537 4.45138 21.4537 4.76749C21.4537 5.08359 21.3281 5.38675 21.1046 5.61027C20.8811 5.83379 20.5779 5.95936 20.2618 5.95936H19.07L19.0664 6.04398L17.9544 21.6229C17.9116 22.2243 17.6424 22.7872 17.2012 23.1981C16.76 23.609 16.1795 23.8375 15.5766 23.8374H5.87593C5.27301 23.8375 4.69248 23.609 4.25127 23.1981C3.81006 22.7872 3.54095 22.2243 3.49814 21.6229L2.38613 6.04517L2.38374 5.95936H1.19187C0.875768 5.95936 0.57261 5.83379 0.349091 5.61027C0.125572 5.38675 0 5.08359 0 4.76749C0 4.45138 0.125572 4.14823 0.349091 3.92471C0.57261 3.70119 0.875768 3.57562 1.19187 3.57562H20.2618ZM13.1106 0C13.4267 0 13.7299 0.125572 13.9534 0.349091C14.1769 0.57261 14.3025 0.875768 14.3025 1.19187C14.3025 1.50798 14.1769 1.81113 13.9534 2.03465C13.7299 2.25817 13.4267 2.38374 13.1106 2.38374H8.3431C8.027 2.38374 7.72384 2.25817 7.50032 2.03465C7.2768 1.81113 7.15123 1.50798 7.15123 1.19187C7.15123 0.875768 7.2768 0.57261 7.50032 0.349091C7.72384 0.125572 8.027 0 8.3431 0H13.1106Z"
+                fill="white"
+              />
+            </svg>
+          </button>
+        )}
 
       {/* Export Button - Floating */}
       <button
@@ -2123,7 +2078,6 @@ const DashboardPage = () => {
           boxShadow: "none",
         }}
       >
-
         <CardHeader
           style={{
             background: "transparent",
@@ -2145,7 +2099,6 @@ const DashboardPage = () => {
             maxWidth: `1101,481px`, // <-- 2155.01px
             margin: "0px",
             paddindTop: "0px",
-
           }}
         >
           {/* Number Columns - First Row(s) */}
@@ -2157,7 +2110,6 @@ const DashboardPage = () => {
                   flexWrap: "wrap",
                   gap: `${33.301 * scale}px`, // 33.301px
                   paddingBottom: `${33.301 * scale}px`, // 20px
-
                 }}
               >
                 {filteredStats.number_columns.map(renderNumberColumn)}
@@ -2171,9 +2123,8 @@ const DashboardPage = () => {
                 style={{
                   display: "flex",
                   flexWrap: "wrap",
-                  gap: "33.301px", // <-- Это будет отступ МЕЖДУ колонками
-                  paddingBottom: "20px",
-                  // Этот div - это 'row'
+                  gap: `${33.301 * scale}px`, // 33.301px
+                  paddingBottom: `${20 * scale}px`, // 20px
                 }}
               >
                 {/* ======================================= */}
@@ -2182,9 +2133,9 @@ const DashboardPage = () => {
                 <div
                   style={{
                     display: "flex",
-                    flexDirection: "column", // <-- Выстраиваем карточки вертикально
-                    gap: "33.301px", // <-- Отступ МЕЖДУ карточками в этой колонке
-                    width: "680.136px", // <-- Фиксируем ширину колонки
+                    flexDirection: "column",
+                    gap: `${33.301 * scale}px`, // 33.301px
+                    width: `${680.136 * scale}px`, // 680.136px
                   }}
                 >
                   {filteredStats.boolean_columns.map(renderTextColumn)}
@@ -2197,8 +2148,8 @@ const DashboardPage = () => {
                   style={{
                     display: "flex",
                     flexDirection: "column",
-                    gap: "33.301px",
-                    width: "680.136px",
+                    gap: `${33.301 * scale}px`, // 33.301px
+                    width: `${680.136 * scale}px`, // 680.136px
                   }}
                 >
                   {filteredStats.boolean_columns.map(renderBooleanColumn)}
@@ -2211,8 +2162,8 @@ const DashboardPage = () => {
                   style={{
                     display: "flex",
                     flexDirection: "column",
-                    gap: "33.301px",
-                    width: "680.136px",
+                    gap: `${33.301 * scale}px`, // 33.301px
+                    width: `${680.136 * scale}px`, // 680.136px
                   }}
                 >
                   {filteredStats.boolean_columns.map(renderBooleanColumn)}
@@ -2272,9 +2223,8 @@ const DashboardPage = () => {
               {metrics.map((metric) => (
                 <div
                   key={metric.key}
-                  className={`filter-submenu-item ${
-                    currentMetric === metric.key ? "active" : ""
-                  }`}
+                  className={`filter-submenu-item ${currentMetric === metric.key ? "active" : ""
+                    }`}
                   onClick={() => {
                     handleMetricChange(columnName, metric.key);
                     // Закрываем модалку
