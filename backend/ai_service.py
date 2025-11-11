@@ -69,40 +69,65 @@ class AIService:
         if not self.is_available():
             return self._mock_value(data_type, list_options)
 
-        try:
-            # Build simple, direct prompt
-            prompt = self._build_prompt(transcription, description, data_type, list_options)
+        # Retry logic for API failures (rate limits, timeouts, etc)
+        max_retries = 3
+        for attempt in range(max_retries):
+            try:
+                # Build simple, direct prompt
+                prompt = self._build_prompt(transcription, description, data_type, list_options)
 
-            # Call Gemini API with new SDK
-            response = self.client.models.generate_content( # type: ignore
-                model=self.model_name,
-                contents=prompt,
-                config=genai_types.GenerateContentConfig(temperature=0)
-            )
+                # Call Gemini API with new SDK
+                response = self.client.models.generate_content( # type: ignore
+                    model=self.model_name,
+                    contents=prompt,
+                    config=genai_types.GenerateContentConfig(temperature=0)
+                )
 
-            # Get text directly
-            value = response.text.strip()
+                # Get text directly
+                value = response.text.strip()
 
-            # Clean up the value (old method)
-            if not value or value.lower() in ['not found', 'no data', 'n/a', 'none', '']:
-                value = '-'
+                # Clean up the value (old method)
+                if not value or value.lower() in ['not found', 'no data', 'n/a', 'none', '']:
+                    value = '-'
 
-            # Parse value
-            parsed_value = self._parse_value(value, data_type, list_options)
+                # Parse value
+                parsed_value = self._parse_value(value, data_type, list_options)
 
-            # Return
-            confidence = 0.85 if parsed_value is not None else 0.0
-            return {
-                "value": parsed_value,
-                "confidence": confidence
-            }
+                # Return
+                confidence = 0.85 if parsed_value is not None else 0.0
+                return {
+                    "value": parsed_value,
+                    "confidence": confidence
+                }
 
-        except Exception as e:
-            print(f"⚠️  Error analyzing field: {e}")
-            return {
-                "value": None,
-                "confidence": 0.0
-            }
+            except Exception as e:
+                error_msg = str(e).lower()
+                # Check if it's a retryable error (rate limit, timeout, server error)
+                is_retryable = any(keyword in error_msg for keyword in [
+                    'rate', 'quota', 'timeout', '429', '503', '500', 'temporarily'
+                ])
+
+                if is_retryable and attempt < max_retries - 1:
+                    import time
+                    wait_time = (attempt + 1) * 2  # 2s, 4s, 6s
+                    print(f"⚠️  Retryable error on attempt {attempt + 1}/{max_retries}: {e}")
+                    print(f"⚠️  Waiting {wait_time}s before retry...")
+                    time.sleep(wait_time)
+                    continue
+                else:
+                    # Not retryable or final attempt - log and return None
+                    import traceback
+                    print(f"⚠️  Error analyzing field (attempt {attempt + 1}/{max_retries}): {e}")
+                    print(f"⚠️  Traceback: {traceback.format_exc()}")
+                    print(f"⚠️  Description: {description[:100]}...")
+                    print(f"⚠️  Transcription length: {len(transcription)} chars")
+                    return {
+                        "value": None,
+                        "confidence": 0.0
+                    }
+
+        # Fallback (should never reach here)
+        return {"value": None, "confidence": 0.0}
 
     def _build_prompt(
         self,
@@ -129,8 +154,14 @@ class AIService:
 Transcription:
 {transcription}
 
-IMPORTANT: Return ONLY the extracted value, nothing else. If the information is not found or not clear, return exactly: -{format_hint}
-"""
+CRITICAL INSTRUCTIONS:
+1. Read the ENTIRE transcription carefully
+2. Extract the requested information if it exists ANYWHERE in the conversation
+3. Return ONLY the extracted value, nothing else
+4. If information is truly NOT FOUND after reading the full transcription, return exactly: -
+5. Do NOT return "not found", "no data", "unclear" - just return: -{format_hint}
+
+Your answer (value only):"""
         return prompt
 
     def _parse_value(
@@ -150,10 +181,21 @@ IMPORTANT: Return ONLY the extracted value, nothing else. If the information is 
 
         if data_type == "number":
             try:
-                # Extract first number
-                numbers = re.findall(r'-?\d+\.?\d*', value)
-                return float(numbers[0]) if numbers else None
-            except:
+                # Remove common non-numeric words
+                clean_value = value.lower()
+                # Remove currency symbols and common words
+                for word in ['so\'m', 'сум', 'dollar', 'доллар', '$', 'approximately', 'taxminan', 'примерно', 'около', 'about']:
+                    clean_value = clean_value.replace(word, ' ')
+
+                # Extract first number (with optional decimal)
+                numbers = re.findall(r'-?\d+[.,]?\d*', clean_value)
+                if numbers:
+                    # Replace comma with dot for decimal numbers
+                    num_str = numbers[0].replace(',', '.')
+                    return float(num_str)
+                return None
+            except Exception as e:
+                print(f"⚠️  Failed to parse number from '{value}': {e}")
                 return None
 
         elif data_type == "boolean":
