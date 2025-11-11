@@ -33,6 +33,9 @@ QUALITY_COLUMNS = [
     {
         "column_name": "source_type",
         "title": "Source Type",
+        "title_en": "Source Type",
+        "title_ru": "Тип источника",
+        "title_uz": "Manba turi",
         "description": "Source of the conversation (call or instagram)",
         "summary_en": "Where this conversation came from (call/instagram)",
         "summary_ru": "Источник разговора (звонок/instagram)",
@@ -45,6 +48,9 @@ QUALITY_COLUMNS = [
     {
         "column_name": "total_score",
         "title": "Total Score",
+        "title_en": "Total Score",
+        "title_ru": "Общий балл",
+        "title_uz": "Umumiy ball",
         "description": "Overall call quality score out of 100 points",
         "summary_en": "Total quality assessment score combining all blocks (0-100)",
         "summary_ru": "Общая оценка качества звонка, включающая все блоки (0-100)",
@@ -56,6 +62,9 @@ QUALITY_COLUMNS = [
     {
         "column_name": "opening_score",
         "title": "Opening",
+        "title_en": "Opening",
+        "title_ru": "Открытие",
+        "title_uz": "Ochilish",
         "description": "Opening and contact establishment score (0-10)",
         "summary_en": "Score for greeting, introduction, and establishing rapport (0-10)",
         "summary_ru": "Оценка приветствия, представления и установления контакта (0-10)",
@@ -67,6 +76,9 @@ QUALITY_COLUMNS = [
     {
         "column_name": "discovery_score",
         "title": "Discovery",
+        "title_en": "Discovery",
+        "title_ru": "Выявление",
+        "title_uz": "Aniqlash",
         "description": "Needs discovery and diagnosis score (0-25)",
         "summary_en": "Score for asking questions, active listening, and understanding needs (0-25)",
         "summary_ru": "Оценка задавания вопросов, активного слушания и понимания потребностей (0-25)",
@@ -78,6 +90,9 @@ QUALITY_COLUMNS = [
     {
         "column_name": "presentation_score",
         "title": "Presentation",
+        "title_en": "Presentation",
+        "title_ru": "Презентация",
+        "title_uz": "Taqdimot",
         "description": "Solution presentation and personalization score (0-30)",
         "summary_en": "Score for presenting solution, personalization, and value demonstration (0-30)",
         "summary_ru": "Оценка презентации решения, персонализации и демонстрации ценности (0-30)",
@@ -89,6 +104,9 @@ QUALITY_COLUMNS = [
     {
         "column_name": "objection_score",
         "title": "Objection Handling",
+        "title_en": "Objection Handling",
+        "title_ru": "Работа с возражениями",
+        "title_uz": "E'tirozlar bilan ishlash",
         "description": "Objection handling score (0-20)",
         "summary_en": "Score for identifying, addressing, and resolving objections (0-20)",
         "summary_ru": "Оценка выявления, обработки и преодоления возражений (0-20)",
@@ -100,6 +118,9 @@ QUALITY_COLUMNS = [
     {
         "column_name": "closing_score",
         "title": "Closing",
+        "title_en": "Closing",
+        "title_ru": "Закрытие",
+        "title_uz": "Yakunlash",
         "description": "Closing and next steps score (0-15)",
         "summary_en": "Score for call-to-action, next steps, and call closing (0-15)",
         "summary_ru": "Оценка призыва к действию, следующих шагов и закрытия звонка (0-15)",
@@ -132,14 +153,17 @@ def create_quality_columns_for_user(user_id: int, username: str):
             # Insert quality column
             cursor.execute("""
                 INSERT INTO dynamic_columns (
-                    column_name, title, description,
+                    column_name, title, title_en, title_ru, title_uz, description,
                     summary, summary_en, summary_ru, summary_uz,
                     data_type, list_options, is_active, is_system,
                     user_id, icon, color
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?)
             """, (
                 col["column_name"],
                 col["title"],
+                col["title_en"],
+                col["title_ru"],
+                col["title_uz"],
                 col["description"],
                 col["summary_en"],  # Default to English
                 col["summary_en"],

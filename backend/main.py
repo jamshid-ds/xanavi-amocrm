@@ -3838,43 +3838,49 @@ async def startup_event():
         traceback.print_exc()
 
     # Start Instagram daily sync scheduler
-    try:
-        # Wrapper to run async job from sync scheduler in thread
-        def run_instagram_sync_job_wrapper():
-            """Wrapper to run async Instagram sync from scheduler in thread"""
-            def run_sync():
-                asyncio.run(run_instagram_sync_job())
+    # Check if auto-analysis is disabled
+    disable_auto_analysis = os.getenv("DISABLE_AUTO_ANALYSIS", "false").lower() == "true"
 
-            sync_thread = threading.Thread(target=run_sync, daemon=True)
+    if disable_auto_analysis:
+        print("⏸️  Instagram scheduler DISABLED (DISABLE_AUTO_ANALYSIS=true)")
+    else:
+        try:
+            # Wrapper to run async job from sync scheduler in thread
+            def run_instagram_sync_job_wrapper():
+                """Wrapper to run async Instagram sync from scheduler in thread"""
+                def run_sync():
+                    asyncio.run(run_instagram_sync_job())
+
+                sync_thread = threading.Thread(target=run_sync, daemon=True)
+                sync_thread.start()
+
+            scheduler.add_job(
+                run_instagram_sync_job_wrapper,
+                trigger=CronTrigger(hour=0, minute=0),  # Daily at 00:00
+                id="instagram_daily_sync",
+                name="Instagram Daily Sync",
+                replace_existing=True
+            )
+            scheduler.start()
+            print("✅ Instagram scheduler started (daily at 00:00)")
+
+            # Run once immediately on startup for testing (in thread)
+            def initial_instagram_sync():
+                """Run Instagram sync once on startup in thread"""
+                import time
+                time.sleep(3)  # Wait 3 seconds after startup
+                try:
+                    asyncio.run(run_instagram_sync_job())
+                except Exception as e:
+                    print(f"❌ Initial Instagram sync failed: {e}")
+
+            sync_thread = threading.Thread(target=initial_instagram_sync, daemon=True)
             sync_thread.start()
 
-        scheduler.add_job(
-            run_instagram_sync_job_wrapper,
-            trigger=CronTrigger(hour=0, minute=0),  # Daily at 00:00
-            id="instagram_daily_sync",
-            name="Instagram Daily Sync",
-            replace_existing=True
-        )
-        scheduler.start()
-        print("✅ Instagram scheduler started (daily at 00:00)")
-
-        # Run once immediately on startup for testing (in thread)
-        def initial_instagram_sync():
-            """Run Instagram sync once on startup in thread"""
-            import time
-            time.sleep(3)  # Wait 3 seconds after startup
-            try:
-                asyncio.run(run_instagram_sync_job())
-            except Exception as e:
-                print(f"❌ Initial Instagram sync failed: {e}")
-
-        sync_thread = threading.Thread(target=initial_instagram_sync, daemon=True)
-        sync_thread.start()
-
-    except Exception as e:
-        print(f"❌ Failed to start Instagram scheduler: {e}")
-        import traceback
-        traceback.print_exc()
+        except Exception as e:
+            print(f"❌ Failed to start Instagram scheduler: {e}")
+            import traceback
+            traceback.print_exc()
 
     # Auto-sync calls to Vector DB in background (don't block startup)
     async def background_vector_sync():

@@ -89,6 +89,9 @@ def init_database():
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 column_name TEXT NOT NULL,
                 title TEXT NOT NULL,
+                title_en TEXT,             -- English title
+                title_ru TEXT,             -- Russian title
+                title_uz TEXT,             -- Uzbek title
                 description TEXT NOT NULL,
                 summary TEXT,              -- Short 3-4 word description for tooltip
                 summary_en TEXT,           -- English summary

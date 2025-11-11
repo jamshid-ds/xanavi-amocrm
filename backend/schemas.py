@@ -98,6 +98,9 @@ class ColumnResponse(BaseModel):
     id: int
     column_name: str
     title: str
+    title_en: Optional[str] = None  # English title
+    title_ru: Optional[str] = None  # Russian title
+    title_uz: Optional[str] = None  # Uzbek title
     description: str
     summary_en: Optional[str] = None  # Short 3-4 word description for tooltip (English)
     summary_ru: Optional[str] = None  # Short 3-4 word description for tooltip (Russian)

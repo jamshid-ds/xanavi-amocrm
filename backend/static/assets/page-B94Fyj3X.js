@@ -1,0 +1,1 @@
+import{i as t,ac as o,r,j as a}from"./index-cGyVqVCy.js";const n=()=>{const e=t(),{changeTheme:s}=o();return console.log("bvdfbgd",s),r.useEffect(()=>{s("dark"),e("/dashboards")},[e]),a.jsx(a.Fragment,{})},d=()=>a.jsx(a.Fragment,{children:a.jsx(n,{})});export{d as default};
