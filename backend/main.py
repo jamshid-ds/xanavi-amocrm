@@ -1356,7 +1356,7 @@ async def get_operators_analytics(
 
         # Get all active columns
         cursor.execute("""
-            SELECT id, column_name, title, data_type, summary_en, summary_ru, summary_uz, is_system
+            SELECT id, column_name, title, data_type, summary_en, summary_ru, summary_uz, is_system, title_en, title_ru, title_uz
             FROM dynamic_columns
             WHERE is_active = 1 AND user_id = ?
             ORDER BY created_at
@@ -1417,6 +1417,9 @@ async def get_operators_analytics(
                 summary_en='Average time taken by operator to answer calls',
                 summary_ru='Среднее время ответа оператора на звонки',
                 summary_uz='Operator qo\'ng\'iroqlarga javob berish uchun o\'rtacha vaqt',
+                title_en='Response Time',
+                title_ru='Время отклика',
+                title_uz='Javob vaqti',
                 data_type='number',
                 value=response_time_value,
                 is_system=False
@@ -1431,6 +1434,9 @@ async def get_operators_analytics(
                 summary_ru = column[5] if len(column) > 5 else None
                 summary_uz = column[6] if len(column) > 6 else None
                 is_system = column[7] if len(column) > 7 else False
+                title_en = column[8] if len(column) > 8 else None
+                title_ru = column[9] if len(column) > 9 else None
+                title_uz = column[10] if len(column) > 10 else None
 
                 # Skip response_time - already added manually above
                 if column_name == 'response_time':
@@ -1505,6 +1511,9 @@ async def get_operators_analytics(
                     summary_en=summary_en,
                     summary_ru=summary_ru,
                     summary_uz=summary_uz,
+                    title_en=title_en,
+                    title_ru=title_ru,
+                    title_uz=title_uz,
                     data_type=data_type,
                     value=aggregated_value,
                     is_system=is_system

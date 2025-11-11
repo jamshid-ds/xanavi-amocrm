@@ -253,6 +253,9 @@ class OperatorMetric(BaseModel):
     summary_en: Optional[str] = None  # English summary for tooltip
     summary_ru: Optional[str] = None  # Russian summary for tooltip
     summary_uz: Optional[str] = None  # Uzbek summary for tooltip
+    title_en: Optional[str] = None  # English title
+    title_ru: Optional[str] = None  # Russian title
+    title_uz: Optional[str] = None  # Uzbek title
     data_type: str
     value: Any  # Can be number (avg), string (percentage or top values), None
     is_system: bool = False  # System columns can be localized
