@@ -24,44 +24,44 @@ export function isQualityColumn(columnName) {
 
 /**
  * Get localized column title
- * @param {object} column - Column object with column_name, title
- * @param {function} t - i18n translation function
+ * @param {object} column - Column object with column_name, title, title_en, title_ru, title_uz
+ * @param {function|object} t - i18n translation function or i18n object
+ * @param {string} locale - Optional: current locale (en, ru, uz). If not provided, will try to detect from t
  * @returns {string} - Localized title
  */
-export function getColumnTitle(column, t) {
+export function getColumnTitle(column, t, locale = null) {
   if (!column) {
     return '';
   }
 
-  // Support both 'title' and 'column_title' field names
-  const columnTitle = column.title || column.column_title || '';
+  // Determine current language
+  let currentLang = locale || 'en'; // default
 
-  // Check if it's a quality column (is_system can be 1 or true)
-  const isSystem = column.is_system === 1 || column.is_system === true;
-  const isQuality = isQualityColumn(column.column_name);
-
-  console.log('🔍 getColumnTitle:', {
-    column_name: column.column_name,
-    title: columnTitle,
-    is_system: column.is_system,
-    isSystem,
-    isQuality,
-    willTranslate: isSystem && isQuality
-  });
-
-  if (isSystem && isQuality) {
-    const key = `quality.columns.${column.column_name}.title`;
-    const translated = t(key, { defaultValue: columnTitle });
-
-    console.log('✅ Translated:', { key, translated, currentLang: t('menu.dashboard') });
-
-    // If translation returns the key itself, use original title
-    return translated === key ? columnTitle : translated;
+  // If t is an i18n object with language property, use it
+  if (t && typeof t === 'object' && t.language) {
+    currentLang = t.language;
+  }
+  // If no locale provided and t is a function, try to detect from translation
+  else if (!locale && typeof t === 'function') {
+    const dashboardText = t('menu.dashboard');
+    if (dashboardText === 'Панель управления' || dashboardText === 'Статистика') {
+      currentLang = 'ru';
+    } else if (dashboardText === 'Boshqaruv paneli' || dashboardText === 'Statistika') {
+      currentLang = 'uz';
+    }
   }
 
-  // Return original title for non-quality columns
-  console.log('⏭️ Non-quality column, returning original title:', columnTitle);
-  return columnTitle;
+  // Normalize language code - extract base language (e.g., "ru-RU" -> "ru", "en-US" -> "en")
+  const baseLang = currentLang.split('-')[0].toLowerCase();
+
+  // Use language-specific title from backend if available
+  const titleKey = `title_${baseLang}`;
+  if (column[titleKey]) {
+    return column[titleKey];
+  }
+
+  // Fallback to default title
+  return column.title || column.column_title || '';
 }
 
 /**

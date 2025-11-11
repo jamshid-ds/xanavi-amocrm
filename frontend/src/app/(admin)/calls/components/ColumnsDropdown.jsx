@@ -152,7 +152,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
       submenuColumn = {
         ...column,
         data_type: 'list',
-        actual_values: ['call-incoming', 'call-outgoing', 'telegram', 'instagram']
+        actual_values: ['call-incoming', 'call-outgoing', 'instagram-incoming', 'instagram-outgoing', 'telegram']
       };
     }
 

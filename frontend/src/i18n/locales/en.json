@@ -333,6 +333,8 @@
     "allManagers": "All Managers",
     "incomingCall": "Incoming Call",
     "outgoingCall": "Outgoing Call",
+    "incoming": "Incoming",
+    "outgoing": "Outgoing",
     "call": "Call",
     "textFilter": "Text filter",
     "numberFilter": "Number filter",

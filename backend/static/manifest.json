@@ -1,0 +1,21 @@
+{
+  "name": "ROP AI - AmoCRM Analytics",
+  "short_name": "ROP AI",
+  "description": "AI-powered call analytics for AmoCRM",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#6366f1",
+  "icons": [
+    {
+      "src": "/favicon-16x16.png",
+      "sizes": "16x16",
+      "type": "image/png"
+    },
+    {
+      "src": "/favicon-32x32.png",
+      "sizes": "32x32",
+      "type": "image/png"
+    }
+  ]
+}

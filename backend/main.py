@@ -34,7 +34,8 @@ from backend.instagram_sync import get_instagram_sync
 from backend.dependencies import get_current_user
 from backend.auth import register_user, login_user
 
-import google.generativeai as genai
+import google.genai as genai
+from google.genai import types as genai_types
 import os
 
 # Scheduler for background tasks
@@ -754,50 +755,100 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
 
             elif col_type == 'list':
                 # Get current period distribution
-                if calculate_trends:
-                    cursor.execute("""
-                        SELECT value, COUNT(*) as count
-                        FROM dynamic_column_values dcv
-                        JOIN calls c ON dcv.call_id = c.id
-                        WHERE dcv.column_id = ?
-                          AND c.user_id = ?
-                          AND c.call_created_at >= ?
-                          AND c.call_created_at <= ?
-                          AND dcv.value IS NOT NULL
-                          AND dcv.value != ''
-                        GROUP BY value
-                        ORDER BY count DESC
-                    """, (col_id, user_id, start_date, end_date))
+                # Special handling for source_type to include direction
+                if col_name == 'source_type':
+                    if calculate_trends:
+                        cursor.execute("""
+                            SELECT
+                                CASE
+                                    WHEN c.source_type = 'call' THEN 'call-' || COALESCE(c.call_direction, 'unknown')
+                                    WHEN c.source_type = 'instagram' THEN 'instagram-' || COALESCE(c.call_direction, 'unknown')
+                                    ELSE c.source_type
+                                END as source,
+                                COUNT(*) as count
+                            FROM calls c
+                            WHERE c.user_id = ?
+                              AND c.call_created_at >= ?
+                              AND c.call_created_at <= ?
+                            GROUP BY source
+                            ORDER BY count DESC
+                        """, (user_id, start_date, end_date))
+                    else:
+                        cursor.execute("""
+                            SELECT
+                                CASE
+                                    WHEN c.source_type = 'call' THEN 'call-' || COALESCE(c.call_direction, 'unknown')
+                                    WHEN c.source_type = 'instagram' THEN 'instagram-' || COALESCE(c.call_direction, 'unknown')
+                                    ELSE c.source_type
+                                END as source,
+                                COUNT(*) as count
+                            FROM calls c
+                            WHERE c.user_id = ?
+                            GROUP BY source
+                            ORDER BY count DESC
+                        """, (user_id,))
                 else:
-                    # All time - no date filter
-                    cursor.execute("""
-                        SELECT value, COUNT(*) as count
-                        FROM dynamic_column_values dcv
-                        JOIN calls c ON dcv.call_id = c.id
-                        WHERE dcv.column_id = ?
-                          AND c.user_id = ?
-                          AND dcv.value IS NOT NULL
-                          AND dcv.value != ''
-                        GROUP BY value
-                        ORDER BY count DESC
-                    """, (col_id, user_id))
+                    if calculate_trends:
+                        cursor.execute("""
+                            SELECT value, COUNT(*) as count
+                            FROM dynamic_column_values dcv
+                            JOIN calls c ON dcv.call_id = c.id
+                            WHERE dcv.column_id = ?
+                              AND c.user_id = ?
+                              AND c.call_created_at >= ?
+                              AND c.call_created_at <= ?
+                              AND dcv.value IS NOT NULL
+                              AND dcv.value != ''
+                            GROUP BY value
+                            ORDER BY count DESC
+                        """, (col_id, user_id, start_date, end_date))
+                    else:
+                        # All time - no date filter
+                        cursor.execute("""
+                            SELECT value, COUNT(*) as count
+                            FROM dynamic_column_values dcv
+                            JOIN calls c ON dcv.call_id = c.id
+                            WHERE dcv.column_id = ?
+                              AND c.user_id = ?
+                              AND dcv.value IS NOT NULL
+                              AND dcv.value != ''
+                            GROUP BY value
+                            ORDER BY count DESC
+                        """, (col_id, user_id))
                 current_dist = {row[0]: row[1] for row in cursor.fetchall()}
 
                 # Get previous period distribution (only if calculating trends)
                 prev_dist = {}
                 if calculate_trends:
-                    cursor.execute("""
-                        SELECT value, COUNT(*) as count
-                        FROM dynamic_column_values dcv
-                        JOIN calls c ON dcv.call_id = c.id
-                        WHERE dcv.column_id = ?
-                          AND c.user_id = ?
-                          AND c.call_created_at >= ?
-                          AND c.call_created_at < ?
-                          AND dcv.value IS NOT NULL
-                          AND dcv.value != ''
-                        GROUP BY value
-                    """, (col_id, user_id, prev_start, prev_end))
+                    # Special handling for source_type to include direction
+                    if col_name == 'source_type':
+                        cursor.execute("""
+                            SELECT
+                                CASE
+                                    WHEN c.source_type = 'call' THEN 'call-' || COALESCE(c.call_direction, 'unknown')
+                                    WHEN c.source_type = 'instagram' THEN 'instagram-' || COALESCE(c.call_direction, 'unknown')
+                                    ELSE c.source_type
+                                END as source,
+                                COUNT(*) as count
+                            FROM calls c
+                            WHERE c.user_id = ?
+                              AND c.call_created_at >= ?
+                              AND c.call_created_at < ?
+                            GROUP BY source
+                        """, (user_id, prev_start, prev_end))
+                    else:
+                        cursor.execute("""
+                            SELECT value, COUNT(*) as count
+                            FROM dynamic_column_values dcv
+                            JOIN calls c ON dcv.call_id = c.id
+                            WHERE dcv.column_id = ?
+                              AND c.user_id = ?
+                              AND c.call_created_at >= ?
+                              AND c.call_created_at < ?
+                              AND dcv.value IS NOT NULL
+                              AND dcv.value != ''
+                            GROUP BY value
+                        """, (col_id, user_id, prev_start, prev_end))
                     prev_dist = {row[0]: row[1] for row in cursor.fetchall()}
 
                 if current_dist:
@@ -829,6 +880,139 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                         icon=col_icon,
                         color=col_color
                     ))
+
+        # Add built-in metrics: Response Time (if not already in dynamic_columns)
+        has_response_time = any(col.column_name == 'response_time' for col in number_columns)
+        if not has_response_time:
+            if calculate_trends:
+                cursor.execute("""
+                    SELECT
+                        MIN(response_time) as min_val,
+                        MAX(response_time) as max_val,
+                        AVG(response_time) as avg_val,
+                        GROUP_CONCAT(response_time) as all_values
+                    FROM calls
+                    WHERE user_id = ?
+                      AND call_created_at >= ?
+                      AND call_created_at <= ?
+                      AND response_time IS NOT NULL
+                      AND response_time > 0
+                """, (user_id, start_date, end_date))
+            else:
+                cursor.execute("""
+                    SELECT
+                        MIN(response_time) as min_val,
+                        MAX(response_time) as max_val,
+                        AVG(response_time) as avg_val,
+                        GROUP_CONCAT(response_time) as all_values
+                    FROM calls
+                    WHERE user_id = ?
+                      AND response_time IS NOT NULL
+                      AND response_time > 0
+                """, (user_id,))
+
+            current_response = cursor.fetchone()
+
+            if current_response and current_response[0] is not None:
+                min_val, max_val, avg_val, all_values = current_response
+
+                # Calculate std
+                values = [float(v) for v in all_values.split(',') if v]
+                n = len(values)
+
+                if n > 1 and avg_val:
+                    variance = sum((x - avg_val) ** 2 for x in values) / n
+                    std_val = math.sqrt(variance)
+                else:
+                    std_val = 0
+
+                # Calculate trends
+                trends = None
+                if calculate_trends:
+                    cursor.execute("""
+                        SELECT AVG(response_time)
+                        FROM calls
+                        WHERE user_id = ?
+                          AND call_created_at >= ?
+                          AND call_created_at < ?
+                          AND response_time IS NOT NULL
+                          AND response_time > 0
+                    """, (user_id, prev_start, prev_end))
+                    prev_avg = cursor.fetchone()[0]
+
+                    if prev_avg and avg_val:
+                        avg_trend = round(((avg_val - prev_avg) / prev_avg) * 100, 1)
+                        trends = TrendData(avg=avg_trend)
+
+                number_columns.append(NumberColumnStats(
+                    column_name='response_time',
+                    title='Response Time',
+                    min=round(min_val, 1) if min_val else 0,
+                    max=round(max_val, 1) if max_val else 0,
+                    avg=round(avg_val, 1) if avg_val else 0,
+                    std=round(std_val, 1) if std_val else 0,
+                    trends=trends,
+                    is_system=True,
+                    icon='clock',
+                    color='#3B82F6'
+                ))
+
+        # Add built-in metrics: Source Type distribution
+        has_source_type = any(col.column_name == 'source_type' for col in list_columns)
+        if not has_source_type:
+            if calculate_trends:
+                cursor.execute("""
+                    SELECT
+                        CASE
+                            WHEN source_type = 'call' THEN 'call-' || COALESCE(call_direction, 'unknown')
+                            WHEN source_type = 'instagram' THEN 'instagram-' || COALESCE(call_direction, 'unknown')
+                            ELSE source_type
+                        END as source,
+                        COUNT(*) as count
+                    FROM calls
+                    WHERE user_id = ?
+                      AND call_created_at >= ?
+                      AND call_created_at <= ?
+                    GROUP BY source
+                    ORDER BY count DESC
+                """, (user_id, start_date, end_date))
+            else:
+                cursor.execute("""
+                    SELECT
+                        CASE
+                            WHEN source_type = 'call' THEN 'call-' || COALESCE(call_direction, 'unknown')
+                            WHEN source_type = 'instagram' THEN 'instagram-' || COALESCE(call_direction, 'unknown')
+                            ELSE source_type
+                        END as source,
+                        COUNT(*) as count
+                    FROM calls
+                    WHERE user_id = ?
+                    GROUP BY source
+                    ORDER BY count DESC
+                """, (user_id,))
+
+            source_results = cursor.fetchall()
+
+            if source_results:
+                total_analyzed = sum(r[1] for r in source_results)
+                distribution = []
+                for row in source_results:
+                    source_val, count_val = row
+                    distribution.append(ListValueStats(
+                        value=source_val,
+                        count=count_val,
+                        percent=round(count_val / total_analyzed * 100, 1) if total_analyzed > 0 else 0,
+                        trend=None
+                    ))
+
+                list_columns.append(ListColumnStats(
+                    column_name='source_type',
+                    title='Source',
+                    distribution=distribution,
+                    is_system=True,
+                    icon='source',
+                    color='#10B981'
+                ))
 
         return DashboardStatsResponse(
             total_calls=total_calls,
@@ -899,6 +1083,69 @@ def _get_dashboard_data(user_id: int, start_date: Optional[int], end_date: Optio
                 "text": []
             }
         }
+
+        # Add built-in metrics: Response Time
+        cursor.execute(f"""
+            SELECT
+                COUNT(*) as count,
+                MIN(response_time) as min_val,
+                MAX(response_time) as max_val,
+                AVG(response_time) as avg_val
+            FROM calls
+            WHERE {where_clause}
+              AND response_time IS NOT NULL
+              AND response_time > 0
+        """, params)
+        res = cursor.fetchone()
+
+        if res and res['count'] > 0:
+            result['columns']['number'].append({
+                "id": "response_time",
+                "name": "response_time",
+                "title": "Response Time",
+                "analyzed_count": res['count'],
+                "stats": {
+                    "min": round(res['min_val'], 2) if res['min_val'] else 0,
+                    "max": round(res['max_val'], 2) if res['max_val'] else 0,
+                    "avg": round(res['avg_val'], 2) if res['avg_val'] else 0
+                }
+            })
+
+        # Add built-in metrics: Source Type distribution
+        cursor.execute(f"""
+            SELECT
+                CASE
+                    WHEN source_type = 'call' THEN 'call-' || COALESCE(call_direction, 'unknown')
+                    WHEN source_type = 'instagram' THEN 'instagram-' || COALESCE(call_direction, 'unknown')
+                    ELSE source_type
+                END as source,
+                COUNT(*) as count
+            FROM calls
+            WHERE {where_clause}
+            GROUP BY source
+            ORDER BY count DESC
+        """, params)
+        source_results = cursor.fetchall()
+
+        total_analyzed = sum(r['count'] for r in source_results)
+        source_distribution = []
+        for row in source_results:
+            source_distribution.append({
+                "value": row['source'],
+                "count": row['count'],
+                "percent": round(row['count'] / total_analyzed * 100, 1) if total_analyzed > 0 else 0
+            })
+
+        if total_analyzed > 0:
+            result['columns']['list'].append({
+                "id": "source_type",
+                "name": "source_type",
+                "title": "Source",
+                "analyzed_count": total_analyzed,
+                "stats": {
+                    "distribution": source_distribution
+                }
+            })
 
         # Aggregate each column by type
         for col in active_columns:
@@ -1372,12 +1619,13 @@ async def get_calls(
             where_clauses.append("(call_created_at >= ? AND call_created_at <= ?)")
             params.extend([start_date, end_date])
 
-        # Source type filter (supports call-incoming, call-outgoing)
+        # Source type filter (supports call-incoming, call-outgoing, instagram-incoming, instagram-outgoing)
         if source_types is not None and source_types.strip():
             source_list = [s.strip() for s in source_types.split(',') if s.strip()]
             if source_list:
-                # Separate call types (incoming/outgoing) from other sources
+                # Separate by source type and direction
                 call_directions = []
+                instagram_directions = []
                 other_sources = []
 
                 for source in source_list:
@@ -1385,6 +1633,10 @@ async def get_calls(
                         call_directions.append('incoming')
                     elif source == 'call-outgoing':
                         call_directions.append('outgoing')
+                    elif source == 'instagram-incoming':
+                        instagram_directions.append('incoming')
+                    elif source == 'instagram-outgoing':
+                        instagram_directions.append('outgoing')
                     else:
                         other_sources.append(source)
 
@@ -1397,7 +1649,13 @@ async def get_calls(
                     source_conditions.append(f"(source_type = 'call' AND call_direction IN ({direction_placeholders}))")
                     params.extend(call_directions)
 
-                # Add other sources (telegram, instagram)
+                # Add instagram filter with direction
+                if instagram_directions:
+                    direction_placeholders = ','.join(['?'] * len(instagram_directions))
+                    source_conditions.append(f"(source_type = 'instagram' AND call_direction IN ({direction_placeholders}))")
+                    params.extend(instagram_directions)
+
+                # Add other sources (telegram, etc.)
                 if other_sources:
                     source_placeholders = ','.join(['?'] * len(other_sources))
                     source_conditions.append(f"source_type IN ({source_placeholders})")
@@ -1770,9 +2028,19 @@ async def get_calls(
             dynamic_values = cursor.fetchall()
             dynamic_columns = {row[0]: row[1] for row in dynamic_values}
 
-            # Add source_type as a dynamic column for consistency
+            # Add source_type as a dynamic column with direction for calls
             if call_dict.get('source_type'):
-                dynamic_columns['source_type'] = call_dict['source_type']
+                source_type = call_dict['source_type']
+                # For calls, append direction with pipe separator (call|incoming or call|outgoing)
+                if source_type == 'call' and call_dict.get('call_direction'):
+                    dynamic_columns['source_type'] = f"{source_type}|{call_dict['call_direction']}"
+                else:
+                    # For instagram/telegram, just use source_type
+                    # But also append direction if available
+                    if call_dict.get('call_direction'):
+                        dynamic_columns['source_type'] = f"{source_type}|{call_dict['call_direction']}"
+                    else:
+                        dynamic_columns['source_type'] = source_type
 
             # operator_name is already in call_dict from database
             result.append(CallResponse(
@@ -2105,9 +2373,8 @@ async def create_column(
             # Always use Да/Нет for consistency across system
             list_options_json = json.dumps(["Да", "Нет"])
 
-        # Configure Gemini once
-        genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
-        model = genai.GenerativeModel("gemini-2.0-flash-exp")
+        # Configure Gemini once (new SDK)
+        client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
 
         # Prepare prompts for parallel execution
         summary_prompt = f"""Generate a very short 3-4 word summary for this data field.
@@ -2139,7 +2406,14 @@ UZ: Qoniqish darajasi"""
         async def generate_summary_async():
             try:
                 loop = asyncio.get_event_loop()
-                response = await loop.run_in_executor(None, model.generate_content, summary_prompt)
+                response = await loop.run_in_executor(
+                    None,
+                    lambda: client.models.generate_content(
+                        model="gemini-2.5-flash",
+                        contents=summary_prompt,
+                        config=genai_types.GenerateContentConfig(temperature=0)
+                    )
+                )
                 return response.text.strip()[:100]
             except Exception as e:
                 print(f"⚠️  Failed to generate summary: {e}")
@@ -2148,7 +2422,14 @@ UZ: Qoniqish darajasi"""
         async def generate_multilang_async():
             try:
                 loop = asyncio.get_event_loop()
-                response = await loop.run_in_executor(None, model.generate_content, multilang_prompt)
+                response = await loop.run_in_executor(
+                    None,
+                    lambda: client.models.generate_content(
+                        model="gemini-2.5-flash",
+                        contents=multilang_prompt,
+                        config=genai_types.GenerateContentConfig(temperature=0)
+                    )
+                )
                 return response.text.strip()
             except Exception as e:
                 print(f"⚠️  Failed to generate multilingual summaries: {e}")

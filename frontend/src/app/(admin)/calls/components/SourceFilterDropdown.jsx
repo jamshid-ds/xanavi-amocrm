@@ -66,8 +66,9 @@ const SourceFilterDropdown = ({ show, onClose, anchorEl, onApplyFilter, initialS
   const sourceTypes = [
     { key: 'call-incoming', label: t('filters.incomingCall'), IconComponent: IncomingCallIcon },
     { key: 'call-outgoing', label: t('filters.outgoingCall'), IconComponent: OutgoingCallIcon },
-    { key: 'telegram', label: 'Telegram', IconComponent: TelegramIcon },
-    { key: 'instagram', label: 'Instagram', IconComponent: InstagramIcon }
+    { key: 'instagram-incoming', label: `Instagram - ${t('filters.incoming')}`, IconComponent: InstagramIcon },
+    { key: 'instagram-outgoing', label: `Instagram - ${t('filters.outgoing')}`, IconComponent: InstagramIcon },
+    { key: 'telegram', label: 'Telegram', IconComponent: TelegramIcon }
   ];
 
   const [selectedSources, setSelectedSources] = useState({});
@@ -78,7 +79,7 @@ const SourceFilterDropdown = ({ show, onClose, anchorEl, onApplyFilter, initialS
     let initialSelection = {};
 
     if (initialSourceTypes) {
-      // Convert old "call" format to new "call-incoming" and "call-outgoing"
+      // Convert old formats to new direction-based formats
       const converted = { ...initialSourceTypes };
 
       // If old "call" key exists, convert it
@@ -89,6 +90,16 @@ const SourceFilterDropdown = ({ show, onClose, anchorEl, onApplyFilter, initialS
         // Set both incoming and outgoing to the same state
         converted['call-incoming'] = callSelected;
         converted['call-outgoing'] = callSelected;
+      }
+
+      // If old "instagram" key exists, convert it
+      if (converted.hasOwnProperty('instagram')) {
+        const instagramSelected = converted['instagram'];
+        delete converted['instagram'];
+
+        // Set both incoming and outgoing to the same state
+        converted['instagram-incoming'] = instagramSelected;
+        converted['instagram-outgoing'] = instagramSelected;
       }
 
       initialSelection = converted;

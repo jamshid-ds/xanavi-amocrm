@@ -195,7 +195,8 @@ async def generate_icon_with_gemini(column_name: str, column_type: str, descript
         Icon name (e.g., "solar:user-outline")
     """
     try:
-        import google.generativeai as genai
+        import google.genai as genai
+        from google.genai import types as genai_types
         import os
 
         existing_icons = existing_icons or []
@@ -205,16 +206,7 @@ async def generate_icon_with_gemini(column_name: str, column_type: str, descript
         if not api_key:
             return generate_icon_for_column(column_name, column_type, existing_icons)
 
-        genai.configure(api_key=api_key)
-
-        # Use higher temperature for more creative/diverse results
-        generation_config = genai.types.GenerationConfig(
-            temperature=1.2,  # Higher temperature = more randomness/creativity
-            top_p=0.95,
-            top_k=40,
-        )
-
-        model = genai.GenerativeModel('gemini-2.5-flash', generation_config=generation_config)
+        client = genai.Client(api_key=api_key)
 
         # Format existing icons for prompt
         existing_icons_str = ", ".join(existing_icons) if existing_icons else "none"
@@ -250,7 +242,16 @@ Think creatively about what icon best represents: {description[:150]}
 Return ONLY the icon name in format "solar:name-outline", nothing else. Be unique and avoid the used icons!
         """
 
-        response = model.generate_content(prompt)
+        # Call Gemini with new SDK
+        response = client.models.generate_content(
+            model='gemini-2.5-flash',
+            contents=prompt,
+            config=genai_types.GenerateContentConfig(
+                temperature=1.2,  # Higher temperature = more randomness/creativity
+                top_p=0.95,
+                top_k=40,
+            )
+        )
         icon_name = response.text.strip().replace('"', '').replace("'", "")
 
         # Validate icon name format and uniqueness

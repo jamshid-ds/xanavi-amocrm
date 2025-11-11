@@ -8,17 +8,17 @@ import os
 import json
 import re
 from typing import Dict, Any, Optional, List
-import google.generativeai as genai
+import google.genai as genai
+from google.genai import types as genai_types
 from dotenv import load_dotenv
 
 load_dotenv()
 
 # Configure Gemini
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-if GEMINI_API_KEY:
-    genai.configure(api_key=GEMINI_API_KEY)
+# Note: New google.genai SDK uses Client(api_key=...) instead of configure()
 
-GEMINI_MODEL = "gemini-2.5-pro"  # Pro model - better quality, less RECITATION
+GEMINI_MODEL = "gemini-2.5-flash"  # Flash model - fast and efficient for text extraction
 
 
 class AIService:
@@ -26,22 +26,22 @@ class AIService:
 
     def __init__(self, model_name: str = GEMINI_MODEL):
         self.model_name = model_name
-        self.model = None
+        self.client = None
 
         if GEMINI_API_KEY:
             try:
-                # Simple model without system instruction (old working method)
-                self.model = genai.GenerativeModel(model_name)
+                # New SDK uses Client
+                self.client = genai.Client(api_key=GEMINI_API_KEY)
                 print(f"✅ AI Service initialized with {model_name}")
             except Exception as e:
                 print(f"⚠️  AI Service initialization failed: {e}")
-                self.model = None
+                self.client = None
         else:
             print("⚠️  GEMINI_API_KEY not found")
 
     def is_available(self) -> bool:
         """Check if AI service is available"""
-        return self.model is not None
+        return self.client is not None
 
     def extract_dynamic_field(
         self,
@@ -70,13 +70,17 @@ class AIService:
             return self._mock_value(data_type, list_options)
 
         try:
-            # Build simple, direct prompt (old method)
+            # Build simple, direct prompt
             prompt = self._build_prompt(transcription, description, data_type, list_options)
 
-            # Call Gemini API (old method - no config, no checks!)
-            response = self.model.generate_content(prompt) # type: ignore
+            # Call Gemini API with new SDK
+            response = self.client.models.generate_content( # type: ignore
+                model=self.model_name,
+                contents=prompt,
+                config=genai_types.GenerateContentConfig(temperature=0)
+            )
 
-            # Get text directly (old method)
+            # Get text directly
             value = response.text.strip()
 
             # Clean up the value (old method)
@@ -274,22 +278,23 @@ If a field is not found or unclear, use "-" as the value.
 For boolean fields, use "Да" or "Нет".
 """
 
-            # Count input tokens
-            input_tokens = self.model.count_tokens(prompt).total_tokens # type: ignore
-
-            # Call Gemini with JSON response
-            response = self.model.generate_content( # type: ignore
-                prompt,
-                generation_config={
-                    "temperature": 0,
-                }
+            # Call Gemini with JSON response (new SDK)
+            response = self.client.models.generate_content( # type: ignore
+                model=self.model_name,
+                contents=prompt,
+                config=genai_types.GenerateContentConfig(
+                    temperature=0,
+                    response_mime_type="application/json"
+                )
             )
 
             # Parse JSON response
             response_text = response.text.strip()
 
-            # Count output tokens
-            output_tokens = self.model.count_tokens(response_text).total_tokens # type: ignore
+            # Get tokens from metadata (new SDK method)
+            usage = response.usage_metadata
+            input_tokens = usage.prompt_token_count or 0
+            output_tokens = usage.candidates_token_count or 0
 
             # Remove markdown code blocks if present
             if response_text.startswith('```'):
@@ -416,13 +421,14 @@ IMPORTANT:
 - For boolean types, use ONLY "Да" or "Нет"
 """
 
-            # Call Gemini with JSON response
-            response = self.model.generate_content( # type: ignore
-                prompt,
-                generation_config={
-                    "temperature": 0,
-                    "response_mime_type": "application/json"
-                }
+            # Call Gemini with JSON response (new SDK)
+            response = self.client.models.generate_content( # type: ignore
+                model=self.model_name,
+                contents=prompt,
+                config=genai_types.GenerateContentConfig(
+                    temperature=0,
+                    response_mime_type="application/json"
+                )
             )
 
             # Parse JSON response
@@ -542,10 +548,11 @@ Guidelines:
 
 Return ONLY the improved prompt text, nothing else."""
 
-            # Call Gemini
-            response = self.model.generate_content( # type: ignore
-                improvement_prompt,
-                generation_config={"temperature": 0.7}
+            # Call Gemini (new SDK)
+            response = self.client.models.generate_content( # type: ignore
+                model=self.model_name,
+                contents=improvement_prompt,
+                config=genai_types.GenerateContentConfig(temperature=0.7)
             )
 
             improved = response.text.strip()

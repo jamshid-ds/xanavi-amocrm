@@ -583,7 +583,7 @@ const CallsTable = () => {
       columns.forEach(col => {
         const isVisible = activeFilters?.columnVisibility?.[col.column_name] !== false;
         if (isVisible) {
-          headers.push(getColumnTitle(col, t));
+          headers.push(getColumnTitle(col, t, i18n.language));
         }
       });
       headers.push('Tokens');
@@ -1490,12 +1490,12 @@ const CallsTable = () => {
         }
 
         columnSummaries.push({
-          title: getColumnTitle(column, t),
+          title: getColumnTitle(column, t, currentLang),
           summary: summary
         });
 
         gridColumns.push({
-          name: getColumnTitle(column, t),
+          name: getColumnTitle(column, t, currentLang),
           width: '120px',
           formatter: (cell, row) => {
             // Special formatter for source_type - show icon + text based on direction
@@ -1526,13 +1526,24 @@ const CallsTable = () => {
                 </div>`);
               }
 
-              // For telegram/instagram, show old SVG icon with text
+              // For telegram/instagram, show SVG icon with text + direction
               const iconSvg = SOURCE_TYPE_ICONS[sourceType];
               if (iconSvg) {
                 const capitalizedCell = sourceType.charAt(0).toUpperCase() + sourceType.slice(1);
+
+                // Add direction label for instagram
+                let label = capitalizedCell;
+                if (sourceType === 'instagram' && direction) {
+                  // Use localized labels
+                  const directionLabel = direction === 'incoming'
+                    ? t('filters.incoming')
+                    : t('filters.outgoing');
+                  label = `${capitalizedCell} - ${directionLabel}`;
+                }
+
                 return html(`<div style="display: flex; align-items: center; gap: 8px; height: 100%;">
                   ${iconSvg}
-                  <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${capitalizedCell}</span>
+                  <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${label}</span>
                 </div>`);
               }
             }
@@ -2703,7 +2714,7 @@ const CallsTable = () => {
                               textTransform: 'uppercase',
                               letterSpacing: '0.5px'
                             }}>
-                              {getColumnTitle(col, t)}
+                              {getColumnTitle(col, t, i18n.language)}
                             </div>
                             <div style={{
                               fontSize: 'var(--font-size-md)',
