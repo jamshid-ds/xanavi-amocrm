@@ -108,8 +108,8 @@ const AnalyzeModal = ({ show, onHide, column, onSuccess }) => {
         ) : (
           <>
             <Alert variant="info" className="mb-3">
-              <strong>✨ Background Processing</strong><br/>
-              Analysis is running in the background. You can safely close this window - results will appear automatically in the table!
+              <strong>✨ {t('columns.backgroundProcessing')}</strong><br/>
+              {t('columns.backgroundProcessingDesc')}
             </Alert>
 
             <div className="mb-3">

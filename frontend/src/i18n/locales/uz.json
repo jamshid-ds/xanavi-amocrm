@@ -217,6 +217,8 @@
       "all": "Barcha vaqt"
     },
     "analyzeNote": "Bu qo'ng'iroqlar soniga qarab bir necha daqiqa davom etishi mumkin. Jarayon fonda bajariladi.",
+    "backgroundProcessing": "Fonda ishlov berish",
+    "backgroundProcessingDesc": "Tahlil fonda bajarilmoqda. Siz bu oynani xavfsiz yopishingiz mumkin - natijalar jadvalda avtomatik ko'rinadi!",
     "statusLabel": "Holat:",
     "starting": "ishga tushmoqda...",
     "progressLabel": "Jarayon:",
