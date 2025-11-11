@@ -40,7 +40,7 @@ const DashboardPage = () => {
   const [selectedColumns, setSelectedColumns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showColumnsDropdown, setShowColumnsDropdown] = useState(false);
-  const scale = 0.5;
+  const scale = 0.5; 
 
   // Number metrics state: which metric to show (min, max, avg, std)
   // Load from localStorage on mount
