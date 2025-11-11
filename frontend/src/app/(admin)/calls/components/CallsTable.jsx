@@ -1550,6 +1550,30 @@ const CallsTable = () => {
 
             // Format number columns using accounting.js
             if (column.data_type === 'number' && cell && cell !== '-') {
+              // Quality columns - show as percentage (same logic as Excel export)
+              const qualityColumnsMaxScores = {
+                'opening_score': 10,
+                'discovery_score': 25,
+                'presentation_score': 30,
+                'objection_score': 20,
+                'closing_score': 15,
+                'total_score': 100,
+              };
+
+              const maxScore = qualityColumnsMaxScores[column.column_name];
+
+              if (maxScore) {
+                // Quality column - calculate and show percentage
+                const scoreValue = parseFloat(cell);
+                const percentage = (scoreValue / maxScore) * 100;
+                const formatted = `${percentage.toFixed(0)}% (${scoreValue.toFixed(0)}/${maxScore})`;
+                return h('div', {
+                  className: 'cell-truncate',
+                  title: formatted
+                }, formatted);
+              }
+
+              // Other number columns - regular formatting
               const numberFormat = column.number_format || 'plain';
               let formatted;
               if (numberFormat === 'plain' && Math.abs(parseFloat(cell)) >= 1000) {
