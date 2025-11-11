@@ -568,9 +568,12 @@ IMPORTANT:
         if not self.is_available():
             return user_prompt  # Return original if AI not available
 
-        try:
-            # Build improvement prompt
-            improvement_prompt = f"""You are an AI assistant helping to create better field extraction prompts for call transcription analysis.
+        # Retry logic for API failures
+        max_retries = 2
+        for attempt in range(max_retries):
+            try:
+                # Build improvement prompt
+                improvement_prompt = f"""You are an AI assistant helping to create better field extraction prompts for call transcription analysis.
 
 The user wants to extract a field of type: {data_type}
 
@@ -579,37 +582,59 @@ User's original prompt:
 
 Your task: Rewrite this prompt to be more clear, specific, and effective for AI-based extraction from call transcriptions.
 
+CRITICAL: Keep the response in the SAME LANGUAGE as the original prompt above!
+- If original is in Russian, improve it in Russian
+- If original is in Uzbek (Latin), improve it in Uzbek
+- If original is in English, improve it in English
+- DO NOT translate to another language
+
 Guidelines:
 1. Make it clear and unambiguous
-2. Specify what to look for in the conversation
-3. For boolean: clearly define what constitutes "yes" vs "no"
-4. For numbers: specify units if relevant (e.g., "price in rubles")
-5. For lists: clarify the categories
-6. Keep it concise (1-3 sentences)
-7. Use imperative form ("Extract...", "Identify...", "Determine...")
+2. Specify what to look for in the conversation (entire conversation, client words, operator words)
+3. For boolean: clearly define what constitutes "yes" vs "no" with examples
+4. For numbers: specify units if relevant (e.g., "price in so'm", "score 1-10"), handle approximations
+5. For lists: clarify each category with examples
+6. Keep it concise (2-4 sentences)
+7. Use imperative form ("Extract...", "Identify...", "Determine..." or equivalent in the language)
+8. Add concrete examples when helpful
 
-Return ONLY the improved prompt text, nothing else."""
+Return ONLY the improved prompt text in the SAME LANGUAGE, nothing else."""
 
-            # Call Gemini (new SDK)
-            response = self.client.models.generate_content( # type: ignore
-                model=self.model_name,
-                contents=improvement_prompt,
-                config=genai_types.GenerateContentConfig(temperature=0.7)
-            )
+                # Call Gemini (new SDK)
+                response = self.client.models.generate_content( # type: ignore
+                    model=self.model_name,
+                    contents=improvement_prompt,
+                    config=genai_types.GenerateContentConfig(temperature=0.7)
+                )
 
-            improved = response.text.strip()
+                improved = response.text.strip()
 
-            # Remove quotes if present
-            if improved.startswith('"') and improved.endswith('"'):
-                improved = improved[1:-1]
-            if improved.startswith("'") and improved.endswith("'"):
-                improved = improved[1:-1]
+                # Remove quotes if present
+                if improved.startswith('"') and improved.endswith('"'):
+                    improved = improved[1:-1]
+                if improved.startswith("'") and improved.endswith("'"):
+                    improved = improved[1:-1]
 
-            return improved
+                return improved
 
-        except Exception as e:
-            print(f"⚠️  Error improving prompt: {e}")
-            return user_prompt  # Return original on error
+            except Exception as e:
+                error_msg = str(e).lower()
+                is_retryable = any(keyword in error_msg for keyword in [
+                    'rate', 'quota', 'timeout', '429', '503', '500'
+                ])
+
+                if is_retryable and attempt < max_retries - 1:
+                    import time
+                    wait_time = 3
+                    print(f"⚠️  Error improving prompt (attempt {attempt + 1}/{max_retries}): {e}")
+                    print(f"⚠️  Waiting {wait_time}s before retry...")
+                    time.sleep(wait_time)
+                    continue
+                else:
+                    print(f"⚠️  Error improving prompt: {e}")
+                    return user_prompt  # Return original on error
+
+        return user_prompt  # Fallback
 
 
 # Global instance
