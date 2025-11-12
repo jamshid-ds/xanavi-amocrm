@@ -372,6 +372,16 @@ class BooleanColumnStats(BaseModel):
     color: Optional[str] = None
 
 
+class TextColumnStats(BaseModel):
+    """Statistics for text column - shows all unique values"""
+    column_name: str
+    title: str
+    options: List[ListOptionStats]  # All unique text values with counts
+    is_system: bool = False
+    icon: Optional[str] = None
+    color: Optional[str] = None
+
+
 class DashboardStatsResponse(BaseModel):
     """Dashboard statistics response"""
     total_calls: int
@@ -379,3 +389,4 @@ class DashboardStatsResponse(BaseModel):
     number_columns: List[NumberColumnStats]
     boolean_columns: List[BooleanColumnStats]
     list_columns: List[ListColumnStats]
+    text_columns: List[TextColumnStats]

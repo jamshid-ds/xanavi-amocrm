@@ -325,6 +325,13 @@ const DashboardPage = () => {
               .includes(searchQuery.toLowerCase()) &&
             selectedColumns.includes(col.column_name)
         ),
+        text_columns: stats.text_columns?.filter(
+          (col) =>
+            getColumnTitle(col, t, i18n.language)
+              .toLowerCase()
+              .includes(searchQuery.toLowerCase()) &&
+            selectedColumns.includes(col.column_name)
+        ),
       }
     : null;
 
@@ -387,6 +394,23 @@ const DashboardPage = () => {
               "List",
               opt.label,
               `${opt.percentage}%`,
+              opt.trend || "-",
+            ].join(",")
+          );
+        });
+      }
+    });
+
+    // Text columns
+    stats.text_columns?.forEach((col) => {
+      if (selectedColumns.includes(col.column_name)) {
+        col.options.forEach((opt) => {
+          rows.push(
+            [
+              getColumnTitle(col, t, i18n.language),
+              "Text",
+              opt.label,
+              `${opt.count} (${opt.percentage}%)`,
               opt.trend || "-",
             ].join(",")
           );
@@ -1470,22 +1494,19 @@ const DashboardPage = () => {
     // ❗️ 1. Коэффициент масштабирования
     const scale = 0.5; // 0.5 = 50% размера
 
-    // --- Мок-данные (для демонстрации) ---
-    const mockData = [
-      { name: "BYD", value: 12, color: "#F98C4E" },
-      { name: "Leapmotor", value: 10, color: "#00BCF9" },
-      { name: "Leopard", value: 8, color: "#15C189" },
-      { name: "Denza", value: 5, color: "#A8E41A" },
-      { name: "Lync & Co", value: 5, color: "#F04D5B" },
-      { name: "BMW", value: 20, color: "#F9BB4E" },
-      { name: "Mercedes-Benz", value: 10, color: "#0055F9" },
-      { name: "Volvo", value: 13, color: "#891189ff" },
-      { name: "Audi", value: 7, color: "#A8331A" },
-      { name: "Tayota", value: 10, color: "#334D5B" },
+    // Color palette for text column values
+    const colors = [
+      "#F98C4E", "#00BCF9", "#15C189", "#A8E41A", "#F04D5B",
+      "#F9BB4E", "#0055F9", "#891189", "#A8331A", "#334D5B"
     ];
 
-    // --- Получаем данные из 'col' или используем 'mockData' ---
-    const data = col.data || mockData;
+    // --- Convert backend data (col.options) to chart format ---
+    const data = col.options ? col.options.map((opt, idx) => ({
+      name: opt.label,
+      value: opt.percentage,
+      count: opt.count,
+      color: colors[idx % colors.length]
+    })) : [];
 
     // --- Стили (С МАСШТАБИРОВАНИЕМ) ---
     const labelStyle = {
@@ -1672,7 +1693,7 @@ const DashboardPage = () => {
                 margin: 0,
               }}
             >
-              {"Бренды"} {/* col.title || */}
+              {getColumnTitle(col, t, i18n.language)}
             </h6>
           </div>
 
@@ -2771,67 +2792,48 @@ const DashboardPage = () => {
               </div>
             )}
 
-          {/* Boolean Columns - Separate Row(s) */}
+          {/* Text Columns */}
+          {filteredStats?.text_columns &&
+            filteredStats.text_columns.length > 0 && (
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: `${33.301 * scale}px`,
+                  paddingBottom: `${33.301 * scale}px`,
+                }}
+              >
+                {filteredStats.text_columns.map(renderTextColumn)}
+              </div>
+            )}
+
+          {/* List Columns */}
+          {filteredStats?.list_columns &&
+            filteredStats.list_columns.length > 0 && (
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: `${33.301 * scale}px`,
+                  paddingBottom: `${33.301 * scale}px`,
+                }}
+              >
+                {filteredStats.list_columns.map(renderListColumn)}
+              </div>
+            )}
+
+          {/* Boolean Columns */}
           {filteredStats?.boolean_columns &&
             filteredStats.boolean_columns.length > 0 && (
               <div
                 style={{
                   display: "flex",
                   flexWrap: "wrap",
-                  gap: `${33.301 * scale}px`, // 33.301px
-                  paddingBottom: `${20 * scale}px`, // 20px
+                  gap: `${33.301 * scale}px`,
+                  paddingBottom: `${33.301 * scale}px`,
                 }}
               >
-                {/* ======================================= */}
-                {/* КОЛОНКА 1 (для твоего первого .map) */}
-                {/* ======================================= */}
-                <div
-                  style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: `${33.301 * scale}px`, // 33.301px
-                    width: `${680.136 * scale}px`, // 680.136px
-                  }}
-                >
-                  {(() => {
-                    // 1. Создаем мок-объект 'col'
-                    const mockColForTest = {
-                      column_name: "test-pie-chart-column",
-                    };
-
-                    // 2. Вызываем функцию ОДИН РАЗ
-                    return renderTextColumn(mockColForTest);
-                  })()}
-                  {/* {filteredStats.boolean_columns.map(renderTextColumn)} */}
-                </div>
-
-                {/* ======================================= */}
-                {/* КОЛОНКА 2 (для твоего второго .map) */}
-                {/* ======================================= */}
-                <div
-                  style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: `${33.301 * scale}px`, // 33.301px
-                    width: `${680.136 * scale}px`, // 680.136px
-                  }}
-                >
-                  {filteredStats.list_columns.map(renderListColumn)}
-                </div>
-
-                {/* ======================================= */}
-                {/* КОЛОНКА 3 (для твоего третьего .map) */}
-                {/* ======================================= */}
-                <div
-                  style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: `${33.301 * scale}px`, // 33.301px
-                    width: `${680.136 * scale}px`, // 680.136px
-                  }}
-                >
-                  {filteredStats.boolean_columns.map(renderBooleanColumn)}
-                </div>
+                {filteredStats.boolean_columns.map(renderBooleanColumn)}
               </div>
             )}
 

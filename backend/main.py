@@ -25,7 +25,7 @@ from backend.schemas import (
     TimeRange,
     RegisterRequest, RegisterResponse, LoginRequest, LoginResponse, UserResponse,
     OperatorResponse, OperatorAnalytics, OperatorMetric, OperatorsAnalyticsResponse,
-    DashboardStatsResponse, NumberColumnStats, BooleanColumnStats, ListColumnStats,
+    DashboardStatsResponse, NumberColumnStats, BooleanColumnStats, ListColumnStats, TextColumnStats,
     TrendData, ListOptionStats
 )
 from backend.database import get_db
@@ -488,6 +488,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
         number_columns = []
         boolean_columns = []
         list_columns = []
+        text_columns = []
 
         for col in columns:
             col_id, col_name, col_title, col_type, list_options, is_system, col_icon, col_color = col
@@ -881,6 +882,84 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                         color=col_color
                     ))
 
+            elif col_type == 'text':
+                # Get current period distribution - ALL unique values (no limit)
+                if calculate_trends:
+                    cursor.execute("""
+                        SELECT value, COUNT(*) as count
+                        FROM dynamic_column_values dcv
+                        JOIN calls c ON dcv.call_id = c.id
+                        WHERE dcv.column_id = ?
+                          AND c.user_id = ?
+                          AND c.call_created_at >= ?
+                          AND c.call_created_at <= ?
+                          AND dcv.value IS NOT NULL
+                          AND dcv.value != ''
+                        GROUP BY value
+                        ORDER BY count DESC
+                    """, (col_id, user_id, start_date, end_date))
+                else:
+                    # All time - no date filter
+                    cursor.execute("""
+                        SELECT value, COUNT(*) as count
+                        FROM dynamic_column_values dcv
+                        JOIN calls c ON dcv.call_id = c.id
+                        WHERE dcv.column_id = ?
+                          AND c.user_id = ?
+                          AND dcv.value IS NOT NULL
+                          AND dcv.value != ''
+                        GROUP BY value
+                        ORDER BY count DESC
+                    """, (col_id, user_id))
+                current_dist = {row[0]: row[1] for row in cursor.fetchall()}
+
+                # Get previous period distribution (only if calculating trends)
+                prev_dist = {}
+                if calculate_trends:
+                    cursor.execute("""
+                        SELECT value, COUNT(*) as count
+                        FROM dynamic_column_values dcv
+                        JOIN calls c ON dcv.call_id = c.id
+                        WHERE dcv.column_id = ?
+                          AND c.user_id = ?
+                          AND c.call_created_at >= ?
+                          AND c.call_created_at < ?
+                          AND dcv.value IS NOT NULL
+                          AND dcv.value != ''
+                        GROUP BY value
+                    """, (col_id, user_id, prev_start, prev_end))
+                    prev_dist = {row[0]: row[1] for row in cursor.fetchall()}
+
+                if current_dist:
+                    total = sum(current_dist.values())
+                    prev_total = sum(prev_dist.values())
+
+                    options = []
+                    for label, count in current_dist.items():
+                        pct = round((count / total) * 100, 1) if total > 0 else 0
+
+                        # Calculate trend
+                        trend = None
+                        if prev_total > 0 and label in prev_dist:
+                            prev_pct = (prev_dist[label] / prev_total) * 100
+                            trend = round(pct - prev_pct, 1)
+
+                        options.append(ListOptionStats(
+                            label=label,
+                            count=count,
+                            percentage=pct,
+                            trend=trend
+                        ))
+
+                    text_columns.append(TextColumnStats(
+                        column_name=col_name,
+                        title=col_title,
+                        options=options,
+                        is_system=is_system,
+                        icon=col_icon,
+                        color=col_color
+                    ))
+
         # Add built-in metrics: Response Time (if not already in dynamic_columns)
         has_response_time = any(col.column_name == 'response_time' for col in number_columns)
         if not has_response_time:
@@ -1019,7 +1098,8 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
             date_range={"start": start_date, "end": end_date} if calculate_trends else None,
             number_columns=number_columns,
             boolean_columns=boolean_columns,
-            list_columns=list_columns
+            list_columns=list_columns,
+            text_columns=text_columns
         )
 
 
