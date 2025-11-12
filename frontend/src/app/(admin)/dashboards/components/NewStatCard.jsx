@@ -105,11 +105,11 @@ const NewStatCard = ({
             return { background: "#FFEB3B", color: "#000" }; // 21-50% (желтый)
         }
         if (trendValue >= 51) {
-            return { background: "#4CAF50", color: "#FFF" }; // 51%+ (зеленый)
+            return { background: "#16EE9D", color: "#FFF" }; // 51%+ (зеленый)
         }
 
         // По умолчанию (включая 0)
-        return { background: "#4CAF50", color: "#FFF" };
+        return { background: "#16EE9D", color: "#FFF" };
     };
 
     // --- Динамические стили ---
