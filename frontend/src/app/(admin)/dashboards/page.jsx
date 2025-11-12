@@ -2792,48 +2792,67 @@ const DashboardPage = () => {
               </div>
             )}
 
-          {/* Text Columns */}
-          {filteredStats?.text_columns &&
-            filteredStats.text_columns.length > 0 && (
-              <div
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  gap: `${33.301 * scale}px`,
-                  paddingBottom: `${33.301 * scale}px`,
-                }}
-              >
-                {filteredStats.text_columns.map(renderTextColumn)}
-              </div>
-            )}
-
-          {/* List Columns */}
-          {filteredStats?.list_columns &&
-            filteredStats.list_columns.length > 0 && (
-              <div
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  gap: `${33.301 * scale}px`,
-                  paddingBottom: `${33.301 * scale}px`,
-                }}
-              >
-                {filteredStats.list_columns.map(renderListColumn)}
-              </div>
-            )}
-
-          {/* Boolean Columns */}
+          {/* Boolean Columns - Separate Row(s) */}
           {filteredStats?.boolean_columns &&
             filteredStats.boolean_columns.length > 0 && (
               <div
                 style={{
                   display: "flex",
                   flexWrap: "wrap",
-                  gap: `${33.301 * scale}px`,
-                  paddingBottom: `${33.301 * scale}px`,
+                  gap: `${33.301 * scale}px`, // 33.301px
+                  paddingBottom: `${20 * scale}px`, // 20px
                 }}
               >
-                {filteredStats.boolean_columns.map(renderBooleanColumn)}
+                {/* ======================================= */}
+                {/* КОЛОНКА 1 (для твоего первого .map) */}
+                {/* ======================================= */}
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: `${33.301 * scale}px`, // 33.301px
+                    width: `${680.136 * scale}px`, // 680.136px
+                  }}
+                >
+                  {/* {(() => {
+                    // 1. Создаем мок-объект 'col'
+                    const mockColForTest = {
+                      column_name: "test-pie-chart-column",
+                    };
+
+                    // 2. Вызываем функцию ОДИН РАЗ
+                    return renderTextColumn(mockColForTest);
+                  })()} */}
+                  {filteredStats.text_columns.map(renderTextColumn)}
+                </div>
+
+                {/* ======================================= */}
+                {/* КОЛОНКА 2 (для твоего второго .map) */}
+                {/* ======================================= */}
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: `${33.301 * scale}px`, // 33.301px
+                    width: `${680.136 * scale}px`, // 680.136px
+                  }}
+                >
+                  {filteredStats.list_columns.map(renderListColumn)}
+                </div>
+
+                {/* ======================================= */}
+                {/* КОЛОНКА 3 (для твоего третьего .map) */}
+                {/* ======================================= */}
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: `${33.301 * scale}px`, // 33.301px
+                    width: `${680.136 * scale}px`, // 680.136px
+                  }}
+                >
+                  {filteredStats.boolean_columns.map(renderBooleanColumn)}
+                </div>
               </div>
             )}
 
