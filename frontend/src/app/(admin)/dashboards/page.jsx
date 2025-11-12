@@ -303,29 +303,29 @@ const DashboardPage = () => {
   // Filter stats based on search
   const filteredStats = stats
     ? {
-      ...stats,
-      number_columns: stats.number_columns?.filter(
-        (col) =>
-          getColumnTitle(col, t)
-            .toLowerCase()
-            .includes(searchQuery.toLowerCase()) &&
-          selectedColumns.includes(col.column_name)
-      ),
-      boolean_columns: stats.boolean_columns?.filter(
-        (col) =>
-          getColumnTitle(col, t)
-            .toLowerCase()
-            .includes(searchQuery.toLowerCase()) &&
-          selectedColumns.includes(col.column_name)
-      ),
-      list_columns: stats.list_columns?.filter(
-        (col) =>
-          getColumnTitle(col, t)
-            .toLowerCase()
-            .includes(searchQuery.toLowerCase()) &&
-          selectedColumns.includes(col.column_name)
-      ),
-    }
+        ...stats,
+        number_columns: stats.number_columns?.filter(
+          (col) =>
+            getColumnTitle(col, t, i18n.language)
+              .toLowerCase()
+              .includes(searchQuery.toLowerCase()) &&
+            selectedColumns.includes(col.column_name)
+        ),
+        boolean_columns: stats.boolean_columns?.filter(
+          (col) =>
+            getColumnTitle(col, t, i18n.language)
+              .toLowerCase()
+              .includes(searchQuery.toLowerCase()) &&
+            selectedColumns.includes(col.column_name)
+        ),
+        list_columns: stats.list_columns?.filter(
+          (col) =>
+            getColumnTitle(col, t, i18n.language)
+              .toLowerCase()
+              .includes(searchQuery.toLowerCase()) &&
+            selectedColumns.includes(col.column_name)
+        ),
+      }
     : null;
 
   const exportToCSV = () => {
@@ -1259,7 +1259,9 @@ const DashboardPage = () => {
               <OverlayTrigger
                 placement="top"
                 overlay={
-                  <Tooltip>{col.description || getColumnTitle(col, t)}</Tooltip>
+                  <Tooltip>
+                    {col.description || getColumnTitle(col, t, i18n.language)}
+                  </Tooltip>
                 }
               >
                 <h6
@@ -1275,7 +1277,7 @@ const DashboardPage = () => {
                     cursor: "help",
                   }}
                 >
-                  {getColumnTitle(col, t)}
+                  {getColumnTitle(col, t, i18n.language)}
                 </h6>
               </OverlayTrigger>
             </div>
@@ -2638,46 +2640,46 @@ const DashboardPage = () => {
           )
         );
       })() && (
-          <button
-            className="clear-filter-button-glassmorphism"
-            onClick={handleResetFilters}
-            title={t("filters.clearFilters") || "Clear filters"}
-            style={{
-              position: "fixed",
-              top: "85px",
-              right: "200px",
-              zIndex: 1040,
-              width: "65px",
-              height: "65px",
-              borderRadius: "50%",
-              background:
-                "linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)",
-              border: "1px solid rgba(255, 255, 255, 0.08)",
-              color: "rgba(255, 255, 255, 0.8)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              cursor: "pointer",
-              backdropFilter: "blur(7.5px)",
-              WebkitBackdropFilter: "blur(7.5px)",
-              boxShadow:
-                "-1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25)",
-            }}
+        <button
+          className="clear-filter-button-glassmorphism"
+          onClick={handleResetFilters}
+          title={t("filters.clearFilters") || "Clear filters"}
+          style={{
+            position: "fixed",
+            top: "85px",
+            right: "200px",
+            zIndex: 1040,
+            width: "65px",
+            height: "65px",
+            borderRadius: "50%",
+            background:
+              "linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)",
+            border: "1px solid rgba(255, 255, 255, 0.08)",
+            color: "rgba(255, 255, 255, 0.8)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            cursor: "pointer",
+            backdropFilter: "blur(7.5px)",
+            WebkitBackdropFilter: "blur(7.5px)",
+            boxShadow:
+              "-1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25)",
+          }}
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="22"
+            height="24"
+            viewBox="0 0 22 24"
+            fill="none"
           >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="22"
-              height="24"
-              viewBox="0 0 22 24"
-              fill="none"
-            >
-              <path
-                d="M20.2618 3.57562C20.5779 3.57562 20.8811 3.70119 21.1046 3.92471C21.3281 4.14823 21.4537 4.45138 21.4537 4.76749C21.4537 5.08359 21.3281 5.38675 21.1046 5.61027C20.8811 5.83379 20.5779 5.95936 20.2618 5.95936H19.07L19.0664 6.04398L17.9544 21.6229C17.9116 22.2243 17.6424 22.7872 17.2012 23.1981C16.76 23.609 16.1795 23.8375 15.5766 23.8374H5.87593C5.27301 23.8375 4.69248 23.609 4.25127 23.1981C3.81006 22.7872 3.54095 22.2243 3.49814 21.6229L2.38613 6.04517L2.38374 5.95936H1.19187C0.875768 5.95936 0.57261 5.83379 0.349091 5.61027C0.125572 5.38675 0 5.08359 0 4.76749C0 4.45138 0.125572 4.14823 0.349091 3.92471C0.57261 3.70119 0.875768 3.57562 1.19187 3.57562H20.2618ZM13.1106 0C13.4267 0 13.7299 0.125572 13.9534 0.349091C14.1769 0.57261 14.3025 0.875768 14.3025 1.19187C14.3025 1.50798 14.1769 1.81113 13.9534 2.03465C13.7299 2.25817 13.4267 2.38374 13.1106 2.38374H8.3431C8.027 2.38374 7.72384 2.25817 7.50032 2.03465C7.2768 1.81113 7.15123 1.50798 7.15123 1.19187C7.15123 0.875768 7.2768 0.57261 7.50032 0.349091C7.72384 0.125572 8.027 0 8.3431 0H13.1106Z"
-                fill="white"
-              />
-            </svg>
-          </button>
-        )}
+            <path
+              d="M20.2618 3.57562C20.5779 3.57562 20.8811 3.70119 21.1046 3.92471C21.3281 4.14823 21.4537 4.45138 21.4537 4.76749C21.4537 5.08359 21.3281 5.38675 21.1046 5.61027C20.8811 5.83379 20.5779 5.95936 20.2618 5.95936H19.07L19.0664 6.04398L17.9544 21.6229C17.9116 22.2243 17.6424 22.7872 17.2012 23.1981C16.76 23.609 16.1795 23.8375 15.5766 23.8374H5.87593C5.27301 23.8375 4.69248 23.609 4.25127 23.1981C3.81006 22.7872 3.54095 22.2243 3.49814 21.6229L2.38613 6.04517L2.38374 5.95936H1.19187C0.875768 5.95936 0.57261 5.83379 0.349091 5.61027C0.125572 5.38675 0 5.08359 0 4.76749C0 4.45138 0.125572 4.14823 0.349091 3.92471C0.57261 3.70119 0.875768 3.57562 1.19187 3.57562H20.2618ZM13.1106 0C13.4267 0 13.7299 0.125572 13.9534 0.349091C14.1769 0.57261 14.3025 0.875768 14.3025 1.19187C14.3025 1.50798 14.1769 1.81113 13.9534 2.03465C13.7299 2.25817 13.4267 2.38374 13.1106 2.38374H8.3431C8.027 2.38374 7.72384 2.25817 7.50032 2.03465C7.2768 1.81113 7.15123 1.50798 7.15123 1.19187C7.15123 0.875768 7.2768 0.57261 7.50032 0.349091C7.72384 0.125572 8.027 0 8.3431 0H13.1106Z"
+              fill="white"
+            />
+          </svg>
+        </button>
+      )}
 
       {/* Export Button - Floating */}
       <button

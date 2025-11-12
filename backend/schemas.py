@@ -86,7 +86,8 @@ class ColumnCreate(BaseModel):
 
 
 class ColumnUpdate(BaseModel):
-    """Update column (description, icon, color)"""
+    """Update column (title, description, icon, color)"""
+    title: Optional[str] = Field(None, min_length=1)
     description: Optional[str] = Field(None, min_length=1)
     icon: Optional[str] = None
     color: Optional[str] = None
@@ -97,6 +98,9 @@ class ColumnResponse(BaseModel):
     id: int
     column_name: str
     title: str
+    title_en: Optional[str] = None  # English title
+    title_ru: Optional[str] = None  # Russian title
+    title_uz: Optional[str] = None  # Uzbek title
     description: str
     summary_en: Optional[str] = None  # Short 3-4 word description for tooltip (English)
     summary_ru: Optional[str] = None  # Short 3-4 word description for tooltip (Russian)
@@ -249,6 +253,9 @@ class OperatorMetric(BaseModel):
     summary_en: Optional[str] = None  # English summary for tooltip
     summary_ru: Optional[str] = None  # Russian summary for tooltip
     summary_uz: Optional[str] = None  # Uzbek summary for tooltip
+    title_en: Optional[str] = None  # English title
+    title_ru: Optional[str] = None  # Russian title
+    title_uz: Optional[str] = None  # Uzbek title
     data_type: str
     value: Any  # Can be number (avg), string (percentage or top values), None
     is_system: bool = False  # System columns can be localized

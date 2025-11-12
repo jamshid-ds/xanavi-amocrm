@@ -5,7 +5,7 @@ import { getColumnTitle } from '@/utils/columnTranslation';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
 
 const OperatorsColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, initialColumnVisibility = null }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const dropdownRef = useRef(null);
 
   // Column visibility state
@@ -267,7 +267,7 @@ const OperatorsColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFil
                 )}
               </div>
               <label style={{ fontSize: 'var(--font-size-md)', color: 'var(--bs-body-color)', fontWeight: '500', cursor: 'pointer', flex: 1 }}>
-                {getColumnTitle(column, t)}
+                {getColumnTitle(column, t, i18n.language)}
               </label>
             </div>
           );

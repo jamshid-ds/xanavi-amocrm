@@ -217,6 +217,8 @@
       "all": "All time"
     },
     "analyzeNote": "This may take several minutes depending on the number of calls. The process runs in the background.",
+    "backgroundProcessing": "Background Processing",
+    "backgroundProcessingDesc": "Analysis is running in the background. You can safely close this window - results will appear automatically in the table!",
     "statusLabel": "Status:",
     "starting": "starting...",
     "progressLabel": "Progress:",

@@ -167,26 +167,9 @@ const SOURCE_TYPE_ICONS = {
     </defs>
   </svg>`,
   instagram: `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22" fill="none">
-    <path d="M14.6819 1.8335H7.28442C5.83898 1.83519 4.45324 2.41021 3.43124 3.43238C2.40925 4.45455 1.83446 5.84039 1.83301 7.28583L1.83301 14.6833C1.83471 16.1288 2.40972 17.5145 3.43189 18.5365C4.45406 19.5585 5.8399 20.1333 7.28534 20.1347H14.6828C16.1283 20.133 17.514 19.558 18.536 18.5359C19.558 17.5137 20.1328 16.1279 20.1343 14.6824V7.28491C20.1326 5.83947 19.5575 4.45373 18.5354 3.43173C17.5132 2.40973 16.1274 1.83495 14.6819 1.8335ZM18.2936 14.6824C18.2936 15.1567 18.2002 15.6264 18.0187 16.0645C17.8372 16.5027 17.5711 16.9009 17.2358 17.2362C16.9004 17.5716 16.5022 17.8377 16.064 18.0192C15.6259 18.2007 15.1562 18.2941 14.6819 18.2941H7.28442C6.32671 18.2938 5.4083 17.9132 4.73118 17.2359C4.05406 16.5586 3.67367 15.6401 3.67367 14.6824V7.28491C3.67392 6.3272 4.05454 5.40879 4.73183 4.73167C5.40912 4.05455 6.32763 3.67416 7.28534 3.67416H14.6828C15.6406 3.67441 16.559 4.05503 17.2361 4.73232C17.9132 5.40961 18.2936 6.32811 18.2936 7.28583V14.6824Z" fill="url(#paint0_linear_377_336)"/>
-    <path d="M10.9828 6.25098C9.72829 6.25292 8.52571 6.7522 7.63872 7.63937C6.75172 8.52653 6.25267 9.7292 6.25098 10.9837C6.25243 12.2386 6.7515 13.4416 7.63872 14.329C8.52594 15.2164 9.72889 15.7157 10.9837 15.7174C12.2387 15.7159 13.4419 15.2167 14.3293 14.3293C15.2167 13.4419 15.7159 12.2387 15.7174 10.9837C15.7155 9.72889 15.2159 8.52604 14.3284 7.63899C13.4408 6.75194 12.2377 6.25311 10.9828 6.25189V6.25098ZM10.9828 13.8767C10.2158 13.8767 9.48017 13.572 8.9378 13.0297C8.39543 12.4873 8.09073 11.7517 8.09073 10.9846C8.09073 10.2176 8.39543 9.482 8.9378 8.93963C9.48017 8.39726 10.2158 8.09256 10.9828 8.09256C11.7498 8.09256 12.4855 8.39726 13.0278 8.93963C13.5702 9.482 13.8749 10.2176 13.8749 10.9846C13.8749 11.7517 13.5702 12.4873 13.0278 13.0297C12.4855 13.572 11.7498 13.8767 10.9828 13.8767Z" fill="url(#paint1_linear_377_336)"/>
-    <path d="M15.7257 7.42067C16.352 7.42067 16.8596 6.91299 16.8596 6.28675C16.8596 5.6605 16.352 5.15283 15.7257 5.15283C15.0995 5.15283 14.5918 5.6605 14.5918 6.28675C14.5918 6.91299 15.0995 7.42067 15.7257 7.42067Z" fill="url(#paint2_linear_377_336)"/>
-    <defs>
-      <linearGradient id="paint0_linear_377_336" x1="10.9836" y1="1.8335" x2="10.9836" y2="20.1347" gradientUnits="userSpaceOnUse">
-        <stop stopColor="#9600FF"/>
-        <stop offset="0.5" stopColor="#FB016B"/>
-        <stop offset="1" stopColor="#F7C600"/>
-      </linearGradient>
-      <linearGradient id="paint1_linear_377_336" x1="10.9842" y1="6.25098" x2="10.9842" y2="15.7174" gradientUnits="userSpaceOnUse">
-        <stop stopColor="#9600FF"/>
-        <stop offset="0.5" stopColor="#FB016B"/>
-        <stop offset="1" stopColor="#F7C600"/>
-      </linearGradient>
-      <linearGradient id="paint2_linear_377_336" x1="15.7257" y1="5.15283" x2="15.7257" y2="7.42067" gradientUnits="userSpaceOnUse">
-        <stop stopColor="#9600FF"/>
-        <stop offset="0.5" stopColor="#FB016B"/>
-        <stop offset="1" stopColor="#F7C600"/>
-      </linearGradient>
-    </defs>
+    <path d="M14.6819 1.8335H7.28442C5.83898 1.83519 4.45324 2.41021 3.43124 3.43238C2.40925 4.45455 1.83446 5.84039 1.83301 7.28583L1.83301 14.6833C1.83471 16.1288 2.40972 17.5145 3.43189 18.5365C4.45406 19.5585 5.8399 20.1333 7.28534 20.1347H14.6828C16.1283 20.133 17.514 19.558 18.536 18.5359C19.558 17.5137 20.1328 16.1279 20.1343 14.6824V7.28491C20.1326 5.83947 19.5575 4.45373 18.5354 3.43173C17.5132 2.40973 16.1274 1.83495 14.6819 1.8335ZM18.2936 14.6824C18.2936 15.1567 18.2002 15.6264 18.0187 16.0645C17.8372 16.5027 17.5711 16.9009 17.2358 17.2362C16.9004 17.5716 16.5022 17.8377 16.064 18.0192C15.6259 18.2007 15.1562 18.2941 14.6819 18.2941H7.28442C6.32671 18.2938 5.4083 17.9132 4.73118 17.2359C4.05406 16.5586 3.67367 15.6401 3.67367 14.6824V7.28491C3.67392 6.3272 4.05454 5.40879 4.73183 4.73167C5.40912 4.05455 6.32763 3.67416 7.28534 3.67416H14.6828C15.6406 3.67441 16.559 4.05503 17.2361 4.73232C17.9132 5.40961 18.2936 6.32811 18.2936 7.28583V14.6824Z" fill="#ffffff" opacity="0.9"/>
+    <path d="M10.9828 6.25098C9.72829 6.25292 8.52571 6.7522 7.63872 7.63937C6.75172 8.52653 6.25267 9.7292 6.25098 10.9837C6.25243 12.2386 6.7515 13.4416 7.63872 14.329C8.52594 15.2164 9.72889 15.7157 10.9837 15.7174C12.2387 15.7159 13.4419 15.2167 14.3293 14.3293C15.2167 13.4419 15.7159 12.2387 15.7174 10.9837C15.7155 9.72889 15.2159 8.52604 14.3284 7.63899C13.4408 6.75194 12.2377 6.25311 10.9828 6.25189V6.25098ZM10.9828 13.8767C10.2158 13.8767 9.48017 13.572 8.9378 13.0297C8.39543 12.4873 8.09073 11.7517 8.09073 10.9846C8.09073 10.2176 8.39543 9.482 8.9378 8.93963C9.48017 8.39726 10.2158 8.09256 10.9828 8.09256C11.7498 8.09256 12.4855 8.39726 13.0278 8.93963C13.5702 9.482 13.8749 10.2176 13.8749 10.9846C13.8749 11.7517 13.5702 12.4873 13.0278 13.0297C12.4855 13.572 11.7498 13.8767 10.9828 13.8767Z" fill="#ffffff" opacity="0.9"/>
+    <path d="M15.7257 7.42067C16.352 7.42067 16.8596 6.91299 16.8596 6.28675C16.8596 5.6605 16.352 5.15283 15.7257 5.15283C15.0995 5.15283 14.5918 5.6605 14.5918 6.28675C14.5918 6.91299 15.0995 7.42067 15.7257 7.42067Z" fill="#ffffff" opacity="0.9"/>
   </svg>`
 };
 
@@ -1550,6 +1533,36 @@ const CallsTable = () => {
 
             // Format number columns using accounting.js
             if (column.data_type === 'number' && cell && cell !== '-') {
+              // Quality columns - show as percentage
+              const qualityColumnsMaxScores = {
+                'opening_score': 10,
+                'discovery_score': 25,
+                'presentation_score': 30,
+                'objection_score': 20,
+                'closing_score': 15,
+              };
+
+              const maxScore = qualityColumnsMaxScores[column.column_name];
+
+              if (maxScore) {
+                // Quality column - cell is already percentage, show only percentage
+                const percentage = parseFloat(cell); // cell is already percentage
+                const formatted = `${percentage.toFixed(0)}%`;
+                return h('div', {
+                  className: 'cell-truncate',
+                  title: formatted
+                }, formatted);
+              } else if (column.column_name === 'total_score') {
+                // Total score - cell is already percentage, show only percentage
+                const percentage = parseFloat(cell); // cell is already percentage
+                const formatted = `${percentage.toFixed(0)}%`;
+                return h('div', {
+                  className: 'cell-truncate',
+                  title: formatted
+                }, formatted);
+              }
+
+              // Other number columns - regular formatting
               const numberFormat = column.number_format || 'plain';
               let formatted;
               if (numberFormat === 'plain' && Math.abs(parseFloat(cell)) >= 1000) {
@@ -1768,22 +1781,20 @@ const CallsTable = () => {
           }
         } else if (maxScore) {
             if (value !== null && value !== undefined && value !== '-') {
-                const percentage = (parseFloat(value) / maxScore) * 100;
-                value = `${percentage.toFixed(0)}% (${parseFloat(value).toFixed(0)}/${maxScore})`;
+                const percentage = parseFloat(value); // value is already percentage
+                value = `${percentage.toFixed(0)}%`;
             }
         } else if (column.column_name === 'total_score') {
           const qualityColumns = ['opening_score', 'discovery_score', 'presentation_score', 'objection_score', 'closing_score'];
-          let totalScore = 0;
+          let totalPercentage = 0;
           qualityColumns.forEach(colName => {
             const score = call.dynamic_columns?.[colName];
             if (score !== null && score !== undefined) {
-              totalScore += parseFloat(score) || 0;
+              totalPercentage += parseFloat(score) || 0; // scores are percentages
             }
           });
-          value = totalScore;
-          const maxTotalScore = 100;
-          const percentage = (totalScore / maxTotalScore) * 100;
-          value = `${percentage.toFixed(0)}% (${totalScore.toFixed(0)}/${maxTotalScore})`;
+          const percentage = totalPercentage; // already percentage
+          value = `${percentage.toFixed(0)}%`;
         }
 
         const displayValue = value || '-';
@@ -2665,6 +2676,48 @@ const CallsTable = () => {
                           }
                         });
                         value = totalScore;
+                      }
+
+                      // Special handling for source_type - translate to user's language
+                      if (col.column_name === 'source_type' && value && value !== '-') {
+                        let sourceType = value;
+                        let direction = 'outgoing';
+
+                        if (value.includes('|')) {
+                          const parts = value.split('|');
+                          sourceType = parts[0];
+                          direction = parts[1] || 'outgoing';
+                        }
+
+                        // Translate call source types
+                        if (sourceType === 'call') {
+                          value = direction === 'incoming'
+                            ? t('filters.incomingCall')
+                            : t('filters.outgoingCall');
+                        } else if (sourceType === 'instagram') {
+                          const directionLabel = direction === 'incoming'
+                            ? t('filters.incoming')
+                            : t('filters.outgoing');
+                          value = `Instagram - ${directionLabel}`;
+                        }
+                      }
+
+                      // Special handling for quality score columns - show percentage format
+                      const qualityColumnsMaxScores = {
+                        opening_score: 10,
+                        discovery_score: 25,
+                        presentation_score: 30,
+                        objection_score: 20,
+                        closing_score: 15,
+                        total_score: 100
+                      };
+
+                      const maxScore = qualityColumnsMaxScores[col.column_name];
+                      if (maxScore && value !== null && value !== undefined && value !== '-') {
+                        const percentage = parseFloat(value); // value is already percentage
+                        if (!isNaN(percentage)) {
+                          value = `${percentage.toFixed(0)}%`;
+                        }
                       }
 
                       return (

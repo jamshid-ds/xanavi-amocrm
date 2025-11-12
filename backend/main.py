@@ -1356,7 +1356,7 @@ async def get_operators_analytics(
 
         # Get all active columns
         cursor.execute("""
-            SELECT id, column_name, title, data_type, summary_en, summary_ru, summary_uz, is_system
+            SELECT id, column_name, title, data_type, summary_en, summary_ru, summary_uz, is_system, title_en, title_ru, title_uz
             FROM dynamic_columns
             WHERE is_active = 1 AND user_id = ?
             ORDER BY created_at
@@ -1417,6 +1417,9 @@ async def get_operators_analytics(
                 summary_en='Average time taken by operator to answer calls',
                 summary_ru='Среднее время ответа оператора на звонки',
                 summary_uz='Operator qo\'ng\'iroqlarga javob berish uchun o\'rtacha vaqt',
+                title_en='Response Time',
+                title_ru='Время отклика',
+                title_uz='Javob vaqti',
                 data_type='number',
                 value=response_time_value,
                 is_system=False
@@ -1431,6 +1434,9 @@ async def get_operators_analytics(
                 summary_ru = column[5] if len(column) > 5 else None
                 summary_uz = column[6] if len(column) > 6 else None
                 is_system = column[7] if len(column) > 7 else False
+                title_en = column[8] if len(column) > 8 else None
+                title_ru = column[9] if len(column) > 9 else None
+                title_uz = column[10] if len(column) > 10 else None
 
                 # Skip response_time - already added manually above
                 if column_name == 'response_time':
@@ -1505,6 +1511,9 @@ async def get_operators_analytics(
                     summary_en=summary_en,
                     summary_ru=summary_ru,
                     summary_uz=summary_uz,
+                    title_en=title_en,
+                    title_ru=title_ru,
+                    title_uz=title_uz,
                     data_type=data_type,
                     value=aggregated_value,
                     is_system=is_system
@@ -2551,7 +2560,7 @@ async def update_column(
     current_user: dict = Depends(get_current_user)
 ):
     """
-    Update column (description, icon, color)
+    Update column (title, description, icon, color)
     Only allows updating user's own columns
     """
     user_id = current_user['id']
@@ -2567,6 +2576,10 @@ async def update_column(
         # Build UPDATE query dynamically based on provided fields
         update_fields = []
         update_values = []
+
+        if column_update.title is not None:
+            update_fields.append("title = ?")
+            update_values.append(column_update.title)
 
         if column_update.description is not None:
             update_fields.append("description = ?")
@@ -3834,43 +3847,49 @@ async def startup_event():
         traceback.print_exc()
 
     # Start Instagram daily sync scheduler
-    try:
-        # Wrapper to run async job from sync scheduler in thread
-        def run_instagram_sync_job_wrapper():
-            """Wrapper to run async Instagram sync from scheduler in thread"""
-            def run_sync():
-                asyncio.run(run_instagram_sync_job())
+    # Check if auto-analysis is disabled
+    disable_auto_analysis = os.getenv("DISABLE_AUTO_ANALYSIS", "false").lower() == "true"
 
-            sync_thread = threading.Thread(target=run_sync, daemon=True)
+    if disable_auto_analysis:
+        print("⏸️  Instagram scheduler DISABLED (DISABLE_AUTO_ANALYSIS=true)")
+    else:
+        try:
+            # Wrapper to run async job from sync scheduler in thread
+            def run_instagram_sync_job_wrapper():
+                """Wrapper to run async Instagram sync from scheduler in thread"""
+                def run_sync():
+                    asyncio.run(run_instagram_sync_job())
+
+                sync_thread = threading.Thread(target=run_sync, daemon=True)
+                sync_thread.start()
+
+            scheduler.add_job(
+                run_instagram_sync_job_wrapper,
+                trigger=CronTrigger(hour=0, minute=0),  # Daily at 00:00
+                id="instagram_daily_sync",
+                name="Instagram Daily Sync",
+                replace_existing=True
+            )
+            scheduler.start()
+            print("✅ Instagram scheduler started (daily at 00:00)")
+
+            # Run once immediately on startup for testing (in thread)
+            def initial_instagram_sync():
+                """Run Instagram sync once on startup in thread"""
+                import time
+                time.sleep(3)  # Wait 3 seconds after startup
+                try:
+                    asyncio.run(run_instagram_sync_job())
+                except Exception as e:
+                    print(f"❌ Initial Instagram sync failed: {e}")
+
+            sync_thread = threading.Thread(target=initial_instagram_sync, daemon=True)
             sync_thread.start()
 
-        scheduler.add_job(
-            run_instagram_sync_job_wrapper,
-            trigger=CronTrigger(hour=0, minute=0),  # Daily at 00:00
-            id="instagram_daily_sync",
-            name="Instagram Daily Sync",
-            replace_existing=True
-        )
-        scheduler.start()
-        print("✅ Instagram scheduler started (daily at 00:00)")
-
-        # Run once immediately on startup for testing (in thread)
-        def initial_instagram_sync():
-            """Run Instagram sync once on startup in thread"""
-            import time
-            time.sleep(3)  # Wait 3 seconds after startup
-            try:
-                asyncio.run(run_instagram_sync_job())
-            except Exception as e:
-                print(f"❌ Initial Instagram sync failed: {e}")
-
-        sync_thread = threading.Thread(target=initial_instagram_sync, daemon=True)
-        sync_thread.start()
-
-    except Exception as e:
-        print(f"❌ Failed to start Instagram scheduler: {e}")
-        import traceback
-        traceback.print_exc()
+        except Exception as e:
+            print(f"❌ Failed to start Instagram scheduler: {e}")
+            import traceback
+            traceback.print_exc()
 
     # Auto-sync calls to Vector DB in background (don't block startup)
     async def background_vector_sync():

@@ -1,1 +1,0 @@
-import{i as t,ac as n,r,j as e}from"./index-WdhytZss.js";const i=()=>{const a=t(),{changeMenu:s}=n();return r.useEffect(()=>{s.size("hidden"),a("/dashboards")},[a]),e.jsx(e.Fragment,{})},d=()=>e.jsx(e.Fragment,{children:e.jsx(i,{})});export{d as default};

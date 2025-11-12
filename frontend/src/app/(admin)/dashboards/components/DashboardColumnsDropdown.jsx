@@ -5,7 +5,7 @@ import '../../calls/components/FilterDropdown.css';
 import { getColumnTitle } from '@/utils/columnTranslation';
 
 const DashboardColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFilter, initialSelection = null }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const dropdownRef = useRef(null);
 
   // Column selection state (which columns to show in dashboard)
@@ -145,7 +145,7 @@ const DashboardColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFil
             fontWeight: '500',
             marginBottom: '2px'
           }}>
-            {getColumnTitle(column, t)}
+            {getColumnTitle(column, t, i18n.language)}
           </div>
           <div style={{
             fontSize: 'var(--font-size-xs)',

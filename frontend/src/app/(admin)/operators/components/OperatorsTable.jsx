@@ -353,7 +353,7 @@ const OperatorsTable = () => {
         operatorsData[0].metrics.forEach(metric => {
           const isVisible = activeFilters?.columnVisibility?.[metric.column_name] !== false;
           if (isVisible) {
-            headers.push(getColumnTitle(metric, t));
+            headers.push(getColumnTitle(metric, t, i18n.language));
           }
         });
       }
@@ -530,12 +530,12 @@ const OperatorsTable = () => {
           }
 
           metricSummaries.push({
-            title: getColumnTitle(metric, t),
+            title: getColumnTitle(metric, t, i18n.language),
             summary: summary
           });
 
           columns.push({
-            name: getColumnTitle(metric, t),
+            name: getColumnTitle(metric, t, i18n.language),
             width: '150px',
             formatter: (cell) => {
               // Format based on type

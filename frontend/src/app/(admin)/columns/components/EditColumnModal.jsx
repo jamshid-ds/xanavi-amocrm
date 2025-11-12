@@ -7,6 +7,7 @@ import IconifyIcon from '@/components/wrapper/IconifyIcon';
 
 const EditColumnModal = ({ show, onHide, column, onSuccess }) => {
   const { t } = useTranslation();
+  const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [icon, setIcon] = useState('');
   const [color, setColor] = useState('');
@@ -32,6 +33,7 @@ const EditColumnModal = ({ show, onHide, column, onSuccess }) => {
 
   useEffect(() => {
     if (column) {
+      setTitle(column.title || '');
       setDescription(column.description);
       setIcon(column.icon || '');
       setColor(column.color || '#3b82f6');
@@ -61,7 +63,7 @@ const EditColumnModal = ({ show, onHide, column, onSuccess }) => {
 
     try {
       setLoading(true);
-      const updateData = { description, icon, color };
+      const updateData = { title, description, icon, color };
       await updateColumn(column.id, updateData);
 
       if (onSuccess) onSuccess();
@@ -84,10 +86,23 @@ const EditColumnModal = ({ show, onHide, column, onSuccess }) => {
       <Form onSubmit={handleSubmit}>
         <Modal.Body>
           <div className="mb-3">
-            <strong>{t('columns.columnLabel')}</strong> {getColumnTitle(column, t)}
-            <br />
             <strong>{t('columns.typeLabel')}</strong> <code>{column.data_type}</code>
           </div>
+
+          {/* Title Input */}
+          <Form.Group className="mb-3">
+            <Form.Label>{t('columns.columnTitle')}</Form.Label>
+            <Form.Control
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder={t('columns.titlePlaceholder')}
+              required
+            />
+            <Form.Text className="text-muted">
+              {t('columns.titleHelp')}
+            </Form.Text>
+          </Form.Group>
 
           {/* Icon Selection */}
           <Form.Group className="mb-3">
