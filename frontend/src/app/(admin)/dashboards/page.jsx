@@ -2792,75 +2792,61 @@ const DashboardPage = () => {
               </div>
             )}
 
-          {/* Boolean Columns - Separate Row(s) */}
-          {filteredStats?.boolean_columns &&
-            filteredStats.boolean_columns.length > 0 && (
+          {/* Text/List/Boolean Columns - Three Column Grid */}
+          {(filteredStats?.text_columns?.length > 0 ||
+            filteredStats?.list_columns?.length > 0 ||
+            filteredStats?.boolean_columns?.length > 0) && (
+            <div
+              style={{
+                display: "flex",
+                gap: `${33.301 * scale}px`,
+                alignItems: "flex-start",
+              }}
+            >
+              {/* Column 1: Text Columns */}
               <div
                 style={{
                   display: "flex",
-                  flexWrap: "wrap",
-                  gap: `${33.301 * scale}px`, // 33.301px
-                  paddingBottom: `${20 * scale}px`, // 20px
+                  flexDirection: "column",
+                  gap: `${33.301 * scale}px`,
+                  flex: "1 1 0",
+                  minWidth: `${680.136 * scale}px`,
+                  maxWidth: `${680.136 * scale}px`,
                 }}
               >
-                {/* ======================================= */}
-                {/* КОЛОНКА 1 (для твоего первого .map) */}
-                {/* ======================================= */}
-                <div
-                  style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: `${33.301 * scale}px`, // 33.301px
-                    width: `${680.136 * scale}px`, // 680.136px
-                  }}
-                >
-                  {/* {(() => {
-                    // 1. Создаем мок-объект 'col'
-                    const mockColForTest = {
-                      column_name: "test-pie-chart-column",
-                    };
-
-                    // 2. Вызываем функцию ОДИН РАЗ
-                    return renderTextColumn(mockColForTest);
-                  })()} */}
-                  {filteredStats.text_columns.map(renderTextColumn)}
-                </div>
-
-                {/* ======================================= */}
-                {/* КОЛОНКА 2 (для твоего второго .map) */}
-                {/* ======================================= */}
-                <div
-                  style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: `${33.301 * scale}px`, // 33.301px
-                    width: `${680.136 * scale}px`, // 680.136px
-                  }}
-                >
-                  {filteredStats.list_columns.map(renderListColumn)}
-                </div>
-
-                {/* ======================================= */}
-                {/* КОЛОНКА 3 (для твоего третьего .map) */}
-                {/* ======================================= */}
-                <div
-                  style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: `${33.301 * scale}px`, // 33.301px
-                    width: `${680.136 * scale}px`, // 680.136px
-                  }}
-                >
-                  {filteredStats.boolean_columns.map(renderBooleanColumn)}
-                </div>
+                {filteredStats?.text_columns?.map(renderTextColumn)}
               </div>
-            )}
 
-          {/* List Columns - Separate Row(s) */}
-          {/* {filteredStats?.list_columns &&
-    	       filteredStats.list_columns.length > 0 && (
-              <Row>{filteredStats.list_columns.map(renderListColumn)}</Row>
-            )} */}
+              {/* Column 2: List Columns */}
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: `${33.301 * scale}px`,
+                  flex: "1 1 0",
+                  minWidth: `${680.136 * scale}px`,
+                  maxWidth: `${680.136 * scale}px`,
+                }}
+              >
+                {filteredStats?.list_columns?.map(renderListColumn)}
+              </div>
+
+              {/* Column 3: Boolean Columns */}
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: `${33.301 * scale}px`,
+                  flex: "1 1 0",
+                  minWidth: `${680.136 * scale}px`,
+                  maxWidth: `${680.136 * scale}px`,
+                }}
+              >
+                {filteredStats?.boolean_columns?.map(renderBooleanColumn)}
+              </div>
+            </div>
+          )}
+
         </CardBody>
       </Card>
 

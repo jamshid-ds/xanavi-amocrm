@@ -447,11 +447,21 @@ IMPORTANT:
 
             # Get tokens from metadata (accurate!)
             usage = response.usage_metadata
+
+            # DEBUG: Print ALL metadata to see thinking tokens
+            print(f"  🔍 DEBUG - Full usage metadata: {usage}")
+
             total_input_tokens = usage.prompt_token_count or 0
             total_output_tokens = usage.candidates_token_count or 0
             total_tokens = usage.total_token_count or (total_input_tokens + total_output_tokens)
 
+            # Check if thinking tokens are reported separately
+            thinking_tokens = getattr(usage, 'thoughts_token_count', 0) or getattr(usage, 'thinking_token_count', 0)
+            if thinking_tokens:
+                print(f"  💭 THINKING TOKENS FOUND: {thinking_tokens}")
+
             # Pricing with ×4 multiplier (gemini-2.5-pro)
+            # NOTE: This multiplier might be WRONG if thinking tokens are already included!
             INPUT_PRICE = 1.25 * 4    # $5.00 per 1M
             OUTPUT_PRICE = 10.00 * 4  # $40.00 per 1M
             UZS_RATE = 12800
