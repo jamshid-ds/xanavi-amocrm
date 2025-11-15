@@ -3341,16 +3341,45 @@ def compile_dynamic_function(function_text: str):
 
 def execute_dynamic_function(function_obj, dataframes: dict, timeout_seconds=10):
     """
-    Execute compiled function with provided dataframes
+    Execute compiled function with provided dataframes.
+    Flexibly matches parameter names with dataset names.
     """
     params = inspect.signature(function_obj).parameters
     args = []
 
     for param in params:
+        # Try exact match first
         if param in dataframes:
             args.append(dataframes[param])
         else:
-            raise ValueError(f"Dataset not found for parameter: {param}")
+            # Try flexible matching (e.g., "calls_data" matches "calls", "call_quality_scores_data" matches "call_quality_scores")
+            found = False
+
+            # Try removing "_data" suffix
+            if param.endswith('_data'):
+                base_name = param[:-5]  # Remove "_data"
+                if base_name in dataframes:
+                    args.append(dataframes[base_name])
+                    found = True
+
+            # Try adding "_data" suffix
+            if not found:
+                data_name = f"{param}_data"
+                if data_name in dataframes:
+                    args.append(dataframes[data_name])
+                    found = True
+
+            # If still not found, check if there's only one dataset and use it
+            if not found:
+                if len(dataframes) == 1:
+                    args.append(list(dataframes.values())[0])
+                    print(f"⚠️  Parameter '{param}' not found, using only available dataset: {list(dataframes.keys())[0]}")
+                    found = True
+
+            if not found:
+                print(f"❌ Available datasets: {list(dataframes.keys())}")
+                print(f"❌ Function parameters: {list(params.keys())}")
+                raise ValueError(f"Dataset not found for parameter: {param}")
 
     try:
         with timeout(timeout_seconds):
@@ -3665,25 +3694,111 @@ async def generate_fully_dynamic_code(
     print("🔍 Discovering database schema...")
     schema = get_database_schema(user_id)
 
-    # Format schema for AI
-    schema_description = "DATABASE SCHEMA (discovered dynamically):\n\n"
+    # Format schema for AI with rich context
+    schema_description = """DATABASE STRUCTURE & RELATIONSHIPS:
+
+=== OVERVIEW ===
+This is a call analytics system that tracks:
+- Call records (who made calls, when, to whom)
+- Call quality scores (quality ratings for calls)
+- Operator performance (who handles calls)
+- Custom analytics columns (products, categories, etc.)
+
+=== TABLE RELATIONSHIPS ===
+1. calls -> call_quality: call_id (one-to-one) - each call MAY have quality scores
+2. calls -> dynamic_column_values: call_id (one-to-many) - each call can have multiple custom data points
+3. dynamic_column_values -> dynamic_columns: column_id - defines what type of data it is
+
+"""
+
+    # Add detailed table descriptions
     for table_name, table_info in schema.items():
-        schema_description += f"## Table: {table_name}\n"
-        schema_description += f"Row count: {table_info['row_count']}\n"
-        schema_description += f"Has user_id filter: {table_info['has_user_filter']}\n"
-        schema_description += f"Columns:\n"
+        schema_description += f"\n{'='*60}\n"
+        schema_description += f"TABLE: {table_name}\n"
+        schema_description += f"{'='*60}\n"
+
+        # Add business context
+        table_context = {
+            "calls": """PURPOSE: Stores all call records
+- responsible_user_id: AmoCRM user ID of the operator who handled the call
+- operator_name: Full name of the operator (use for matching: 'Асадбек', 'Zahro', etc.)
+- call_created_at: Unix timestamp when call was made
+- duration: Call duration in seconds
+- contact_name: Customer's name
+- To filter by operator: WHERE operator_name LIKE '%asadbek%' (case-insensitive)
+- To filter by time: WHERE call_created_at >= timestamp""",
+
+            "call_quality": """PURPOSE: Quality scores/ratings for calls
+- call_id: Foreign key to calls table (JOIN with calls)
+- call_quality: Overall quality score (0-100 scale)
+- answer_speed: How fast call was answered
+- relevance: How relevant the call was
+- NOTE: Not all calls have quality scores! Check if call_quality.id IS NOT NULL""",
+
+            "dynamic_columns": """PURPOSE: Defines custom analytics columns (Product, Category, etc.)
+- column_name: Internal identifier (e.g., 'product_name', 'category')
+- column_title: Display name (e.g., 'Product name', 'Категория')
+- data_type: 'text', 'number', 'boolean', 'date'
+- active: Whether column is currently used""",
+
+            "dynamic_column_values": """PURPOSE: Actual values for custom columns
+- call_id: Which call this value belongs to
+- column_id: Which custom column (JOIN with dynamic_columns)
+- value: The actual value (text/number stored as TEXT)
+- To get product names: JOIN with dynamic_columns WHERE column_name = 'product_name'""",
+
+            "users": """PURPOSE: System users/operators
+- username: Login name
+- email: Contact email
+- created_at: When user was created"""
+        }
+
+        if table_name in table_context:
+            schema_description += f"\n{table_context[table_name]}\n"
+
+        schema_description += f"\nDATA STATS:\n"
+        schema_description += f"  Total rows: {table_info['row_count']}\n"
+        schema_description += f"  Has user_id filter: {table_info['has_user_filter']}\n"
+
+        schema_description += f"\nCOLUMNS:\n"
         for col in table_info['columns']:
-            schema_description += f"  - {col['name']} ({col['type']})"
+            schema_description += f"  • {col['name']} ({col['type']})"
             if col['primary_key']:
                 schema_description += " [PRIMARY KEY]"
+            if not col['nullable']:
+                schema_description += " [REQUIRED]"
             schema_description += "\n"
 
         if table_info['sample_data']:
-            schema_description += f"\nSample data:\n"
-            for i, row in enumerate(table_info['sample_data'][:2], 1):
-                schema_description += f"  Row {i}: {json.dumps(row, ensure_ascii=False, default=str)}\n"
+            schema_description += f"\nSAMPLE DATA (showing actual records):\n"
+            for i, row in enumerate(table_info['sample_data'][:3], 1):
+                schema_description += f"  Example {i}: {json.dumps(row, ensure_ascii=False, default=str)}\n"
 
-        schema_description += "\n"
+    schema_description += f"\n\n{'='*60}\n"
+    schema_description += "SQL QUERY PATTERNS:\n"
+    schema_description += f"{'='*60}\n"
+    schema_description += """
+1. Get operator's calls with quality:
+   SELECT c.*, cq.call_quality
+   FROM calls c
+   LEFT JOIN call_quality cq ON c.id = cq.call_id
+   WHERE c.user_id = {user_id} AND c.operator_name LIKE '%name%'
+
+2. Get calls with product data:
+   SELECT c.*, dcv.value as product_name
+   FROM calls c
+   JOIN dynamic_column_values dcv ON c.id = dcv.call_id
+   JOIN dynamic_columns dc ON dcv.column_id = dc.id
+   WHERE c.user_id = {user_id} AND dc.column_name = 'product_name'
+
+3. Get operator performance summary:
+   SELECT c.operator_name, COUNT(*) as calls, AVG(cq.call_quality) as avg_quality
+   FROM calls c
+   LEFT JOIN call_quality cq ON c.id = cq.call_id
+   WHERE c.user_id = {user_id}
+   GROUP BY c.operator_name
+
+"""
 
     # Step 2: AI generates SQL + Python code - ZERO EXAMPLES, PURE DYNAMIC
     prompt = f"""{schema_description}
@@ -3692,18 +3807,130 @@ USER ID: {user_id}
 
 QUESTION: "{question}"
 
-TASK: Generate SQL + Python code to answer this question.
+TASK: Generate SQL queries and Python analysis code to answer this question.
+
+=== STEP-BY-STEP APPROACH ===
+
+1. UNDERSTAND THE QUESTION
+   - What is being asked? (operator performance, top product, comparison, etc.)
+   - What time period? (this week, last month, all time)
+   - What entity? (specific operator name, all operators, specific product)
+
+2. PLAN YOUR SQL QUERIES
+   - Which tables do you need? (calls, call_quality, dynamic_columns, dynamic_column_values)
+   - What joins are needed? (LEFT JOIN for optional data, INNER JOIN for required)
+   - What filters? (user_id, time range, operator name)
+   - IMPORTANT: Fetch ALL data in SQL, do filtering/matching in Python
+
+3. WRITE PYTHON ANALYSIS CODE
+   - Parse timestamps: pd.to_datetime(df['call_created_at'], unit='s')
+   - Fuzzy name matching: df[df['operator_name'].str.contains('asad|асад', case=False, na=False)]
+   - Time filtering: now - timedelta(days=7)
+   - Aggregations: groupby, count, mean, sum
+   - Handle missing data gracefully
+
+=== OPERATOR PERFORMANCE QUESTIONS ===
+
+Question type: "Как дела у Асадбека на этой неделе?" / "How is Zahro doing this week?"
+
+SQL QUERIES NEEDED:
+```
+# Query 1: Get calls with quality scores
+SELECT
+    c.id,
+    c.operator_name,
+    c.call_created_at,
+    c.duration,
+    c.contact_name,
+    cq.call_quality,
+    cq.answer_speed,
+    cq.relevance
+FROM calls c
+LEFT JOIN call_quality cq ON c.id = cq.call_id
+WHERE c.user_id = {user_id}
+
+# Query 2: Get product/category data
+SELECT
+    c.id as call_id,
+    dc.column_name,
+    dc.column_title,
+    dcv.value
+FROM calls c
+JOIN dynamic_column_values dcv ON c.id = dcv.call_id
+JOIN dynamic_columns dc ON dcv.column_id = dc.id
+WHERE c.user_id = {user_id}
+```
+
+PYTHON ANALYSIS:
+```python
+def analyze(calls_data, products_data):
+    import pandas as pd
+    from datetime import datetime, timedelta
+
+    # Convert to DataFrames
+    calls_df = pd.DataFrame(calls_data)
+    products_df = pd.DataFrame(products_data)
+
+    # Check if any data exists
+    if calls_df.empty:
+        return {{"result": "Данных не найдено", "details": {{"calls": 0}}}}
+
+    # Parse timestamps
+    calls_df["call_created_at"] = pd.to_datetime(calls_df["call_created_at"], unit="s")
+
+    # Fuzzy name matching (transliteration-aware)
+    operator_pattern = "asad|асад|zahro|захро"  # adjust based on question
+    operator_calls = calls_df[calls_df["operator_name"].str.contains(operator_pattern, case=False, na=False)]
+
+    if operator_calls.empty:
+        return {{"result": "Оператор не найден", "details": {{"calls": 0}}}}
+
+    # Time filtering
+    now = datetime.now()
+    week_ago = now - timedelta(days=7)
+    week_calls = operator_calls[operator_calls["call_created_at"] >= week_ago]
+
+    if week_calls.empty:
+        return {{
+            "result": "За эту неделю звонков нет",
+            "details": {{"calls": 0, "total_calls": len(operator_calls)}}
+        }}
+
+    # Calculate metrics
+    total_calls = len(week_calls)
+    has_quality = week_calls["call_quality"].notna().any()
+
+    result = {{
+        "calls": total_calls,
+        "has_quality": has_quality
+    }}
+
+    if has_quality:
+        result["avg_quality"] = week_calls["call_quality"].mean()
+        result["min_quality"] = week_calls["call_quality"].min()
+        result["max_quality"] = week_calls["call_quality"].max()
+
+    # Get top products if available
+    if not products_df.empty:
+        week_call_ids = week_calls["id"].tolist()
+        week_products = products_df[products_df["call_id"].isin(week_call_ids)]
+        if not week_products.empty:
+            top_product = week_products["value"].value_counts().head(1)
+            if len(top_product) > 0:
+                result["top_product"] = top_product.index[0]
+                result["top_product_count"] = int(top_product.values[0])
+
+    return {{
+        "result": "Анализ выполнен",
+        "details": result
+    }}
+```
 
 CRITICAL RULES:
-1. LOOK AT THE SCHEMA ABOVE - discover table/column names from it
-2. Generate SQL to fetch ALL relevant data (don't filter names in SQL)
-3. Generate Python code using pandas to:
-   - Filter data (fuzzy name matching with transliteration: 'zeb' matches 'зеб')
-   - Handle dates/times (pd.to_datetime for timestamps, datetime for calculations)
-   - Group/aggregate as needed (groupby, sum, count, mean, etc.)
-   - Calculate comparisons, trends, percentages
-   - ALWAYS handle empty data: if df.empty: return {{'result': 'No data', 'details': {{}}}}
-   - ALWAYS return: {{'result': <answer>, 'details': {{additional_info}}}}
+- Use LEFT JOIN for call_quality (not all calls have quality)
+- Filter operator names with transliteration: 'asad|асад', 'zahro|захро|zaharo'
+- Always show call count even if no quality scores
+- Return structured details dict with all metrics
 
 TRANSLITERATION (CRITICAL):
 - Latin "Zebo" = Cyrillic "Зебо" = Similar "Zahro"
@@ -3735,17 +3962,23 @@ STRING FORMATTING:
 - Example: "Result: %d items" % count
 - Example: "Score: {{}}".format(score)
 
+CRITICAL - PARAMETER NAME MATCHING:
+- SQL query "name" MUST EXACTLY match Python function parameter name
+- Example: If SQL query name is "calls", function parameter must be "calls"
+- Example: If SQL query name is "calls_data", function parameter must be "calls_data"
+- DO NOT mismatch: SQL "calls" with function parameter "calls_data"
+
 RETURN JSON:
 {{
   "approach": "dynamic_code",
   "sql_queries": [
     {{
-      "name": "data",
-      "sql": "SELECT ... FROM ... WHERE user_id = {user_id}",
+      "name": "calls_data",
+      "sql": "SELECT ... FROM calls WHERE user_id = {user_id}",
       "description": "Brief description"
     }}
   ],
-  "code": "def analyze(data):\\n    import pandas as pd\\n    from datetime import datetime, timedelta\\n    df = pd.DataFrame(data)\\n    if df.empty: return {{\"result\": \"No data\", \"details\": {{}}}}\\n    # Your code here\\n    return {{\"result\": answer, \"details\": {{}}}}"
+  "code": "def analyze(calls_data):\\n    import pandas as pd\\n    from datetime import datetime, timedelta\\n    df = pd.DataFrame(calls_data)\\n    if df.empty: return {{\"result\": \"No data\", \"details\": {{}}}}\\n    # Your code here\\n    return {{\"result\": answer, \"details\": {{}}}}"
 }}
 
 IMPORTANT: Use DOUBLE QUOTES for all strings in Python code!
@@ -4145,21 +4378,32 @@ YOUR TASK:
    - If question is in English → answer in English
    - If question is in Uzbek → answer in Uzbek
 
-Example (Russian question):
+PARTIAL DATA HANDLING:
+- If data.details.calls exists and > 0, ALWAYS mention call count
+- If data.details.has_quality is false, explain quality scores are not available but show other metrics
+- NEVER just say "no data found" without being specific about what's missing
+- Show what IS available even if some data is missing
+
+Example (Russian question with full data):
 "Асадбек за эту неделю:
  • Всего звонков: 47
- • Средняя оценка: 8.5/10
+ • Средняя оценка: 8.5/10 ✅
  • Топ продукт: BYD (15 звонков)
 
 📈 Тренд: +12% к прошлой неделе"
 
-Example (English question):
-"Asadbek's performance this week:
- • Total calls: 47
- • Average quality: 8.5/10
- • Top product: BYD (15 calls)
+Example (Russian question with partial data):
+"Zahro за эту неделю:
+ • Всего звонков: 23 📊
+ • Оценки качества: пока не проставлены ⚠️
+ • Топ продукт: Chery (8 звонков)
 
-📈 Trend: +12% vs last week"
+📌 Рекомендация: добавьте оценки качества для полного анализа"
+
+Example (Russian question with no data):
+"Асадбек 📊
+ • Данных за эту неделю не найдено ⚠️
+ • Возможно, звонков еще не было или оператор неактивен"
 
 RETURN ONLY THE RESPONSE TEXT (no JSON, no extra formatting).
 """
