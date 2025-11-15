@@ -226,7 +226,7 @@ async def handle_question(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                     ai_response = data.get('response', 'Нет ответа')
 
                     # Send AI response (without dashboard link as per requirements)
-                    await update.message.reply_text(ai_response)
+                    await update.message.reply_text(ai_response, parse_mode='Markdown')
 
                 elif response.status == 401:
                     # Token expired or invalid
