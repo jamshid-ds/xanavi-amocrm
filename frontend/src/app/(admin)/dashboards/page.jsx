@@ -91,6 +91,11 @@ const DashboardPage = () => {
     });
   };
 
+  const [hoverState, setHoverState] = useState({
+    colName: null,
+    barIndex: null,
+  });
+
   const metricButtonRefs = useRef({}); // Store refs for each metric button
 
   // Read filters from URL
@@ -303,36 +308,36 @@ const DashboardPage = () => {
   // Filter stats based on search
   const filteredStats = stats
     ? {
-        ...stats,
-        number_columns: stats.number_columns?.filter(
-          (col) =>
-            getColumnTitle(col, t, i18n.language)
-              .toLowerCase()
-              .includes(searchQuery.toLowerCase()) &&
-            selectedColumns.includes(col.column_name)
-        ),
-        boolean_columns: stats.boolean_columns?.filter(
-          (col) =>
-            getColumnTitle(col, t, i18n.language)
-              .toLowerCase()
-              .includes(searchQuery.toLowerCase()) &&
-            selectedColumns.includes(col.column_name)
-        ),
-        list_columns: stats.list_columns?.filter(
-          (col) =>
-            getColumnTitle(col, t, i18n.language)
-              .toLowerCase()
-              .includes(searchQuery.toLowerCase()) &&
-            selectedColumns.includes(col.column_name)
-        ),
-        text_columns: stats.text_columns?.filter(
-          (col) =>
-            getColumnTitle(col, t, i18n.language)
-              .toLowerCase()
-              .includes(searchQuery.toLowerCase()) &&
-            selectedColumns.includes(col.column_name)
-        ),
-      }
+      ...stats,
+      number_columns: stats.number_columns?.filter(
+        (col) =>
+          getColumnTitle(col, t, i18n.language)
+            .toLowerCase()
+            .includes(searchQuery.toLowerCase()) &&
+          selectedColumns.includes(col.column_name)
+      ),
+      boolean_columns: stats.boolean_columns?.filter(
+        (col) =>
+          getColumnTitle(col, t, i18n.language)
+            .toLowerCase()
+            .includes(searchQuery.toLowerCase()) &&
+          selectedColumns.includes(col.column_name)
+      ),
+      list_columns: stats.list_columns?.filter(
+        (col) =>
+          getColumnTitle(col, t, i18n.language)
+            .toLowerCase()
+            .includes(searchQuery.toLowerCase()) &&
+          selectedColumns.includes(col.column_name)
+      ),
+      text_columns: stats.text_columns?.filter(
+        (col) =>
+          getColumnTitle(col, t, i18n.language)
+            .toLowerCase()
+            .includes(searchQuery.toLowerCase()) &&
+          selectedColumns.includes(col.column_name)
+      ),
+    }
     : null;
 
   const exportToCSV = () => {
@@ -1496,17 +1501,27 @@ const DashboardPage = () => {
 
     // Color palette for text column values
     const colors = [
-      "#F98C4E", "#00BCF9", "#15C189", "#A8E41A", "#F04D5B",
-      "#F9BB4E", "#0055F9", "#891189", "#A8331A", "#334D5B"
+      "#F98C4E",
+      "#00BCF9",
+      "#15C189",
+      "#A8E41A",
+      "#F04D5B",
+      "#F9BB4E",
+      "#0055F9",
+      "#891189",
+      "#A8331A",
+      "#334D5B",
     ];
 
     // --- Convert backend data (col.options) to chart format ---
-    const data = col.options ? col.options.map((opt, idx) => ({
-      name: opt.label,
-      value: opt.percentage,
-      count: opt.count,
-      color: colors[idx % colors.length]
-    })) : [];
+    const data = col.options
+      ? col.options.map((opt, idx) => ({
+        name: opt.label,
+        value: opt.percentage,
+        count: opt.count,
+        color: colors[idx % colors.length],
+      }))
+      : [];
 
     // --- Стили (С МАСШТАБИРОВАНИЕМ) ---
     const labelStyle = {
@@ -2075,12 +2090,22 @@ const DashboardPage = () => {
   //   );
   // };
 
+  // Убедитесь, что `React`, `OverlayTrigger`, `Tooltip` и `Maps`
+  // доступны в этой области видимости (импортированы или определены выше).
+  // Также предполагается, что `hoverState` и `setHoverState` определены
+  // в родительском компоненте, как мы делали в прошлый раз.
+
   const renderListColumn = (col) => {
     // ❗️ 1. Коэффициент масштабирования
     const scale = 0.5; // 0.5 = 50% размера
 
-    // Цвета из старого компонента renderListColumn
-    // ❗️ Эти цвета теперь используются для иконок под барами
+    // ❗️❗️ ИЗМЕНЕНИЕ 1: Новая высота области бара (166px - 10%)
+    const topClearance = 30; // 30px (до scale) для тултипа
+    const originalBarAreaHeight = 166;
+    const barAreaHeight = originalBarAreaHeight - topClearance; // Новая высота = 136px
+    const originalMarginTop = 20;
+    const chartMarginTop = originalMarginTop + topClearance; // Новая M-top = 50px
+
     const colors = [
       "#84cc16", // lime
       "#eab308", // yellow
@@ -2091,13 +2116,11 @@ const DashboardPage = () => {
       "#ec4899", // pink
       "#10b981", // emerald
       "#6366f1", // indigo
-    ]; // Иконки для заголовка (по мотивам скриншота)
-    // В реальном приложении здесь могли бы быть SVG
-
+    ];
     const titleIcons = {
       Источник: "📞 ✈️ 📷", // 📷 - как замена Instagram
       // ... другие заголовки
-    }; // Handler to navigate to calls page with column filter
+    };
 
     const handleListClick = (optionLabel) => {
       const columnFilters = {
@@ -2106,7 +2129,7 @@ const DashboardPage = () => {
       navigate(
         `/calls?column_filters=${encodeURIComponent(JSON.stringify(columnFilters))}`
       );
-    }; // Стили иконки в углу (из renderBooleanColumn)
+    };
 
     const cornerIconStyle = {
       width: `${61 * scale}px`,
@@ -2117,13 +2140,13 @@ const DashboardPage = () => {
       alignItems: "center",
       justifyContent: "center",
       background: "rgba(0, 0, 0, 0.81)",
-      color: "#3D4559", // Цвет иконки (стрелки)
+      color: "#3D4559",
       position: "absolute",
       top: `${15 * scale}px`,
       right: `${15 * scale}px`,
       cursor: "pointer",
       zIndex: 10,
-    }; // == ОСНОВНАЯ КАРТОЧКА ==
+    };
 
     const cardStyle = {
       fontFamily: "Stolzl, sans-serif",
@@ -2136,19 +2159,21 @@ const DashboardPage = () => {
       position: "relative",
       overflow: "hidden",
       width: `${680.136 * scale}px`,
-      // ❗️ Высота карточки, чтобы вместить многострочные метки
-      height: `${303.999 * scale}px`, // (166px бар + 40px метка + заголовки/отступы)
+      height: `${303.999 * scale}px`,
       boxSizing: "border-box",
-    }; // == СТИЛИ ГРАФИКА ==
+    };
+
+    // == СТИЛИ ГРАФИКА (С ИЗМЕНЕННОЙ ВЫСОТОЙ И ОТСТУПОМ) ==
 
     const chartContainerStyle = {
-      width: `${(30 + 584) * scale}px`, // 614px
-      // ❗️ Высота контейнера графика. 166px для баров + 40px для многострочных меток
-      height: `${(166 + 40) * scale}px`, // 206px
+      width: `${(30 + 584) * scale}px`,
+      // ❗️❗️ ИЗМЕНЕНИЕ 2: Используем barAreaHeight
+      height: `${(barAreaHeight + 40) * scale}px`, // 136px + 40px (для меток)
       flexShrink: 0,
       display: "flex",
       position: "relative",
-      marginTop: `${20 * scale}px`,
+      // ❗️❗️ ИЗМЕНЕНИЕ 3: Используем chartMarginTop
+      marginTop: `${chartMarginTop * scale}px`, // 50px
       marginLeft: `${10 * scale}px`,
     };
 
@@ -2156,30 +2181,29 @@ const DashboardPage = () => {
       display: "flex",
       flexDirection: "column",
       justifyContent: "space-between",
-      // ❗️ Высота Y-оси равна высоте области баров
-      height: `${166 * scale}px`, // 166px
+      // ❗️❗️ ИЗМЕНЕНИЕ 2: Используем barAreaHeight
+      height: `${barAreaHeight * scale}px`, // 136px
       width: `${30 * scale}px`,
       flexShrink: 0,
       position: "relative",
-      top: 0, // ❗️ ИЗМЕНЕНО: Убран сдвиг
+      top: 0,
     };
 
     const yAxisLabelStyle = {
       color: "#3C4253",
       fontFamily: "Stolzl",
       fontSize: `${10 * scale}px`,
-      fontStyle: "normal",
-      fontWeight: 400,
+      // ... (остальные стили)
       lineHeight: 1,
       textAlign: "right",
       paddingRight: `${5 * scale}px`,
-    }; // Контейнер для фоновых линий
+    };
 
     const gradationLinesStyle = {
       position: "absolute",
       top: 0,
-      // ❗️ Высота равна высоте бара
-      height: `${166 * scale}px`, // 166px
+      // ❗️❗️ ИЗМЕНЕНИЕ 2: Используем barAreaHeight
+      height: `${barAreaHeight * scale}px`, // 136px
       left: `${30 * scale}px`,
       right: 0,
       width: `${584 * scale}px`,
@@ -2192,18 +2216,18 @@ const DashboardPage = () => {
       height: `${2 * scale}px`,
       background: "#161C2A",
       width: "100%",
-    }; // Контейнер для самих баров
+    };
 
     const barsAreaStyle = {
       position: "absolute",
       top: 0,
-      // ❗️ ИЗМЕНЕНО: Высота равна ВСЕЙ ОБЛАСТИ (бар + метка)
-      height: `${(166 + 40) * scale}px`, // 206px
+      // ❗️❗️ ИЗМЕНЕНИЕ 2: Используем barAreaHeight
+      height: `${(barAreaHeight + 40) * scale}px`, // 136px + 40px
       left: `${30 * scale}px`,
       width: `${584 * scale}px`,
       display: "flex",
       justifyContent: "flex-start",
-      alignItems: "flex-start", // ❗️ ИЗМЕНЕНО: Колонки начинаются сверху
+      alignItems: "flex-start",
       padding: 0,
       zIndex: 2,
       gap: `${28 * scale}px`,
@@ -2213,42 +2237,77 @@ const DashboardPage = () => {
       display: "flex",
       flexDirection: "column",
       alignItems: "center",
-      // ❗️ Высота колонки - 100% от 206px
       height: "100%",
-      justifyContent: "flex-start", // ❗️ ИЗМЕНЕНО: Начинаем сверху
+      justifyContent: "flex-start",
+      position: "relative",
     };
 
-    const barWidth = `${40 * scale}px`; // Стиль для "трека" бара (фон)
+    const barWidth = `${40 * scale}px`;
 
     const barTrackStyle = {
       position: "relative",
-      // ❗️ ИЗМЕНЕНО: Фиксированная высота для области графика
-      height: `${166 * scale}px`,
+      // ❗️❗️ ИЗМЕНЕНИЕ 2: Используем barAreaHeight
+      height: `${barAreaHeight * scale}px`, // 136px
       width: barWidth,
       background: "#000",
       borderRadius: `${19.641 * scale}px`,
       overflow: "hidden",
       flexShrink: 0,
-    }; // Стиль для метки под баром
+    };
 
     const barLabelStyle = {
       color: "#787B84",
       fontFamily: "Stolzl",
       fontSize: `${12 * scale}px`,
-      fontWeight: 400,
+      // ... (остальные стили)
       lineHeight: 1.2,
-      marginTop: `${8 * scale}px`, // ❗️ Отступ от бара
+      marginTop: `${8 * scale}px`,
       textAlign: "center",
       width: barWidth,
-      // ❗️ Перенос строк вместо обрезки
       whiteSpace: "normal",
       wordBreak: "break-word",
     };
 
-    // ❗️ Градация с шагом 20
     const gradationValues = [100, 80, 60, 40, 20, 0];
     const isDropdownOpen = showMetricDropdown === col.column_name;
     const columnTitle = getColumnTitle(col, t, i18n.language);
+
+    // ❗️❗️ ИЗМЕНЕНИЕ 4: Стили тултипа (позиция НАД баром)
+    const tooltipBubbleStyle = {
+      position: "absolute",
+      // Позиционирование: НАД баром, по центру
+      top: `${-topClearance * scale}px`, // Используем нашу константу ( -30 * 0.5 = -15px )
+      left: "50%",
+      transform: "translateX(-50%)", // Центрируем по горизонтали
+
+      // Стили овала
+      width: `${54 * scale}px`,
+      height: `${26 * scale}px`,
+      borderRadius: `${13 * scale}px`,
+
+      // Эффекты
+      background: "rgba(255, 255, 255, 0.30)",
+      boxShadow: `-${0.2 * scale}px ${0.2 * scale}px ${1 * scale}px 0 rgba(255, 255, 255, 0.25) inset`,
+      filter: `drop-shadow(0 ${3 * scale}px ${7 * scale}px rgba(0, 0, 0, 0.25))`,
+      backdropFilter: `blur(${2.5 * scale}px)`,
+
+      // Центрирование текста
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      zIndex: 20,
+      pointerEvents: "none",
+    };
+
+    const tooltipTextStyle = (isPositive) => ({
+      fontFamily: "Stolzl",
+      fontSize: `${11 * scale}px`,
+      fontStyle: "normal",
+      fontWeight: 500,
+      lineHeight: 1,
+      color: isPositive ? "#16EE9D" : "#FB4040",
+      whiteSpace: "nowrap",
+    });
 
     return (
       <div
@@ -2270,6 +2329,7 @@ const DashboardPage = () => {
               )
             }
           >
+            {/* ... (svg стрелки) ... */}
             <svg
               width={`${30 * scale}px`}
               height={`${30 * scale}px`}
@@ -2295,8 +2355,18 @@ const DashboardPage = () => {
               alignItems: "center",
             }}
           >
-            {/* Иконка + Заголовок */}
+            {/* ... (код заголовка) ... */}
             <div style={{ display: "flex", alignItems: "center" }}>
+              <span
+                style={{
+                  fontSize: `${18 * scale}px`,
+                  marginLeft: `${10 * scale}px`,
+                  marginRight: `${10 * scale}px`,
+                  lineHeight: 1,
+                }}
+              >
+                {titleIcons[columnTitle] || "📞"}
+              </span>
               <OverlayTrigger
                 placement="top"
                 overlay={<Tooltip>{col.description || columnTitle}</Tooltip>}
@@ -2320,18 +2390,10 @@ const DashboardPage = () => {
                   {columnTitle}
                 </h6>
               </OverlayTrigger>
-              <span
-                style={{
-                  fontSize: `${18 * scale}px`,
-                  marginLeft: `${10 * scale}px`,
-                  lineHeight: 1,
-                }}
-              >
-                {titleIcons[columnTitle] || "📞"}
-              </span>
             </div>
           </div>
-          {/* == 2. ЗОНА ГРАФИКА == */}
+
+          {/* == 2. ЗОНА ГРАФИКА (теперь ниже и короче) == */}
           <div style={chartContainerStyle}>
             {/* Y-Axis Метки */}
             <div style={yAxisStyle}>
@@ -2348,12 +2410,12 @@ const DashboardPage = () => {
                   key={val}
                   style={{
                     ...lineStyle,
-                    // ❗️ Линия на 0 теперь видима
                     background: "#161C2A",
                   }}
                 />
               ))}
             </div>
+
             {/* Область Баров (поверх) */}
             <div style={barsAreaStyle}>
               {Array(9)
@@ -2368,11 +2430,41 @@ const DashboardPage = () => {
                       : "#787B84";
                   const isClickable = opt ? true : false;
 
+                  const trendValue = opt?.trend;
+                  const isPositiveTrend = parseFloat(trendValue) >= 0;
+
+                  const isHovered =
+                    hoverState.colName === col.column_name &&
+                    hoverState.barIndex === idx;
+
                   return (
-                    <div key={idx} style={barColumnStyle}>
-                      {/* 1. Трек Бара (область графика 166px) */}
+                    <div
+                      key={idx}
+                      style={barColumnStyle}
+                      onMouseEnter={() =>
+                        setHoverState({
+                          colName: col.column_name,
+                          barIndex: idx,
+                        })
+                      }
+                      onMouseLeave={() =>
+                        setHoverState({ colName: null, barIndex: null })
+                      }
+                    >
+                      {/* Рендеринг тултипа */}
+                      {isHovered && trendValue !== null && trendValue !== undefined && (
+                        <div style={tooltipBubbleStyle}>
+                          <span style={tooltipTextStyle(isPositiveTrend)}>
+                            {isPositiveTrend ? "+" : ""}
+                            {trendValue}%
+                          </span>
+                        </div>
+                      )}
+                      {/* Конец блока тултипа */}
+
+                      {/* 1. Трек Бара (область графика 136px) */}
                       <div style={barTrackStyle}>
-                        {/* Заполнение Бара (если есть %) */}
+                        {/* ... (Заполнение Бара и "0" для пустого) ... */}
                         {percentage > 0 && (
                           <div
                             style={{
@@ -2408,8 +2500,6 @@ const DashboardPage = () => {
                             </span>
                           </div>
                         )}
-
-                        {/* "0" для пустого бара (если нет %) */}
                         {percentage <= 0 && (
                           <span
                             style={{
@@ -2661,46 +2751,46 @@ const DashboardPage = () => {
           )
         );
       })() && (
-        <button
-          className="clear-filter-button-glassmorphism"
-          onClick={handleResetFilters}
-          title={t("filters.clearFilters") || "Clear filters"}
-          style={{
-            position: "fixed",
-            top: "85px",
-            right: "200px",
-            zIndex: 1040,
-            width: "65px",
-            height: "65px",
-            borderRadius: "50%",
-            background:
-              "linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)",
-            border: "1px solid rgba(255, 255, 255, 0.08)",
-            color: "rgba(255, 255, 255, 0.8)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            cursor: "pointer",
-            backdropFilter: "blur(7.5px)",
-            WebkitBackdropFilter: "blur(7.5px)",
-            boxShadow:
-              "-1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25)",
-          }}
-        >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="22"
-            height="24"
-            viewBox="0 0 22 24"
-            fill="none"
+          <button
+            className="clear-filter-button-glassmorphism"
+            onClick={handleResetFilters}
+            title={t("filters.clearFilters") || "Clear filters"}
+            style={{
+              position: "fixed",
+              top: "85px",
+              right: "200px",
+              zIndex: 1040,
+              width: "65px",
+              height: "65px",
+              borderRadius: "50%",
+              background:
+                "linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)",
+              border: "1px solid rgba(255, 255, 255, 0.08)",
+              color: "rgba(255, 255, 255, 0.8)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              cursor: "pointer",
+              backdropFilter: "blur(7.5px)",
+              WebkitBackdropFilter: "blur(7.5px)",
+              boxShadow:
+                "-1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25)",
+            }}
           >
-            <path
-              d="M20.2618 3.57562C20.5779 3.57562 20.8811 3.70119 21.1046 3.92471C21.3281 4.14823 21.4537 4.45138 21.4537 4.76749C21.4537 5.08359 21.3281 5.38675 21.1046 5.61027C20.8811 5.83379 20.5779 5.95936 20.2618 5.95936H19.07L19.0664 6.04398L17.9544 21.6229C17.9116 22.2243 17.6424 22.7872 17.2012 23.1981C16.76 23.609 16.1795 23.8375 15.5766 23.8374H5.87593C5.27301 23.8375 4.69248 23.609 4.25127 23.1981C3.81006 22.7872 3.54095 22.2243 3.49814 21.6229L2.38613 6.04517L2.38374 5.95936H1.19187C0.875768 5.95936 0.57261 5.83379 0.349091 5.61027C0.125572 5.38675 0 5.08359 0 4.76749C0 4.45138 0.125572 4.14823 0.349091 3.92471C0.57261 3.70119 0.875768 3.57562 1.19187 3.57562H20.2618ZM13.1106 0C13.4267 0 13.7299 0.125572 13.9534 0.349091C14.1769 0.57261 14.3025 0.875768 14.3025 1.19187C14.3025 1.50798 14.1769 1.81113 13.9534 2.03465C13.7299 2.25817 13.4267 2.38374 13.1106 2.38374H8.3431C8.027 2.38374 7.72384 2.25817 7.50032 2.03465C7.2768 1.81113 7.15123 1.50798 7.15123 1.19187C7.15123 0.875768 7.2768 0.57261 7.50032 0.349091C7.72384 0.125572 8.027 0 8.3431 0H13.1106Z"
-              fill="white"
-            />
-          </svg>
-        </button>
-      )}
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="22"
+              height="24"
+              viewBox="0 0 22 24"
+              fill="none"
+            >
+              <path
+                d="M20.2618 3.57562C20.5779 3.57562 20.8811 3.70119 21.1046 3.92471C21.3281 4.14823 21.4537 4.45138 21.4537 4.76749C21.4537 5.08359 21.3281 5.38675 21.1046 5.61027C20.8811 5.83379 20.5779 5.95936 20.2618 5.95936H19.07L19.0664 6.04398L17.9544 21.6229C17.9116 22.2243 17.6424 22.7872 17.2012 23.1981C16.76 23.609 16.1795 23.8375 15.5766 23.8374H5.87593C5.27301 23.8375 4.69248 23.609 4.25127 23.1981C3.81006 22.7872 3.54095 22.2243 3.49814 21.6229L2.38613 6.04517L2.38374 5.95936H1.19187C0.875768 5.95936 0.57261 5.83379 0.349091 5.61027C0.125572 5.38675 0 5.08359 0 4.76749C0 4.45138 0.125572 4.14823 0.349091 3.92471C0.57261 3.70119 0.875768 3.57562 1.19187 3.57562H20.2618ZM13.1106 0C13.4267 0 13.7299 0.125572 13.9534 0.349091C14.1769 0.57261 14.3025 0.875768 14.3025 1.19187C14.3025 1.50798 14.1769 1.81113 13.9534 2.03465C13.7299 2.25817 13.4267 2.38374 13.1106 2.38374H8.3431C8.027 2.38374 7.72384 2.25817 7.50032 2.03465C7.2768 1.81113 7.15123 1.50798 7.15123 1.19187C7.15123 0.875768 7.2768 0.57261 7.50032 0.349091C7.72384 0.125572 8.027 0 8.3431 0H13.1106Z"
+                fill="white"
+              />
+            </svg>
+          </button>
+        )}
 
       {/* Export Button - Floating */}
       <button
@@ -2796,56 +2886,56 @@ const DashboardPage = () => {
           {(filteredStats?.text_columns?.length > 0 ||
             filteredStats?.list_columns?.length > 0 ||
             filteredStats?.boolean_columns?.length > 0) && (
-            <div
-              style={{
-                display: "flex",
-                gap: `${33.301 * scale}px`,
-                alignItems: "flex-start",
-              }}
-            >
-              {/* Column 1: Text Columns */}
               <div
                 style={{
                   display: "flex",
-                  flexDirection: "column",
                   gap: `${33.301 * scale}px`,
-                  flex: "1 1 0",
-                  minWidth: `${680.136 * scale}px`,
-                  maxWidth: `${680.136 * scale}px`,
+                  alignItems: "flex-start",
                 }}
               >
-                {filteredStats?.text_columns?.map(renderTextColumn)}
-              </div>
+                {/* Column 1: Text Columns */}
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: `${33.301 * scale}px`,
+                    flex: "1 1 0",
+                    minWidth: `${680.136 * scale}px`,
+                    maxWidth: `${680.136 * scale}px`,
+                  }}
+                >
+                  {filteredStats?.text_columns?.map(renderTextColumn)}
+                </div>
 
-              {/* Column 2: List Columns */}
-              <div
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: `${33.301 * scale}px`,
-                  flex: "1 1 0",
-                  minWidth: `${680.136 * scale}px`,
-                  maxWidth: `${680.136 * scale}px`,
-                }}
-              >
-                {filteredStats?.list_columns?.map(renderListColumn)}
-              </div>
+                {/* Column 2: List Columns */}
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: `${33.301 * scale}px`,
+                    flex: "1 1 0",
+                    minWidth: `${680.136 * scale}px`,
+                    maxWidth: `${680.136 * scale}px`,
+                  }}
+                >
+                  {filteredStats?.list_columns?.map(renderListColumn)}
+                </div>
 
-              {/* Column 3: Boolean Columns */}
-              <div
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: `${33.301 * scale}px`,
-                  flex: "1 1 0",
-                  minWidth: `${680.136 * scale}px`,
-                  maxWidth: `${680.136 * scale}px`,
-                }}
-              >
-                {filteredStats?.boolean_columns?.map(renderBooleanColumn)}
+                {/* Column 3: Boolean Columns */}
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: `${33.301 * scale}px`,
+                    flex: "1 1 0",
+                    minWidth: `${680.136 * scale}px`,
+                    maxWidth: `${680.136 * scale}px`,
+                  }}
+                >
+                  {filteredStats?.boolean_columns?.map(renderBooleanColumn)}
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
         </CardBody>
       </Card>
