@@ -4008,7 +4008,50 @@ NO MARKDOWN. NO EXPLANATION. ONLY JSON.
         # Replace \' with ' (Python doesn't need escaped quotes in JSON strings)
         response_text = response_text.replace("\\'", "'")
 
-        result = json.loads(response_text)
+        # Try to parse JSON with better error handling
+        try:
+            result = json.loads(response_text)
+        except json.JSONDecodeError as json_err:
+            print(f"⚠️  JSON parse error: {json_err}")
+            print(f"📄 Problematic JSON (first 500 chars):\n{response_text[:500]}")
+
+            # Try to fix common issues
+            # 1. Replace unescaped newlines in string values (but not in code blocks)
+            import re
+
+            # More aggressive fix: ask AI to regenerate with stricter format
+            print("🔄 Retrying with stricter JSON format instruction...")
+            retry_prompt = f"""{prompt}
+
+CRITICAL: The response MUST be valid JSON. Previous attempt failed with: {str(json_err)}
+
+Ensure:
+1. All strings use DOUBLE quotes only
+2. NO literal newlines inside string values - use \\n instead
+3. Escape all special characters properly
+4. Return ONLY the JSON object, no markdown, no explanations
+
+Generate again:
+"""
+            retry_response = client.models.generate_content(
+                model="gemini-2.5-flash",
+                contents=retry_prompt,
+                config=genai_types.GenerateContentConfig(
+                    temperature=0.0,  # More deterministic
+                    max_output_tokens=3000
+                )
+            )
+
+            retry_text = retry_response.text.strip()
+            if retry_text.startswith("```"):
+                retry_text = retry_text.split("```")[1]
+                if retry_text.startswith("json"):
+                    retry_text = retry_text[4:]
+                retry_text = retry_text.strip()
+
+            retry_text = retry_text.replace("\\'", "'")
+            result = json.loads(retry_text)  # This will raise if still fails
+            print("✅ Retry successful!")
         print(f"✅ AI decided approach: {result.get('approach')}")
 
         # DEBUG: Print generated SQL and code
