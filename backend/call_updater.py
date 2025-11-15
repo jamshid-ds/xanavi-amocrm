@@ -429,7 +429,7 @@ IMPORTANT:
             # Call API with audio (with thinking_budget for deep thinking)
             response = await asyncio.to_thread(
                 client.models.generate_content,
-                model="gemini-2.5-pro",
+                model="gemini-2.5-flash",
                 contents=[
                     prompt,
                     genai_types.Part.from_bytes(
@@ -775,7 +775,7 @@ JSON format:
             # PARALLEL: Run in thread to enable parallel processing
             response = await asyncio.to_thread(
                 client.models.generate_content,
-                model="gemini-2.5-pro",
+                model="gemini-2.5-flash",
                 contents=[
                     prompt,
                     genai_types.Part.from_bytes(

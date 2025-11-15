@@ -436,7 +436,7 @@ class InstagramSyncService:
             # PARALLEL: Run in thread to enable parallel processing
             response = await asyncio.to_thread(
                 client.models.generate_content,
-                model="gemini-2.5-pro",
+                model="gemini-2.5-flash",
                 contents=[
                     "Транскрибируй голосовое сообщение. Верни только текст без комментариев.",
                     genai_types.Part.from_bytes(

@@ -3582,7 +3582,7 @@ def analyze_data(calls, column_values):
 
     try:
         response = client.models.generate_content(
-            model="gemini-2.0-flash-exp",
+            model="gemini-2.5-flash",
             contents=prompt,
             config=genai_types.GenerateContentConfig(
                 temperature=0.1,
@@ -3989,7 +3989,7 @@ NO MARKDOWN. NO EXPLANATION. ONLY JSON.
     try:
         print(f"🤖 AI analyzing question with full schema discovery...")
         response = client.models.generate_content(
-            model="gemini-2.0-flash-exp",
+            model="gemini-2.5-flash",
             contents=prompt,
             config=genai_types.GenerateContentConfig(
                 temperature=0.1,
@@ -4150,7 +4150,7 @@ RETURN ONLY JSON.
 
     try:
         response = client.models.generate_content(
-            model="gemini-2.0-flash-exp",
+            model="gemini-2.5-flash",
             contents=prompt,
             config=genai_types.GenerateContentConfig(
                 temperature=0.0,
@@ -4292,7 +4292,7 @@ IMPORTANT:
     try:
         # Call Gemini API
         response = client.models.generate_content(
-            model="gemini-2.0-flash-exp",
+            model="gemini-2.5-flash",
             contents=prompt,
             config=genai_types.GenerateContentConfig(
                 temperature=0.0,  # Deterministic for parsing
@@ -4411,7 +4411,7 @@ RETURN ONLY THE RESPONSE TEXT (no JSON, no extra formatting).
     try:
         # Call Gemini API
         response = client.models.generate_content(
-            model="gemini-2.0-flash-exp",
+            model="gemini-2.5-flash",
             contents=prompt,
             config=genai_types.GenerateContentConfig(
                 temperature=0.7,  # More creative for responses
