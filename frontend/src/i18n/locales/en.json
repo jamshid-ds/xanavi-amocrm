@@ -308,12 +308,9 @@
     "allOperators": "All Operators"
   },
   "timeFilters": {
-    "today": "Today",
-    "yesterday": "Yesterday",
-    "thisWeek": "This week",
-    "lastWeek": "Last week",
-    "thisMonth": "This month",
-    "lastMonth": "Last month",
+    "today": "Last 24 hours",
+    "thisWeek": "Last 7 days",
+    "thisMonth": "Last 30 days",
     "thisYear": "This year",
     "allTime": "All time",
     "custom": "Custom"
@@ -392,5 +389,16 @@
         "description": "Type of communication channel"
       }
     }
+  },
+  "chat": {
+    "title": "AI Analyst",
+    "howCanIHelp": "How can I help you?",
+    "user": "You",
+    "assistant": "AI Assistant",
+    "welcome": "Hello! I'm an AI analytics assistant.\n\nI can help with:\n• Operator statistics\n• Call analysis\n• Performance comparison\n\nAsk a question:",
+    "viewInDashboard": "View in Dashboard",
+    "placeholder": "Enter your question...",
+    "send": "Send",
+    "typing": "Typing..."
   }
 }

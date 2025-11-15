@@ -1,0 +1,424 @@
+
+====================================================================================================
+GEMINI QUALITY TEST: PRO vs FLASH (10 CALLS)
+Generated: 2025-11-13 05:52:40
+====================================================================================================
+
+💰 COST SUMMARY:
+----------------------------------------------------------------------------------------------------
+PRO (Thinking 400):  3,046 so'm for 10 calls
+FLASH 2.5:           126 so'm for 10 calls
+Savings with Flash:  2,920 so'm (95.9%)
+
+
+📊 CALL-BY-CALL COMPARISON:
+====================================================================================================
+
+====================================================================================================
+CALL #1 (ID: 6594)
+====================================================================================================
+
+📝 TRANSCRIPTION:
+  PRO:   1,188 chars, 118 so'm, 11.0s
+  FLASH: 1,296 chars, 4 so'm, 11.8s
+
+🔍 COLUMN EXTRACTION:
+  PRO:   19 fields, 62 so'm
+  FLASH: 19 fields, 2 so'm
+
+⚠️  DIFFERENCES IN EXTRACTED VALUES:
+  • XANAVI_OPERATOR_MUOMALASI:
+      PRO:   10
+      FLASH: 9
+  • OPENING:
+      PRO:   True
+      FLASH: Да
+  • DISCOVERY:
+      PRO:   True
+      FLASH: Да
+  • PRESENTATION:
+      PRO:   True
+      FLASH: Да
+  • OBJECTION_HANDLING:
+      PRO:   True
+      FLASH: Да
+  • CLOSING:
+      PRO:   True
+      FLASH: Да
+  • total_score:
+      PRO:   None
+      FLASH: 76
+  • opening_score:
+      PRO:   None
+      FLASH: 9
+  • discovery_score:
+      PRO:   None
+      FLASH: 15
+  • presentation_score:
+      PRO:   None
+      FLASH: 25
+  • objection_score:
+      PRO:   None
+      FLASH: 15
+  • closing_score:
+      PRO:   None
+      FLASH: 12
+
+====================================================================================================
+CALL #2 (ID: 6593)
+====================================================================================================
+
+📝 TRANSCRIPTION:
+  PRO:   1,398 chars, 126 so'm, 10.7s
+  FLASH: 1,486 chars, 5 so'm, 7.0s
+
+🔍 COLUMN EXTRACTION:
+  PRO:   19 fields, 62 so'm
+  FLASH: 19 fields, 2 so'm
+
+⚠️  DIFFERENCES IN EXTRACTED VALUES:
+  • XANAVI_OPERATOR_MUOMALASI:
+      PRO:   10
+      FLASH: 9
+  • total_score:
+      PRO:   None
+      FLASH: 64
+  • opening_score:
+      PRO:   None
+      FLASH: 9
+  • discovery_score:
+      PRO:   None
+      FLASH: 15
+  • presentation_score:
+      PRO:   None
+      FLASH: 28
+  • objection_score:
+      PRO:   None
+      FLASH: 0
+  • closing_score:
+      PRO:   None
+      FLASH: 12
+  • XANAVI_ДОСТАВКА:
+      PRO:   Доставка Товара
+      FLASH: Продажа
+  • XANAVI_НАЗВАНИЕ_ПРОДУКТА:
+      PRO:   soft sprey
+      FLASH: soft spray
+
+====================================================================================================
+CALL #3 (ID: 6592)
+====================================================================================================
+
+📝 TRANSCRIPTION:
+  PRO:   2,347 chars, 216 so'm, 13.7s
+  FLASH: 2,621 chars, 9 so'm, 7.0s
+
+🔍 COLUMN EXTRACTION:
+  PRO:   19 fields, 69 so'm
+  FLASH: 19 fields, 3 so'm
+
+⚠️  DIFFERENCES IN EXTRACTED VALUES:
+  • total_score:
+      PRO:   None
+      FLASH: 71
+  • opening_score:
+      PRO:   None
+      FLASH: 10
+  • discovery_score:
+      PRO:   None
+      FLASH: 20
+  • presentation_score:
+      PRO:   None
+      FLASH: 28
+  • objection_score:
+      PRO:   None
+      FLASH: 0
+  • closing_score:
+      PRO:   None
+      FLASH: 13
+
+====================================================================================================
+CALL #4 (ID: 6591)
+====================================================================================================
+
+📝 TRANSCRIPTION:
+  PRO:   1,237 chars, 139 so'm, 10.5s
+  FLASH: 1,494 chars, 6 so'm, 17.4s
+
+🔍 COLUMN EXTRACTION:
+  PRO:   19 fields, 61 so'm
+  FLASH: 19 fields, 2 so'm
+
+⚠️  DIFFERENCES IN EXTRACTED VALUES:
+  • XANAVI_NARX:
+      PRO:   25000
+      FLASH: 92000
+  • total_score:
+      PRO:   None
+      FLASH: 84
+  • opening_score:
+      PRO:   None
+      FLASH: 9
+  • discovery_score:
+      PRO:   None
+      FLASH: 20
+  • presentation_score:
+      PRO:   None
+      FLASH: 25
+  • objection_score:
+      PRO:   None
+      FLASH: 18
+  • closing_score:
+      PRO:   None
+      FLASH: 12
+  • XANAVI_ДОСТАВКА:
+      PRO:   Доставка Товара
+      FLASH: Продажа
+  • XANAVI_НАЗВАНИЕ_ПРОДУКТА:
+      PRO:   sprey
+      FLASH: soft sprey
+
+====================================================================================================
+CALL #5 (ID: 6590)
+====================================================================================================
+
+📝 TRANSCRIPTION:
+  PRO:   2,138 chars, 199 so'm, 14.7s
+  FLASH: 2,657 chars, 9 so'm, 8.1s
+
+🔍 COLUMN EXTRACTION:
+  PRO:   19 fields, 68 so'm
+  FLASH: 19 fields, 3 so'm
+
+⚠️  DIFFERENCES IN EXTRACTED VALUES:
+  • XANAVI_OPERATOR_MUOMALASI:
+      PRO:   9
+      FLASH: 8
+  • OBJECTION_HANDLING:
+      PRO:   False
+      FLASH: True
+  • total_score:
+      PRO:   None
+      FLASH: 81
+  • opening_score:
+      PRO:   None
+      FLASH: 5
+  • discovery_score:
+      PRO:   None
+      FLASH: 20
+  • presentation_score:
+      PRO:   None
+      FLASH: 25
+  • objection_score:
+      PRO:   None
+      FLASH: 18
+  • closing_score:
+      PRO:   None
+      FLASH: 13
+
+====================================================================================================
+CALL #6 (ID: 6589)
+====================================================================================================
+
+📝 TRANSCRIPTION:
+  PRO:   530 chars, 51 so'm, 7.0s
+  FLASH: 531 chars, 2 so'm, 8.6s
+
+🔍 COLUMN EXTRACTION:
+  PRO:   19 fields, 54 so'm
+  FLASH: 19 fields, 2 so'm
+
+⚠️  DIFFERENCES IN EXTRACTED VALUES:
+  • XANAVI_OPERATOR_MUOMALASI:
+      PRO:   8
+      FLASH: 9
+  • total_score:
+      PRO:   None
+      FLASH: 24
+  • opening_score:
+      PRO:   None
+      FLASH: 9
+  • discovery_score:
+      PRO:   None
+      FLASH: 5
+  • presentation_score:
+      PRO:   None
+      FLASH: 0
+  • objection_score:
+      PRO:   None
+      FLASH: 0
+  • closing_score:
+      PRO:   None
+      FLASH: 10
+
+====================================================================================================
+CALL #7 (ID: 6588)
+====================================================================================================
+
+📝 TRANSCRIPTION:
+  PRO:   3,005 chars, 283 so'm, 16.7s
+  FLASH: 3,458 chars, 12 so'm, 15.7s
+
+🔍 COLUMN EXTRACTION:
+  PRO:   19 fields, 74 so'm
+  FLASH: 19 fields, 3 so'm
+
+⚠️  DIFFERENCES IN EXTRACTED VALUES:
+  • XANAVI_NARX_TAKLIF:
+      PRO:   0
+      FLASH: 1
+  • total_score:
+      PRO:   None
+      FLASH: 91
+  • opening_score:
+      PRO:   None
+      FLASH: 8
+  • discovery_score:
+      PRO:   None
+      FLASH: 20
+  • presentation_score:
+      PRO:   None
+      FLASH: 28
+  • objection_score:
+      PRO:   None
+      FLASH: 20
+  • closing_score:
+      PRO:   None
+      FLASH: 15
+  • XANAVI_ДОСТАВКА:
+      PRO:   Доставка Товара
+      FLASH: Продажа
+
+====================================================================================================
+CALL #8 (ID: 6587)
+====================================================================================================
+
+📝 TRANSCRIPTION:
+  PRO:   6,137 chars, 564 so'm, 30.1s
+  FLASH: 6,576 chars, 23 so'm, 15.8s
+
+🔍 COLUMN EXTRACTION:
+  PRO:   19 fields, 99 so'm
+  FLASH: 19 fields, 5 so'm
+
+⚠️  DIFFERENCES IN EXTRACTED VALUES:
+  • XANAVI_NARX_TAKLIF:
+      PRO:   1
+      FLASH: 0
+  • XANAVI_BANK_NASIYA_TAKLIF:
+      PRO:   None
+      FLASH: Нет
+  • total_score:
+      PRO:   95
+      FLASH: 90
+  • discovery_score:
+      PRO:   25
+      FLASH: 20
+  • presentation_score:
+      PRO:   30
+      FLASH: 25
+  • objection_score:
+      PRO:   15
+      FLASH: 20
+
+====================================================================================================
+CALL #9 (ID: 6586)
+====================================================================================================
+
+📝 TRANSCRIPTION:
+  PRO:   4,822 chars, 443 so'm, 23.3s
+  FLASH: 5,282 chars, 19 so'm, 13.3s
+
+🔍 COLUMN EXTRACTION:
+  PRO:   19 fields, 87 so'm
+  FLASH: 19 fields, 4 so'm
+
+⚠️  DIFFERENCES IN EXTRACTED VALUES:
+  • XANAVI_OPERATOR_MUOMALASI:
+      PRO:   9
+      FLASH: 4
+  • XANAVI_NARX:
+      PRO:   96000
+      FLASH: 115000
+  • XANAVI_NARX_TAKLIF:
+      PRO:   0
+      FLASH: 1
+  • XANAVI_BANK_NASIYA_TAKLIF:
+      PRO:   None
+      FLASH: Нет
+  • DISCOVERY:
+      PRO:   True
+      FLASH: False
+  • total_score:
+      PRO:   None
+      FLASH: 50
+  • opening_score:
+      PRO:   None
+      FLASH: 8
+  • discovery_score:
+      PRO:   None
+      FLASH: 0
+  • presentation_score:
+      PRO:   None
+      FLASH: 15
+  • objection_score:
+      PRO:   None
+      FLASH: 15
+  • closing_score:
+      PRO:   None
+      FLASH: 12
+  • XANAVI_ДОСТАВКА:
+      PRO:   Доставка Товара
+      FLASH: Продажа
+  • XANAVI_НАЗВАНИЕ_ПРОДУКТА:
+      PRO:   Soft
+      FLASH: gel maska
+
+====================================================================================================
+CALL #10 (ID: 6585)
+====================================================================================================
+
+📝 TRANSCRIPTION:
+  PRO:   2,177 chars, 204 so'm, 14.1s
+  FLASH: 2,341 chars, 8 so'm, 13.8s
+
+🔍 COLUMN EXTRACTION:
+  PRO:   19 fields, 67 so'm
+  FLASH: 19 fields, 3 so'm
+
+⚠️  DIFFERENCES IN EXTRACTED VALUES:
+  • XANAVI_OPERATOR_MUOMALASI:
+      PRO:   10
+      FLASH: 8
+  • XANAVI_SALOMLASHDIMI:
+      PRO:   Да
+      FLASH: Нет
+  • XANAVI_NARX:
+      PRO:   30000
+      FLASH: 25000
+  • XANAVI_NARX_TAKLIF:
+      PRO:   1
+      FLASH: 0
+  • PRESENTATION:
+      PRO:   False
+      FLASH: True
+  • total_score:
+      PRO:   None
+      FLASH: 77
+  • opening_score:
+      PRO:   None
+      FLASH: 5
+  • discovery_score:
+      PRO:   None
+      FLASH: 20
+  • presentation_score:
+      PRO:   None
+      FLASH: 25
+  • objection_score:
+      PRO:   None
+      FLASH: 15
+  • closing_score:
+      PRO:   None
+      FLASH: 12
+
+====================================================================================================

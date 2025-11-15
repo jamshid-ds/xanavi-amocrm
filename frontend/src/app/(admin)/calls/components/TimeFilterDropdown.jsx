@@ -81,11 +81,8 @@ const TimeFilterDropdown = ({ show, onClose, anchorEl, onApplyFilter, currentTim
   const getQuickFilterLabel = (key) => {
     const labels = {
       'today': t('timeFilters.today'),
-      'yesterday': t('timeFilters.yesterday'),
       'this_week': t('timeFilters.thisWeek'),
-      'last_week': t('timeFilters.lastWeek'),
       'this_month': t('timeFilters.thisMonth'),
-      'last_month': t('timeFilters.lastMonth'),
       'this_year': t('timeFilters.thisYear'),
       'all_time': t('timeFilters.allTime'),
       'custom': t('timeFilters.custom')
@@ -97,11 +94,8 @@ const TimeFilterDropdown = ({ show, onClose, anchorEl, onApplyFilter, currentTim
   const quickFilters = [
     { key: 'all_time', label: t('timeFilters.allTime') },
     { key: 'today', label: t('timeFilters.today') },
-    { key: 'yesterday', label: t('timeFilters.yesterday') },
     { key: 'this_week', label: t('timeFilters.thisWeek') },
-    { key: 'last_week', label: t('timeFilters.lastWeek') },
     { key: 'this_month', label: t('timeFilters.thisMonth') },
-    { key: 'last_month', label: t('timeFilters.lastMonth') },
     { key: 'this_year', label: t('timeFilters.thisYear') }
   ];
 
@@ -118,44 +112,31 @@ const TimeFilterDropdown = ({ show, onClose, anchorEl, onApplyFilter, currentTim
   // Handle quick filter click
   const handleQuickFilterClick = (filterKey) => {
     const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
-    let start = today;
+    let start = now;
     let end = now;
 
     switch (filterKey) {
       case 'today':
-        start = today;
+        // Last 24 hours from current time
+        start = new Date(now);
+        start.setHours(start.getHours() - 24);
         end = now;
-        break;
-      case 'yesterday':
-        start = new Date(today);
-        start.setDate(start.getDate() - 1);
-        end = new Date(today);
         break;
       case 'this_week':
+        // Last 7 days from current time
         start = new Date(now);
         start.setDate(start.getDate() - 7);
         end = now;
-        break;
-      case 'last_week':
-        end = new Date(now);
-        end.setDate(end.getDate() - 7);
-        start = new Date(end);
-        start.setDate(start.getDate() - 7);
         break;
       case 'this_month':
+        // Last 30 days from current time
         start = new Date(now);
         start.setDate(start.getDate() - 30);
         end = now;
         break;
-      case 'last_month':
-        end = new Date(now);
-        end.setDate(end.getDate() - 30);
-        start = new Date(end);
-        start.setDate(start.getDate() - 30);
-        break;
       case 'this_year':
+        // Last 365 days from current time
         start = new Date(now);
         start.setDate(start.getDate() - 365);
         end = now;

@@ -390,3 +390,29 @@ class DashboardStatsResponse(BaseModel):
     boolean_columns: List[BooleanColumnStats]
     list_columns: List[ListColumnStats]
     text_columns: List[TextColumnStats]
+
+
+# ============================================================================
+# AI Chat
+# ============================================================================
+
+class ChatRequest(BaseModel):
+    """Chat message from user"""
+    message: str = Field(..., min_length=1, max_length=1000)
+
+
+class ChatFilters(BaseModel):
+    """Parsed filters from user question - for URL parameter mapping"""
+    operator_name: Optional[str] = None  # Operator to filter (for search param)
+    column_name: Optional[str] = None    # Single column name (if applicable)
+    time_filter: Optional[str] = None    # "today", "yesterday", "this_week", "last_week", "this_month", "custom"
+    start_date: Optional[str] = None     # Custom range start (YYYY-MM-DD)
+    end_date: Optional[str] = None       # Custom range end (YYYY-MM-DD)
+    is_filterable: bool = False          # True if can be mapped to URL filters
+
+
+class ChatResponse(BaseModel):
+    """Chat response to user"""
+    response: str
+    filters: Optional[ChatFilters] = None
+    data: Optional[Dict[str, Any]] = None

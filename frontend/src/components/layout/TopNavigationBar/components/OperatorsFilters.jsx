@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import TimeFilterDropdown from '@/app/(admin)/calls/components/TimeFilterDropdown';
 import SearchIcon from '@/components/icons/SearchIcon';
 import CalendarIcon from '@/components/icons/CalendarIcon';
+import './TimeFilterButton.css';
 
 const OperatorsFilters = () => {
   const { t } = useTranslation();
@@ -63,42 +64,25 @@ const OperatorsFilters = () => {
   // Helper function to get date range from time filter
   const getDateRangeFromFilter = (filterKey) => {
     const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
     switch (filterKey) {
       case 'today':
-        return { start: today, end: now };
-      case 'yesterday':
-        const yesterday = new Date(today);
-        yesterday.setDate(yesterday.getDate() - 1);
-        const yesterdayEnd = new Date(today);
-        return { start: yesterday, end: yesterdayEnd };
+        // Last 24 hours from current time
+        const last24Hours = new Date(now);
+        last24Hours.setHours(last24Hours.getHours() - 24);
+        return { start: last24Hours, end: now };
       case 'this_week':
-        // Last 7 days
+        // Last 7 days from current time
         const weekStart = new Date(now);
         weekStart.setDate(weekStart.getDate() - 7);
         return { start: weekStart, end: now };
-      case 'last_week':
-        // 7-14 days ago
-        const lastWeekEnd = new Date(now);
-        lastWeekEnd.setDate(lastWeekEnd.getDate() - 7);
-        const lastWeekStart = new Date(lastWeekEnd);
-        lastWeekStart.setDate(lastWeekStart.getDate() - 7);
-        return { start: lastWeekStart, end: lastWeekEnd };
       case 'this_month':
-        // Last 30 days
+        // Last 30 days from current time
         const monthStart = new Date(now);
         monthStart.setDate(monthStart.getDate() - 30);
         return { start: monthStart, end: now };
-      case 'last_month':
-        // 30-60 days ago
-        const lastMonthEnd = new Date(now);
-        lastMonthEnd.setDate(lastMonthEnd.getDate() - 30);
-        const lastMonthStart = new Date(lastMonthEnd);
-        lastMonthStart.setDate(lastMonthStart.getDate() - 30);
-        return { start: lastMonthStart, end: lastMonthEnd };
       case 'this_year':
-        // Last 365 days
+        // Last 365 days from current time
         const yearStart = new Date(now);
         yearStart.setDate(yearStart.getDate() - 365);
         return { start: yearStart, end: now };
@@ -112,11 +96,8 @@ const OperatorsFilters = () => {
   const getQuickFilterLabel = (key) => {
     const labels = {
       'today': t('timeFilters.today'),
-      'yesterday': t('timeFilters.yesterday'),
       'this_week': t('timeFilters.thisWeek'),
-      'last_week': t('timeFilters.lastWeek'),
       'this_month': t('timeFilters.thisMonth'),
-      'last_month': t('timeFilters.lastMonth'),
       'this_year': t('timeFilters.thisYear'),
       'all_time': t('timeFilters.allTime'),
       'custom': t('timeFilters.custom')
@@ -144,17 +125,16 @@ const OperatorsFilters = () => {
       </div>
 
       {/* Time filter button */}
-      <Button
-        variant="outline-secondary"
-        size="sm"
+      <button
+        className="btn btn-outline-secondary time-filter-button-large"
         onClick={(event) => {
           setTimeFilterButtonRef(event.currentTarget);
           setShowTimeFilterDropdown(true);
         }}
       >
         <CalendarIcon />
-        <span style={{ marginLeft: '20px' }}>{getQuickFilterLabel(timeFilter)}</span>
-      </Button>
+        <span>{getQuickFilterLabel(timeFilter)}</span>
+      </button>
 
       {/* Time Filter Dropdown */}
       <TimeFilterDropdown

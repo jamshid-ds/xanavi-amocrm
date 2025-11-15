@@ -9,7 +9,7 @@ const page = () => {
   return (
     <header className="app-topbar">
       <div className="navbar-header">
-        <div className="d-flex align-items-center gap-2">
+        <div className="filter-container">
           <CallsFilters />
           <OperatorsFilters />
           <DashboardFilters />

@@ -1,14 +1,17 @@
 import AnimationStar from '@/components/AnimationStar';
 import Footer from '@/components/layout/Footer';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Container } from 'react-bootstrap';
 import { useSidebarContext } from '@/context/useSidebarContext';
+import ChatButton from '@/components/chat/ChatButton';
+import ChatModal from '@/components/chat/ChatModal';
 const TopNavigationBar = lazy(() => import('@/components/layout/TopNavigationBar/page'));
 const VerticalNavigationBar = lazy(() => import('@/components/layout/VerticalNavigationBar/page'));
 const AdminLayout = ({
   children
 }) => {
   const { isPinned } = useSidebarContext();
+  const [showChat, setShowChat] = useState(false);
 
   return <div className={`wrapper ${isPinned ? 'sidebar-pinned' : ''}`}>
       <Suspense>
@@ -20,6 +23,10 @@ const AdminLayout = ({
         <Container fluid>{children}</Container>
         <Footer />
       </div>
+
+      {/* AI Chat Components */}
+      <ChatButton onClick={() => setShowChat(true)} />
+      <ChatModal show={showChat} onHide={() => setShowChat(false)} />
     </div>;
 };
 export default AdminLayout;

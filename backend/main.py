@@ -26,7 +26,8 @@ from backend.schemas import (
     RegisterRequest, RegisterResponse, LoginRequest, LoginResponse, UserResponse,
     OperatorResponse, OperatorAnalytics, OperatorMetric, OperatorsAnalyticsResponse,
     DashboardStatsResponse, NumberColumnStats, BooleanColumnStats, ListColumnStats, TextColumnStats,
-    TrendData, ListOptionStats
+    TrendData, ListOptionStats,
+    ChatRequest, ChatResponse, ChatFilters
 )
 from backend.database import get_db
 from backend.ai_service import get_ai_service
@@ -37,6 +38,11 @@ from backend.auth import register_user, login_user
 import google.genai as genai
 from google.genai import types as genai_types
 import os
+import pandas as pd
+import numpy as np
+import inspect
+import signal
+from contextlib import contextmanager
 
 # Scheduler for background tasks
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -3214,6 +3220,1341 @@ async def get_task(task_id: str):
             task_dict['result'] = json.loads(task_dict['result'])
 
         return TaskResponse(**task_dict)
+
+
+# ============================================================================
+# AI CHAT - DYNAMIC EXECUTION
+# ============================================================================
+
+@contextmanager
+def timeout(seconds):
+    """Timeout context manager for code execution"""
+    def timeout_handler(signum, frame):
+        raise TimeoutError(f"Execution exceeded {seconds} seconds")
+
+    # Set the signal handler and alarm
+    signal.signal(signal.SIGALRM, timeout_handler)
+    signal.alarm(seconds)
+    try:
+        yield
+    finally:
+        signal.alarm(0)
+
+
+def sanitize_python_code(code: str) -> str:
+    """
+    Sanitize AI-generated Python code to ensure compatibility.
+    Converts single-quoted strings to double-quoted strings to avoid
+    issues with apostrophes (e.g., "month's" breaks in 'month\'s')
+
+    Uses Python tokenizer for accurate string detection.
+    """
+    import tokenize
+    import io
+    import token as token_module
+
+    try:
+        # Tokenize the code
+        tokens = list(tokenize.generate_tokens(io.StringIO(code).readline))
+        modified_tokens = []
+
+        for tok in tokens:
+            if tok.type == token_module.STRING:
+                # This is a string token
+                string_value = tok.string
+
+                # Extract prefix and actual string
+                # Valid prefixes: r, u, b, f and combinations like rb, br, rf, fr
+                prefix = ''
+                actual_string = string_value
+                temp_string = string_value
+
+                # Remove all valid prefix characters
+                while temp_string and temp_string[0] in ('r', 'R', 'f', 'F', 'b', 'B', 'u', 'U'):
+                    prefix += temp_string[0]
+                    temp_string = temp_string[1:]
+
+                actual_string = temp_string
+
+                # Check if it's a single-quoted string (not triple-quoted)
+                if (actual_string.startswith("'") and actual_string.endswith("'") and
+                    not actual_string.startswith("'''") and len(actual_string) >= 2):
+                    # Convert to double quotes
+                    # Get content between quotes
+                    content = actual_string[1:-1]
+                    # Escape double quotes in content
+                    content = content.replace('"', '\\"')
+                    # Remove escape from single quotes (they don't need escaping in double quotes)
+                    content = content.replace("\\'", "'")
+                    # Build new string with double quotes
+                    new_string = f'{prefix}"{content}"'
+                    # Create new token with modified string
+                    modified_tokens.append((tok.type, new_string, tok.start, tok.end, tok.line))
+                else:
+                    modified_tokens.append(tok)
+            else:
+                modified_tokens.append(tok)
+
+        # Use untokenize to reconstruct code with proper spacing
+        sanitized = tokenize.untokenize(modified_tokens)
+        print(f"🧹 Sanitized Python code ({len(code)} → {len(sanitized)} chars)")
+        return sanitized
+
+    except Exception as e:
+        # If tokenization fails, return original code
+        print(f"⚠️  Sanitization failed: {e}, using original code")
+        return code
+
+
+def compile_dynamic_function(function_text: str):
+    """
+    Compile AI-generated Python code into executable function
+    """
+    namespace = {
+        'pd': pd,
+        'np': np,
+        'datetime': datetime,
+        'timedelta': timedelta
+    }
+
+    try:
+        # Sanitize code before compilation to avoid quote issues
+        sanitized_code = sanitize_python_code(function_text)
+
+        code = compile(sanitized_code, '<ai_generated>', 'exec')
+        exec(code, namespace)
+
+        # Find the function in namespace
+        function_name = [name for name, obj in namespace.items()
+                        if callable(obj) and not name.startswith('_')
+                        and name not in ['pd', 'np', 'datetime', 'timedelta']][0]
+        function_obj = namespace[function_name]
+        function_obj.__module__ = "ai_function"
+
+        return function_obj
+    except Exception as e:
+        print(f"❌ Code compilation failed: {e}")
+        print(f"📝 Original code:\n{function_text[:500]}...")
+        print(f"🧹 Sanitized code:\n{sanitized_code[:500]}...")
+        raise ValueError(f"Failed to compile AI code: {str(e)}")
+
+
+def execute_dynamic_function(function_obj, dataframes: dict, timeout_seconds=10):
+    """
+    Execute compiled function with provided dataframes
+    """
+    params = inspect.signature(function_obj).parameters
+    args = []
+
+    for param in params:
+        if param in dataframes:
+            args.append(dataframes[param])
+        else:
+            raise ValueError(f"Dataset not found for parameter: {param}")
+
+    try:
+        with timeout(timeout_seconds):
+            result = function_obj(*args)
+
+        # Convert numpy/pandas types to JSON-serializable Python types
+        def convert_to_python_types(obj):
+            """Recursively convert numpy/pandas types to Python native types"""
+            if isinstance(obj, dict):
+                return {k: convert_to_python_types(v) for k, v in obj.items()}
+            elif isinstance(obj, (list, tuple)):
+                return [convert_to_python_types(item) for item in obj]
+            elif hasattr(obj, 'item'):  # numpy types (int64, float64, etc.)
+                return obj.item()
+            elif pd.isna(obj):  # pandas NaN/NaT
+                return None
+            else:
+                return obj
+
+        result = convert_to_python_types(result)
+        return result
+
+    except TimeoutError as e:
+        raise TimeoutError(f"Code execution timeout: {str(e)}")
+    except Exception as e:
+        raise RuntimeError(f"Code execution error: {str(e)}")
+
+
+def fetch_dataframes_for_chat(user_id: int, data_requirements: dict) -> dict:
+    """
+    Fetch data as pandas DataFrames based on AI's requirements
+
+    data_requirements format:
+    {
+        "calls": {"filters": {"time_range": "1week", "operator_id": 123}, "columns": ["*"]},
+        "column_values": {"filters": {"column_name": "total_score"}, "columns": ["*"]}
+    }
+    """
+    dataframes = {}
+
+    with get_db() as conn:
+        # Fetch calls DataFrame
+        if "calls" in data_requirements:
+            req = data_requirements["calls"]
+            filters = req.get("filters", {})
+
+            query = "SELECT * FROM calls WHERE user_id = ?"
+            params = [user_id]
+
+            # Add filters
+            if "time_range" in filters:
+                days_map = {"today": 1, "this_week": 7, "this_month": 30}
+                days = days_map.get(filters["time_range"], 7)
+                query += f" AND created_at >= datetime('now', '-{days} days')"
+
+            if "operator_id" in filters:
+                query += " AND responsible_user_id = ?"
+                params.append(filters["operator_id"])
+
+            dataframes["calls"] = pd.read_sql_query(query, conn, params=params)
+
+        # Fetch dynamic_column_values DataFrame
+        if "column_values" in data_requirements:
+            req = data_requirements["column_values"]
+            filters = req.get("filters", {})
+
+            query = """
+                SELECT cv.*, c.created_at, c.responsible_user_id, c.operator_name,
+                       dc.column_name, dc.title, dc.data_type
+                FROM dynamic_column_values cv
+                JOIN calls c ON cv.call_id = c.id
+                JOIN dynamic_columns dc ON cv.column_id = dc.id
+                WHERE c.user_id = ?
+            """
+            params = [user_id]
+
+            if "column_name" in filters:
+                query += " AND dc.column_name = ?"
+                params.append(filters["column_name"])
+
+            if "time_range" in filters:
+                days_map = {"today": 1, "this_week": 7, "this_month": 30}
+                days = days_map.get(filters["time_range"], 7)
+                query += f" AND c.created_at >= datetime('now', '-{days} days')"
+
+            dataframes["column_values"] = pd.read_sql_query(query, conn, params=params)
+
+        # Fetch columns metadata
+        if "columns_meta" in data_requirements:
+            query = "SELECT * FROM dynamic_columns WHERE user_id = ? AND is_active = 1"
+            dataframes["columns_meta"] = pd.read_sql_query(query, conn, params=[user_id])
+
+        # Fetch operators list
+        if "operators" in data_requirements:
+            query = """
+                SELECT responsible_user_id as operator_id,
+                       MAX(operator_name) as operator_name,
+                       COUNT(*) as total_calls
+                FROM calls
+                WHERE user_id = ? AND responsible_user_id IS NOT NULL
+                GROUP BY responsible_user_id
+            """
+            dataframes["operators"] = pd.read_sql_query(query, conn, params=[user_id])
+
+    return dataframes
+
+
+# ============================================================================
+# AI CHAT
+# ============================================================================
+
+async def generate_dynamic_code_with_ai(
+    question: str,
+    operators: List[dict],
+    columns: List[dict]
+) -> dict:
+    """
+    Use Gemini AI to generate data requirements AND Python analysis code
+    Returns: {"data_requirements": {...}, "code": "...", "use_code": bool}
+    """
+    import json
+
+    gemini_api_key = os.getenv("GEMINI_API_KEY")
+    if not gemini_api_key:
+        return {"use_code": False, "error": "Gemini API key not configured"}
+
+    client = genai.Client(api_key=gemini_api_key)
+
+    # Build context
+    operators_context = "\n".join([f"- ID: {op['id']}, Name: '{op['name']}'" for op in operators])
+    columns_context = "\n".join([
+        f"- {col['column_name']} ({col['data_type']}): EN='{col.get('title_en', '')}', RU='{col.get('title_ru', '')}', UZ='{col.get('title_uz', '')}'"
+        for col in columns
+    ])
+
+    prompt = f"""You are an AI code generator for data analysis. Generate Python code to answer the user's question.
+
+USER QUESTION: "{question}"
+
+AVAILABLE OPERATORS:
+{operators_context}
+
+AVAILABLE COLUMNS:
+{columns_context}
+
+AVAILABLE DATAFRAMES:
+1. **calls** - All call records
+   Columns: id, created_at, transcription, phone_number, responsible_user_id, operator_name, source_type, call_direction, response_time, etc.
+
+2. **column_values** - Dynamic column values joined with calls
+   Columns: call_id, column_id, value, confidence, created_at, responsible_user_id, operator_name, column_name, title, data_type
+
+3. **columns_meta** - Metadata about available columns
+   Columns: id, column_name, title, title_en, title_ru, title_uz, description, data_type, list_options, is_active
+
+4. **operators** - Operators summary
+   Columns: operator_id, operator_name, total_calls
+
+YOUR TASK:
+1. Decide if this question needs custom Python code analysis (complex calculations, correlations, trends, etc.)
+   - Simple questions like "How many calls?" → use_code: false
+   - Complex questions like "Correlation between X and Y" → use_code: true
+
+2. If use_code=true, generate:
+   a) **data_requirements**: Which dataframes to fetch
+   b) **Python function** that takes those dataframes and returns a result
+
+RETURN JSON:
+{{
+  "use_code": true/false,
+  "data_requirements": {{
+    "calls": {{"filters": {{"time_range": "this_week"}}, "columns": ["*"]}},
+    "column_values": {{"filters": {{"column_name": "total_score"}}, "columns": ["*"]}}
+  }},
+  "code": "def analyze_data(calls, column_values):\\n    # Your analysis code\\n    result = ...\\n    return result"
+}}
+
+IMPORTANT:
+- Function name must be "analyze_data"
+- Return a dict/list/number that can be JSON serialized
+- Use pandas (pd) and numpy (np) operations
+- Keep code simple and efficient
+- ONLY return JSON, no markdown
+
+Example code:
+```python
+def analyze_data(calls, column_values):
+    # Filter for specific operator
+    operator_calls = calls[calls['operator_name'] == 'Zahro']
+
+    # Calculate average
+    avg_score = column_values[column_values['column_name'] == 'total_score']['value'].astype(float).mean()
+
+    return {{
+        "total_calls": len(operator_calls),
+        "average_score": round(avg_score, 2)
+    }}
+```
+"""
+
+    try:
+        response = client.models.generate_content(
+            model="gemini-2.0-flash-exp",
+            contents=prompt,
+            config=genai_types.GenerateContentConfig(
+                temperature=0.1,
+                max_output_tokens=2000
+            )
+        )
+
+        response_text = response.text.strip()
+
+        # Remove markdown if present
+        if response_text.startswith("```"):
+            response_text = response_text.split("```")[1]
+            if response_text.startswith("json"):
+                response_text = response_text[4:]
+            response_text = response_text.strip()
+
+        result = json.loads(response_text)
+        return result
+
+    except Exception as e:
+        print(f"❌ AI code generation error: {e}")
+        return {"use_code": False, "error": str(e)}
+
+
+def get_database_schema(user_id: int) -> dict:
+    """
+    Dynamically discover complete database schema from sqlite_master.
+    Returns structure with tables, columns, types, and sample data.
+    """
+    with get_db() as conn:
+        cursor = conn.cursor()
+
+        # Get all tables
+        cursor.execute("""
+            SELECT name, sql
+            FROM sqlite_master
+            WHERE type='table' AND name NOT LIKE 'sqlite_%'
+        """)
+        tables_info = cursor.fetchall()
+
+        schema = {}
+
+        for table_name, create_sql in tables_info:
+            # Get column info
+            cursor.execute(f"PRAGMA table_info({table_name})")
+            columns_info = cursor.fetchall()
+
+            columns = []
+            for col_id, col_name, col_type, not_null, default_val, pk in columns_info:
+                columns.append({
+                    "name": col_name,
+                    "type": col_type,
+                    "nullable": not not_null,
+                    "primary_key": bool(pk)
+                })
+
+            # Get sample data (3 rows) with user filter if user_id column exists
+            col_names = [col["name"] for col in columns]
+            has_user_id = "user_id" in col_names
+
+            if has_user_id:
+                cursor.execute(f"SELECT * FROM {table_name} WHERE user_id = ? LIMIT 3", (user_id,))
+            else:
+                cursor.execute(f"SELECT * FROM {table_name} LIMIT 3")
+
+            sample_rows = cursor.fetchall()
+            sample_data = [dict(zip(col_names, row)) for row in sample_rows]
+
+            # Get row count
+            if has_user_id:
+                cursor.execute(f"SELECT COUNT(*) FROM {table_name} WHERE user_id = ?", (user_id,))
+            else:
+                cursor.execute(f"SELECT COUNT(*) FROM {table_name}")
+
+            row_count = cursor.fetchone()[0]
+
+            schema[table_name] = {
+                "columns": columns,
+                "sample_data": sample_data,
+                "row_count": row_count,
+                "has_user_filter": has_user_id,
+                "create_sql": create_sql
+            }
+
+        return schema
+
+
+async def generate_fully_dynamic_code(
+    question: str,
+    user_id: int
+) -> dict:
+    """
+    FULLY DYNAMIC AI code generation:
+    1. AI discovers database schema
+    2. AI generates custom SQL queries
+    3. AI generates analysis code
+
+    NO HARDCODED TABLE/COLUMN NAMES - AI decides everything.
+    """
+    import json
+
+    gemini_api_key = os.getenv("GEMINI_API_KEY")
+    if not gemini_api_key:
+        raise ValueError("Gemini API key not configured")
+
+    client = genai.Client(api_key=gemini_api_key)
+
+    # Step 1: Discover database schema dynamically
+    print("🔍 Discovering database schema...")
+    schema = get_database_schema(user_id)
+
+    # Format schema for AI
+    schema_description = "DATABASE SCHEMA (discovered dynamically):\n\n"
+    for table_name, table_info in schema.items():
+        schema_description += f"## Table: {table_name}\n"
+        schema_description += f"Row count: {table_info['row_count']}\n"
+        schema_description += f"Has user_id filter: {table_info['has_user_filter']}\n"
+        schema_description += f"Columns:\n"
+        for col in table_info['columns']:
+            schema_description += f"  - {col['name']} ({col['type']})"
+            if col['primary_key']:
+                schema_description += " [PRIMARY KEY]"
+            schema_description += "\n"
+
+        if table_info['sample_data']:
+            schema_description += f"\nSample data:\n"
+            for i, row in enumerate(table_info['sample_data'][:2], 1):
+                schema_description += f"  Row {i}: {json.dumps(row, ensure_ascii=False, default=str)}\n"
+
+        schema_description += "\n"
+
+    # Step 2: AI generates SQL + Python code - ZERO EXAMPLES, PURE DYNAMIC
+    prompt = f"""{schema_description}
+
+USER ID: {user_id}
+
+QUESTION: "{question}"
+
+TASK: Generate SQL + Python code to answer this question.
+
+CRITICAL RULES:
+1. LOOK AT THE SCHEMA ABOVE - discover table/column names from it
+2. Generate SQL to fetch ALL relevant data (don't filter names in SQL)
+3. Generate Python code using pandas to:
+   - Filter data (fuzzy name matching with transliteration: 'zeb' matches 'зеб')
+   - Handle dates/times (pd.to_datetime for timestamps, datetime for calculations)
+   - Group/aggregate as needed (groupby, sum, count, mean, etc.)
+   - Calculate comparisons, trends, percentages
+   - ALWAYS handle empty data: if df.empty: return {{'result': 'No data', 'details': {{}}}}
+   - ALWAYS return: {{'result': <answer>, 'details': {{additional_info}}}}
+
+TRANSLITERATION (CRITICAL):
+- Latin "Zebo" = Cyrillic "Зебо" = Similar "Zahro"
+- Use: df[df['col'].str.contains('zeb|зеб|zah|зах', case=False, na=False, regex=True)]
+- Common: z/з, e/е, b/б, o/о, a/а, h/х, r/р, i/и, u/у
+
+DATE HANDLING:
+- Timestamps: pd.to_datetime(df['created_at'], unit='s')
+- Extract parts: df['date'].dt.date, df['date'].dt.week, df['date'].dt.month
+- Time ranges: timedelta(days=7), timedelta(weeks=4)
+- Last month: (now.replace(day=1) - timedelta(days=1)).replace(day=1)
+
+GROUPING/AGGREGATION:
+- Count: df.groupby('col').size()
+- Sum/Mean: df.groupby('col')['value'].sum() / .mean()
+- Multiple: df.groupby(['col1', 'col2']).agg({{'val': 'sum', 'other': 'mean'}})
+- Week numbers: df['date'].dt.isocalendar().week
+
+CRITICAL - STRING QUOTING IN PYTHON CODE:
+- ALL strings MUST use DOUBLE QUOTES: "text" NOT 'text'
+- NEVER use single quotes for strings
+- Correct: return {{"result": "No data found", "details": {{}}}}
+- WRONG: return {{'result': 'No data', 'details': {{}}}}
+- Reason: Single quotes with apostrophes break: 'month's' → error
+- Always: "last month's calls" NOT 'last month\'s calls'
+
+STRING FORMATTING:
+- Use .format() or % formatting, NOT f-strings
+- Example: "Result: %d items" % count
+- Example: "Score: {{}}".format(score)
+
+RETURN JSON:
+{{
+  "approach": "dynamic_code",
+  "sql_queries": [
+    {{
+      "name": "data",
+      "sql": "SELECT ... FROM ... WHERE user_id = {user_id}",
+      "description": "Brief description"
+    }}
+  ],
+  "code": "def analyze(data):\\n    import pandas as pd\\n    from datetime import datetime, timedelta\\n    df = pd.DataFrame(data)\\n    if df.empty: return {{\"result\": \"No data\", \"details\": {{}}}}\\n    # Your code here\\n    return {{\"result\": answer, \"details\": {{}}}}"
+}}
+
+IMPORTANT: Use DOUBLE QUOTES for all strings in Python code!
+
+NO MARKDOWN. NO EXPLANATION. ONLY JSON.
+"""
+
+    try:
+        print(f"🤖 AI analyzing question with full schema discovery...")
+        response = client.models.generate_content(
+            model="gemini-2.0-flash-exp",
+            contents=prompt,
+            config=genai_types.GenerateContentConfig(
+                temperature=0.1,
+                max_output_tokens=3000
+            )
+        )
+
+        response_text = response.text.strip()
+        if response_text.startswith("```"):
+            response_text = response_text.split("```")[1]
+            if response_text.startswith("json"):
+                response_text = response_text[4:]
+            response_text = response_text.strip()
+
+        # Fix: AI generates Python code with \' which breaks JSON parsing
+        # Replace \' with ' (Python doesn't need escaped quotes in JSON strings)
+        response_text = response_text.replace("\\'", "'")
+
+        result = json.loads(response_text)
+        print(f"✅ AI decided approach: {result.get('approach')}")
+
+        # DEBUG: Print generated SQL and code
+        if result.get('sql_queries'):
+            print(f"📋 Generated {len(result['sql_queries'])} SQL queries")
+            for q in result['sql_queries']:
+                print(f"   - {q.get('name')}: {q.get('sql', '')[:100]}...")
+        if result.get('code'):
+            print(f"🐍 Generated Python code ({len(result['code'])} chars)")
+            print(f"   First 200 chars: {result['code'][:200]}")
+
+        return result
+
+    except Exception as e:
+        print(f"❌ AI code generation error: {e}")
+        print(f"❌ Response text was: {response_text if 'response_text' in locals() else 'N/A'}")
+        import traceback
+        traceback.print_exc()
+        # Return error - don't fallback to simple_query (doesn't exist anymore)
+        raise ValueError(f"AI code generation failed: {str(e)}")
+
+
+def execute_dynamic_sql_queries(sql_queries: List[dict], user_id: int) -> dict:
+    """
+    Execute AI-generated SQL queries and return DataFrames.
+    """
+    dataframes = {}
+
+    with get_db() as conn:
+        for query_info in sql_queries:
+            name = query_info["name"]
+            sql = query_info["sql"]
+
+            print(f"📊 Executing SQL query '{name}': {sql[:100]}...")
+
+            try:
+                # Execute SQL and convert to DataFrame
+                df = pd.read_sql_query(sql, conn)
+                dataframes[name] = df
+                print(f"✅ Fetched {len(df)} rows for '{name}'")
+            except Exception as e:
+                print(f"❌ SQL query '{name}' failed: {e}")
+                # Return empty DataFrame
+                dataframes[name] = pd.DataFrame()
+
+    return dataframes
+
+
+async def extract_filters_for_url(question: str, user_id: int) -> ChatFilters:
+    """
+    Extract URL-compatible filters from user question.
+    Determines if question can be mapped to dashboard URL parameters.
+
+    Returns ChatFilters with is_filterable=True if question is:
+    - Time-specific (this week, today, Nov 1 to Nov 10)
+    - Operator-specific (Zebo operator)
+    - Single-column specific (total score)
+
+    Returns is_filterable=False if question is:
+    - Aggregation (which week had most calls?)
+    - Comparison (compare Nov 1 vs Nov 10)
+    - Ranking (top 3 operators)
+    - Trend analysis (weekly trend)
+    """
+    import json
+
+    gemini_api_key = os.getenv("GEMINI_API_KEY")
+    if not gemini_api_key:
+        return ChatFilters(is_filterable=False)
+
+    client = genai.Client(api_key=gemini_api_key)
+
+    # Get operators for context
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT DISTINCT operator_name
+            FROM calls
+            WHERE user_id = ? AND operator_name IS NOT NULL
+            LIMIT 20
+        """, (user_id,))
+        operators = [row[0] for row in cursor.fetchall()]
+
+    operators_list = ", ".join(operators[:10])
+
+    prompt = f"""Analyze this question and extract URL filters.
+
+QUESTION: "{question}"
+
+AVAILABLE OPERATORS: {operators_list}
+
+TASK: Determine if this question can be filtered on a dashboard with URL parameters.
+
+FILTERABLE questions (return is_filterable=true):
+- Time-specific: "this week", "today", "last month", "Nov 1 to Nov 10"
+- Operator-specific: "Zebo operator", "Zahro stats"
+- Single column: "total score", "product names"
+- Combined: "Zebo's calls this week"
+
+NON-FILTERABLE questions (return is_filterable=false):
+- Aggregations: "which week had most calls?", "how many operators?"
+- Comparisons: "Nov 1 vs Nov 10", "Zebo vs Zahro"
+- Rankings: "top 3 operators", "best performing"
+- Trends: "weekly trend", "growth over time"
+- Multiple columns: "total_score AND opening_score"
+
+TIME FILTER MAPPING:
+"today" → time_filter="today"
+"yesterday" → time_filter="yesterday"
+"this week" / "эта неделя" → time_filter="this_week"
+"last week" / "прошлая неделя" → time_filter="last_week"
+"this month" / "этот месяц" → time_filter="this_month"
+"last month" / "прошлый месяц" → time_filter="last_month"
+"Nov 1 to Nov 10" → time_filter="custom", start_date="2025-11-01", end_date="2025-11-10"
+
+OPERATOR MATCHING:
+- Fuzzy match: "Zebo" matches "Зебо operator"
+- Return exact operator_name from available list
+- Handle transliteration: Latin ↔ Cyrillic
+
+RETURN JSON:
+{{
+  "operator_name": "exact name from list or null",
+  "column_name": "single column name or null",
+  "time_filter": "today|yesterday|this_week|last_week|this_month|last_month|custom|null",
+  "start_date": "YYYY-MM-DD or null",
+  "end_date": "YYYY-MM-DD or null",
+  "is_filterable": true or false
+}}
+
+RULES:
+- If multiple time ranges → is_filterable=false
+- If ranking/comparison → is_filterable=false
+- If no specific filter → is_filterable=false
+- Use current year (2025) for dates without year
+
+RETURN ONLY JSON.
+"""
+
+    try:
+        response = client.models.generate_content(
+            model="gemini-2.0-flash-exp",
+            contents=prompt,
+            config=genai_types.GenerateContentConfig(
+                temperature=0.0,
+                max_output_tokens=300
+            )
+        )
+
+        response_text = response.text.strip()
+        if response_text.startswith("```"):
+            response_text = response_text.split("```")[1]
+            if response_text.startswith("json"):
+                response_text = response_text[4:]
+            response_text = response_text.strip()
+
+        # Fix: Replace \' with ' to avoid JSON parsing errors
+        response_text = response_text.replace("\\'", "'")
+
+        result = json.loads(response_text)
+        filters = ChatFilters(**result)
+
+        print(f"🔍 Filter extraction: is_filterable={filters.is_filterable}, operator={filters.operator_name}, time={filters.time_filter}")
+
+        return filters
+
+    except Exception as e:
+        print(f"❌ Filter extraction error: {e}")
+        return ChatFilters(is_filterable=False)
+
+
+async def parse_user_question_with_ai(
+    question: str,
+    operators: List[dict],
+    columns: List[dict],
+    user_id: int
+) -> ChatFilters:
+    """
+    Use Gemini AI to parse user question and extract structured filters.
+    Handles fuzzy matching for operator names and multi-language column names.
+    """
+    import json
+
+    # Load Gemini API key
+    gemini_api_key = os.getenv("GEMINI_API_KEY")
+    if not gemini_api_key:
+        return ChatFilters(
+            error="Gemini API key not configured",
+            clarification_needed=True,
+            confidence=0.0
+        )
+
+    # Configure Gemini client
+    client = genai.Client(api_key=gemini_api_key)
+
+    # Build operators context
+    operators_context = "\n".join([
+        f"- ID: {op['id']}, Name: '{op['name']}'"
+        for op in operators
+    ])
+
+    # Build columns context (with all language variants)
+    columns_context = "\n".join([
+        f"- column_name: '{col['column_name']}', "
+        f"English: '{col.get('title_en', '')}', "
+        f"Russian: '{col.get('title_ru', '')}', "
+        f"Uzbek: '{col.get('title_uz', '')}'"
+        for col in columns
+    ])
+
+    # Time ranges mapping (multi-language)
+    time_ranges_context = """
+- 'today': Сегодня | Today | Bugun
+- 'yesterday': Вчера | Yesterday | Kecha
+- 'this_week': Эта неделя | This week | Bu hafta
+- 'last_week': Прошлая неделя | Last week | O'tgan hafta
+- 'this_month': Этот месяц | This month | Bu oy
+- 'last_month': Прошлый месяц | Last month | O'tgan oy
+"""
+
+    # System prompt for AI parsing
+    prompt = f"""You are an AI assistant that extracts structured filters from user analytics questions.
+
+USER QUESTION: "{question}"
+
+AVAILABLE OPERATORS:
+{operators_context}
+
+AVAILABLE COLUMNS (can be asked in any language):
+{columns_context}
+
+AVAILABLE TIME RANGES:
+{time_ranges_context}
+
+YOUR TASK:
+1. Find the CLOSEST MATCHING operator name (use fuzzy matching):
+   - "Zebo" might match "Zahro"
+   - "asadbek" might match "Asadbek operator"
+   - Case-insensitive
+   - Transliteration support (Cyrillic ↔ Latin)
+
+2. Find the CLOSEST MATCHING column (match in ANY language):
+   - "Product name" → matches column where title_en="Product Name"
+   - "Название продукта" → matches column where title_ru="Название продукта"
+   - "Mahsulot nomi" → matches column where title_uz="Mahsulot nomi"
+
+3. Extract time range:
+   - "сегодня" / "today" / "bugun" → "today"
+   - "эта неделя" / "this week" / "bu hafta" → "this_week"
+   - etc.
+
+4. Determine intent:
+   - "operator_performance" - asking about specific operator's performance
+   - "top_operators" - asking about best/worst operators
+   - "column_statistics" - asking about specific metric/column
+   - "comparison" - comparing operators or time periods
+   - "general_stats" - overall statistics
+
+RETURN ONLY VALID JSON (no markdown, no extra text):
+{{
+  "operator_id": <matched ID or null>,
+  "operator_name": "<matched name or null>",
+  "column_name": "<matched column_name or null>",
+  "column_title": "<title in user's language or null>",
+  "time_range": "<time_range key or null>",
+  "intent": "<intent type>",
+  "confidence": <0.0 to 1.0>,
+  "error": null,
+  "clarification_needed": false,
+  "suggestions": null
+}}
+
+IMPORTANT:
+- Use fuzzy matching for names (don't require exact match)
+- Match column names across ALL languages
+- Return confidence: 1.0 = exact match, 0.5-0.9 = fuzzy match, <0.5 = unclear
+- If confidence < 0.5, set clarification_needed=true and provide suggestions
+- RETURN ONLY JSON, NO MARKDOWN
+"""
+
+    try:
+        # Call Gemini API
+        response = client.models.generate_content(
+            model="gemini-2.0-flash-exp",
+            contents=prompt,
+            config=genai_types.GenerateContentConfig(
+                temperature=0.0,  # Deterministic for parsing
+                max_output_tokens=500
+            )
+        )
+
+        # Parse JSON response
+        response_text = response.text.strip()
+
+        # Remove markdown code blocks if present
+        if response_text.startswith("```"):
+            response_text = response_text.split("```")[1]
+            if response_text.startswith("json"):
+                response_text = response_text[4:]
+            response_text = response_text.strip()
+
+        result = json.loads(response_text)
+
+        # Create ChatFilters object
+        filters = ChatFilters(**result)
+
+        return filters
+
+    except json.JSONDecodeError as e:
+        print(f"❌ Failed to parse AI response: {e}")
+        print(f"Response text: {response_text}")
+        return ChatFilters(
+            error="Failed to parse AI response",
+            clarification_needed=True,
+            confidence=0.0
+        )
+    except Exception as e:
+        print(f"❌ AI parsing error: {e}")
+        return ChatFilters(
+            error=str(e),
+            clarification_needed=True,
+            confidence=0.0
+        )
+
+
+async def generate_ai_response(
+    question: str,
+    filters: ChatFilters = None,
+    data: dict = None
+) -> str:
+    """
+    Use Gemini AI to generate human-readable response from data.
+    Responds in the same language as the question.
+    """
+    import json
+
+    # Load Gemini API key
+    gemini_api_key = os.getenv("GEMINI_API_KEY")
+    if not gemini_api_key:
+        return "Ошибка: Gemini API не настроен"
+
+    # Configure Gemini client
+    client = genai.Client(api_key=gemini_api_key)
+
+    # Build filters section (only if filters provided)
+    filters_section = ""
+    if filters:
+        filters_section = f"\nEXTRACTED FILTERS:\n{json.dumps(filters.dict(), ensure_ascii=False, indent=2)}\n"
+
+    # System prompt for response generation
+    prompt = f"""You are an analytics assistant. Format the following data into a clear, concise response.
+
+USER QUESTION: "{question}"
+{filters_section}
+DATA:
+{json.dumps(data, ensure_ascii=False, indent=2)}
+
+YOUR TASK:
+1. Answer the user's question directly and concisely
+2. Use bullet points (•) for lists
+3. Use emoji to highlight important info: 📊 (stats), 📈 (growth), 📉 (decline), ✅ (good), ⚠️ (warning), 🏆 (top)
+4. Highlight important numbers in bold if possible
+5. If there's a trend comparison, mention it
+6. Keep response SHORT (3-7 lines maximum)
+7. **CRITICAL**: Respond in the SAME LANGUAGE as the user's question:
+   - If question is in Russian → answer in Russian
+   - If question is in English → answer in English
+   - If question is in Uzbek → answer in Uzbek
+
+Example (Russian question):
+"Асадбек за эту неделю:
+ • Всего звонков: 47
+ • Средняя оценка: 8.5/10
+ • Топ продукт: BYD (15 звонков)
+
+📈 Тренд: +12% к прошлой неделе"
+
+Example (English question):
+"Asadbek's performance this week:
+ • Total calls: 47
+ • Average quality: 8.5/10
+ • Top product: BYD (15 calls)
+
+📈 Trend: +12% vs last week"
+
+RETURN ONLY THE RESPONSE TEXT (no JSON, no extra formatting).
+"""
+
+    try:
+        # Call Gemini API
+        response = client.models.generate_content(
+            model="gemini-2.0-flash-exp",
+            contents=prompt,
+            config=genai_types.GenerateContentConfig(
+                temperature=0.7,  # More creative for responses
+                max_output_tokens=500
+            )
+        )
+
+        return response.text.strip()
+
+    except Exception as e:
+        print(f"❌ AI generation error: {e}")
+        return f"Ошибка при генерации ответа: {str(e)}"
+
+
+async def fetch_analytics_data_for_chat(
+    user_id: int,
+    filters: ChatFilters
+) -> dict:
+    """
+    Fetch analytics data based on parsed filters.
+    Reuses existing endpoint logic.
+    """
+    with get_db() as conn:
+        cursor = conn.cursor()
+
+        # Build time filter SQL based on filters.time_range
+        time_filter = ""
+        time_days = None
+
+        if filters.time_range:
+            time_range_map = {
+                "today": 1,
+                "yesterday": 1,
+                "this_week": 7,
+                "last_week": 7,
+                "this_month": 30,
+                "last_month": 30
+            }
+            time_days = time_range_map.get(filters.time_range)
+            if time_days:
+                time_filter = f"AND created_at >= datetime('now', '-{time_days} days')"
+
+        # If asking about specific operator
+        if filters.operator_id:
+            # Get operator analytics
+            query = f"""
+                SELECT
+                    responsible_user_id,
+                    operator_name,
+                    COUNT(*) as call_count
+                FROM calls
+                WHERE user_id = ?
+                AND responsible_user_id = ?
+                {time_filter}
+                GROUP BY responsible_user_id, operator_name
+            """
+            cursor.execute(query, (user_id, filters.operator_id))
+
+            operator_row = cursor.fetchone()
+
+            if operator_row:
+                result = {
+                    "operator_id": operator_row[0],
+                    "operator_name": operator_row[1],
+                    "total_calls": operator_row[2],
+                    "metrics": []
+                }
+
+                # If specific column requested, get that data
+                if filters.column_name:
+                    # Get column data type
+                    cursor.execute("""
+                        SELECT data_type FROM dynamic_columns
+                        WHERE user_id = ? AND column_name = ?
+                    """, (user_id, filters.column_name))
+                    col_type_row = cursor.fetchone()
+
+                    if col_type_row and col_type_row[0] == 'number':
+                        # For number columns, provide distribution
+                        column_query = f"""
+                            SELECT
+                                AVG(CAST(cv.value AS FLOAT)) as avg_value,
+                                MIN(CAST(cv.value AS FLOAT)) as min_value,
+                                MAX(CAST(cv.value AS FLOAT)) as max_value,
+                                COUNT(*) as total_count,
+                                SUM(CASE WHEN CAST(cv.value AS FLOAT) < 30 THEN 1 ELSE 0 END) as below_30,
+                                SUM(CASE WHEN CAST(cv.value AS FLOAT) >= 30 AND CAST(cv.value AS FLOAT) < 50 THEN 1 ELSE 0 END) as between_30_50,
+                                SUM(CASE WHEN CAST(cv.value AS FLOAT) >= 50 AND CAST(cv.value AS FLOAT) < 70 THEN 1 ELSE 0 END) as between_50_70,
+                                SUM(CASE WHEN CAST(cv.value AS FLOAT) >= 70 THEN 1 ELSE 0 END) as above_70
+                            FROM dynamic_column_values cv
+                            JOIN calls c ON cv.call_id = c.id
+                            JOIN dynamic_columns dc ON cv.column_id = dc.id
+                            WHERE c.user_id = ?
+                            AND c.responsible_user_id = ?
+                            AND dc.column_name = ?
+                            {time_filter}
+                            AND cv.value IS NOT NULL
+                            AND cv.value != ''
+                        """
+                        cursor.execute(column_query, (user_id, filters.operator_id, filters.column_name))
+                        stats = cursor.fetchone()
+
+                        if stats and stats[0]:
+                            result["metrics"].append({
+                                "column_name": filters.column_name,
+                                "column_title": filters.column_title,
+                                "data_type": "number",
+                                "avg": round(stats[0], 2) if stats[0] else None,
+                                "min": round(stats[1], 2) if stats[1] else None,
+                                "max": round(stats[2], 2) if stats[2] else None,
+                                "count": stats[3],
+                                "distribution": {
+                                    "below_30": stats[4] or 0,
+                                    "30_to_50": stats[5] or 0,
+                                    "50_to_70": stats[6] or 0,
+                                    "above_70": stats[7] or 0
+                                }
+                            })
+                    else:
+                        # For text/list columns, show top values
+                        column_query = f"""
+                            SELECT cv.value, COUNT(*) as count
+                            FROM dynamic_column_values cv
+                            JOIN calls c ON cv.call_id = c.id
+                            JOIN dynamic_columns dc ON cv.column_id = dc.id
+                            WHERE c.user_id = ?
+                            AND c.responsible_user_id = ?
+                            AND dc.column_name = ?
+                            {time_filter}
+                            AND cv.value IS NOT NULL
+                            AND cv.value != ''
+                            GROUP BY cv.value
+                            ORDER BY count DESC
+                            LIMIT 5
+                        """
+                        cursor.execute(column_query, (user_id, filters.operator_id, filters.column_name))
+
+                        values = cursor.fetchall()
+                        if values:
+                            values_str = ", ".join([f"{v[0]}: {v[1]}" for v in values])
+                            result["metrics"].append({
+                                "column_name": filters.column_name,
+                                "column_title": filters.column_title,
+                                "data_type": "text",
+                                "value": values_str
+                            })
+
+                return result
+            else:
+                return {"error": "Оператор не найден или нет данных за указанный период"}
+
+        # If asking about general stats or top operators
+        else:
+            result = {}
+
+            # If asking about a specific column
+            if filters.column_name:
+                # Get column info
+                cursor.execute("""
+                    SELECT data_type FROM dynamic_columns
+                    WHERE user_id = ? AND column_name = ?
+                """, (user_id, filters.column_name))
+                column_row = cursor.fetchone()
+
+                if column_row:
+                    data_type = column_row[0]
+
+                    if data_type in ['text', 'list']:
+                        # For text/list columns, show most common values
+                        # Fix: Add table alias to created_at to avoid ambiguity
+                        time_filter_fixed = time_filter.replace("created_at", "c.created_at") if time_filter else ""
+                        query = f"""
+                            SELECT cv.value, COUNT(*) as count
+                            FROM dynamic_column_values cv
+                            JOIN calls c ON cv.call_id = c.id
+                            JOIN dynamic_columns dc ON cv.column_id = dc.id
+                            WHERE c.user_id = ?
+                            AND dc.column_name = ?
+                            {time_filter_fixed}
+                            AND cv.value IS NOT NULL
+                            AND cv.value != ''
+                            GROUP BY cv.value
+                            ORDER BY count DESC
+                            LIMIT 10
+                        """
+                        cursor.execute(query, (user_id, filters.column_name))
+                        values = cursor.fetchall()
+
+                        result["column_stats"] = {
+                            "column_name": filters.column_name,
+                            "column_title": filters.column_title,
+                            "data_type": data_type,
+                            "values": [{"value": v[0], "count": v[1]} for v in values]
+                        }
+
+                    elif data_type == 'number':
+                        # For number columns, show average/min/max and distribution
+                        time_filter_fixed = time_filter.replace("created_at", "c.created_at") if time_filter else ""
+                        query = f"""
+                            SELECT
+                                AVG(CAST(cv.value AS FLOAT)) as avg_value,
+                                MIN(CAST(cv.value AS FLOAT)) as min_value,
+                                MAX(CAST(cv.value AS FLOAT)) as max_value,
+                                COUNT(*) as total_count,
+                                SUM(CASE WHEN CAST(cv.value AS FLOAT) < 30 THEN 1 ELSE 0 END) as below_30,
+                                SUM(CASE WHEN CAST(cv.value AS FLOAT) >= 30 AND CAST(cv.value AS FLOAT) < 50 THEN 1 ELSE 0 END) as between_30_50,
+                                SUM(CASE WHEN CAST(cv.value AS FLOAT) >= 50 AND CAST(cv.value AS FLOAT) < 70 THEN 1 ELSE 0 END) as between_50_70,
+                                SUM(CASE WHEN CAST(cv.value AS FLOAT) >= 70 THEN 1 ELSE 0 END) as above_70
+                            FROM dynamic_column_values cv
+                            JOIN calls c ON cv.call_id = c.id
+                            JOIN dynamic_columns dc ON cv.column_id = dc.id
+                            WHERE c.user_id = ?
+                            AND dc.column_name = ?
+                            {time_filter_fixed}
+                            AND cv.value IS NOT NULL
+                            AND cv.value != ''
+                        """
+                        cursor.execute(query, (user_id, filters.column_name))
+                        stats = cursor.fetchone()
+
+                        result["column_stats"] = {
+                            "column_name": filters.column_name,
+                            "column_title": filters.column_title,
+                            "data_type": data_type,
+                            "avg": round(stats[0], 2) if stats[0] else None,
+                            "min": round(stats[1], 2) if stats[1] else None,
+                            "max": round(stats[2], 2) if stats[2] else None,
+                            "count": stats[3],
+                            "distribution": {
+                                "below_30": stats[4] or 0,
+                                "30_to_50": stats[5] or 0,
+                                "50_to_70": stats[6] or 0,
+                                "above_70": stats[7] or 0
+                            }
+                        }
+
+                    elif data_type == 'boolean':
+                        # For boolean columns, show true/false counts
+                        time_filter_fixed = time_filter.replace("created_at", "c.created_at") if time_filter else ""
+                        query = f"""
+                            SELECT cv.value, COUNT(*) as count
+                            FROM dynamic_column_values cv
+                            JOIN calls c ON cv.call_id = c.id
+                            JOIN dynamic_columns dc ON cv.column_id = dc.id
+                            WHERE c.user_id = ?
+                            AND dc.column_name = ?
+                            {time_filter_fixed}
+                            AND cv.value IS NOT NULL
+                            GROUP BY cv.value
+                        """
+                        cursor.execute(query, (user_id, filters.column_name))
+                        values = cursor.fetchall()
+
+                        result["column_stats"] = {
+                            "column_name": filters.column_name,
+                            "column_title": filters.column_title,
+                            "data_type": data_type,
+                            "values": [{"value": v[0], "count": v[1]} for v in values]
+                        }
+
+            # Also include top operators if not asking about a specific operator
+            query = f"""
+                SELECT
+                    responsible_user_id,
+                    operator_name,
+                    COUNT(*) as call_count
+                FROM calls
+                WHERE user_id = ?
+                {time_filter}
+                AND responsible_user_id IS NOT NULL
+                GROUP BY responsible_user_id, operator_name
+                ORDER BY call_count DESC
+                LIMIT 5
+            """
+            cursor.execute(query, (user_id,))
+            operators = cursor.fetchall()
+
+            result["top_operators"] = [
+                {
+                    "operator_id": op[0],
+                    "operator_name": op[1],
+                    "call_count": op[2]
+                }
+                for op in operators
+            ]
+
+            # Get total call count
+            count_query = f"""
+                SELECT COUNT(*) FROM calls
+                WHERE user_id = ?
+                {time_filter}
+            """
+            cursor.execute(count_query, (user_id,))
+            total_calls = cursor.fetchone()[0]
+            result["total_calls"] = total_calls
+
+            return result
+
+
+@app.post("/api/chat", response_model=ChatResponse)
+async def chat(
+    request: ChatRequest,
+    current_user: dict = Depends(get_current_user)
+):
+    """
+    AI Chat endpoint - Natural language analytics queries
+
+    Examples:
+    - "Как дела у Асадбека на этой неделе?"
+    - "What is progress of Zebo for this week in Product name?"
+    - "Кто лучший оператор за месяц?"
+    """
+    user_id = current_user['id']
+    user_message = request.message
+
+    try:
+        # STEP 1: Extract URL filters (for "View in Dashboard" button)
+        print(f"💬 User question: {user_message}")
+        filters = await extract_filters_for_url(user_message, user_id)
+
+        # STEP 2: Generate and execute dynamic code
+        code_decision = await generate_fully_dynamic_code(
+            question=user_message,
+            user_id=user_id
+        )
+
+        # Execute based on AI's decision
+        if code_decision["approach"] == "dynamic_code" and code_decision["code"]:
+            # DYNAMIC CODE EXECUTION PATH
+            try:
+                print(f"🔥 Using fully dynamic code execution")
+                print(f"📋 SQL queries: {len(code_decision.get('sql_queries', []))}")
+
+                # Execute AI-generated SQL queries to fetch DataFrames
+                sql_queries = code_decision.get("sql_queries", [])
+                dataframes = execute_dynamic_sql_queries(sql_queries, user_id)
+
+                # Compile AI-generated Python code
+                function_obj = compile_dynamic_function(code_decision["code"])
+
+                # Execute with timeout
+                result = execute_dynamic_function(function_obj, dataframes, timeout_seconds=15)
+                print(f"✅ Dynamic code result: {result}")
+
+                # Generate human-readable response from result
+                ai_response = await generate_ai_response(
+                    question=user_message,
+                    filters=None,
+                    data=result
+                )
+
+                return ChatResponse(
+                    response=ai_response,
+                    filters=filters,  # ✅ NOW RETURNS FILTERS
+                    data=result
+                )
+
+            except Exception as e:
+                print(f"❌ Dynamic code execution failed: {e}")
+                import traceback
+                traceback.print_exc()
+
+                # Return error to user
+                return ChatResponse(
+                    response=f"Извините, произошла ошибка при анализе данных. Попробуйте переформулировать вопрос. ⚠️",
+                    filters=None,
+                    data={"error": str(e)}
+                )
+
+        # If AI decides question is too unclear
+        else:
+            return ChatResponse(
+                response="Извините, я не совсем понял ваш вопрос. 🤔\n\nПопробуйте спросить, например:\n• Сколько операторов в системе?\n• Средний балл за последнюю неделю?\n• Какие продукты мы продаем?",
+                filters=None,
+                data=None
+            )
+
+    except Exception as e:
+        print(f"❌ Chat error: {e}")
+        import traceback
+        traceback.print_exc()
+
+        return ChatResponse(
+            response=f"Ошибка при обработке вопроса: {str(e)}",
+            filters=None,
+            data=None
+        )
 
 
 # ============================================================================

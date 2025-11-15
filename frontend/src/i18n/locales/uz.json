@@ -308,12 +308,9 @@
     "allOperators": "Barcha operatorlar"
   },
   "timeFilters": {
-    "today": "Bugun",
-    "yesterday": "Kecha",
-    "thisWeek": "Bu hafta",
-    "lastWeek": "O'tgan hafta",
-    "thisMonth": "Bu oy",
-    "lastMonth": "O'tgan oy",
+    "today": "Oxirgi 24 soat",
+    "thisWeek": "Oxirgi 7 kun",
+    "thisMonth": "Oxirgi 30 kun",
     "thisYear": "Bu yil",
     "allTime": "Barcha vaqt",
     "custom": "Maxsus"
@@ -392,5 +389,16 @@
         "description": "Aloqa kanali turi"
       }
     }
+  },
+  "chat": {
+    "title": "AI Tahlilchi",
+    "howCanIHelp": "Sizga qanday yordam bera olaman?",
+    "user": "Siz",
+    "assistant": "AI Yordamchi",
+    "welcome": "Salom! Men AI tahlil yordamchisiman.\n\nYordam bera olaman:\n• Operatorlar statistikasi\n• Qo'ng'iroqlarni tahlil qilish\n• Ko'rsatkichlarni solishtirish\n\nSavol bering:",
+    "viewInDashboard": "Dashboardda ko'rish",
+    "placeholder": "Savolingizni kiriting...",
+    "send": "Yuborish",
+    "typing": "Yozmoqda..."
   }
 }
