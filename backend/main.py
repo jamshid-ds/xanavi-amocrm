@@ -3694,296 +3694,70 @@ async def generate_fully_dynamic_code(
     print("🔍 Discovering database schema...")
     schema = get_database_schema(user_id)
 
-    # Format schema for AI with rich context
-    schema_description = """DATABASE STRUCTURE & RELATIONSHIPS:
-
-=== OVERVIEW ===
-This is a call analytics system that tracks:
-- Call records (who made calls, when, to whom)
-- Call quality scores (quality ratings for calls)
-- Operator performance (who handles calls)
-- Custom analytics columns (products, categories, etc.)
-
-=== TABLE RELATIONSHIPS ===
-1. calls -> call_quality: call_id (one-to-one) - each call MAY have quality scores
-2. calls -> dynamic_column_values: call_id (one-to-many) - each call can have multiple custom data points
-3. dynamic_column_values -> dynamic_columns: column_id - defines what type of data it is
+    # Fully dynamic schema description
+    schema_description = f"""DATABASE SCHEMA (USER_ID: {user_id}):
 
 """
 
-    # Add detailed table descriptions
+    # Dynamically build schema for all tables
     for table_name, table_info in schema.items():
-        schema_description += f"\n{'='*60}\n"
-        schema_description += f"TABLE: {table_name}\n"
-        schema_description += f"{'='*60}\n"
+        schema_description += f"TABLE: {table_name} ({table_info['row_count']} rows)\n"
 
-        # Add business context
-        table_context = {
-            "calls": """PURPOSE: Stores all call records
-- responsible_user_id: AmoCRM user ID of the operator who handled the call
-- operator_name: Full name of the operator (use for matching: 'Асадбек', 'Zahro', etc.)
-- call_created_at: Unix timestamp when call was made
-- duration: Call duration in seconds
-- contact_name: Customer's name
-- To filter by operator: WHERE operator_name LIKE '%asadbek%' (case-insensitive)
-- To filter by time: WHERE call_created_at >= timestamp""",
+        # Add relationship hints
+        if table_name == 'call_quality':
+            schema_description += "NOTE: Not all calls have quality data. Use LEFT JOIN.\n"
+        elif table_name == 'dynamic_column_values':
+            schema_description += "NOTE: Custom data - join with dynamic_columns to get column names.\n"
 
-            "call_quality": """PURPOSE: Quality scores/ratings for calls
-- call_id: Foreign key to calls table (JOIN with calls)
-- call_quality: Overall quality score (0-100 scale)
-- answer_speed: How fast call was answered
-- relevance: How relevant the call was
-- NOTE: Not all calls have quality scores! Check if call_quality.id IS NOT NULL""",
+        schema_description += "Columns:\n"
 
-            "dynamic_columns": """PURPOSE: Defines custom analytics columns (Product, Category, etc.)
-- column_name: Internal identifier (e.g., 'product_name', 'category')
-- column_title: Display name (e.g., 'Product name', 'Категория')
-- data_type: 'text', 'number', 'boolean', 'date'
-- active: Whether column is currently used""",
-
-            "dynamic_column_values": """PURPOSE: Actual values for custom columns
-- call_id: Which call this value belongs to
-- column_id: Which custom column (JOIN with dynamic_columns)
-- value: The actual value (text/number stored as TEXT)
-- To get product names: JOIN with dynamic_columns WHERE column_name = 'product_name'""",
-
-            "users": """PURPOSE: System users/operators
-- username: Login name
-- email: Contact email
-- created_at: When user was created"""
-        }
-
-        if table_name in table_context:
-            schema_description += f"\n{table_context[table_name]}\n"
-
-        schema_description += f"\nDATA STATS:\n"
-        schema_description += f"  Total rows: {table_info['row_count']}\n"
-        schema_description += f"  Has user_id filter: {table_info['has_user_filter']}\n"
-
-        schema_description += f"\nCOLUMNS:\n"
         for col in table_info['columns']:
-            schema_description += f"  • {col['name']} ({col['type']})"
+            col_desc = f"  - {col['name']} ({col['type']})"
             if col['primary_key']:
-                schema_description += " [PRIMARY KEY]"
-            if not col['nullable']:
-                schema_description += " [REQUIRED]"
-            schema_description += "\n"
+                col_desc += " [PK]"
+            if col['name'] == 'user_id':
+                col_desc += f" [FILTER: = {user_id}]"
+            if col['name'] == 'call_created_at':
+                col_desc += " [Unix timestamp]"
+            if col['name'] == 'operator_name':
+                col_desc += " [Use LIKE for fuzzy match]"
+            if '_id' in col['name'] and not col['primary_key']:
+                col_desc += " [Foreign key]"
+            schema_description += col_desc + "\n"
 
-        if table_info['sample_data']:
-            schema_description += f"\nSAMPLE DATA (showing actual records):\n"
-            for i, row in enumerate(table_info['sample_data'][:3], 1):
-                schema_description += f"  Example {i}: {json.dumps(row, ensure_ascii=False, default=str)}\n"
+        # Add sample data if available
+        if table_info['sample_data'] and len(table_info['sample_data']) > 0:
+            schema_description += f"Sample: {json.dumps(table_info['sample_data'][0], ensure_ascii=False, default=str)}\n"
 
-    schema_description += f"\n\n{'='*60}\n"
-    schema_description += "SQL QUERY PATTERNS:\n"
-    schema_description += f"{'='*60}\n"
-    schema_description += """
-1. Get operator's calls with quality:
-   SELECT c.*, cq.call_quality
-   FROM calls c
-   LEFT JOIN call_quality cq ON c.id = cq.call_id
-   WHERE c.user_id = {user_id} AND c.operator_name LIKE '%name%'
+        schema_description += "\n"
 
-2. Get calls with product data:
-   SELECT c.*, dcv.value as product_name
-   FROM calls c
-   JOIN dynamic_column_values dcv ON c.id = dcv.call_id
-   JOIN dynamic_columns dc ON dcv.column_id = dc.id
-   WHERE c.user_id = {user_id} AND dc.column_name = 'product_name'
-
-3. Get operator performance summary:
-   SELECT c.operator_name, COUNT(*) as calls, AVG(cq.call_quality) as avg_quality
-   FROM calls c
-   LEFT JOIN call_quality cq ON c.id = cq.call_id
-   WHERE c.user_id = {user_id}
-   GROUP BY c.operator_name
-
-"""
-
-    # Step 2: AI generates SQL + Python code - ZERO EXAMPLES, PURE DYNAMIC
+    # Simple prompt
     prompt = f"""{schema_description}
-
-USER ID: {user_id}
 
 QUESTION: "{question}"
 
-TASK: Generate SQL queries and Python analysis code to answer this question.
+Generate SQL + Python code to answer.
 
-=== STEP-BY-STEP APPROACH ===
+RULES:
+1. SQL: Fetch ALL needed data with WHERE user_id = {user_id}
+2. Python: Filter/analyze using pandas
+3. Return valid JSON ONLY (no markdown, no explanations)
 
-1. UNDERSTAND THE QUESTION
-   - What is being asked? (operator performance, top product, comparison, etc.)
-   - What time period? (this week, last month, all time)
-   - What entity? (specific operator name, all operators, specific product)
+SQL QUERY NAME MUST MATCH PYTHON FUNCTION PARAMETER NAME EXACTLY!
+Example: SQL query "name": "calls_data" → Python function "def analyze(calls_data):"
 
-2. PLAN YOUR SQL QUERIES
-   - Which tables do you need? (calls, call_quality, dynamic_columns, dynamic_column_values)
-   - What joins are needed? (LEFT JOIN for optional data, INNER JOIN for required)
-   - What filters? (user_id, time range, operator name)
-   - IMPORTANT: Fetch ALL data in SQL, do filtering/matching in Python
-
-3. WRITE PYTHON ANALYSIS CODE
-   - Parse timestamps: pd.to_datetime(df['call_created_at'], unit='s')
-   - Fuzzy name matching: df[df['operator_name'].str.contains('asad|асад', case=False, na=False)]
-   - Time filtering: now - timedelta(days=7)
-   - Aggregations: groupby, count, mean, sum
-   - Handle missing data gracefully
-
-=== OPERATOR PERFORMANCE QUESTIONS ===
-
-Question type: "Как дела у Асадбека на этой неделе?" / "How is Zahro doing this week?"
-
-SQL QUERIES NEEDED:
-```
-# Query 1: Get calls with quality scores
-SELECT
-    c.id,
-    c.operator_name,
-    c.call_created_at,
-    c.duration,
-    c.contact_name,
-    cq.call_quality,
-    cq.answer_speed,
-    cq.relevance
-FROM calls c
-LEFT JOIN call_quality cq ON c.id = cq.call_id
-WHERE c.user_id = {user_id}
-
-# Query 2: Get product/category data
-SELECT
-    c.id as call_id,
-    dc.column_name,
-    dc.column_title,
-    dcv.value
-FROM calls c
-JOIN dynamic_column_values dcv ON c.id = dcv.call_id
-JOIN dynamic_columns dc ON dcv.column_id = dc.id
-WHERE c.user_id = {user_id}
-```
-
-PYTHON ANALYSIS:
-```python
-def analyze(calls_data, products_data):
-    import pandas as pd
-    from datetime import datetime, timedelta
-
-    # Convert to DataFrames
-    calls_df = pd.DataFrame(calls_data)
-    products_df = pd.DataFrame(products_data)
-
-    # Check if any data exists
-    if calls_df.empty:
-        return {{"result": "Данных не найдено", "details": {{"calls": 0}}}}
-
-    # Parse timestamps
-    calls_df["call_created_at"] = pd.to_datetime(calls_df["call_created_at"], unit="s")
-
-    # Fuzzy name matching (transliteration-aware)
-    operator_pattern = "asad|асад|zahro|захро"  # adjust based on question
-    operator_calls = calls_df[calls_df["operator_name"].str.contains(operator_pattern, case=False, na=False)]
-
-    if operator_calls.empty:
-        return {{"result": "Оператор не найден", "details": {{"calls": 0}}}}
-
-    # Time filtering
-    now = datetime.now()
-    week_ago = now - timedelta(days=7)
-    week_calls = operator_calls[operator_calls["call_created_at"] >= week_ago]
-
-    if week_calls.empty:
-        return {{
-            "result": "За эту неделю звонков нет",
-            "details": {{"calls": 0, "total_calls": len(operator_calls)}}
-        }}
-
-    # Calculate metrics
-    total_calls = len(week_calls)
-    has_quality = week_calls["call_quality"].notna().any()
-
-    result = {{
-        "calls": total_calls,
-        "has_quality": has_quality
-    }}
-
-    if has_quality:
-        result["avg_quality"] = week_calls["call_quality"].mean()
-        result["min_quality"] = week_calls["call_quality"].min()
-        result["max_quality"] = week_calls["call_quality"].max()
-
-    # Get top products if available
-    if not products_df.empty:
-        week_call_ids = week_calls["id"].tolist()
-        week_products = products_df[products_df["call_id"].isin(week_call_ids)]
-        if not week_products.empty:
-            top_product = week_products["value"].value_counts().head(1)
-            if len(top_product) > 0:
-                result["top_product"] = top_product.index[0]
-                result["top_product_count"] = int(top_product.values[0])
-
-    return {{
-        "result": "Анализ выполнен",
-        "details": result
-    }}
-```
-
-CRITICAL RULES:
-- Use LEFT JOIN for call_quality (not all calls have quality)
-- Filter operator names with transliteration: 'asad|асад', 'zahro|захро|zaharo'
-- Always show call count even if no quality scores
-- Return structured details dict with all metrics
-
-TRANSLITERATION (CRITICAL):
-- Latin "Zebo" = Cyrillic "Зебо" = Similar "Zahro"
-- Use: df[df['col'].str.contains('zeb|зеб|zah|зах', case=False, na=False, regex=True)]
-- Common: z/з, e/е, b/б, o/о, a/а, h/х, r/р, i/и, u/у
-
-DATE HANDLING:
-- Timestamps: pd.to_datetime(df['created_at'], unit='s')
-- Extract parts: df['date'].dt.date, df['date'].dt.week, df['date'].dt.month
-- Time ranges: timedelta(days=7), timedelta(weeks=4)
-- Last month: (now.replace(day=1) - timedelta(days=1)).replace(day=1)
-
-GROUPING/AGGREGATION:
-- Count: df.groupby('col').size()
-- Sum/Mean: df.groupby('col')['value'].sum() / .mean()
-- Multiple: df.groupby(['col1', 'col2']).agg({{'val': 'sum', 'other': 'mean'}})
-- Week numbers: df['date'].dt.isocalendar().week
-
-CRITICAL - STRING QUOTING IN PYTHON CODE:
-- ALL strings MUST use DOUBLE QUOTES: "text" NOT 'text'
-- NEVER use single quotes for strings
-- Correct: return {{"result": "No data found", "details": {{}}}}
-- WRONG: return {{'result': 'No data', 'details': {{}}}}
-- Reason: Single quotes with apostrophes break: 'month's' → error
-- Always: "last month's calls" NOT 'last month\'s calls'
-
-STRING FORMATTING:
-- Use .format() or % formatting, NOT f-strings
-- Example: "Result: %d items" % count
-- Example: "Score: {{}}".format(score)
-
-CRITICAL - PARAMETER NAME MATCHING:
-- SQL query "name" MUST EXACTLY match Python function parameter name
-- Example: If SQL query name is "calls", function parameter must be "calls"
-- Example: If SQL query name is "calls_data", function parameter must be "calls_data"
-- DO NOT mismatch: SQL "calls" with function parameter "calls_data"
-
-RETURN JSON:
+RETURN THIS JSON FORMAT:
 {{
   "approach": "dynamic_code",
   "sql_queries": [
     {{
       "name": "calls_data",
-      "sql": "SELECT ... FROM calls WHERE user_id = {user_id}",
-      "description": "Brief description"
+      "sql": "SELECT id, operator_name, call_created_at FROM calls WHERE user_id = {user_id}",
+      "description": "Fetch calls"
     }}
   ],
-  "code": "def analyze(calls_data):\\n    import pandas as pd\\n    from datetime import datetime, timedelta\\n    df = pd.DataFrame(calls_data)\\n    if df.empty: return {{\"result\": \"No data\", \"details\": {{}}}}\\n    # Your code here\\n    return {{\"result\": answer, \"details\": {{}}}}"
+  "code": "def analyze(calls_data):\\n    import pandas as pd\\n    from datetime import datetime, timedelta\\n    df = pd.DataFrame(calls_data)\\n    if df.empty: return {{\"\"result\"\": \"\"No data\"\", \"\"details\"\": {{}}}}\\n    # analysis here\\n    return {{\"\"result\"\": \"\"answer\"\", \"\"details\"\": {{}}}}"
 }}
-
-IMPORTANT: Use DOUBLE QUOTES for all strings in Python code!
-
-NO MARKDOWN. NO EXPLANATION. ONLY JSON.
 """
 
     try:
@@ -3993,11 +3767,21 @@ NO MARKDOWN. NO EXPLANATION. ONLY JSON.
             contents=prompt,
             config=genai_types.GenerateContentConfig(
                 temperature=0.1,
-                max_output_tokens=3000
+                max_output_tokens=8000,  # Increased to handle complex questions
+                thinking_config={"thinking_budget": 2048}  # Limit thinking tokens to save more for output
             )
         )
 
-        response_text = response.text.strip()
+        # Handle case when Gemini returns None
+        response_text = response.text if response.text else ""
+        if not response_text:
+            print("❌ Gemini returned empty response")
+            print(f"Response object: {response}")
+            print(f"Candidates: {getattr(response, 'candidates', 'N/A')}")
+            print(f"Prompt feedback: {getattr(response, 'prompt_feedback', 'N/A')}")
+            raise ValueError("Gemini API returned empty response. This may be due to: API rate limits, prompt being too long/complex, content safety filters, or model availability issues.")
+
+        response_text = response_text.strip()
         if response_text.startswith("```"):
             response_text = response_text.split("```")[1]
             if response_text.startswith("json"):
@@ -4038,11 +3822,19 @@ Generate again:
                 contents=retry_prompt,
                 config=genai_types.GenerateContentConfig(
                     temperature=0.0,  # More deterministic
-                    max_output_tokens=3000
+                    max_output_tokens=8000,  # Increased to handle complex questions
+                    thinking_config={"thinking_budget": 2048}  # Limit thinking tokens
                 )
             )
 
-            retry_text = retry_response.text.strip()
+            retry_text = retry_response.text if retry_response.text else ""
+            if not retry_text:
+                print("❌ Gemini retry also returned empty response")
+                print(f"Retry Response: {retry_response}")
+                print(f"Retry Candidates: {getattr(retry_response, 'candidates', 'N/A')}")
+                raise ValueError("Gemini retry failed - empty response. API may be rate limited or unavailable.")
+
+            retry_text = retry_text.strip()
             if retry_text.startswith("```"):
                 retry_text = retry_text.split("```")[1]
                 if retry_text.startswith("json"):
@@ -4197,11 +3989,17 @@ RETURN ONLY JSON.
             contents=prompt,
             config=genai_types.GenerateContentConfig(
                 temperature=0.0,
-                max_output_tokens=300
+                max_output_tokens=500,  # Increased for complex filter questions
+                thinking_config={"thinking_budget": 256}  # Limit thinking for fast filter extraction
             )
         )
 
-        response_text = response.text.strip()
+        response_text = response.text if response.text else ""
+        if not response_text:
+            print("⚠️ Filter extraction returned empty, using defaults")
+            return ChatFilters(is_filterable=False)
+
+        response_text = response_text.strip()
         if response_text.startswith("```"):
             response_text = response_text.split("```")[1]
             if response_text.startswith("json"):
@@ -4458,11 +4256,17 @@ RETURN ONLY THE RESPONSE TEXT (no JSON, no extra formatting).
             contents=prompt,
             config=genai_types.GenerateContentConfig(
                 temperature=0.7,  # More creative for responses
-                max_output_tokens=500
+                max_output_tokens=1000,  # Increased for better responses
+                thinking_config={"thinking_budget": 512}  # Limit thinking
             )
         )
 
-        return response.text.strip()
+        response_text = response.text if response.text else ""
+        if not response_text:
+            print("❌ Gemini response formatting returned empty")
+            return "Извините, произошла ошибка при форматировании ответа."
+
+        return response_text.strip()
 
     except Exception as e:
         print(f"❌ AI generation error: {e}")
