@@ -2509,7 +2509,8 @@ UZ: Qoniqish darajasi"""
                         config=genai_types.GenerateContentConfig(temperature=0)
                     )
                 )
-                return response.text.strip()[:100]
+                text = response.text if response.text else ""
+                return text.strip()[:100] if text else column.title[:50]
             except Exception as e:
                 print(f"⚠️  Failed to generate summary: {e}")
                 return column.title[:50]
@@ -2525,7 +2526,8 @@ UZ: Qoniqish darajasi"""
                         config=genai_types.GenerateContentConfig(temperature=0)
                     )
                 )
-                return response.text.strip()
+                text = response.text if response.text else ""
+                return text.strip() if text else None
             except Exception as e:
                 print(f"⚠️  Failed to generate multilingual summaries: {e}")
                 return None
@@ -3590,7 +3592,12 @@ def analyze_data(calls, column_values):
             )
         )
 
-        response_text = response.text.strip()
+        response_text = response.text if response.text else ""
+        if not response_text:
+            print("❌ Gemini extract operator returned empty")
+            return None
+
+        response_text = response_text.strip()
 
         # Remove markdown if present
         if response_text.startswith("```"):
@@ -4142,7 +4149,12 @@ IMPORTANT:
         )
 
         # Parse JSON response
-        response_text = response.text.strip()
+        response_text = response.text if response.text else ""
+        if not response_text:
+            print("❌ Gemini parse time filter returned empty")
+            return None
+
+        response_text = response_text.strip()
 
         # Remove markdown code blocks if present
         if response_text.startswith("```"):
