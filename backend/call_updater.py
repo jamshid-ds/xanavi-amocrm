@@ -703,7 +703,7 @@ JSON format:
             - quality_assessment: Dict with quality scores
         """
         # NEW 2-STEP PROCESS: Pro for audio, Flash for extraction
-        print("  🎯 Using optimized 2-step process: Pro (transcription) + Flash (extraction)")
+        # (Log removed to reduce spam - process is always 2-step optimized)
 
         # STEP 1: Transcribe with Pro
         transcription, trans_token_count = await self.transcribe_audio_only(audio_path, audio_url)
@@ -852,13 +852,18 @@ JSON format:
         except:
             return 0
 
-    async def process_new_call(self, call_data: Dict) -> bool:
+    async def process_new_call(self, call_data: Dict, call_num: int = 0, total_calls: int = 0) -> bool:
         """
         Process single new call:
         1. Download audio
         2. Transcribe + Extract columns + Quality assessment in ONE request (OPTIMIZED!)
         3. Save to database (transcription + column values + quality + token_count)
         4. Sync to AmoCRM
+
+        Args:
+            call_data: Call data from AmoCRM
+            call_num: Current call number (for logging)
+            total_calls: Total calls to process (for progress)
 
         Returns:
             True if successful
@@ -870,13 +875,20 @@ JSON format:
         from datetime import datetime
         created_at_str = datetime.fromtimestamp(created_at_timestamp).strftime('%Y-%m-%d %H:%M:%S') if created_at_timestamp else 'unknown'
 
-        print(f"\n📞 [{call_id}] Processing call: phone={call_data['phone']}, created={created_at_str}")
+        # Log progress every 20 calls or first call
+        if call_num > 0 and total_calls > 0:
+            if call_num == 1 or call_num % 20 == 0:
+                print(f"\n📊 Progress: {call_num}/{total_calls} calls processed...")
+
+        # Detailed log only occasionally to reduce spam
+        if call_num == 0 or call_num % 50 == 0:
+            print(f"📞 [{call_id}] Processing call: phone={call_data['phone']}, created={created_at_str}")
 
         # 1. Download audio (ASYNC for parallel processing!)
-        print(f"  📥 Downloading audio...")
         audio_path = await self.amocrm.download_audio(call_data['audio_url'])
         if not audio_path:
-            print(f"  ❌ Failed to download audio")
+            if call_num % 20 == 0:  # Log errors occasionally
+                print(f"  ❌ Failed to download audio for call {call_num}")
             return False
 
         try:
@@ -889,7 +901,10 @@ JSON format:
                 """, (self.user_id,))
                 column_count = cursor.fetchone()[0]
 
-            print(f"  🎤 Transcribing + extracting {column_count} columns + quality in ONE AI request (BATCH MODE)...")
+            # Log only first call or every 50th call
+            if call_num == 1 or call_num % 50 == 0:
+                print(f"  🎤 Processing call {call_num}: Transcribe + extract {column_count} columns + quality...")
+
             transcription, column_values, token_count, quality_assessment = await self.transcribe_and_extract_audio(
                 audio_path,
                 call_data['audio_url']
@@ -1430,9 +1445,9 @@ JSON format:
         processed = 0
 
         # TRUE PARALLEL PROCESSING with concurrency limit
-        # OPTIMIZED: Gemini API limit is 1000 req/min = ~16 req/sec
-        # 300 concurrent = safe for API (allows bursts without hitting rate limit)
-        MAX_CONCURRENT = 300  # Process 300 calls at the same time
+        # TEST MODE: Reduced for testing and better logging visibility
+        # Production: 300 concurrent (Gemini API: 1000 req/min)
+        MAX_CONCURRENT = 10  # Process 10 calls at the same time (TEST MODE)
 
         if len(new_calls) > 0:
             print(f"⚡ Processing {len(new_calls)} calls with {MAX_CONCURRENT} concurrent limit...")
@@ -1444,9 +1459,7 @@ JSON format:
             """Process single call with semaphore"""
             async with semaphore:
                 try:
-                    result = await self.process_new_call(call_data)
-                    if call_num % 10 == 0:  # Log every 10th call
-                        print(f"  ✅ Processed {call_num}/{len(new_calls)} calls")
+                    result = await self.process_new_call(call_data, call_num, len(new_calls))
                     return result
                 except Exception as e:
                     print(f"  ⚠️  Call {call_num} error: {e}")
@@ -1522,9 +1535,9 @@ JSON format:
             calls_to_process = new_calls
 
             # TRUE PARALLEL with concurrency limit
-            # OPTIMIZED: Gemini API limit is 1000 req/min = ~16 req/sec
-            # 300 concurrent = safe for API (allows bursts without hitting rate limit)
-            MAX_CONCURRENT = 300  # Process 300 calls at the same time
+            # TEST MODE: Reduced for testing and better logging visibility
+            # Production: 300 concurrent (Gemini API: 1000 req/min)
+            MAX_CONCURRENT = 10  # Process 10 calls at the same time (TEST MODE)
 
             # Get column count for display
             with get_db() as conn:
@@ -1534,14 +1547,21 @@ JSON format:
                 """, (self.user_id,))
                 column_count = cursor.fetchone()[0]
 
+            # TEST MODE: Limit initial sync to 20 calls for faster registration
+            # Production: Remove this limit or increase to 100-200
+            TEST_LIMIT = 20
+            if len(calls_to_process) > TEST_LIMIT:
+                print(f"\n⚠️  TEST MODE: Limiting initial sync to {TEST_LIMIT} calls (total: {len(calls_to_process)})")
+                calls_to_process = calls_to_process[:TEST_LIMIT]
+
             print(f"\n{'='*70}")
-            print(f"📊 INITIAL WEEK PROCESSING - TRUE PARALLEL MODE")
+            print(f"📊 INITIAL WEEK PROCESSING - TEST MODE")
             print(f"{'='*70}")
-            print(f"Total calls to process: {len(calls_to_process)}")
+            print(f"Calls to process: {len(calls_to_process)} (TEST LIMIT)")
             print(f"Active dynamic columns: {column_count}")
             print(f"Max concurrent: {MAX_CONCURRENT} calls at once")
             print(f"AI optimization: 1 request per call (transcription + {column_count} columns + quality)")
-            print(f"Estimated time: ~{len(calls_to_process)//MAX_CONCURRENT} minutes")
+            print(f"Estimated time: ~{len(calls_to_process)//MAX_CONCURRENT + 1} minutes")
             print(f"{'='*70}\n")
 
             # Create semaphore
@@ -1552,9 +1572,7 @@ JSON format:
                 """Process single call with semaphore"""
                 async with semaphore:
                     try:
-                        result = await self.process_new_call(call_data)
-                        if call_num % 10 == 0:
-                            print(f"  ✅ Processed {call_num}/{len(calls_to_process)} calls")
+                        result = await self.process_new_call(call_data, call_num, len(calls_to_process))
                         return result
                     except Exception as e:
                         print(f"  ⚠️  Call {call_num} error: {e}")
