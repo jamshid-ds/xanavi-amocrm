@@ -1425,9 +1425,9 @@ JSON format:
         #     print(f"✅ Retried and fixed {retried} calls with missing transcriptions")
 
         # 2. Fetch notes (with pagination for high-volume accounts)
-        # OPTIMIZED: 10 pages × 250 = 2,500 notes in ~12 min (fits within 15 min interval)
+        # Increased to 30 pages to ensure all recent calls are captured
         print("📡 Fetching notes from AmoCRM...")
-        notes = self.amocrm.fetch_call_notes(limit=250, max_pages=10)  # Fetch up to 2,500 notes
+        notes = self.amocrm.fetch_call_notes(limit=250, max_pages=30)  # Fetch up to 7,500 notes (stops early if no more)
         print(f"✅ Fetched {len(notes)} total notes from AmoCRM")
 
         # 3. Filter new calls (1 day back for 15-min updates - unique check prevents duplicates)
@@ -1514,7 +1514,7 @@ JSON format:
         try:
             # Fetch more calls for initial sync (last week) with pagination
             print("📡 Fetching notes from AmoCRM (may take a moment for large accounts)...")
-            notes = self.amocrm.fetch_call_notes(limit=250, max_pages=10)
+            notes = self.amocrm.fetch_call_notes(limit=250, max_pages=100)  # 100 pages = 25,000 notes max (fetches all until empty)
             print(f"✅ Fetched {len(notes)} total notes from AmoCRM")
 
             # Filter new calls from last week (7 days back!)
@@ -1532,9 +1532,8 @@ JSON format:
             calls_to_process = new_calls
 
             # TRUE PARALLEL with concurrency limit
-            # MINIMAL TEST MODE: For testing output visibility
-            # Production: 50-100 concurrent
-            MAX_CONCURRENT = 2  # Process 2 calls at the same time (MINIMAL TEST)
+            # Production: 50 concurrent for optimal performance
+            MAX_CONCURRENT = 50  # Process 50 calls at the same time
 
             # Get column count for display
             with get_db() as conn:
@@ -1544,17 +1543,10 @@ JSON format:
                 """, (self.user_id,))
                 column_count = cursor.fetchone()[0]
 
-            # MINIMAL TEST MODE: Only 5 calls for quick testing
-            # Production: 100-200 calls
-            TEST_LIMIT = 5
-            if len(calls_to_process) > TEST_LIMIT:
-                print(f"\n⚠️  TEST MODE: Limiting initial sync to {TEST_LIMIT} calls (total: {len(calls_to_process)})")
-                calls_to_process = calls_to_process[:TEST_LIMIT]
-
             print(f"\n{'='*70}")
-            print(f"📊 INITIAL WEEK PROCESSING - TEST MODE")
+            print(f"📊 INITIAL WEEK PROCESSING - PRODUCTION MODE")
             print(f"{'='*70}")
-            print(f"Calls to process: {len(calls_to_process)} (TEST LIMIT)")
+            print(f"Calls to process: {len(calls_to_process)}")
             print(f"Active dynamic columns: {column_count}")
             print(f"Max concurrent: {MAX_CONCURRENT} calls at once")
             print(f"AI optimization: 1 request per call (transcription + {column_count} columns + quality)")
