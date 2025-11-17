@@ -558,7 +558,7 @@ class InstagramSyncService:
 
         if not user_columns_data:
             print("  ℹ️  No user columns to extract")
-            return None
+            return None, {}
 
         # Build field list with STRICT format instructions per data type (ONLY user columns)
         field_list = []
@@ -1018,9 +1018,8 @@ class InstagramSyncService:
 
             print(f"\n🚀 Processing {len(chats_to_sync)} chats in PARALLEL (max 50 concurrent)...")
 
-            # MINIMAL TEST MODE: For testing output visibility
             # Production: 50 concurrent
-            MAX_CONCURRENT_CHATS = 2
+            MAX_CONCURRENT_CHATS = 50
             semaphore = asyncio.Semaphore(MAX_CONCURRENT_CHATS)
 
             async def process_with_semaphore(chat):
@@ -1119,9 +1118,8 @@ class InstagramSyncService:
         print(f"🚀 Processing {len(chats_to_process)} chats in PARALLEL (max 50 concurrent)...")
         print(f"{'='*80}\n")
 
-        # MINIMAL TEST MODE: For testing output visibility
         # Production: 50 concurrent
-        MAX_CONCURRENT_CHATS = 2
+        MAX_CONCURRENT_CHATS = 50
         semaphore = asyncio.Semaphore(MAX_CONCURRENT_CHATS)
 
         async def process_with_semaphore(chat):
