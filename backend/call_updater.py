@@ -509,6 +509,8 @@ IMPORTANT:
             # Get active columns
             with get_db() as conn:
                 cursor = conn.cursor()
+
+                # Get ALL active columns (for parsing later)
                 cursor.execute("""
                     SELECT column_name, description, data_type, list_options, summary_en
                     FROM dynamic_columns
@@ -516,9 +518,17 @@ IMPORTANT:
                 """, (self.user_id,))
                 columns_data = cursor.fetchall()
 
-            # Build field list
+                # Get ONLY user columns for TASK 1 extraction (exclude system columns)
+                cursor.execute("""
+                    SELECT column_name, description, data_type, list_options, summary_en
+                    FROM dynamic_columns
+                    WHERE is_active = 1 AND is_system = 0 AND user_id = ?
+                """, (self.user_id,))
+                user_columns_data = cursor.fetchall()
+
+            # Build field list for TASK 1 (ONLY user columns - optimization!)
             field_list = []
-            for row in columns_data:
+            for row in user_columns_data:
                 col_name, description, data_type, list_options, summary_en = row
 
                 field_desc = summary_en if summary_en else description[:50]
@@ -535,11 +545,11 @@ IMPORTANT:
                 field_list.append(f"{col_name}: {field_desc}{format_hint}")
 
             # SIMPLIFIED QUALITY PROMPT (English, concise, scores only)
-            prompt = f"""Analyze this sales call transcription and complete 2 tasks:
-
-TRANSCRIPTION:
-{transcription}
-
+            # OPTIMIZATION: TASK 1 only includes user columns (not system quality columns)
+            # This reduces token usage and AI confusion
+            task_1_section = ""
+            if field_list:
+                task_1_section = f"""
 TASK 1 - Extract field values:
 {chr(10).join([f"{i+1}. {f}" for i, f in enumerate(field_list)])}
 
@@ -547,8 +557,14 @@ Rules:
 - If info not found, use "-"
 - Follow format instructions strictly
 - For boolean: ONLY "Да" or "Нет"
+"""
 
-TASK 2 - Quality scoring (100 points total):
+            prompt = f"""Analyze this sales call transcription and complete {"2 tasks" if field_list else "quality scoring"}:
+
+TRANSCRIPTION:
+{transcription}
+{task_1_section}
+{"TASK 2 - " if field_list else ""}Quality scoring (100 points total):
 Score these 5 blocks based on the conversation:
 
 1. OPENING (10 pts): Greeting+name (3), permission check (3), tone (2), context (2)
@@ -561,7 +577,7 @@ Return ONLY scores (0-10, 0-25, 0-30, 0-20, 0-15), NO explanations.
 
 JSON format:
 {{
-  {','.join([f'"{row[0]}": "value"' for row in columns_data])},
+  {','.join([f'"{row[0]}": "value"' for row in user_columns_data]) + ',' if user_columns_data else ''}
   "opening_score": 0-10,
   "discovery_score": 0-25,
   "presentation_score": 0-30,
@@ -1397,8 +1413,9 @@ JSON format:
         #     print(f"✅ Retried and fixed {retried} calls with missing transcriptions")
 
         # 2. Fetch notes (with pagination for high-volume accounts)
+        # OPTIMIZED: 10 pages × 250 = 2,500 notes in ~12 min (fits within 15 min interval)
         print("📡 Fetching notes from AmoCRM...")
-        notes = self.amocrm.fetch_call_notes(limit=250, max_pages=15)  # Fetch up to 3,750 notes - respecting rate limit
+        notes = self.amocrm.fetch_call_notes(limit=250, max_pages=10)  # Fetch up to 2,500 notes
         print(f"✅ Fetched {len(notes)} total notes from AmoCRM")
 
         # 3. Filter new calls (1 day back for 15-min updates - unique check prevents duplicates)
@@ -1413,7 +1430,9 @@ JSON format:
         processed = 0
 
         # TRUE PARALLEL PROCESSING with concurrency limit
-        MAX_CONCURRENT = 200  # Process 200 calls at the same time
+        # OPTIMIZED: Gemini API limit is 1000 req/min = ~16 req/sec
+        # 300 concurrent = safe for API (allows bursts without hitting rate limit)
+        MAX_CONCURRENT = 300  # Process 300 calls at the same time
 
         if len(new_calls) > 0:
             print(f"⚡ Processing {len(new_calls)} calls with {MAX_CONCURRENT} concurrent limit...")
@@ -1463,7 +1482,7 @@ JSON format:
             print(f"\n⏸️  Initial sync SKIPPED (DISABLE_AUTO_ANALYSIS=true)")
             return
 
-        # ONLY allow initial sync for 'jns' account
+        # ONLY allow initial sync for specific accounts ('jns' and 'ithouse')
         import sqlite3
         conn = sqlite3.connect("main.db")
         cursor = conn.cursor()
@@ -1471,8 +1490,11 @@ JSON format:
         user = cursor.fetchone()
         conn.close()
 
-        if user and user[0] != 'jns':
-            print(f"\n⏭️  Initial sync SKIPPED for '{user[0]}' (only 'jns' enabled)")
+        # Allowed usernames for initial sync
+        allowed_usernames = ['jns', 'ithouse']
+
+        if user and user[0] not in allowed_usernames:
+            print(f"\n⏭️  Initial sync SKIPPED for '{user[0]}' (only {allowed_usernames} enabled)")
             return
 
         print(f"\n{'='*60}")
@@ -1500,7 +1522,9 @@ JSON format:
             calls_to_process = new_calls
 
             # TRUE PARALLEL with concurrency limit
-            MAX_CONCURRENT = 200  # Process 200 calls at the same time
+            # OPTIMIZED: Gemini API limit is 1000 req/min = ~16 req/sec
+            # 300 concurrent = safe for API (allows bursts without hitting rate limit)
+            MAX_CONCURRENT = 300  # Process 300 calls at the same time
 
             # Get column count for display
             with get_db() as conn:

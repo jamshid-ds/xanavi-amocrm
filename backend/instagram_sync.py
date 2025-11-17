@@ -538,6 +538,8 @@ class InstagramSyncService:
         # Get active columns
         with get_db() as conn:
             cursor = conn.cursor()
+
+            # Get ALL active columns (for parsing later)
             cursor.execute("""
                 SELECT column_name, description, data_type, list_options, summary_en, summary_ru, summary_uz
                 FROM dynamic_columns
@@ -545,13 +547,22 @@ class InstagramSyncService:
             """, (self.user_id,))
             columns_data = cursor.fetchall()
 
-        if not columns_data:
-            print("  ℹ️  No active columns")
+            # Get ONLY user columns for extraction (exclude system quality columns)
+            # OPTIMIZATION: Quality columns are for calls only, not Instagram messages
+            cursor.execute("""
+                SELECT column_name, description, data_type, list_options, summary_en, summary_ru, summary_uz
+                FROM dynamic_columns
+                WHERE is_active = 1 AND is_system = 0 AND user_id = ?
+            """, (self.user_id,))
+            user_columns_data = cursor.fetchall()
+
+        if not user_columns_data:
+            print("  ℹ️  No user columns to extract")
             return None
 
-        # Build field list with STRICT format instructions per data type
+        # Build field list with STRICT format instructions per data type (ONLY user columns)
         field_list = []
-        for row in columns_data:
+        for row in user_columns_data:
             col_name, description, data_type, list_options, summary_en, summary_ru, summary_uz = row
 
             # Use English summary if available, else truncate description
@@ -597,7 +608,7 @@ class InstagramSyncService:
 - Строго следуй указанным форматам (СТРОГО, ТОЛЬКО, ВЫБЕРИ ОДНО)
 
 Ответ в JSON:
-{{"{ '","'.join([row[0] for row in columns_data]) }":"значение"}}"""
+{{"{ '","'.join([row[0] for row in user_columns_data]) }":"значение"}}"""
 
         try:
             client = genai.Client(api_key=GEMINI_API_KEY)
@@ -1005,11 +1016,21 @@ class InstagramSyncService:
             for chat in chats_to_sync:
                 chat["last_analyzed_message_id"] = None  # Force analysis
 
-            print(f"\n🚀 Processing {len(chats_to_sync)} chats in PARALLEL...")
+            print(f"\n🚀 Processing {len(chats_to_sync)} chats in PARALLEL (max 50 concurrent)...")
 
-            # Process all chats in parallel
+            # OPTIMIZATION: Limit concurrency to avoid rate limits
+            # Gemini API: 1000 req/min = ~16 req/sec
+            # Conservative limit: 50 concurrent (safe for bursts)
+            MAX_CONCURRENT_CHATS = 50
+            semaphore = asyncio.Semaphore(MAX_CONCURRENT_CHATS)
+
+            async def process_with_semaphore(chat):
+                async with semaphore:
+                    return await self.process_chat(chat)
+
+            # Process all chats in parallel with semaphore
             results = await asyncio.gather(
-                *[self.process_chat(chat) for chat in chats_to_sync],
+                *[process_with_semaphore(chat) for chat in chats_to_sync],
                 return_exceptions=True
             )
 
@@ -1096,13 +1117,22 @@ class InstagramSyncService:
 
         # Step 5: Process ONLY chats with new messages (PARALLEL!)
         print(f"\n{'='*80}")
-        print(f"🚀 Processing {len(chats_to_process)} chats in PARALLEL...")
+        print(f"🚀 Processing {len(chats_to_process)} chats in PARALLEL (max 50 concurrent)...")
         print(f"{'='*80}\n")
 
-        # Process all chats in parallel with asyncio.gather
-        # Gemini API supports high concurrency, no semaphore needed
+        # OPTIMIZATION: Limit concurrency to avoid rate limits
+        # Gemini API: 1000 req/min = ~16 req/sec
+        # Conservative limit: 50 concurrent (safe for bursts)
+        MAX_CONCURRENT_CHATS = 50
+        semaphore = asyncio.Semaphore(MAX_CONCURRENT_CHATS)
+
+        async def process_with_semaphore(chat):
+            async with semaphore:
+                return await self.process_chat(chat)
+
+        # Process all chats in parallel with asyncio.gather + semaphore
         results = await asyncio.gather(
-            *[self.process_chat(chat) for chat in chats_to_process],
+            *[process_with_semaphore(chat) for chat in chats_to_process],
             return_exceptions=True
         )
 

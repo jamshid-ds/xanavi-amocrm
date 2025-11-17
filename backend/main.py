@@ -411,7 +411,7 @@ async def get_dashboard_stats(
     user_id = current_user['id']
 
     # Run in thread pool to avoid blocking
-    loop = asyncio.get_event_loop()
+    loop = asyncio.get_running_loop()
     return await loop.run_in_executor(
         executor,
         _calculate_dashboard_stats,
@@ -1126,7 +1126,7 @@ async def get_dashboard(
     user_id = current_user['id']
 
     # Run blocking DB operations in thread pool
-    loop = asyncio.get_event_loop()
+    loop = asyncio.get_running_loop()
     return await loop.run_in_executor(executor, _get_dashboard_data, user_id, start_date, end_date)
 
 
@@ -2500,7 +2500,7 @@ UZ: Qoniqish darajasi"""
         # Execute both AI calls in parallel
         async def generate_summary_async():
             try:
-                loop = asyncio.get_event_loop()
+                loop = asyncio.get_running_loop()
                 response = await loop.run_in_executor(
                     None,
                     lambda: client.models.generate_content(
@@ -2517,7 +2517,7 @@ UZ: Qoniqish darajasi"""
 
         async def generate_multilang_async():
             try:
-                loop = asyncio.get_event_loop()
+                loop = asyncio.get_running_loop()
                 response = await loop.run_in_executor(
                     None,
                     lambda: client.models.generate_content(
@@ -3094,7 +3094,7 @@ async def test_column(
         preview = transcription[:150] + "..." if len(transcription) > 150 else transcription
 
         # Run in thread pool (extract_dynamic_field is blocking)
-        loop = asyncio.get_event_loop()
+        loop = asyncio.get_running_loop()
         result = await loop.run_in_executor(
             None,
             ai_service.extract_dynamic_field,
@@ -3246,14 +3246,16 @@ def timeout(seconds):
 def sanitize_python_code(code: str) -> str:
     """
     Sanitize AI-generated Python code to ensure compatibility.
-    Converts single-quoted strings to double-quoted strings to avoid
-    issues with apostrophes (e.g., "month's" breaks in 'month\'s')
+    1. Converts single-quoted strings to double-quoted strings to avoid
+       issues with apostrophes (e.g., "month's" breaks in 'month\'s')
+    2. Fixes DataFrame boolean checks (if not df: → if df.empty:)
 
     Uses Python tokenizer for accurate string detection.
     """
     import tokenize
     import io
     import token as token_module
+    import re
 
     try:
         # Tokenize the code
@@ -3298,7 +3300,87 @@ def sanitize_python_code(code: str) -> str:
                 modified_tokens.append(tok)
 
         # Use untokenize to reconstruct code with proper spacing
-        sanitized = tokenize.untokenize(modified_tokens)
+        sanitized_bytes = tokenize.untokenize(modified_tokens)
+
+        # untokenize returns bytes, need to decode to string for regex
+        if isinstance(sanitized_bytes, bytes):
+            sanitized = sanitized_bytes.decode('utf-8')
+        else:
+            sanitized = sanitized_bytes
+
+        print(f"🔍 DEBUG: Code after tokenization (before DataFrame fixes):")
+        print(f"🔍 FULL CODE:")
+        print(sanitized)
+        print(f"🔍 Length: {len(sanitized)} chars")
+
+        # Check if the problematic pattern exists
+        import re as re_check
+        pattern1_match = re_check.search(r'if\s+not\s+\w+\s+or\s+not\s+\w+\[0\]', sanitized)
+        pattern2_match = re_check.search(r'if\s+not\s+\w+:', sanitized)
+
+        if pattern1_match:
+            print(f"🔍 FOUND pattern 1: '{pattern1_match.group()}'")
+        if pattern2_match:
+            print(f"🔍 FOUND pattern 2: '{pattern2_match.group()}'")
+
+        # Fix DataFrame boolean check patterns
+        # Be aggressive: in AI-generated data analysis functions, most variables are DataFrames
+        # Pattern matches any identifier (variable name)
+        var_pattern = r'([a-zA-Z_]\w*)'
+
+        # First, handle the specific pattern: if not VAR or not VAR[0]:
+        # Replace with: if VAR.empty:
+        before_len = len(sanitized)
+        sanitized = re.sub(
+            rf'if\s+not\s+{var_pattern}\s+or\s+not\s+\1\[0\]\s*:',
+            r'if \1.empty:',
+            sanitized
+        )
+        if len(sanitized) != before_len:
+            print(f"🔧 Pattern 'if not VAR or not VAR[0]:' matched!")
+
+        # Pattern 1: if not <var>: → if <var>.empty:
+        before_len = len(sanitized)
+        sanitized = re.sub(
+            rf'if\s+not\s+{var_pattern}\s*:',
+            r'if \1.empty:',
+            sanitized
+        )
+        if len(sanitized) != before_len:
+            print(f"🔧 Pattern 'if not VAR:' matched!")
+
+        # Pattern 2: if not <var> or → if <var>.empty or
+        before_len = len(sanitized)
+        sanitized = re.sub(
+            rf'if\s+not\s+{var_pattern}\s+or\b',
+            r'if \1.empty or',
+            sanitized
+        )
+        if len(sanitized) != before_len:
+            print(f"🔧 Pattern 'if not VAR or' matched!")
+
+        # Pattern 3: if not <var> and → if <var>.empty and
+        before_len = len(sanitized)
+        sanitized = re.sub(
+            rf'if\s+not\s+{var_pattern}\s+and\b',
+            r'if \1.empty and',
+            sanitized
+        )
+        if len(sanitized) != before_len:
+            print(f"🔧 Pattern 'if not VAR and' matched!")
+
+        # Pattern 4: Remove any remaining "or not VAR[0]" checks
+        before_len = len(sanitized)
+        sanitized = re.sub(
+            rf'\s+or\s+not\s+{var_pattern}\[0\]',
+            r'',
+            sanitized
+        )
+        if len(sanitized) != before_len:
+            print(f"🔧 Pattern 'or not VAR[0]' matched!")
+
+        print(f"🔍 DEBUG: Code after DataFrame fixes:")
+        print(sanitized)
         print(f"🧹 Sanitized Python code ({len(code)} → {len(sanitized)} chars)")
         return sanitized
 
@@ -3711,10 +3793,29 @@ async def generate_fully_dynamic_code(
         schema_description += f"TABLE: {table_name} ({table_info['row_count']} rows)\n"
 
         # Add relationship hints
-        if table_name == 'call_quality':
+        if table_name == 'calls':
+            schema_description += "📞 CALLS TABLE: Phone calls data\n"
+            schema_description += "  - call_created_at: Unix timestamp of when call was made\n"
+            schema_description += "  - operator_name: Who made the call\n"
+        elif table_name == 'instagram_chats':
+            schema_description += "📱 INSTAGRAM CHATS TABLE: Instagram messages\n"
+            schema_description += "  - last_message_at: Unix timestamp of last message\n"
+            schema_description += "  - Use this for 'чаты в Instagram' or 'Instagram chats' questions\n"
+        elif table_name == 'call_quality_scores':
+            schema_description += "⚠️ CRITICAL: This table is EMPTY (0 rows)! DO NOT USE IT!\n"
+            schema_description += "⚠️ Quality scores are in dynamic_column_values table instead!\n"
+        elif table_name == 'call_quality':
             schema_description += "NOTE: Not all calls have quality data. Use LEFT JOIN.\n"
         elif table_name == 'dynamic_column_values':
-            schema_description += "NOTE: Custom data - join with dynamic_columns to get column names.\n"
+            schema_description += "✅ IMPORTANT: Quality scores, products, custom fields are HERE!\n"
+            schema_description += "  - Quality scores: opening_score, closing_score, total_score, discovery_score, presentation_score, objection_score\n"
+            schema_description += "  - Products: XANAVI_НАЗВАНИЕ_ПРОДУКТА\n"
+            schema_description += "  - Delivery: XANAVI_ДОСТАВКА\n"
+            schema_description += "  - Source: source_type\n"
+            schema_description += "✅ To get data: JOIN calls → dynamic_column_values (on call_id) → dynamic_columns (on column_id)\n"
+            schema_description += "✅ Filter by: dynamic_columns.column_name = 'opening_score' etc. AND dynamic_columns.user_id = {user_id}\n"
+        elif table_name == 'dynamic_columns':
+            schema_description += "Column definitions for dynamic_column_values\n"
 
         schema_description += "Columns:\n"
 
@@ -3738,20 +3839,74 @@ async def generate_fully_dynamic_code(
 
         schema_description += "\n"
 
-    # Simple prompt
+    # Comprehensive prompt with full database understanding
     prompt = f"""{schema_description}
 
 QUESTION: "{question}"
 
-Generate SQL + Python code to answer.
+=== DATABASE GUIDE ===
 
-RULES:
-1. SQL: Fetch ALL needed data with WHERE user_id = {user_id}
-2. Python: Filter/analyze using pandas
-3. Return valid JSON ONLY (no markdown, no explanations)
+📞 CALLS (звонки):
+- Table: calls
+- Date field: call_created_at (Unix timestamp)
+- Example: SELECT * FROM calls WHERE user_id = {user_id} AND call_created_at >= 1731628800
 
-SQL QUERY NAME MUST MATCH PYTHON FUNCTION PARAMETER NAME EXACTLY!
-Example: SQL query "name": "calls_data" → Python function "def analyze(calls_data):"
+📱 INSTAGRAM CHATS (чаты в Instagram):
+- Table: instagram_chats
+- Date field: last_message_at (Unix timestamp) - when last message was sent
+- Example: SELECT * FROM instagram_chats WHERE user_id = {user_id} AND last_message_at >= 1731628800
+
+📊 QUALITY SCORES (баллы качества: opening_score, closing_score, total_score, etc.):
+⚠️ CRITICAL: Quality scores are in dynamic_column_values, NOT in call_quality_scores (that table is EMPTY)!
+- Tables: calls → dynamic_column_values → dynamic_columns
+- Available scores: total_score, opening_score, discovery_score, presentation_score, objection_score, closing_score
+- Example SQL:
+  SELECT c.id, c.operator_name,
+    dcv_opening.value as opening_score,
+    dcv_closing.value as closing_score,
+    dcv_total.value as total_score
+  FROM calls c
+  LEFT JOIN dynamic_column_values dcv_opening ON c.id = dcv_opening.call_id
+  LEFT JOIN dynamic_columns dc_opening ON dcv_opening.column_id = dc_opening.id AND dc_opening.column_name = 'opening_score' AND dc_opening.user_id = {user_id}
+  LEFT JOIN dynamic_column_values dcv_closing ON c.id = dcv_closing.call_id
+  LEFT JOIN dynamic_columns dc_closing ON dcv_closing.column_id = dc_closing.id AND dc_closing.column_name = 'closing_score' AND dc_closing.user_id = {user_id}
+  LEFT JOIN dynamic_column_values dcv_total ON c.id = dcv_total.call_id
+  LEFT JOIN dynamic_columns dc_total ON dcv_total.column_id = dc_total.id AND dc_total.column_name = 'total_score' AND dc_total.user_id = {user_id}
+  WHERE c.user_id = {user_id}
+
+📦 CUSTOM FIELDS (продукты, доставка и т.д.):
+- Table: dynamic_column_values joined with dynamic_columns
+- Available: source_type, XANAVI_ДОСТАВКА, XANAVI_НАЗВАНИЕ_ПРОДУКТА
+- Same join pattern as quality scores
+
+⏰ TIME/DATE QUERIES:
+- All dates are Unix timestamps (seconds since 1970)
+- "Today" = last 24 hours from now
+- Use Python datetime in analysis code: datetime.fromtimestamp(unix_time)
+
+=== RULES ===
+1. ALWAYS filter by user_id = {user_id} in SQL
+2. Return valid JSON ONLY (no markdown, no explanations)
+3. SQL query "name" MUST MATCH Python function parameter name
+4. If question mentions "Instagram" or "чаты", query instagram_chats table
+5. If question mentions "звонки" or "calls", query calls table
+6. For quality/scores, use dynamic_column_values (NOT call_quality_scores)
+7. ⚠️ CRITICAL: NO placeholders in SQL! Use actual Unix timestamp numbers or CAST/STRFTIME
+   - WRONG: "WHERE call_created_at >= {{start_timestamp}}"
+   - RIGHT Option 1: Use STRFTIME - "WHERE call_created_at >= CAST(STRFTIME('%s', 'now', '-30 days') AS INTEGER)"
+   - RIGHT Option 2: Use actual number - "WHERE call_created_at >= 1731628800"
+   - For "this month", "last week", etc., use SQLite date functions with STRFTIME
+   - DO NOT generate SQL with curly braces {{}}
+8. ⚠️ CRITICAL: DataFrame Boolean Checks - ABSOLUTELY FORBIDDEN PATTERNS!
+   - ❌ NEVER WRITE: "if not instagram_chats_data:"
+   - ❌ NEVER WRITE: "if not calls_data:"
+   - ❌ NEVER WRITE: "if not data or not data[0]:"
+   - ❌ NEVER WRITE: "if not <any_data_variable>:"
+   - ✅ ALWAYS WRITE: "df = pd.DataFrame(data); if df.empty:"
+   - REASON: Python raises "ValueError: truth value is ambiguous" when checking DataFrames with 'if not'
+   - This is the MOST COMMON error - check your code BEFORE returning it!
+   - Example FORBIDDEN: "if not instagram_chats_data or not instagram_chats_data[0]: return ..."
+   - Example CORRECT: "df = pd.DataFrame(instagram_chats_data); if df.empty: return ..."
 
 RETURN THIS JSON FORMAT:
 {{
@@ -4025,6 +4180,8 @@ RETURN ONLY JSON.
 
     except Exception as e:
         print(f"❌ Filter extraction error: {e}")
+        import traceback
+        traceback.print_exc()
         return ChatFilters(is_filterable=False)
 
 
@@ -5024,7 +5181,7 @@ async def run_full_analysis(task_id: str, column_id: int, time_range: str):
 
                     try:
                         # Run synchronous extraction in thread pool
-                        loop = asyncio.get_event_loop()
+                        loop = asyncio.get_running_loop()
                         result = await loop.run_in_executor(
                             None,
                             ai_service.extract_dynamic_field,
