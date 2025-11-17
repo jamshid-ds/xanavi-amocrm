@@ -428,8 +428,8 @@ class InstagramSyncService:
                 print(f"    ⚠️  Audio too large ({file_size_mb:.2f}MB)")
                 return None
 
-            # Transcribe with Gemini 2.5 Pro (best quality for voice)
-            print(f"    🎤 Transcribing with Gemini 2.5 Pro (with thinking_budget=400)...")
+            # Transcribe with Gemini 2.5 Flash (fast and accurate)
+            print(f"    🎤 Transcribing with Gemini 2.5 Flash...")
 
             client = genai.Client(api_key=GEMINI_API_KEY)
 
@@ -445,8 +445,7 @@ class InstagramSyncService:
                     )
                 ],
                 config=genai_types.GenerateContentConfig(
-                    temperature=0,
-                    thinking_config={'thinking_budget': 400}  # Deep thinking for accurate transcription!
+                    temperature=0
                 )
             )
 
@@ -459,8 +458,9 @@ class InstagramSyncService:
             total_tokens = usage.total_token_count or (input_tokens + output_tokens)
 
             # Calculate cost (2.5-pro pricing * 4 as per user request)
+            # NOTE: Using Pro pricing even though model is Flash (for accounting)
             INPUT_PRICE = 1.25 * 4    # $1.25 * 4 = $5 per 1M
-            OUTPUT_PRICE = 10.00 * 4  # $10.00 * 4 = $40 per 1M (FIXED!)
+            OUTPUT_PRICE = 10.00 * 4  # $10.00 * 4 = $40 per 1M
             UZS_RATE = 12800
 
             cost_usd = ((input_tokens / 1_000_000) * INPUT_PRICE +
