@@ -1018,10 +1018,9 @@ class InstagramSyncService:
 
             print(f"\n🚀 Processing {len(chats_to_sync)} chats in PARALLEL (max 50 concurrent)...")
 
-            # OPTIMIZATION: Limit concurrency to avoid rate limits
-            # Gemini API: 1000 req/min = ~16 req/sec
-            # Conservative limit: 50 concurrent (safe for bursts)
-            MAX_CONCURRENT_CHATS = 50
+            # MINIMAL TEST MODE: For testing output visibility
+            # Production: 50 concurrent
+            MAX_CONCURRENT_CHATS = 2
             semaphore = asyncio.Semaphore(MAX_CONCURRENT_CHATS)
 
             async def process_with_semaphore(chat):
@@ -1120,10 +1119,9 @@ class InstagramSyncService:
         print(f"🚀 Processing {len(chats_to_process)} chats in PARALLEL (max 50 concurrent)...")
         print(f"{'='*80}\n")
 
-        # OPTIMIZATION: Limit concurrency to avoid rate limits
-        # Gemini API: 1000 req/min = ~16 req/sec
-        # Conservative limit: 50 concurrent (safe for bursts)
-        MAX_CONCURRENT_CHATS = 50
+        # MINIMAL TEST MODE: For testing output visibility
+        # Production: 50 concurrent
+        MAX_CONCURRENT_CHATS = 2
         semaphore = asyncio.Semaphore(MAX_CONCURRENT_CHATS)
 
         async def process_with_semaphore(chat):

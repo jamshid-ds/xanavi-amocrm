@@ -875,14 +875,12 @@ JSON format:
         from datetime import datetime
         created_at_str = datetime.fromtimestamp(created_at_timestamp).strftime('%Y-%m-%d %H:%M:%S') if created_at_timestamp else 'unknown'
 
-        # Log progress every 20 calls or first call
-        if call_num > 0 and total_calls > 0:
-            if call_num == 1 or call_num % 20 == 0:
-                print(f"\n📊 Progress: {call_num}/{total_calls} calls processed...")
+        # MINIMAL TEST: Log EVERY call for visibility
+        if call_num > 0:
+            print(f"\n📊 Progress: {call_num}/{total_calls} calls")
 
-        # Detailed log only occasionally to reduce spam
-        if call_num == 0 or call_num % 50 == 0:
-            print(f"📞 [{call_id}] Processing call: phone={call_data['phone']}, created={created_at_str}")
+        # Log every call in minimal test mode
+        print(f"📞 [{call_id}] Processing: phone={call_data['phone']}, created={created_at_str}")
 
         # 1. Download audio (ASYNC for parallel processing!)
         audio_path = await self.amocrm.download_audio(call_data['audio_url'])
@@ -901,9 +899,8 @@ JSON format:
                 """, (self.user_id,))
                 column_count = cursor.fetchone()[0]
 
-            # Log only first call or every 50th call
-            if call_num == 1 or call_num % 50 == 0:
-                print(f"  🎤 Processing call {call_num}: Transcribe + extract {column_count} columns + quality...")
+            # MINIMAL TEST: Log every call
+            print(f"  🎤 Call {call_num}/{total_calls}: Transcribing + extracting {column_count} columns + quality...")
 
             transcription, column_values, token_count, quality_assessment = await self.transcribe_and_extract_audio(
                 audio_path,
@@ -1445,9 +1442,9 @@ JSON format:
         processed = 0
 
         # TRUE PARALLEL PROCESSING with concurrency limit
-        # TEST MODE: Reduced for testing and better logging visibility
-        # Production: 300 concurrent (Gemini API: 1000 req/min)
-        MAX_CONCURRENT = 10  # Process 10 calls at the same time (TEST MODE)
+        # MINIMAL TEST MODE: For testing output visibility
+        # Production: 50-100 concurrent
+        MAX_CONCURRENT = 2  # Process 2 calls at the same time (MINIMAL TEST)
 
         if len(new_calls) > 0:
             print(f"⚡ Processing {len(new_calls)} calls with {MAX_CONCURRENT} concurrent limit...")
@@ -1535,9 +1532,9 @@ JSON format:
             calls_to_process = new_calls
 
             # TRUE PARALLEL with concurrency limit
-            # TEST MODE: Reduced for testing and better logging visibility
-            # Production: 300 concurrent (Gemini API: 1000 req/min)
-            MAX_CONCURRENT = 10  # Process 10 calls at the same time (TEST MODE)
+            # MINIMAL TEST MODE: For testing output visibility
+            # Production: 50-100 concurrent
+            MAX_CONCURRENT = 2  # Process 2 calls at the same time (MINIMAL TEST)
 
             # Get column count for display
             with get_db() as conn:
@@ -1547,9 +1544,9 @@ JSON format:
                 """, (self.user_id,))
                 column_count = cursor.fetchone()[0]
 
-            # TEST MODE: Limit initial sync to 20 calls for faster registration
-            # Production: Remove this limit or increase to 100-200
-            TEST_LIMIT = 20
+            # MINIMAL TEST MODE: Only 5 calls for quick testing
+            # Production: 100-200 calls
+            TEST_LIMIT = 5
             if len(calls_to_process) > TEST_LIMIT:
                 print(f"\n⚠️  TEST MODE: Limiting initial sync to {TEST_LIMIT} calls (total: {len(calls_to_process)})")
                 calls_to_process = calls_to_process[:TEST_LIMIT]
