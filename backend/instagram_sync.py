@@ -89,9 +89,10 @@ class InstagramSyncService:
         all_chats = []
         seen_ids = set()
         page = 1
-        pages_without_results = 0  # Stop if 5 consecutive pages have 0 Instagram chats
+        pages_without_results = 0  # Stop if 15 consecutive pages have 0 Instagram chats (increased for scattered chats)
+        max_pages = 100  # Maximum pages to fetch (100 × 100 = 10,000 talks max)
 
-        while True:
+        while page <= max_pages:
             try:
                 print(f"   📡 Fetching page {page}... (limit=100)")
                 response = requests.get(url, headers=self.headers, params=params, timeout=30)
@@ -152,8 +153,8 @@ class InstagramSyncService:
             else:
                 pages_without_results = 0  # Reset counter if we found chats
 
-            # Stop if 5 consecutive pages with no Instagram DM chats
-            if pages_without_results >= 5:
+            # Stop if 15 consecutive pages with no Instagram DM chats (increased - chats may be scattered!)
+            if pages_without_results >= 15:
                 print(f"      🛑 Stopping: {pages_without_results} consecutive pages with no Instagram chats")
                 break
 
