@@ -230,14 +230,14 @@ class AmoCRMClient:
 
                 # Calculate response_time (operator answer time)
                 # Formula: response_time = (updated_at - created_at) - duration
-                # Only valid for incoming calls with created_at and duration > 0
+                # Valid for ALL calls (both incoming and outgoing) with created_at, updated_at and duration > 0
                 response_time = None
                 note_type = note.get("note_type")
 
-                if note_type == "call_in" and created_at and duration > 0:
+                if created_at and updated_at and duration > 0:
                     total_time = updated_at - created_at
                     response_time = total_time - duration
-                    # Ensure response_time is non-negative
+                    # Ensure response_time is non-negative (must be >= 0)
                     if response_time < 0:
                         response_time = None
 
@@ -940,8 +940,8 @@ JSON format:
                     operator_names = self.amocrm.fetch_operator_names()
                     operator_name = operator_names.get(responsible_user_id, f"Operator {responsible_user_id}")
 
-                # Determine call direction from note_type
-                call_direction = 'incoming' if call_data.get('note_type') == 'call_in' else 'outgoing'
+                # Determine call direction from note_type (stored as 'type' in call_data)
+                call_direction = 'incoming' if call_data.get('type') == 'call_in' else 'outgoing'
 
                 # Get response_time from call_data
                 response_time = call_data.get('response_time')
