@@ -1,1 +1,0 @@
-import{r as m,k as x,j as l,l as p}from"./index-cGyVqVCy.js";const c=m.forwardRef(({bsPrefix:s,className:t,as:a="small",muted:r,...e},o)=>(s=x(s,"form-text"),l.jsx(a,{...e,ref:o,className:p(t,s,r&&"text-muted")})));c.displayName="FormText";export{c as F};

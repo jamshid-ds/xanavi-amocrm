@@ -1432,33 +1432,13 @@ const CallsTable = () => {
       },
       { name: t('calls.operator'), width: '150px' },
       { name: t('calls.createdAt'), width: '160px' },
-      {
-        name: t('calls.responseTime'),
-        width: '110px',
-        formatter: (cell) => {
-          if (!cell || cell === '-') return '-';
-          return `${cell}s`;
-        }
-      },
     ];
 
     // Add dynamic columns (only visible columns) with truncation
     // Also store column summaries for tooltip initialization
     const columnSummaries = [];
 
-    // Add response_time summary (static column)
-    const currentLang = i18n.language || 'en';
-    let responseTimeSummary = 'Shows how quickly operators respond to incoming calls';
-    if (currentLang.startsWith('ru')) {
-      responseTimeSummary = 'Показывает, как быстро операторы отвечают на входящие звонки';
-    } else if (currentLang.startsWith('uz')) {
-      responseTimeSummary = 'Operatorlar kiruvchi qo\'ng\'iroqlarga qanchalik tez javob berishini ko\'rsatadi';
-    }
-
-    columnSummaries.push({
-      title: t('calls.responseTime'),
-      summary: responseTimeSummary
-    });
+    // Note: response_time is now a dynamic column from API, not static
 
     columns.forEach(column => {
       const isVisible = activeFilters?.columnVisibility?.[column.column_name] !== false;
@@ -1754,7 +1734,6 @@ const CallsTable = () => {
       contactDisplay,
       call.operator_name || '-',
       dateCell,
-      call.response_time || '-',
     ];
 
     // Add dynamic column values (only visible columns)
@@ -1773,8 +1752,12 @@ const CallsTable = () => {
         let value = call.dynamic_columns?.[column.column_name];
         const maxScore = qualityColumnsMaxScores[column.column_name];
 
+        // Special handling for response_time - get from call object, not dynamic_columns
+        if (column.column_name === 'response_time') {
+          value = call.response_time ? `${call.response_time}s` : '-';
+        }
         // Special handling for source_type - include direction in the value
-        if (column.column_name === 'source_type') {
+        else if (column.column_name === 'source_type') {
           if (value === 'call') {
             // Add direction suffix so formatter knows which icon to show
             value = `call|${call.call_direction || 'outgoing'}`;
@@ -1828,12 +1811,11 @@ const CallsTable = () => {
   const getColumnName = useCallback((columnIndex) => {
     console.log(`📍 getColumnName(${columnIndex})`);
 
-    // Static columns mapping
+    // Static columns mapping (response_time is now dynamic from API)
     if (columnIndex === 0) return 'id';
     if (columnIndex === 1) return 'phone_number';
     if (columnIndex === 2) return 'operator_name';
     if (columnIndex === 3) return 'creation_date';
-    if (columnIndex === 4) return 'response_time';
 
     // Calculate dynamic column count
     const visibleDynamicColumns = columns.filter(col =>
@@ -1842,11 +1824,11 @@ const CallsTable = () => {
 
     console.log(`   Visible dynamic columns:`, visibleDynamicColumns.map(c => c.column_name));
 
-    const dynamicColumnsEnd = 5 + visibleDynamicColumns.length;
+    const dynamicColumnsEnd = 4 + visibleDynamicColumns.length;
 
-    // Dynamic columns
+    // Dynamic columns (start from index 4)
     if (columnIndex < dynamicColumnsEnd) {
-      const dynamicIndex = columnIndex - 5;
+      const dynamicIndex = columnIndex - 4;
       const columnName = visibleDynamicColumns[dynamicIndex]?.column_name || 'unknown';
       console.log(`   → Dynamic column [${dynamicIndex}]: "${columnName}"`);
       return columnName;

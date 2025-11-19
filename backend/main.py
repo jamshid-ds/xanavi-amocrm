@@ -1486,31 +1486,6 @@ async def get_operators_analytics(
             # Calculate metrics for each active column
             metrics = []
 
-            # Add response_time metric FIRST (static column from calls table)
-            cursor.execute(f"""
-                SELECT AVG(response_time)
-                FROM calls
-                WHERE {where_clause}
-                AND response_time IS NOT NULL
-            """, params)
-            avg_response_time = cursor.fetchone()[0]
-
-            # Always add response_time metric, even if no data (for consistent columns)
-            response_time_value = round(avg_response_time, 1) if avg_response_time is not None else "—"
-            metrics.append(OperatorMetric(
-                column_name='response_time',
-                column_title='Response Time',
-                summary_en='Average time taken by operator to answer calls',
-                summary_ru='Среднее время ответа оператора на звонки',
-                summary_uz='Operator qo\'ng\'iroqlarga javob berish uchun o\'rtacha vaqt',
-                title_en='Response Time',
-                title_ru='Время отклика',
-                title_uz='Javob vaqti',
-                data_type='number',
-                value=response_time_value,
-                is_system=False
-            ))
-
             for column in active_columns:
                 column_id = column[0]
                 column_name = column[1]
@@ -1523,11 +1498,6 @@ async def get_operators_analytics(
                 title_en = column[8] if len(column) > 8 else None
                 title_ru = column[9] if len(column) > 9 else None
                 title_uz = column[10] if len(column) > 10 else None
-
-                # Skip response_time - already added manually above
-                if column_name == 'response_time':
-                    print(f"  ⏭️  Skipping duplicate response_time column from dynamic_columns")
-                    continue
 
                 # Get values from dynamic_column_values table
                 cursor.execute(f"""
@@ -1604,6 +1574,27 @@ async def get_operators_analytics(
                     value=aggregated_value,
                     is_system=is_system
                 ))
+
+            # Sort metrics: fixed order for system columns, then custom columns
+            # Order: source_type → total_score → quality scores → custom
+            fixed_order = [
+                'source_type',
+                'total_score',
+                'opening_score',
+                'discovery_score',
+                'presentation_score',
+                'objection_score',
+                'closing_score'
+            ]
+
+            def metric_sort_key(m):
+                try:
+                    return (0, fixed_order.index(m.column_name))
+                except ValueError:
+                    # Custom columns come after fixed ones
+                    return (1, 999)
+
+            metrics.sort(key=metric_sort_key)
 
             result_operators.append(OperatorAnalytics(
                 operator_id=operator_id,
@@ -2397,37 +2388,63 @@ async def get_columns(current_user: dict = Depends(get_current_user)):
 
             result.append(column_response)
 
-        # Add response_time as a virtual column (it's a static column in calls table)
-        # Count how many calls have response_time
+        # Add response_time as a virtual column
         cursor.execute("""
             SELECT COUNT(*) FROM calls
             WHERE response_time IS NOT NULL AND user_id = ?
         """, (user_id,))
         response_time_count = cursor.fetchone()[0]
 
-        # Add virtual response_time column
-        response_time_column = {
-            'id': 9999,  # Virtual ID
-            'column_name': 'response_time',
-            'title': 'Response Time',
-            'title_en': 'Response Time',
-            'title_ru': 'Время ответа',
-            'title_uz': 'Javob vaqti',
-            'description': 'Time taken by operator to answer the call (seconds)',
-            'data_type': 'number',
-            'number_format': 'plain',
-            'is_active': True,
-            'user_id': user_id,
-            'analyzed_calls': response_time_count,
-            'actual_values': None,
-            'list_options': None,
-            'icon': '⏱️',
-            'color': '#3498db',
-            'summary_en': 'Shows how quickly operators respond to incoming calls',
-            'summary_ru': 'Показывает, как быстро операторы отвечают на входящие звонки',
-            'summary_uz': 'Operatorlar kiruvchi qo\'ng\'iroqlarga qanchalik tez javob berishini ko\'rsatadi'
-        }
+        response_time_column = ColumnResponse(
+            id=9999,
+            column_name='response_time',
+            title='Response Time',
+            title_en='Response Time',
+            title_ru='Время ответа',
+            title_uz='Javob vaqti',
+            description='Time taken by operator to answer the call (seconds)',
+            data_type='number',
+            number_format='plain',
+            is_active=True,
+            user_id=user_id,
+            analyzed_calls=response_time_count,
+            actual_values=None,
+            list_options=None,
+            icon='⏱️',
+            color='#3498db',
+            summary_en='Shows how quickly operators respond to incoming calls',
+            summary_ru='Показывает, как быстро операторы отвечают на входящие звонки',
+            summary_uz='Operatorlar kiruvchi qo\'ng\'iroqlarga qanchalik tez javob berishini ko\'rsatadi',
+            is_system=False
+        )
         result.append(response_time_column)
+
+        # Sort columns: fixed order for system columns, then custom columns by created_at
+        # Order: source_type → response_time → total_score → quality scores → custom
+        fixed_order = [
+            'source_type',
+            'response_time',
+            'total_score',
+            'opening_score',
+            'discovery_score',
+            'presentation_score',
+            'objection_score',
+            'closing_score'
+        ]
+
+        def sort_key(col):
+            # Handle both dict and ColumnResponse objects
+            column_name = col.get('column_name', '') if isinstance(col, dict) else getattr(col, 'column_name', '')
+            created_at = col.get('created_at', '') if isinstance(col, dict) else getattr(col, 'created_at', '')
+
+            try:
+                # Fixed order columns come first
+                return (0, fixed_order.index(column_name), '')
+            except ValueError:
+                # Custom columns: sort by created_at (oldest first)
+                return (1, 999, created_at or '')
+
+        result.sort(key=sort_key)
 
         return result
 
