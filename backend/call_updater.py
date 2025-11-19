@@ -1683,6 +1683,11 @@ async def run_multi_user_updater():
                     user_id = user['id']
                     username = user['username']
 
+                    # ONLY process auto-updates for 'ithouse' account
+                    if username != 'ithouse':
+                        print(f"⏭️  Skipping auto-update for '{username}' (only 'ithouse' enabled)")
+                        continue
+
 
                     try:
                         print(f"\n{'='*60}")
