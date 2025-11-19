@@ -373,7 +373,8 @@ class CallUpdater:
     async def transcribe_audio_only(
         self,
         audio_path: str,
-        audio_url: str
+        audio_url: str,
+        model: str = "gemini-2.5-flash"
     ) -> tuple[Optional[str], Optional[str]]:
         """
         STEP 1: Transcribe audio using Gemini Pro (accurate audio understanding)
@@ -429,7 +430,7 @@ IMPORTANT:
             # Call API with audio (with thinking_budget for deep thinking)
             response = await asyncio.to_thread(
                 client.models.generate_content,
-                model="gemini-2.5-flash",
+                model=model,
                 contents=[
                     prompt,
                     genai_types.Part.from_bytes(
@@ -485,7 +486,8 @@ IMPORTANT:
 
     async def extract_columns_from_transcription(
         self,
-        transcription: str
+        transcription: str,
+        model: str = "gemini-2.5-flash"
     ) -> tuple[Optional[Dict[str, Any]], Optional[str], Optional[Dict[str, Any]]]:
         """
         STEP 2: Extract ALL columns + quality from transcription using Gemini Flash (fast, cheap, good for text)
@@ -588,10 +590,10 @@ JSON format:
 
             client = genai.Client(api_key=GEMINI_API_KEY)
 
-            # Call Flash API
+            # Call API with specified model
             response = await asyncio.to_thread(
                 client.models.generate_content,
-                model="gemini-2.5-flash",
+                model=model,
                 contents=prompt,
                 config=genai_types.GenerateContentConfig(
                     temperature=0,
@@ -685,7 +687,8 @@ JSON format:
     async def transcribe_and_extract_audio(
         self,
         audio_path: str,
-        audio_url: str
+        audio_url: str,
+        model: str = "gemini-2.5-flash"
     ) -> tuple[Optional[str], Optional[Dict[str, Any]], Optional[str], Optional[Dict[str, Any]]]:
         """
         OLD COMBINED METHOD - kept for backward compatibility
@@ -705,13 +708,13 @@ JSON format:
         # NEW 2-STEP PROCESS: Pro for audio, Flash for extraction
         # (Log removed to reduce spam - process is always 2-step optimized)
 
-        # STEP 1: Transcribe with Pro
-        transcription, trans_token_count = await self.transcribe_audio_only(audio_path, audio_url)
+        # STEP 1: Transcribe with specified model
+        transcription, trans_token_count = await self.transcribe_audio_only(audio_path, audio_url, model)
         if not transcription:
             return None, None, None, None
 
-        # STEP 2: Extract columns + quality with Flash
-        column_values, extract_token_count, quality_assessment = await self.extract_columns_from_transcription(transcription)
+        # STEP 2: Extract columns + quality with same model
+        column_values, extract_token_count, quality_assessment = await self.extract_columns_from_transcription(transcription, model)
 
         # Even if column extraction fails, still return transcription (don't waste the Pro API call!)
         if not column_values:
@@ -852,7 +855,7 @@ JSON format:
         except:
             return 0
 
-    async def process_new_call(self, call_data: Dict, call_num: int = 0, total_calls: int = 0) -> bool:
+    async def process_new_call(self, call_data: Dict, call_num: int = 0, total_calls: int = 0, model: str = "gemini-2.5-flash") -> bool:
         """
         Process single new call:
         1. Download audio
@@ -904,7 +907,8 @@ JSON format:
 
             transcription, column_values, token_count, quality_assessment = await self.transcribe_and_extract_audio(
                 audio_path,
-                call_data['audio_url']
+                call_data['audio_url'],
+                model
             )
 
             if not transcription:
@@ -1456,7 +1460,8 @@ JSON format:
             """Process single call with semaphore"""
             async with semaphore:
                 try:
-                    result = await self.process_new_call(call_data, call_num, len(new_calls))
+                    # 15-min cycle uses gemini-2.5-pro (more accurate for real-time analysis)
+                    result = await self.process_new_call(call_data, call_num, len(new_calls), model="gemini-2.5-pro")
                     return result
                 except Exception as e:
                     print(f"  ⚠️  Call {call_num} error: {e}")
@@ -1561,7 +1566,8 @@ JSON format:
                 """Process single call with semaphore"""
                 async with semaphore:
                     try:
-                        result = await self.process_new_call(call_data, call_num, len(calls_to_process))
+                        # Initial sync uses gemini-2.5-flash (faster, cheaper for bulk processing)
+                        result = await self.process_new_call(call_data, call_num, len(calls_to_process), model="gemini-2.5-flash")
                         return result
                     except Exception as e:
                         print(f"  ⚠️  Call {call_num} error: {e}")

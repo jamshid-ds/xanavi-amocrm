@@ -195,8 +195,8 @@ const NewStatCard = ({
     const isLongValue = valueString.length > 5;
 
     const valueStyle = {
-        fontSize: `${50 * scale}px`, // 50px
-        lineHeight: `${50 * scale}px`, // 50px
+        fontSize: `${45 * scale}px`, // 50px
+        lineHeight: `${45 * scale}px`, // 50px
         fontFamily: "Stolzl",
         fontWeight: 300,
         color: isTotalScore ? "#000" : "#FFFFFF",
@@ -206,7 +206,7 @@ const NewStatCard = ({
     // 5. Бейдж с процентами
     const badgeStyle = {
         display: "flex",
-        width: `${81 * scale}px`, // 81px
+        width: `${100 * scale}px`, // 81px
         padding: `${1 * scale}px ${9 * scale}px ${2 * scale}px ${7.807 * scale}px`, // 1px 9px 2px 7.807px
         justifyContent: "center",
         alignItems: "center",
