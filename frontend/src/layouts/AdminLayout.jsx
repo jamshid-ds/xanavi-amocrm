@@ -5,7 +5,6 @@ import { Container } from 'react-bootstrap';
 import { useSidebarContext } from '@/context/useSidebarContext';
 import ChatButton from '@/components/chat/ChatButton';
 import ChatModal from '@/components/chat/ChatModal';
-import MobileBottomNav from '@/components/layout/MobileBottomNav/MobileBottomNav';
 const TopNavigationBar = lazy(() => import('@/components/layout/TopNavigationBar/page'));
 const VerticalNavigationBar = lazy(() => import('@/components/layout/VerticalNavigationBar/page'));
 const AdminLayout = ({
@@ -24,9 +23,6 @@ const AdminLayout = ({
         <Container fluid>{children}</Container>
         <Footer />
       </div>
-
-      {/* Mobile Bottom Navigation */}
-      <MobileBottomNav />
 
       {/* AI Chat Components - TEMPORARILY HIDDEN (will be used in future) */}
       {/* <ChatButton onClick={() => setShowChat(prev => !prev)} /> */}
