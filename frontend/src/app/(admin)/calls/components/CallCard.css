@@ -1,0 +1,109 @@
+/* Call Card Mobile View */
+.call-card {
+  background: rgba(26, 31, 44, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  transition: all 0.2s ease;
+}
+
+.call-card:hover {
+  border-color: rgba(190, 255, 29, 0.3);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+.call-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.call-card-main-info {
+  flex: 1;
+}
+
+.call-card-contact {
+  font-weight: 600;
+  font-size: 1rem;
+  color: var(--bs-body-color);
+}
+
+.call-card-operator {
+  font-size: 0.9rem;
+  color: var(--bs-body-color);
+}
+
+.call-card-date {
+  font-size: 0.85rem;
+}
+
+.call-card-score {
+  margin-left: 12px;
+}
+
+.call-card-score-badge {
+  font-size: 1.1rem;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+.call-card-divider {
+  margin: 12px 0;
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.call-card-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.call-card-field {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 0;
+}
+
+.call-card-field-label {
+  font-size: 0.9rem;
+  color: rgba(255, 255, 255, 0.7);
+  font-weight: 500;
+}
+
+.call-card-field-value {
+  font-size: 0.9rem;
+  color: var(--bs-body-color);
+  font-weight: 500;
+}
+
+.call-card-field-badge {
+  font-size: 0.85rem;
+  padding: 4px 10px;
+  border-radius: 6px;
+}
+
+.call-card-transcription {
+  margin-top: 8px;
+}
+
+.call-card-transcription-text {
+  font-size: 0.85rem;
+  color: rgba(255, 255, 255, 0.8);
+  line-height: 1.5;
+  background: rgba(0, 0, 0, 0.2);
+  padding: 10px;
+  border-radius: 8px;
+  border-left: 3px solid rgba(190, 255, 29, 0.4);
+}
+
+.call-card-footer .btn {
+  border-color: #BEFF1D;
+  color: #BEFF1D;
+}
+
+.call-card-footer .btn:hover {
+  background-color: rgba(190, 255, 29, 0.1);
+  border-color: #BEFF1D;
+  color: #BEFF1D;
+}

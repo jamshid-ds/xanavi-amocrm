@@ -25,7 +25,7 @@ const AdminLayout = ({
       </div>
 
       {/* AI Chat Components */}
-      <ChatButton onClick={() => setShowChat(true)} />
+      <ChatButton onClick={() => setShowChat(prev => !prev)} />
       <ChatModal show={showChat} onHide={() => setShowChat(false)} />
     </div>;
 };

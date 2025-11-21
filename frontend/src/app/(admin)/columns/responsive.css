@@ -1,0 +1,78 @@
+/* Smart Fields (Columns) Page Mobile Responsive Styles */
+
+@media (max-width: 768px) {
+  /* Make table scroll horizontally on mobile */
+  .table-responsive {
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Adjust card header for mobile */
+  .card-header {
+    padding: 16px !important;
+  }
+
+  .card-header .d-flex {
+    flex-direction: column !important;
+    gap: 12px;
+    align-items: flex-start !important;
+  }
+
+  /* Stack buttons vertically on small screens */
+  .card-header .d-flex .gap-2 {
+    width: 100%;
+    flex-direction: column !important;
+  }
+
+  .card-header button {
+    width: 100%;
+  }
+
+  /* Make table text smaller on mobile */
+  .table {
+    font-size: 0.85rem !important;
+  }
+
+  .table th,
+  .table td {
+    white-space: nowrap;
+    padding: 8px !important;
+  }
+
+  /* Adjust column widths for better mobile viewing */
+  .table th:first-child,
+  .table td:first-child {
+    min-width: 50px;
+  }
+
+  .table th:nth-child(3),
+  .table td:nth-child(3) {
+    min-width: 150px;
+  }
+
+  /* Make action buttons smaller on mobile */
+  .table .btn {
+    padding: 4px 8px !important;
+    font-size: 0.75rem !important;
+  }
+
+  .table .dropdown-toggle {
+    padding: 4px !important;
+  }
+}
+
+@media (max-width: 480px) {
+  /* Extra small screens - even more compact */
+  .card-header {
+    padding: 12px !important;
+  }
+
+  .table {
+    font-size: 0.75rem !important;
+  }
+
+  .table th,
+  .table td {
+    padding: 6px !important;
+  }
+}

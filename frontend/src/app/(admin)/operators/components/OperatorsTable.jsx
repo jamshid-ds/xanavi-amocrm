@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import { Tooltip } from 'bootstrap';
 import OperatorsColumnsDropdown from './OperatorsColumnsDropdown';
+import OperatorCard from './OperatorCard';
 import { formatNumber, formatNumberAbbreviated } from '@/utils/numberFormat';
 import { getColumnTitle } from '@/utils/columnTranslation';
 import useGlobalTimeFilter from '@/hooks/useGlobalTimeFilter';
@@ -128,6 +129,59 @@ const paginationStyles = `
   .gridjs-table tbody tr:last-child td:last-child {
     border-bottom-right-radius: 32.5px !important;
   }
+
+  /* Mobile Responsive Styles */
+  @media (max-width: 768px) {
+    /* Hide floating buttons on mobile - they'll interfere with cards */
+    .refresh-button-glassmorphism,
+    .filter-button-glassmorphism,
+    .clear-filter-button-glassmorphism,
+    .export-button-glassmorphism {
+      top: 70px !important;
+      width: 45px !important;
+      height: 45px !important;
+      padding: 0 !important;
+      min-width: auto !important;
+    }
+
+    .refresh-button-glassmorphism {
+      left: 16px !important;
+    }
+
+    .filter-button-glassmorphism {
+      left: 70px !important;
+      font-size: 0 !important; /* Hide text on mobile */
+    }
+
+    .filter-button-glassmorphism svg {
+      margin: 0 !important;
+    }
+
+    .clear-filter-button-glassmorphism {
+      right: 70px !important;
+    }
+
+    .export-button-glassmorphism {
+      right: 16px !important;
+    }
+
+    /* Hide Grid table on mobile */
+    .gridjs-wrapper {
+      display: none !important;
+    }
+
+    /* Adjust pagination for mobile */
+    .custom-pagination {
+      flex-direction: column !important;
+      gap: 12px;
+      font-size: 0.85rem;
+    }
+
+    /* Card header margin */
+    .card-header {
+      margin-top: 60px !important;
+    }
+  }
 `;
 
 const OperatorsTable = () => {
@@ -143,6 +197,9 @@ const OperatorsTable = () => {
   const [activeFilters, setActiveFilters] = useState(null);
   const [showColumnsDropdown, setShowColumnsDropdown] = useState(false);
   const [columnsAnchorEl, setColumnsAnchorEl] = useState(null);
+
+  // Mobile view detection
+  const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth <= 768 : false);
 
   // Read filters from URL
   const searchQuery = searchParams.get('search') || '';
@@ -282,6 +339,16 @@ const OperatorsTable = () => {
   // Fetch columns on mount
   useEffect(() => {
     fetchColumns();
+  }, []);
+
+  // Handle window resize for mobile view
+  useEffect(() => {
+    const handleResize = () => {
+      setIsMobile(window.innerWidth <= 768);
+    };
+
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
   }, []);
 
   // Fetch when URL params change
@@ -1046,20 +1113,36 @@ const OperatorsTable = () => {
         <CardBody ref={cardBodyRef} style={{ background: 'transparent', padding: '0', marginBottom: '0' }}>
           {console.log('🎨 Operators render check:', { operatorsDataLength: operatorsData.length, gridDataLength: gridData.length, gridColumnsLength: gridColumns.length })}
           {operatorsData.length > 0 ? (
-            <div style={{ marginBottom: '0', paddingBottom: '0' }}>
-              <Grid
-                key={`${i18n.language}-${operatorsData.length}-${hiddenColumns}`}
-                columns={gridColumns}
-                data={gridData}
-                pagination={false}
-                search={false}
-                sort={false}
-                fixedHeader={false}
-                className={{
-                  table: 'table table-hover'
-                }}
-              />
-            </div>
+            <>
+              {isMobile ? (
+                /* Mobile Card View */
+                <div className="operators-mobile-view" style={{ marginBottom: '0', paddingBottom: '0' }}>
+                  {filteredOperators.map((operator) => (
+                    <OperatorCard
+                      key={operator.operator_name}
+                      operator={operator}
+                      activeFilters={activeFilters}
+                    />
+                  ))}
+                </div>
+              ) : (
+                /* Desktop Table View */
+                <div style={{ marginBottom: '0', paddingBottom: '0' }}>
+                  <Grid
+                    key={`${i18n.language}-${operatorsData.length}-${hiddenColumns}`}
+                    columns={gridColumns}
+                    data={gridData}
+                    pagination={false}
+                    search={false}
+                    sort={false}
+                    fixedHeader={false}
+                    className={{
+                      table: 'table table-hover'
+                    }}
+                  />
+                </div>
+              )}
+            </>
           ) : (
             <div className="text-center py-4">
               <p className="text-muted">{t('operators.noData') || 'No operators data available'}</p>

@@ -98,6 +98,11 @@ async def run_instagram_sync_job():
             user_id = user['id']
             username = user['username']
 
+            # ONLY process Instagram sync for 'ithouse' account
+            if username != 'ithouse':
+                print(f"⏭️  Skipping Instagram sync for '{username}' (only 'ithouse' enabled)")
+                continue
+
             try:
                 print(f"\n{'='*60}")
                 print(f"👤 Syncing for user: {username} (ID: {user_id})")

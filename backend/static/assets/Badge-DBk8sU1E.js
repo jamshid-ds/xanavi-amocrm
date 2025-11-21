@@ -1,0 +1,1 @@
+import{r as f,m as i,j as n,n as x}from"./index-DmXcKKqX.js";const l=f.forwardRef(({bsPrefix:r,bg:s="primary",pill:e=!1,text:a,className:o,as:t="span",...p},m)=>{const d=i(r,"badge");return n.jsx(t,{ref:m,...p,className:x(o,d,e&&"rounded-pill",a&&`text-${a}`,s&&`bg-${s}`)})});l.displayName="Badge";export{l as B};

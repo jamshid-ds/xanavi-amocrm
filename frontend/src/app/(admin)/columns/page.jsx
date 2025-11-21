@@ -8,6 +8,7 @@ import EditColumnModal from './components/EditColumnModal';
 import TestResultsModal from './components/TestResultsModal';
 import AnalyzeModal from './components/AnalyzeModal';
 import { useTranslation } from 'react-i18next';
+import './responsive.css'; // Mobile responsive styles
 
 const Columns = () => {
   const { t } = useTranslation();

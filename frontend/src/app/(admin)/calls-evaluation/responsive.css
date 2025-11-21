@@ -1,0 +1,67 @@
+/* Call Evaluation Page Mobile Responsive Styles */
+
+@media (max-width: 768px) {
+  /* Make page title stack on mobile */
+  .page-title-box h4 {
+    font-size: 1.2rem !important;
+    margin-bottom: 8px;
+  }
+
+  /* Make table scroll horizontally */
+  .table-responsive {
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Adjust table for mobile */
+  .table {
+    font-size: 0.85rem !important;
+  }
+
+  .table th,
+  .table td {
+    white-space: nowrap;
+    padding: 8px !important;
+  }
+
+  /* Make action buttons smaller */
+  .table .btn {
+    padding: 4px 8px !important;
+    font-size: 0.75rem !important;
+  }
+
+  /* Stack buttons vertically in action column */
+  .table .d-flex {
+    flex-direction: column !important;
+    gap: 4px !important;
+  }
+
+  /* Adjust card spacing */
+  .card {
+    margin-bottom: 16px !important;
+  }
+
+  .card-body {
+    padding: 12px !important;
+  }
+
+  .card-header {
+    padding: 12px !important;
+  }
+}
+
+@media (max-width: 480px) {
+  /* Extra small screens */
+  .page-title-box h4 {
+    font-size: 1rem !important;
+  }
+
+  .table {
+    font-size: 0.75rem !important;
+  }
+
+  .table th,
+  .table td {
+    padding: 6px !important;
+  }
+}

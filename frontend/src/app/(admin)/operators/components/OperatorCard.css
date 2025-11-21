@@ -1,0 +1,79 @@
+/* Operator Card Mobile View */
+.operator-card {
+  background: rgba(26, 31, 44, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  transition: all 0.2s ease;
+}
+
+.operator-card:hover {
+  border-color: rgba(190, 255, 29, 0.3);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+.operator-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.operator-card-main-info {
+  flex: 1;
+}
+
+.operator-card-name {
+  font-weight: 600;
+  font-size: 1.1rem;
+  color: var(--bs-body-color);
+}
+
+.operator-card-calls {
+  font-size: 0.9rem;
+}
+
+.operator-card-score {
+  margin-left: 12px;
+}
+
+.operator-card-score-badge {
+  font-size: 1.2rem;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+.operator-card-divider {
+  margin: 12px 0;
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.operator-card-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.operator-card-field {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 0;
+}
+
+.operator-card-field-label {
+  font-size: 0.9rem;
+  color: rgba(255, 255, 255, 0.7);
+  font-weight: 500;
+}
+
+.operator-card-field-value {
+  font-size: 0.9rem;
+  color: var(--bs-body-color);
+  font-weight: 500;
+}
+
+.operator-card-field-badge {
+  font-size: 0.85rem;
+  padding: 4px 10px;
+  border-radius: 6px;
+}

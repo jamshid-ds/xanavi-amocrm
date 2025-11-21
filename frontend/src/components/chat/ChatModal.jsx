@@ -1,8 +1,9 @@
 import { useState, useRef, useEffect } from 'react';
-import { Modal, Form, Button, Spinner } from 'react-bootstrap';
+import { Form, Button, Spinner } from 'react-bootstrap';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
+import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import './ChatModal.css';
 
 const ChatModal = ({ show, onHide }) => {
@@ -19,6 +20,7 @@ const ChatModal = ({ show, onHide }) => {
   const [inputValue, setInputValue] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef(null);
+  const chatRef = useRef(null);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -27,6 +29,40 @@ const ChatModal = ({ show, onHide }) => {
   useEffect(() => {
     scrollToBottom();
   }, [messages]);
+
+  // Close on click outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (chatRef.current && !chatRef.current.contains(event.target)) {
+        // Check if click is on the chat button
+        const chatButton = document.querySelector('.chat-button');
+        if (chatButton && chatButton.contains(event.target)) {
+          return;
+        }
+        onHide();
+      }
+    };
+
+    if (show) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [show, onHide]);
+
+  // Close on Escape key
+  useEffect(() => {
+    const handleEscape = (event) => {
+      if (event.key === 'Escape' && show) {
+        onHide();
+      }
+    };
+
+    document.addEventListener('keydown', handleEscape);
+    return () => document.removeEventListener('keydown', handleEscape);
+  }, [show, onHide]);
 
   const handleSend = async () => {
     if (!inputValue.trim() || isLoading) return;
@@ -76,7 +112,7 @@ const ChatModal = ({ show, onHide }) => {
         text: response.data.response,
         timestamp: new Date(),
         data: response.data.data, // Optional: store raw data
-        filters: response.data.filters // ✅ Store filters for dashboard navigation
+        filters: response.data.filters // Store filters for dashboard navigation
       };
 
       setMessages(prev => [...prev, botMessage]);
@@ -141,7 +177,7 @@ const ChatModal = ({ show, onHide }) => {
     const url = `/dashboards?${params.toString()}`;
     console.log('📊 Navigating to:', url);
     navigate(url);
-    onHide(); // Close chat modal
+    onHide(); // Close chat
   };
 
   // Convert markdown to HTML
@@ -167,23 +203,22 @@ const ChatModal = ({ show, onHide }) => {
     "Сколько звонков сегодня?"
   ];
 
-  return (
-    <Modal
-      show={show}
-      onHide={onHide}
-      dialogClassName="chat-modal"
-      contentClassName="chat-modal-content"
-      backdrop={true}
-      keyboard={true}
-      animation={true}
-    >
-      <Modal.Header closeButton className="chat-header">
-        <Modal.Title>
-          {t('chat.title')}
-        </Modal.Title>
-      </Modal.Header>
+  if (!show) return null;
 
-      <Modal.Body className="chat-body">
+  return (
+    <div className={`chat-widget ${show ? 'show' : ''}`} ref={chatRef}>
+      {/* Header */}
+      <div className="chat-header">
+        <div className="chat-title">
+          {t('chat.title')}
+        </div>
+        <button className="chat-close-btn" onClick={onHide}>
+          <IconifyIcon icon="mdi:close" width={20} height={20} />
+        </button>
+      </div>
+
+      {/* Body - Messages Area */}
+      <div className="chat-body">
         <div className="messages-container">
           {messages.map((message) => (
             <div key={message.id} className={`message ${message.type}`}>
@@ -205,7 +240,7 @@ const ChatModal = ({ show, onHide }) => {
                     className="view-dashboard-btn"
                     onClick={() => handleViewInDashboard(message.filters)}
                   >
-                    <i className="iconify solar:chart-2-bold-duotone"></i>
+                    <IconifyIcon icon="solar:chart-2-bold-duotone" width={18} height={18} />
                     {t('chat.viewInDashboard')}
                   </button>
                 )}
@@ -250,9 +285,10 @@ const ChatModal = ({ show, onHide }) => {
             ))}
           </div>
         )}
-      </Modal.Body>
+      </div>
 
-      <Modal.Footer className="chat-footer">
+      {/* Footer - Input Area */}
+      <div className="chat-footer">
         <Form.Control
           as="textarea"
           rows={1}
@@ -272,11 +308,11 @@ const ChatModal = ({ show, onHide }) => {
           {isLoading ? (
             <Spinner animation="border" size="sm" />
           ) : (
-            <i className="iconify solar:plain-bold" style={{ fontSize: '20px' }}></i>
+            <IconifyIcon icon="solar:plain-bold" width={20} height={20} />
           )}
         </Button>
-      </Modal.Footer>
-    </Modal>
+      </div>
+    </div>
   );
 };
 

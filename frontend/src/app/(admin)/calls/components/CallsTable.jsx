@@ -9,6 +9,7 @@ import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import WaveSurfer from 'wavesurfer.js';
 import { Tooltip } from 'bootstrap';
 import ColumnsDropdown from './ColumnsDropdown';
+import CallCard from './CallCard';
 import { formatNumber, formatNumberAbbreviated } from '@/utils/numberFormat';
 import { getColumnTitle } from '@/utils/columnTranslation';
 import useGlobalTimeFilter from '@/hooks/useGlobalTimeFilter';
@@ -149,6 +150,58 @@ const paginationStyles = `
     border-bottom-right-radius: 32.5px !important;
   }
 
+  /* Mobile Responsive Styles */
+  @media (max-width: 768px) {
+    /* Hide floating buttons on mobile - they'll interfere with cards */
+    .refresh-button-glassmorphism,
+    .filter-button-glassmorphism,
+    .clear-filter-button-glassmorphism,
+    .export-button-glassmorphism {
+      top: 70px !important;
+      width: 45px !important;
+      height: 45px !important;
+      padding: 0 !important;
+      min-width: auto !important;
+    }
+
+    .refresh-button-glassmorphism {
+      left: 16px !important;
+    }
+
+    .filter-button-glassmorphism {
+      left: 70px !important;
+      font-size: 0 !important; /* Hide text on mobile */
+    }
+
+    .filter-button-glassmorphism svg {
+      margin: 0 !important;
+    }
+
+    .clear-filter-button-glassmorphism {
+      right: 70px !important;
+    }
+
+    .export-button-glassmorphism {
+      right: 16px !important;
+    }
+
+    /* Hide Grid table on mobile */
+    .gridjs-wrapper {
+      display: none !important;
+    }
+
+    /* Adjust pagination for mobile */
+    .custom-pagination {
+      flex-direction: column !important;
+      gap: 12px;
+      font-size: 0.85rem;
+    }
+
+    /* Card header margin */
+    .card-header {
+      margin-top: 60px !important;
+    }
+  }
 `;
 
 // Source type icon SVG strings
@@ -198,6 +251,10 @@ const CallsTable = () => {
   const [selectedColumnMentions, setSelectedColumnMentions] = useState(null); // {columnName, mentionIndexes, currentIndex}
   const [currentPlayingMessageIndex, setCurrentPlayingMessageIndex] = useState(null);
   const [highlightedMessageIndex, setHighlightedMessageIndex] = useState(null); // Clicked from column list
+
+  // Mobile view detection
+  const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth <= 768 : false);
+
   const gridRef = useRef(null);
   const cardBodyRef = useRef(null);
   const waveformRef = useRef(null);
@@ -304,6 +361,16 @@ const CallsTable = () => {
     fetchColumns();
     fetchOperators();
     setLoading(false);
+  }, []);
+
+  // Handle window resize for mobile view
+  useEffect(() => {
+    const handleResize = () => {
+      setIsMobile(window.innerWidth <= 768);
+    };
+
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
   }, []);
 
   // Handle transcription button clicks
@@ -1525,16 +1592,18 @@ const CallsTable = () => {
               const maxScore = qualityColumnsMaxScores[column.column_name];
 
               if (maxScore) {
-                // Quality column - cell is already percentage, show only percentage
-                const percentage = parseFloat(cell); // cell is already percentage
+                // Quality column - convert score to percentage (score/maxScore*100)
+                const score = parseFloat(cell);
+                const percentage = (score / maxScore) * 100;
                 const formatted = `${percentage.toFixed(0)}%`;
                 return h('div', {
                   className: 'cell-truncate',
                   title: formatted
                 }, formatted);
               } else if (column.column_name === 'total_score') {
-                // Total score - cell is already percentage, show only percentage
-                const percentage = parseFloat(cell); // cell is already percentage
+                // Total score - convert score to percentage (score/100*100 = score itself)
+                const score = parseFloat(cell);
+                const percentage = score; // total_score max is 100, so score itself is percentage
                 const formatted = `${percentage.toFixed(0)}%`;
                 return h('div', {
                   className: 'cell-truncate',
@@ -1762,22 +1831,21 @@ const CallsTable = () => {
             // Add direction suffix so formatter knows which icon to show
             value = `call|${call.call_direction || 'outgoing'}`;
           }
-        } else if (maxScore) {
-            if (value !== null && value !== undefined && value !== '-') {
-                const percentage = parseFloat(value); // value is already percentage
-                value = `${percentage.toFixed(0)}%`;
-            }
+        } else if (maxScore && column.column_name !== 'total_score') {
+            // Don't format here - let Grid formatter handle it
+            // Just pass raw score value
+            value = value !== null && value !== undefined && value !== '-' ? value : '-';
         } else if (column.column_name === 'total_score') {
           const qualityColumns = ['opening_score', 'discovery_score', 'presentation_score', 'objection_score', 'closing_score'];
-          let totalPercentage = 0;
+          let totalScore = 0;
           qualityColumns.forEach(colName => {
             const score = call.dynamic_columns?.[colName];
             if (score !== null && score !== undefined) {
-              totalPercentage += parseFloat(score) || 0; // scores are percentages
+              totalScore += parseFloat(score) || 0; // scores are raw scores (0-10, 0-25, etc)
             }
           });
-          const percentage = totalPercentage; // already percentage
-          value = `${percentage.toFixed(0)}%`;
+          // Return raw total score - Grid formatter will handle percentage
+          value = totalScore;
         }
 
         const displayValue = value || '-';
@@ -2288,21 +2356,37 @@ const CallsTable = () => {
           </div>
         ) : calls.length > 0 ? (
           <>
-            <div style={{ marginBottom: '0', paddingBottom: '0' }}>
-              <Grid
-                key={`${i18n.language}-${columns.length}`}
-                ref={gridRef}
-                columns={gridColumns}
-                data={gridData}
-                pagination={false}
-                search={false}
-                sort={false}
-                fixedHeader={false}
-                className={{
-                  table: 'table table-hover'
-                }}
-              />
-            </div>
+            {isMobile ? (
+              /* Mobile Card View */
+              <div className="calls-mobile-view" style={{ marginBottom: '0', paddingBottom: '0' }}>
+                {calls.map((call) => (
+                  <CallCard
+                    key={call.id}
+                    call={call}
+                    columns={columns}
+                    activeFilters={activeFilters}
+                    onCallClick={handleRowClick}
+                  />
+                ))}
+              </div>
+            ) : (
+              /* Desktop Table View */
+              <div style={{ marginBottom: '0', paddingBottom: '0' }}>
+                <Grid
+                  key={`${i18n.language}-${columns.length}`}
+                  ref={gridRef}
+                  columns={gridColumns}
+                  data={gridData}
+                  pagination={false}
+                  search={false}
+                  sort={false}
+                  fixedHeader={false}
+                  className={{
+                    table: 'table table-hover'
+                  }}
+                />
+              </div>
+            )}
 
             {/* Custom Pagination */}
             <div className="d-flex justify-content-between align-items-center mt-3 custom-pagination" style={{ marginBottom: '0', paddingBottom: '0' }}>
@@ -2696,8 +2780,9 @@ const CallsTable = () => {
 
                       const maxScore = qualityColumnsMaxScores[col.column_name];
                       if (maxScore && value !== null && value !== undefined && value !== '-') {
-                        const percentage = parseFloat(value); // value is already percentage
-                        if (!isNaN(percentage)) {
+                        const score = parseFloat(value);
+                        if (!isNaN(score)) {
+                          const percentage = (score / maxScore) * 100;
                           value = `${percentage.toFixed(0)}%`;
                         }
                       }

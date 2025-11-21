@@ -1,0 +1,1 @@
+import{k as t,au as n,r as o,j as a}from"./index-DmXcKKqX.js";const r=()=>{const e=t(),{changeMenu:s}=n();return o.useEffect(()=>{s.size("condensed"),e("/dashboards")},[e]),a.jsx(a.Fragment,{})},c=()=>a.jsx(r,{});export{c as default};

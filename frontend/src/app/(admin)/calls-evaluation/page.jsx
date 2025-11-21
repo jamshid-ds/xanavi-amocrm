@@ -1,6 +1,7 @@
 import { Card, Row, Col, Table, Badge, Button } from 'react-bootstrap';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import { Link } from 'react-router-dom';
+import './responsive.css'; // Mobile responsive styles
 
 // Demo data from screenshot - Calls evaluation
 const callsData = [
