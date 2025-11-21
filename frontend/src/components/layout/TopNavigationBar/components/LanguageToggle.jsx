@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
-const LanguageToggle = () => {
+const LanguageToggle = ({ isMobileWrapped }) => {
   const { i18n } = useTranslation();
   const [currentLang, setCurrentLang] = useState(i18n.language || 'en');
 
@@ -28,6 +28,33 @@ const LanguageToggle = () => {
 
   const currentLanguage = languages.find(lang => lang.code === currentLang) || languages[0];
 
+  // If wrapped in mobile glassmorphism button, show only text
+  if (isMobileWrapped) {
+    return (
+      <button
+        onClick={handleLanguageToggle}
+        style={{
+          background: 'transparent',
+          border: 'none',
+          cursor: 'pointer',
+          padding: 0,
+          fontWeight: '600',
+          fontSize: '14px',
+          color: 'rgba(255, 255, 255, 0.87)',
+          width: '100%',
+          height: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center'
+        }}
+        title="Change Language"
+      >
+        {currentLanguage.label}
+      </button>
+    );
+  }
+
+  // Desktop version with original styling
   return (
     <button
       onClick={handleLanguageToggle}

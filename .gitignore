@@ -54,3 +54,29 @@ main.db
 wby.py
 schema.sql
 schema_clean.sql
+
+# Backend static files (nginx serves frontend directly)
+backend/static/
+
+# Test and utility scripts
+check_instagram_leads.py
+fix_cardbody.sh
+fix_existing_calls.py
+sync_instagram_metadata.py
+sync_missing_instagram.py
+test_7days_query.py
+test_fully_dynamic.py
+test_instagram_query.py
+gemini_model_comparison.py
+
+# Documentation files (temporary)
+AI_CHAT_URL_FILTERS_RESEARCH.md
+AI_Chat_Technical_Analysis.md
+TELEGRAM_BOT_README.md
+TZ_AI_Chat_Simple.md
+
+# Duplicate files
+frontend/background.jpg
+
+# Mobile components (if not used)
+frontend/src/components/layout/MobileBottomNav/

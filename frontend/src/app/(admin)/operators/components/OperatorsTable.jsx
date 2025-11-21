@@ -131,38 +131,13 @@ const paginationStyles = `
   }
 
   /* Mobile Responsive Styles */
-  @media (max-width: 768px) {
+  @media (max-width: 576px) {
     /* Hide floating buttons on mobile - they'll interfere with cards */
     .refresh-button-glassmorphism,
     .filter-button-glassmorphism,
     .clear-filter-button-glassmorphism,
     .export-button-glassmorphism {
-      top: 70px !important;
-      width: 45px !important;
-      height: 45px !important;
-      padding: 0 !important;
-      min-width: auto !important;
-    }
-
-    .refresh-button-glassmorphism {
-      left: 16px !important;
-    }
-
-    .filter-button-glassmorphism {
-      left: 70px !important;
-      font-size: 0 !important; /* Hide text on mobile */
-    }
-
-    .filter-button-glassmorphism svg {
-      margin: 0 !important;
-    }
-
-    .clear-filter-button-glassmorphism {
-      right: 70px !important;
-    }
-
-    .export-button-glassmorphism {
-      right: 16px !important;
+      display: none !important;
     }
 
     /* Hide Grid table on mobile */
@@ -177,9 +152,9 @@ const paginationStyles = `
       font-size: 0.85rem;
     }
 
-    /* Card header margin */
+    /* Card header margin - needs to be lower than fixed header */
     .card-header {
-      margin-top: 60px !important;
+      margin-top: 130px !important;
     }
   }
 `;
@@ -1105,7 +1080,7 @@ const OperatorsTable = () => {
       </button>
 
       <Card style={{ marginTop: '60px', marginBottom: '0', background: 'transparent', border: 'none', boxShadow: 'none' }}>
-        <CardHeader style={{ background: 'transparent', border: 'none', padding: '0', marginBottom: '0', marginTop: '80px' }}>
+        <CardHeader style={{ background: 'transparent', border: 'none', padding: '0', marginBottom: '0', marginTop: isMobile ? '320px' : '80px' }}>
           <p className="text-muted mb-0">
             {t('operators.total')}: {operatorsData.length} {t('operators.operators')}
           </p>

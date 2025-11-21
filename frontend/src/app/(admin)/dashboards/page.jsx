@@ -77,10 +77,21 @@ const DashboardPage = () => {
       // Получаем координаты иконки (теперь DOM 100% стабилен)
       const rect = anchorEl.getBoundingClientRect();
 
+      const dropdownWidth = 212 * scale; // Width of dropdown
+      const screenWidth = window.innerWidth;
+
+      let left = rect.right;
+
+      // Check if dropdown would go off screen
+      if (left + dropdownWidth > screenWidth) {
+        // Position from left to ensure it stays on screen
+        left = screenWidth - dropdownWidth - 10; // 10px margin from right edge
+      }
+
       // Считаем позицию для "position: fixed"
       const position = {
         top: rect.bottom + 2, // 2px под иконкой
-        left: rect.right, // По правому краю иконки
+        left: left,
       };
 
       // 3. Устанавливаем ВСЕ данные АТОМАРНО
@@ -98,6 +109,17 @@ const DashboardPage = () => {
   });
 
   const metricButtonRefs = useRef({}); // Store refs for each metric button
+
+  // Mobile detection state
+  const [windowWidth, setWindowWidth] = useState(typeof window !== 'undefined' ? window.innerWidth : 1024);
+
+  useEffect(() => {
+    const handleResize = () => setWindowWidth(window.innerWidth);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  const isMobile = windowWidth <= 576;
 
   // Read filters from URL
   const searchQuery = searchParams.get("search") || "";
@@ -2868,75 +2890,156 @@ const DashboardPage = () => {
             paddindTop: "0px",
           }}
         >
-          {/* Number Columns - First Row(s) */}
-          {filteredStats?.number_columns &&
-            filteredStats.number_columns.length > 0 && (
-              <div
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  gap: `${33.301 * scale}px`, // 33.301px
-                  paddingBottom: `${33.301 * scale}px`, // 20px
-                }}
-              >
-                {filteredStats.number_columns.map(renderNumberColumn)}
-              </div>
-            )}
+          {isMobile ? (
+            // MOBILE LAYOUT
+            <>
+              {/* Number Columns - 2 per row, last card 100% if odd */}
+              {filteredStats?.number_columns && filteredStats.number_columns.length > 0 && (
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: "16px",
+                    paddingBottom: "20px",
+                  }}
+                >
+                  {filteredStats.number_columns.map((col, index) => {
+                    const isLastOdd =
+                      filteredStats.number_columns.length % 2 === 1 &&
+                      index === filteredStats.number_columns.length - 1;
 
-          {/* Text/List/Boolean Columns - Three Column Grid */}
-          {(filteredStats?.text_columns?.length > 0 ||
-            filteredStats?.list_columns?.length > 0 ||
-            filteredStats?.boolean_columns?.length > 0) && (
-              <div
-                style={{
-                  display: "flex",
-                  gap: `${33.301 * scale}px`,
-                  alignItems: "flex-start",
-                }}
-              >
-                {/* Column 1: Text Columns */}
+                    return (
+                      <div
+                        key={col.column_name}
+                        className={isLastOdd ? "mobile-card-wrapper-full" : "mobile-card-wrapper-half"}
+                        style={{
+                          flex: isLastOdd ? "1 1 100%" : "1 1 calc(50% - 8px)",
+                          minWidth: isLastOdd ? "100%" : "calc(50% - 8px)",
+                          maxWidth: isLastOdd ? "100%" : "calc(50% - 8px)",
+                        }}
+                      >
+                        {renderNumberColumn(col)}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Boolean Columns - Vertical Stack */}
+              {filteredStats?.boolean_columns && filteredStats.boolean_columns.length > 0 && (
                 <div
                   style={{
                     display: "flex",
                     flexDirection: "column",
-                    gap: `${33.301 * scale}px`,
-                    flex: "1 1 0",
-                    minWidth: `${680.136 * scale}px`,
-                    maxWidth: `${680.136 * scale}px`,
+                    gap: "16px",
+                    paddingBottom: "20px",
                   }}
                 >
-                  {filteredStats?.text_columns?.map(renderTextColumn)}
+                  {filteredStats.boolean_columns.map(renderBooleanColumn)}
                 </div>
+              )}
 
-                {/* Column 2: List Columns */}
+              {/* List Columns - Vertical Stack */}
+              {filteredStats?.list_columns && filteredStats.list_columns.length > 0 && (
                 <div
                   style={{
                     display: "flex",
                     flexDirection: "column",
-                    gap: `${33.301 * scale}px`,
-                    flex: "1 1 0",
-                    minWidth: `${680.136 * scale}px`,
-                    maxWidth: `${680.136 * scale}px`,
+                    gap: "16px",
+                    paddingBottom: "20px",
                   }}
                 >
-                  {filteredStats?.list_columns?.map(renderListColumn)}
+                  {filteredStats.list_columns.map(renderListColumn)}
                 </div>
+              )}
 
-                {/* Column 3: Boolean Columns */}
+              {/* Text Columns - Vertical Stack */}
+              {filteredStats?.text_columns && filteredStats.text_columns.length > 0 && (
                 <div
                   style={{
                     display: "flex",
                     flexDirection: "column",
-                    gap: `${33.301 * scale}px`,
-                    flex: "1 1 0",
-                    minWidth: `${680.136 * scale}px`,
-                    maxWidth: `${680.136 * scale}px`,
+                    gap: "16px",
                   }}
                 >
-                  {filteredStats?.boolean_columns?.map(renderBooleanColumn)}
+                  {filteredStats.text_columns.map(renderTextColumn)}
                 </div>
-              </div>
-            )}
+              )}
+            </>
+          ) : (
+            // DESKTOP LAYOUT
+            <>
+              {/* Number Columns - First Row(s) */}
+              {filteredStats?.number_columns &&
+                filteredStats.number_columns.length > 0 && (
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: `${33.301 * scale}px`, // 33.301px
+                      paddingBottom: `${33.301 * scale}px`, // 20px
+                    }}
+                  >
+                    {filteredStats.number_columns.map(renderNumberColumn)}
+                  </div>
+                )}
+
+              {/* Text/List/Boolean Columns - Three Column Grid */}
+              {(filteredStats?.text_columns?.length > 0 ||
+                filteredStats?.list_columns?.length > 0 ||
+                filteredStats?.boolean_columns?.length > 0) && (
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: `${33.301 * scale}px`,
+                      alignItems: "flex-start",
+                    }}
+                  >
+                    {/* Column 1: Text Columns */}
+                    <div
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: `${33.301 * scale}px`,
+                        flex: "1 1 0",
+                        minWidth: `${680.136 * scale}px`,
+                        maxWidth: `${680.136 * scale}px`,
+                      }}
+                    >
+                      {filteredStats?.text_columns?.map(renderTextColumn)}
+                    </div>
+
+                    {/* Column 2: List Columns */}
+                    <div
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: `${33.301 * scale}px`,
+                        flex: "1 1 0",
+                        minWidth: `${680.136 * scale}px`,
+                        maxWidth: `${680.136 * scale}px`,
+                      }}
+                    >
+                      {filteredStats?.list_columns?.map(renderListColumn)}
+                    </div>
+
+                    {/* Column 3: Boolean Columns */}
+                    <div
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: `${33.301 * scale}px`,
+                        flex: "1 1 0",
+                        minWidth: `${680.136 * scale}px`,
+                        maxWidth: `${680.136 * scale}px`,
+                      }}
+                    >
+                      {filteredStats?.boolean_columns?.map(renderBooleanColumn)}
+                    </div>
+                  </div>
+                )}
+            </>
+          )}
 
         </CardBody>
       </Card>

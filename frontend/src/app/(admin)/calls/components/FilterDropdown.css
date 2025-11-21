@@ -464,3 +464,25 @@
     transform: translateY(0);
   }
 }
+
+/* Mobile Responsive Dropdown Positioning */
+@media (max-width: 576px) {
+  /* Time Filter and Column Filter dropdowns - same margins on mobile */
+  .filter-submenu {
+    left: 16px !important;
+    right: 16px !important;
+    width: auto !important;
+    max-width: none !important;
+  }
+
+  /* Adjust specific submenu widths for mobile */
+  .date-range-submenu {
+    min-width: auto !important;
+    max-width: none !important;
+  }
+
+  .quick-filters-submenu,
+  .columns-submenu {
+    min-width: auto !important;
+  }
+}

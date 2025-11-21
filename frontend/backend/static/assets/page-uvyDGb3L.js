@@ -1,0 +1,1 @@
+import{h as e,ah as r,r as o,j as a}from"./index-olPbFgJY.js";const n=()=>{const t=e(),{changeTopbarTheme:s}=r();return o.useEffect(()=>{s("dark"),t("/dashboards")},[t]),a.jsx(a.Fragment,{})},u=()=>a.jsx(a.Fragment,{children:a.jsx(n,{})});export{u as default};
