@@ -131,128 +131,154 @@
 }
 
 /* MINIMAL DARK THEME - react-date-range */
+/* MINIMAL DARK THEME - react-date-range */
+
+/* 1. Сброс фонов и контейнеров */
 .date-range-submenu .rdrCalendarWrapper,
 .date-range-submenu .rdrDateRangeWrapper,
 .date-range-submenu .rdrDateRangePickerWrapper,
-.date-range-submenu .rdrDateDisplayWrapper,
-.date-range-submenu .rdrDefinedRangesWrapper,
-.date-range-submenu .rdrMonth,
-.date-range-submenu .rdrMonths,
 .date-range-submenu .rdrMonthAndYearWrapper,
+.date-range-submenu .rdrMonths,
+.date-range-submenu .rdrMonth,
 .date-range-submenu .rdrWeekDays,
 .date-range-submenu .rdrDays,
-.date-range-submenu > div,
-.date-range-submenu > div > div {
-  background: #14191f !important;
-  background-color: #14191f !important;
-}
-
-/* Force dark theme on all rdr- classes */
 .date-range-submenu div[class*="rdr"] {
-  background-color: #14191f !important;
-}
-
-/* Passive days and special day types */
-.date-range-submenu .rdrDayPassive,
-.date-range-submenu .rdrDayStartOfWeek,
-.date-range-submenu .rdrDayEndOfWeek,
-.date-range-submenu .rdrDayStartOfMonth,
-.date-range-submenu .rdrDayEndOfMonth {
   background: transparent !important;
 }
 
-/* Compact calendar width */
-.date-range-submenu .rdrMonth {
-  width: 290px !important;
+/* Скрываем лишнее */
+.date-range-submenu .rdrDateDisplayWrapper,
+.date-range-submenu .rdrDefinedRangesWrapper {
+  display: none !important;
 }
 
-/* Compact day height */
-.date-range-submenu .rdrDay {
-  height: 2.5em !important;
-}
-
+/* 2. Навигация (Select, Стрелки) */
 .date-range-submenu .rdrMonthAndYearPickers select {
-  color: white !important;
-  background: #1e2330 !important;
+  color: #fff !important;
+  /* background: #1e2330 !important; */
   border: 1px solid rgba(255, 255, 255, 0.05) !important;
+  font-family: 'Stolzl', sans-serif !important;
+  font-weight: 500 !important;
   border-radius: 6px;
   padding: 3px 6px;
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-}
-
-.date-range-submenu .rdrWeekDay {
-  color: white !important;
-  font-size: var(--font-size-xs);
-  font-weight: 500;
-}
-
-.date-range-submenu .rdrDay {
-  background: transparent !important;
-  color: white !important;
-}
-
-.date-range-submenu .rdrDayNumber span {
-  color: white !important;
-  font-size: var(--font-size-sm);
-  font-weight: 500;
-}
-
-.date-range-submenu .rdrDayPassive .rdrDayNumber span {
-  color: white !important;
-  opacity: 0.3;
-}
-
-#BEFF1D
-
-/* Selected Range - GREEN */
-.date-range-submenu .rdrDayStartPreview,
-.date-range-submenu .rdrDayInPreview,
-.date-range-submenu .rdrDayEndPreview,
-.date-range-submenu .rdrStartEdge,
-.date-range-submenu .rdrEndEdge,
-.date-range-submenu .rdrInRange,
-.date-range-submenu .rdrSelected {
-  background: #BEFF1D !important;
-}
-
-.date-range-submenu .rdrStartEdge,
-.date-range-submenu .rdrEndEdge {
-  border-radius: 8px !important;
-}
-
-.date-range-submenu .rdrInRange .rdrDayNumber span,
-.date-range-submenu .rdrStartEdge .rdrDayNumber span,
-.date-range-submenu .rdrEndEdge .rdrDayNumber span {
-  color: #000 !important;
-  font-weight: 700;
-}
-
-.date-range-submenu .rdrDay:hover .rdrDayNumber span {
-  color: #000 !important;
-  font-weight: 700;
-}
-
-.date-range-submenu .rdrDayHovered {
-  background: rgba(16, 185, 129, 0.2) !important;
 }
 
 .date-range-submenu .rdrNextPrevButton {
   background: #1e2330 !important;
   border-radius: 6px;
 }
-
-.date-range-submenu .rdrPprevButton i {
-  border-color: transparent white transparent transparent !important;
+.date-range-submenu .rdrNextPrevButton:hover {
+  background: #2c3444 !important;
 }
 
-.date-range-submenu .rdrNextButton i {
-  border-color: transparent transparent transparent white !important;
+/* 3. Дни недели (Пн, Вт...) */
+.date-range-submenu .rdrWeekDay {
+  color: #787B84 !important;
+  font-family: 'Stolzl', sans-serif;
+  font-weight: 500;
+  text-transform: capitalize; 
 }
 
-.date-range-submenu .rdrDateDisplayWrapper,
-.date-range-submenu .rdrDefinedRangesWrapper {
-  display: none !important;
+/* 4. СТИЛИЗАЦИЯ КРУГОВ (ФОН) */
+
+/* Сбрасываем стандартные квадратные фоны */
+.date-range-submenu .rdrSelected, 
+.date-range-submenu .rdrInRange, 
+.date-range-submenu .rdrStartEdge, 
+.date-range-submenu .rdrEndEdge,
+.date-range-submenu .rdrDayHovered,
+.date-range-submenu .rdrDayStartPreview,
+.date-range-submenu .rdrDayInPreview,
+.date-range-submenu .rdrDayEndPreview {
+  background: transparent !important;
+  top: 0 !important; bottom: 0 !important;
+  left: 0 !important; right: 0 !important;
+  border-radius: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+/* Рисуем салатовые круги только для КРАЕВ (От/До) и PREVIEW краев */
+.date-range-submenu .rdrStartEdge,
+.date-range-submenu .rdrEndEdge,
+.date-range-submenu .rdrSelected,
+.date-range-submenu .rdrDayStartPreview,
+.date-range-submenu .rdrDayEndPreview {
+  background: #BEFF1D !important; /* Салатовый */
+  width: 33px !important;
+  height: 33px !important;
+  border-radius: 50px !important; /* Круг */
+  
+  /* Центрируем круг абсолютно в ячейке */
+  position: absolute !important;
+  top: 50% !important;
+  left: 50% !important;
+  transform: translate(-50%, -50%) !important;
+  
+  z-index: 0; /* Круг ПОД цифрой */
+  opacity: 1 !important;
+}
+
+/* 5. СТИЛИЗАЦИЯ ЦИФР (ТЕКСТ) */
+
+/* Базовый стиль цифры */
+.date-range-submenu .rdrDayNumber span {
+  color: #787B84 !important; /* Серый по умолчанию */
+  font-family: 'Stolzl', sans-serif;
+  font-size: 16px !important;
+  font-weight: 400 !important;
+  line-height: 30px;
+  position: relative;
+  z-index: 1; /* Цифра НАД кругом */
+}
+
+/* Пассивные дни (прошлый месяц) */
+.date-range-submenu .rdrDayPassive .rdrDayNumber span {
+  opacity: 0.3 !important;
+}
+
+/* --- ЛОГИКА ЦВЕТОВ ЧЕРЕЗ :HAS (Самое важное) --- */
+
+/* 1. Если это СЕРЕДИНА диапазона (InRange), но НЕ края */
+/* Мы проверяем родителя .rdrDay: есть InRange, но нет Start/End */
+.date-range-submenu .rdrDay:has(.rdrInRange):not(:has(.rdrStartEdge)):not(:has(.rdrEndEdge)) .rdrDayNumber span,
+.date-range-submenu .rdrDay:has(.rdrDayInPreview):not(:has(.rdrDayStartPreview)):not(:has(.rdrDayEndPreview)) .rdrDayNumber span {
+  color: #BEFF1D !important; /* Зеленый текст внутри диапазона */
+  font-weight: 400 !important;
+}
+
+/* 2. Если это КРАЯ (Start/End/Selected) - Текст ЧЕРНЫЙ */
+.date-range-submenu .rdrDay:has(.rdrStartEdge) .rdrDayNumber span,
+.date-range-submenu .rdrDay:has(.rdrEndEdge) .rdrDayNumber span,
+.date-range-submenu .rdrDay:has(.rdrSelected) .rdrDayNumber span,
+.date-range-submenu .rdrDay:has(.rdrDayStartPreview) .rdrDayNumber span,
+.date-range-submenu .rdrDay:has(.rdrDayEndPreview) .rdrDayNumber span {
+  color: #000000 !important;
+  font-weight: 400 !important;
+}
+
+/* ХОВЕР ЭФФЕКТЫ */
+
+/* Обычный день при наведении -> Белый */
+.date-range-submenu .rdrDay:not(.rdrDayPassive):hover .rdrDayNumber span {
+  color: #fff !important;
+}
+
+/* Если наводим на уже выбранный КРАЙ -> остается Черным */
+.date-range-submenu .rdrDay:has(.rdrStartEdge):hover .rdrDayNumber span,
+.date-range-submenu .rdrDay:has(.rdrEndEdge):hover .rdrDayNumber span {
+  color: #000000 !important;
+}
+
+/* Если наводим на СЕРЕДИНУ диапазона -> остается Зеленым */
+.date-range-submenu .rdrDay:has(.rdrInRange):hover .rdrDayNumber span {
+  color: #BEFF1D !important;
+}
+
+/* Убираем стандартную подсветку ховера */
+.date-range-submenu .rdrDayHovered {
+  border: none !important;
+  background: transparent !important;
 }
 
 /* Quick Filters Submenu - Glassmorphism */
@@ -261,7 +287,7 @@
   padding: 8px;
 }
 
-.filter-submenu-item {
+/* .filter-submenu-item {
   padding: 12px 16px;
   cursor: pointer;
   transition: all 0.2s ease;
@@ -283,7 +309,7 @@
   border: 1px solid rgba(255, 255, 255, 0.08);
   color: #BEFF1D;
   font-weight: 600;
-}
+} */
 
 /* Columns Submenu */
 .columns-submenu {
@@ -486,3 +512,284 @@
     min-width: auto !important;
   }
 }
+
+/* Variables */
+:root {
+  --fd-bg-gradient: linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%);
+  --fd-border-shadow: -1px 1px 2px 0 #283044 inset;
+  --fd-drop-shadow: 0 4px 40px 0 rgba(0, 0, 0, 0.25);
+  --fd-calendar-bg: #252B3E;
+  --fd-primary-green: #BEFF1D;       /* Ярко-зеленый для кружков */
+  --fd-range-text-green: #ACE91A;    /* Текст внутри диапазона */
+  --fd-inactive-dark: #181F25;
+  --fd-text-grey: #787B84;
+  --fd-text-white: #FFFFFF;
+  --fd-text-black: #000000;
+  --fd-font-family: 'Stolzl', 'Inter', sans-serif;
+}
+
+/* --- 1. Main Layout --- */
+
+.glass-filter-card {
+  width: 376px;
+  height: 461px;
+  flex-shrink: 0;
+  border-radius: 50px;
+  background: var(--fd-bg-gradient);
+  box-shadow: var(--fd-border-shadow), var(--fd-drop-shadow);
+  backdrop-filter: blur(7.5px);
+  padding: 20px 19px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+}
+
+.card-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 15px;
+  padding-left: 10px;
+}
+
+.card-header span {
+  color: var(--fd-text-grey);
+  font-family: var(--fd-font-family);
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 30px;
+}
+
+/* Buttons */
+.capsule-btn {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border: none;
+  cursor: pointer;
+  border-radius: 50px;
+  font-family: var(--fd-font-family);
+  transition: all 0.2s ease;
+  background: var(--fd-inactive-dark);
+  color: var(--fd-text-white);
+}
+
+.capsule-btn .arrow-icon { fill: var(--fd-text-white); flex-shrink: 0; }
+.capsule-btn .calendar-icon { width: 20px; height: 20px; }
+.capsule-btn.active { background: var(--fd-primary-green); color: var(--fd-text-black); }
+.capsule-btn.active .arrow-icon { fill: var(--fd-text-black); }
+
+.all-time-btn {
+  width: 338px;
+  height: 33px;
+  padding: 0 15px;
+  margin-bottom: 10px;
+  font-size: 18px;
+  line-height: 30px;
+  flex-shrink: 0;
+}
+
+.date-inputs-row {
+  display: flex;
+  width: 338px;
+  height: 33px;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 15px;
+  flex-shrink: 0;
+}
+
+.date-btn {
+  flex: 1;
+  height: 33px;
+  padding: 1px 11px;
+  font-size: 16px;
+}
+
+.date-btn-content {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.calendar-container {
+  width: 338px;
+  height: 286px;
+  border-radius: 28px;
+  background: var(--fd-calendar-bg);
+  overflow: hidden;
+}
+
+/* Quick Filters Submenu */
+.quick-filters-submenu-glass {
+  width: 160px;
+  background: #1A1F2C;
+  border-radius: 20px;
+  padding: 10px;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  border: 1px solid rgba(255,255,255,0.1);
+}
+
+.filter-submenu-item {
+  padding: 8px 12px;
+  border-radius: 12px;
+  color: var(--fd-text-grey);
+  font-family: var(--fd-font-family);
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.filter-submenu-item:hover { background: rgba(255, 255, 255, 0.05); color: var(--fd-text-white); }
+.filter-submenu-item.active { background: var(--fd-primary-green); color: var(--fd-text-black); }
+
+/* --- 2. Calendar Structure Reset --- */
+
+.rdrCalendarWrapper {
+  background: transparent !important;
+  width: 100% !important;
+  font-family: var(--fd-font-family) !important;
+}
+.rdrDateDisplayWrapper, .rdrDefinedRangesWrapper { display: none !important; }
+.rdrMonthAndYearWrapper { padding-top: 10px !important; height: 40px !important; }
+.rdrMonthName { display: none !important; }
+
+/* Nav & Header */
+.rdrMonthAndYearPickers select {
+  color: var(--fd-text-white) !important;
+  font-family: var(--fd-font-family) !important;
+  font-size: 18px !important;
+  font-weight: 400 !important;
+}
+.rdrMonthPicker select:hover, .rdrYearPicker select:hover { background: transparent; }
+.rdrNextPrevButton { background: transparent !important; }
+.rdrPprevButton i, .rdrNextButton i {
+  border-style: solid;
+  display: inline-block;
+  padding: 3px;
+  border-width: 0 2px 2px 0 !important; 
+  border-color: #787B84 !important;
+}
+
+/* Days Header */
+.rdrWeekDay {
+  color: var(--fd-text-grey) !important;
+  font-family: var(--fd-font-family) !important;
+  font-size: 16px !important;
+  font-weight: 400 !important;
+  text-transform: capitalize !important;
+}
+/* Sunday Header Black */
+.rdrWeekDay:nth-child(7) { color: var(--fd-text-black) !important; }
+
+
+/* --- 3. Calendar Logic & Colors --- */
+
+/* Global reset for day cells */
+.rdrDay { background: transparent !important; }
+.rdrDayNumber { background: transparent !important; top: 2px !important; }
+
+/* Default Number Color (Grey) */
+.rdrDayNumber span {
+  color: var(--fd-text-grey) !important;
+  font-family: var(--fd-font-family) !important;
+  font-size: 16px !important;
+  font-weight: 400 !important;
+}
+
+/* Passive Days (Previous Month) */
+.rdrDayPassive .rdrDayNumber span { opacity: 0.35 !important; }
+
+/* Sunday Columns (Black by default) */
+.rdrDay:nth-child(7n):not(.rdrDayPassive) .rdrDayNumber span {
+  color: var(--fd-text-black) !important;
+}
+
+/* --- 4. SELECTION STYLING (THE FIX) --- */
+
+/* Reset all default background strips/blocks */
+.rdrSelected, .rdrInRange, .rdrStartEdge, .rdrEndEdge {
+  background: transparent !important;
+  top: 0; 
+  bottom: 0;
+}
+
+/* STYLE: START CIRCLE + END CIRCLE + SINGLE SELECTION
+   This targets the actual number container to make the green circle.
+   We include .rdrStartEdge (start), .rdrEndEdge (end), and .rdrSelected (single click)
+*/
+/* STYLE: START CIRCLE + END CIRCLE + SINGLE SELECTION */
+.rdrStartEdge .rdrDayNumber, 
+.rdrEndEdge .rdrDayNumber, 
+.rdrSelected .rdrDayNumber {
+  background: var(--fd-primary-green) !important;
+  width: 33px !important;
+  height: 33px !important;
+  border-radius: 50% !important;
+  
+  /* 1. ЖЕСТКОЕ ПОЗИЦИОНИРОВАНИЕ КРУГА */
+  position: absolute !important;
+  top: 50% !important;
+  left: 50% !important;
+  
+  /* translate(-50%, -50%) ставит ровно в центр. 
+     Меняем Y на -55% или -60%, чтобы ПОДНЯТЬ кружок выше */
+  transform: translate(-50%, -60%) !important; 
+
+  /* 2. ЦЕНТРОВКА ЦИФРЫ ВНУТРИ */
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  
+  margin: 0 !important;
+  padding: 0 !important;
+  opacity: 1 !important;
+  box-shadow: none !important;
+  z-index: 2 !important;
+}
+
+/* Дополнительно: Сброс line-height для span внутри круга, чтобы цифра встала ровно */
+.rdrStartEdge .rdrDayNumber span, 
+.rdrEndEdge .rdrDayNumber span,
+.rdrSelected .rdrDayNumber span {
+  color: var(--fd-text-black) !important;
+  font-weight: 500 !important;
+  line-height: 1 !important; /* Убирает лишнюю высоту строки */
+  padding: 0 !important;
+  
+  /* Если цифра все еще кажется не по центру, можно подвинуть её отдельно тут: */
+  position: relative !important;
+  top: 1px !important; /* Чуть опускаем саму цифру внутри круга для визуального баланса */
+}
+
+/* STYLE: RANGE MIDDLE
+   Text should be Lime Green, Background transparent.
+   We use :not() to ensure we don't mess up the start/end circles.
+*/
+.rdrInRange:not(.rdrStartEdge):not(.rdrEndEdge):not(.rdrSelected) .rdrDayNumber span {
+  color: var(--fd-range-text-green) !important; 
+}
+
+/* STYLE: SUNDAY INSIDE RANGE
+   If a Sunday is in the middle of a range, it must be Lime Green (not Black).
+*/
+.rdrDay:nth-child(7n).rdrInRange:not(.rdrStartEdge):not(.rdrEndEdge):not(.rdrSelected) .rdrDayNumber span {
+  color: var(--fd-range-text-green) !important;
+}
+
+/* Hover Fixes */
+.rdrDayHovered {
+  border: none !important;
+  background-color: transparent !important; 
+  box-shadow: none !important;
+}
+
+/* Layout */
+.rdrMonth { width: 100% !important; padding: 0 10px !important; }
