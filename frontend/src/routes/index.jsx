@@ -4,6 +4,7 @@ const Dashboards = lazy(() => import('@/app/(admin)/dashboards/page'));
 const Calls = lazy(() => import('@/app/(admin)/calls/page'));
 const Operators = lazy(() => import('@/app/(admin)/operators/page'));
 const Columns = lazy(() => import('@/app/(admin)/columns/page'));
+const Documents = lazy(() => import('@/app/(admin)/documents/page'));
 const CoachDemo = lazy(() => import('@/app/(admin)/coach-demo/page'));
 const CallsEvaluation = lazy(() => import('@/app/(admin)/calls-evaluation/page'));
 
@@ -85,6 +86,10 @@ const generalRoutes = [{
   path: '/columns',
   name: 'Columns',
   element: <Columns />
+}, {
+  path: '/documents',
+  name: 'Documents',
+  element: <Documents />
 }, {
   path: '/coach-demo',
   name: 'Coach Demo',

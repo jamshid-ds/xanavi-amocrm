@@ -1,0 +1,360 @@
+#!/usr/bin/env python3
+"""
+Document Processing Service - RAG Feature
+- Extract text from PDF, DOCX, images
+- OCR for images (Tesseract)
+- Text chunking
+- Generate embeddings (Gemini)
+- Store in VectorDB
+"""
+
+import os
+import re
+import asyncio
+from typing import List, Dict, Optional
+from datetime import datetime
+
+# Text extraction
+try:
+    from PyPDF2 import PdfReader
+except ImportError:
+    PdfReader = None
+
+try:
+    from docx import Document
+except ImportError:
+    Document = None
+
+# OCR
+try:
+    import pytesseract
+    from PIL import Image
+except ImportError:
+    pytesseract = None
+    Image = None
+
+# Embeddings
+import google.genai as genai
+import time
+
+from backend.database import get_db
+from backend.vector_db import get_vector_db
+
+
+class DocumentProcessor:
+    """Process documents for RAG knowledge base"""
+
+    def __init__(self):
+        # Gemini client for embeddings
+        api_key = os.getenv("GEMINI_API_KEY")
+        if not api_key:
+            raise ValueError("GEMINI_API_KEY not found in environment")
+
+        self.client = genai.Client(api_key=api_key)
+
+        # Chunk settings
+        self.chunk_size = 1000  # characters per chunk
+        self.chunk_overlap = 200  # overlap between chunks
+
+        # OCR languages (supports multi-language)
+        self.ocr_languages = os.getenv("OCR_LANGUAGES", "eng+rus+uzb_cyrl")
+
+        # Retry settings for embeddings
+        self.max_retries = 3
+        self.retry_delay = 2  # seconds
+
+    def extract_text_from_pdf(self, file_path: str) -> str:
+        """Extract text from PDF file with OCR fallback for scanned PDFs"""
+        if not PdfReader:
+            raise ImportError("PyPDF2 not installed. Run: pip install PyPDF2")
+
+        try:
+            reader = PdfReader(file_path)
+            text = ""
+            for page in reader.pages:
+                text += page.extract_text() + "\n"
+
+            # If no text extracted (scanned PDF), try OCR
+            if not text.strip():
+                print("  ⚠️  No text found in PDF, attempting OCR...")
+                # Convert PDF to images and OCR
+                try:
+                    import pdf2image
+                    images = pdf2image.convert_from_path(file_path)
+
+                    for i, image in enumerate(images):
+                        print(f"    📄 OCR on page {i+1}/{len(images)}...")
+                        page_text = pytesseract.image_to_string(image, lang=self.ocr_languages)
+                        text += page_text + "\n"
+
+                    print(f"  ✅ OCR completed: {len(text)} characters extracted")
+                except ImportError:
+                    raise ImportError("pdf2image not installed. For scanned PDFs, run: pip install pdf2image")
+                except Exception as ocr_error:
+                    raise ValueError(f"OCR failed on scanned PDF: {ocr_error}")
+
+            return text.strip()
+        except Exception as e:
+            raise ValueError(f"Failed to extract text from PDF: {e}")
+
+    def extract_text_from_docx(self, file_path: str) -> str:
+        """Extract text from DOCX file"""
+        if not Document:
+            raise ImportError("python-docx not installed. Run: pip install python-docx")
+
+        try:
+            doc = Document(file_path)
+            text = "\n".join([para.text for para in doc.paragraphs])
+            return text.strip()
+        except Exception as e:
+            raise ValueError(f"Failed to extract text from DOCX: {e}")
+
+    def extract_text_from_image(self, file_path: str) -> str:
+        """Extract text from image using Tesseract OCR"""
+        if not pytesseract or not Image:
+            raise ImportError("pytesseract or Pillow not installed. Run: pip install pytesseract Pillow")
+
+        try:
+            img = Image.open(file_path)
+
+            # Use Tesseract with configurable language support
+            # Languages: eng (English), rus (Russian), uzb_cyrl (Uzbek Cyrillic)
+            # Can be configured via OCR_LANGUAGES env variable
+            text = pytesseract.image_to_string(img, lang=self.ocr_languages)
+
+            return text.strip()
+        except Exception as e:
+            raise ValueError(f"Failed to extract text from image: {e}")
+
+    def extract_text_from_txt(self, file_path: str) -> str:
+        """Extract text from TXT file"""
+        try:
+            with open(file_path, 'r', encoding='utf-8') as f:
+                return f.read().strip()
+        except Exception as e:
+            raise ValueError(f"Failed to read text file: {e}")
+
+    def extract_text(self, file_path: str, file_type: str) -> str:
+        """Extract text based on file type"""
+        extractors = {
+            'pdf': self.extract_text_from_pdf,
+            'docx': self.extract_text_from_docx,
+            'doc': self.extract_text_from_docx,
+            'txt': self.extract_text_from_txt,
+            'jpg': self.extract_text_from_image,
+            'jpeg': self.extract_text_from_image,
+            'png': self.extract_text_from_image
+        }
+
+        extractor = extractors.get(file_type.lower())
+        if not extractor:
+            raise ValueError(f"Unsupported file type: {file_type}")
+
+        return extractor(file_path)
+
+    def chunk_text(self, text: str) -> List[str]:
+        """
+        Split text into semantic chunks
+
+        Strategy:
+        - Split by paragraphs first
+        - Combine small paragraphs into chunks of ~1000 chars
+        - Keep overlap for context continuity
+        """
+        # Split by double newlines (paragraphs)
+        paragraphs = re.split(r'\n\s*\n', text)
+
+        chunks = []
+        current_chunk = ""
+
+        for para in paragraphs:
+            para = para.strip()
+            if not para:
+                continue
+
+            # If adding this paragraph exceeds chunk size, save current chunk
+            if len(current_chunk) + len(para) > self.chunk_size and current_chunk:
+                chunks.append(current_chunk.strip())
+
+                # Start new chunk with overlap from previous
+                overlap_start = max(0, len(current_chunk) - self.chunk_overlap)
+                current_chunk = current_chunk[overlap_start:] + "\n\n" + para
+            else:
+                current_chunk += "\n\n" + para if current_chunk else para
+
+        # Add last chunk
+        if current_chunk:
+            chunks.append(current_chunk.strip())
+
+        # If no chunks created (text too short), use entire text
+        if not chunks and text:
+            chunks = [text]
+
+        return chunks
+
+    def generate_embeddings(self, texts: List[str]) -> List[List[float]]:
+        """
+        Generate embeddings for text chunks using Gemini with retry logic
+
+        Raises:
+            Exception: If all retries fail
+        """
+        embeddings = []
+
+        for i, text in enumerate(texts):
+            embedding = None
+
+            # Retry logic for embedding generation
+            for attempt in range(self.max_retries):
+                try:
+                    result = self.client.models.embed_content(
+                        model="text-embedding-004",
+                        contents=text
+                    )
+                    embedding = result.embeddings[0].values
+                    break  # Success - exit retry loop
+
+                except Exception as e:
+                    if attempt < self.max_retries - 1:
+                        print(f"⚠️  Embedding failed (attempt {attempt + 1}/{self.max_retries}): {e}")
+                        print(f"   Retrying in {self.retry_delay}s...")
+                        time.sleep(self.retry_delay)
+                    else:
+                        # Final attempt failed
+                        raise Exception(f"Failed to generate embedding after {self.max_retries} attempts: {e}")
+
+            if embedding:
+                embeddings.append(embedding)
+                print(f"  ✓ Generated embedding {i+1}/{len(texts)}")
+
+        return embeddings
+
+    def count_tokens(self, text: str) -> int:
+        """
+        Estimate token count for text
+        Simple approximation: ~4 chars per token for English, ~2 for Cyrillic
+        For accurate counting, use tiktoken library
+        """
+        # Average token length estimation
+        avg_chars_per_token = 3.5  # Conservative estimate for mixed languages
+        return int(len(text) / avg_chars_per_token)
+
+    async def process_document(self, document_id: int):
+        """
+        Main processing pipeline:
+        1. Extract text
+        2. Chunk text
+        3. Generate embeddings
+        4. Store in VectorDB
+        5. Update database status
+        """
+        print(f"📄 Processing document {document_id}...")
+
+        with get_db() as conn:
+            cursor = conn.cursor()
+
+            # Update status to processing
+            cursor.execute("""
+                UPDATE documents
+                SET processing_status = 'processing'
+                WHERE id = ?
+            """, (document_id,))
+            conn.commit()
+
+            try:
+                # Get document info
+                cursor.execute("""
+                    SELECT file_path, file_type, user_id, original_filename
+                    FROM documents
+                    WHERE id = ?
+                """, (document_id,))
+
+                result = cursor.fetchone()
+                if not result:
+                    raise ValueError(f"Document {document_id} not found")
+
+                file_path, file_type, user_id, original_filename = result
+
+                # 1. Extract text
+                print(f"  📝 Extracting text from {file_type}...")
+                text = self.extract_text(file_path, file_type)
+
+                if not text:
+                    raise ValueError("No text extracted from document")
+
+                # 2. Chunk text
+                print(f"  ✂️  Chunking text...")
+                chunks = self.chunk_text(text)
+                print(f"  ✅ Created {len(chunks)} chunks")
+
+                # 3. Generate embeddings
+                print(f"  🧠 Generating embeddings...")
+                embeddings = self.generate_embeddings(chunks)
+
+                # 4. Store in VectorDB
+                print(f"  💾 Storing in VectorDB...")
+                vdb = get_vector_db()
+
+                # Store with metadata
+                for i, (chunk, embedding) in enumerate(zip(chunks, embeddings)):
+                    metadata = {
+                        'document_id': document_id,
+                        'user_id': user_id,
+                        'chunk_index': i,
+                        'total_chunks': len(chunks),
+                        'source': original_filename,
+                        'type': 'document'
+                    }
+
+                    # Add to VectorDB with unique ID
+                    chunk_id = f"doc_{document_id}_chunk_{i}"
+                    vdb.add(
+                        ids=[chunk_id],
+                        embeddings=[embedding],
+                        documents=[chunk],
+                        metadatas=[metadata]
+                    )
+
+                # 5. Update database - mark as completed
+                token_count = self.count_tokens(text)
+                cursor.execute("""
+                    UPDATE documents
+                    SET processing_status = 'completed',
+                        extracted_text = ?,
+                        num_chunks = ?,
+                        num_tokens = ?
+                    WHERE id = ?
+                """, (text, len(chunks), token_count, document_id))
+                conn.commit()
+
+                print(f"✅ Document {document_id} processed successfully!")
+
+            except Exception as e:
+                # Update status to failed
+                error_msg = str(e)
+                print(f"❌ Processing failed: {error_msg}")
+
+                cursor.execute("""
+                    UPDATE documents
+                    SET processing_status = 'failed',
+                        processing_error = ?
+                    WHERE id = ?
+                """, (error_msg, document_id))
+                conn.commit()
+
+
+# Global processor instance
+_processor = None
+
+def get_document_processor() -> DocumentProcessor:
+    """Get global document processor instance"""
+    global _processor
+    if _processor is None:
+        _processor = DocumentProcessor()
+    return _processor
+
+
+async def process_document(document_id: int):
+    """Process a document (wrapper for background task)"""
+    processor = get_document_processor()
+    await processor.process_document(document_id)

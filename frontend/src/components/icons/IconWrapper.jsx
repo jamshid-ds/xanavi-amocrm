@@ -44,6 +44,10 @@ const IconWrapper = ({ icon, ...props }) => {
       return <LogoutIcon {...props} />;
     }
 
+    if (icon === 'custom:documents') {
+      return <IconifyIcon icon="solar:documents-outline" {...props} />;
+    }
+
     const mappedIcon = customIconMap[icon] || 'solar:widget-outline';
     return <IconifyIcon icon={mappedIcon} {...props} />;
   }

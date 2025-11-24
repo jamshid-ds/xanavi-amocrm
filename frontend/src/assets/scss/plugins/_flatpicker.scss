@@ -50,8 +50,9 @@
     &.selected.nextMonthDay,
     &.startRange.nextMonthDay,
     &.endRange.nextMonthDay {
-        background: $primary;
-        border-color: $primary;
+        background: #5696ff;
+        border-color: #5696ff;
+        color: #fff;
     }
 
     &.selected.startRange+.endRange:not(:nth-child(7n+1)),
@@ -117,7 +118,11 @@ span.flatpickr-weekday,
     &.nextMonthDay.inRange,
     &.today.inRange,
     &.prevMonthDay.today.inRange,
-    &.nextMonthDay.today.inRange,
+    &.nextMonthDay.today.inRange {
+        background: rgba(86, 150, 255, 0.1);
+        border-color: transparent;
+    }
+
     &:hover,
     &.prevMonthDay:hover,
     &.nextMonthDay:hover,
@@ -140,7 +145,7 @@ span.flatpickr-weekday,
 }
 
 .flatpickr-day.inRange {
-    box-shadow: -5px 0 0 $dropdown-link-hover-bg, 5px 0 0 $dropdown-link-hover-bg;
+    box-shadow: none;
 }
 
 .flatpickr-day.flatpickr-disabled,

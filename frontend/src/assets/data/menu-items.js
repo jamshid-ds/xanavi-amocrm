@@ -31,6 +31,12 @@ export const MENU_ITEMS = [
     icon: 'custom:smart-fields',
     url: '/columns'
   },
+  {
+    key: 'documents',
+    label: 'menu.documents',
+    icon: 'custom:documents',
+    url: '/documents'
+  },
 
   // OTHER Section
   {

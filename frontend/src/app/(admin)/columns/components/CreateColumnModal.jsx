@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Modal, Button, Form, Spinner } from 'react-bootstrap';
-import { createColumn } from '@/services/api';
+import { createColumn, getDocuments, assignDocumentsToColumn } from '@/services/api';
 import { useTranslation } from 'react-i18next';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import httpClient from '@/services/api';
@@ -18,6 +18,41 @@ const CreateColumnModal = ({ show, onHide, onSuccess }) => {
   const [improving, setImproving] = useState(false);
   const [descriptionHistory, setDescriptionHistory] = useState([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
+
+  // Document selection state
+  const [documents, setDocuments] = useState([]);
+  const [selectedDocumentIds, setSelectedDocumentIds] = useState([]);
+  const [loadingDocuments, setLoadingDocuments] = useState(false);
+
+  // Fetch documents when modal opens
+  useEffect(() => {
+    if (show) {
+      fetchDocuments();
+    }
+  }, [show]);
+
+  const fetchDocuments = async () => {
+    try {
+      setLoadingDocuments(true);
+      const response = await getDocuments({ limit: 1000 });
+      const allDocs = response.data || response;
+      setDocuments(allDocs);
+    } catch (error) {
+      console.error('Error fetching documents:', error);
+    } finally {
+      setLoadingDocuments(false);
+    }
+  };
+
+  const handleDocumentToggle = (documentId) => {
+    setSelectedDocumentIds(prev => {
+      if (prev.includes(documentId)) {
+        return prev.filter(id => id !== documentId);
+      } else {
+        return [...prev, documentId];
+      }
+    });
+  };
 
   // Get placeholder example based on data type
   const getDescriptionPlaceholder = () => {
@@ -128,7 +163,19 @@ const CreateColumnModal = ({ show, onHide, onSuccess }) => {
           .filter((opt) => opt.length > 0);
       }
 
-      await createColumn(data);
+      const result = await createColumn(data);
+      const newColumnId = result.id;
+
+      // Assign documents if any selected
+      if (selectedDocumentIds.length > 0) {
+        try {
+          await assignDocumentsToColumn(newColumnId, selectedDocumentIds);
+          console.log(`✅ Assigned ${selectedDocumentIds.length} documents to column ${newColumnId}`);
+        } catch (error) {
+          console.error('Error assigning documents:', error);
+          // Don't fail the whole operation if document assignment fails
+        }
+      }
 
       // Reset form
       setFormData({
@@ -138,6 +185,7 @@ const CreateColumnModal = ({ show, onHide, onSuccess }) => {
         list_options: '',
         number_format: 'plain',
       });
+      setSelectedDocumentIds([]);
 
       if (onSuccess) onSuccess();
       onHide();
@@ -297,6 +345,79 @@ const CreateColumnModal = ({ show, onHide, onSuccess }) => {
             <Form.Text className="text-muted">
               {t('columns.aiDescriptionHelp')}
             </Form.Text>
+          </Form.Group>
+
+          {/* Document Selection */}
+          <Form.Group className="mb-3">
+            <Form.Label>
+              <IconifyIcon icon="solar:document-text-bold" className="me-2" />
+              {t('documents.knowledgeBase')}
+            </Form.Label>
+            <Form.Text className="d-block mb-2 text-muted">
+              <IconifyIcon icon="solar:lightbulb-bolt-outline" className="me-1" />
+              {t('documents.knowledgeBaseHelp')}
+            </Form.Text>
+
+            {loadingDocuments ? (
+              <div className="text-center py-3">
+                <Spinner animation="border" size="sm" variant="primary" />
+                <span className="ms-2">{t('documents.loadingDocuments')}</span>
+              </div>
+            ) : documents.length === 0 ? (
+              <div className="alert alert-info mb-0">
+                <IconifyIcon icon="solar:info-circle-outline" className="me-2" />
+                {t('documents.noDocuments')}
+              </div>
+            ) : (
+              <div style={{ maxHeight: '200px', overflowY: 'auto', border: '1px solid #dee2e6', borderRadius: '6px', padding: '12px' }}>
+                {documents
+                  .filter(doc => doc.processing_status === 'completed')
+                  .map(doc => (
+                    <Form.Check
+                      key={doc.id}
+                      type="checkbox"
+                      id={`doc-create-${doc.id}`}
+                      className="mb-2"
+                      checked={selectedDocumentIds.includes(doc.id)}
+                      onChange={() => handleDocumentToggle(doc.id)}
+                      label={
+                        <div className="d-flex align-items-center">
+                          <IconifyIcon
+                            icon={
+                              doc.file_type === 'pdf' ? 'solar:file-text-bold' :
+                              doc.file_type === 'docx' || doc.file_type === 'doc' ? 'solar:document-bold' :
+                              doc.file_type === 'txt' ? 'solar:notes-outline' :
+                              'solar:gallery-bold'
+                            }
+                            className="me-2"
+                            style={{ fontSize: '18px' }}
+                          />
+                          <span>
+                            {doc.original_filename}
+                            {doc.num_chunks > 0 && (
+                              <small className="text-muted ms-2">({doc.num_chunks} chunks)</small>
+                            )}
+                          </span>
+                        </div>
+                      }
+                    />
+                  ))}
+
+                {documents.filter(doc => doc.processing_status === 'completed').length === 0 && (
+                  <div className="text-muted small">
+                    <IconifyIcon icon="solar:hourglass-outline" className="me-2" />
+                    {t('documents.allProcessing')}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {selectedDocumentIds.length > 0 && (
+              <Form.Text className="d-block mt-2 text-success">
+                <IconifyIcon icon="solar:check-circle-bold" className="me-1" />
+                {selectedDocumentIds.length} {t('documents.documentsSelected')}
+              </Form.Text>
+            )}
           </Form.Group>
 
           <div className="alert alert-info mb-0">

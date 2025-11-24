@@ -1048,11 +1048,19 @@ JSON format:
         with get_db() as conn:
             cursor = conn.cursor()
 
-            # Get all active columns
+            # Get user_id from call (needed for RAG document filtering)
+            cursor.execute("SELECT user_id FROM calls WHERE id = ?", (call_id,))
+            call_row = cursor.fetchone()
+            if not call_row:
+                print(f"  ⚠️  Call {call_id} not found")
+                return
+            user_id = call_row[0]
+
+            # Get all active columns for this user
             cursor.execute("""
                 SELECT * FROM dynamic_columns
-                WHERE is_active = 1
-            """)
+                WHERE is_active = 1 AND user_id = ?
+            """, (user_id,))
 
             columns = cursor.fetchall()
 
@@ -1074,6 +1082,7 @@ JSON format:
                     list_options = json.loads(col_dict['list_options'])
 
                 columns_for_batch.append({
+                    'column_id': col_dict['id'],  # RAG: Include column_id for document lookup
                     'column_name': col_dict['column_name'],
                     'description': col_dict['description'],
                     'data_type': col_dict['data_type'],
@@ -1082,11 +1091,12 @@ JSON format:
 
                 column_id_map[col_dict['column_name']] = col_dict['id']
 
-            # BATCH EXTRACTION - Single AI request for all columns!
+            # BATCH EXTRACTION - Single AI request for all columns (with RAG support)!
             try:
                 batch_results, extraction_stats = self.ai_service.extract_all_dynamic_fields(
                     transcription,
-                    columns_for_batch
+                    columns_for_batch,
+                    user_id  # RAG: Pass user_id for document filtering
                 )
 
                 if batch_results:

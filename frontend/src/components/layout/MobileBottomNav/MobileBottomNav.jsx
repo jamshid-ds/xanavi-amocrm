@@ -25,7 +25,7 @@ const MobileBottomNav = () => {
 
   // Filter for the 5 specific menu items
   const bottomNavItems = menuItems.filter(item =>
-    ['dashboards', 'calls', 'operators', 'columns', 'settings'].includes(item.key)
+    ['dashboards', 'calls', 'operators', 'columns', 'documents'].includes(item.key)
   );
 
   const isActive = (url) => {

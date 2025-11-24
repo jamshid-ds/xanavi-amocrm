@@ -10,7 +10,7 @@ const page = () => {
 
   // Split menu into sections (only icons, no text)
   const mainMenuItems = menuItems.filter(item =>
-    !item.isTitle && ['dashboards', 'calls', 'operators', 'columns'].includes(item.key)
+    !item.isTitle && ['dashboards', 'calls', 'operators', 'columns', 'documents'].includes(item.key)
   );
 
   const settingsMenuItems = menuItems.filter(item =>

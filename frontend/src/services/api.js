@@ -107,4 +107,36 @@ export const getOperatorsAnalytics = async (params = {}) => {
   return response.data;
 };
 
+// Documents
+export const getDocuments = async (params = {}) => {
+  const response = await httpClient.get('/documents', { params });
+  return response.data;
+};
+
+export const uploadDocument = async (file, onProgress) => {
+  const formData = new FormData();
+  formData.append('file', file);
+
+  const response = await httpClient.post('/documents', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    onUploadProgress: onProgress
+  });
+  return response.data;
+};
+
+export const deleteDocument = async (id) => {
+  const response = await httpClient.delete(`/documents/${id}`);
+  return response.data;
+};
+
+export const getColumnDocuments = async (columnId) => {
+  const response = await httpClient.get(`/documents/column/${columnId}`);
+  return response.data;
+};
+
+export const assignDocumentsToColumn = async (columnId, documentIds) => {
+  const response = await httpClient.post(`/documents/column/${columnId}/assign`, documentIds);
+  return response.data;
+};
+
 export default httpClient;

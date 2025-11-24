@@ -8,6 +8,7 @@ Simple Authentication System
 import os
 import sqlite3
 import requests
+import time
 from datetime import datetime, timedelta
 from typing import Optional, Dict, Tuple
 from dotenv import load_dotenv
@@ -19,6 +20,15 @@ DB_PATH = "main.db"
 JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "default-secret-key-change-in-production")
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRATION_DAYS = 7
+
+# ============================================================================
+# AUTHENTICATION CACHE - P0.3 Performance Optimization
+# ============================================================================
+# In-memory cache to avoid database queries on every request
+# Cache users for 5 minutes to balance freshness and performance
+
+USER_CACHE_TTL = 300  # 5 minutes in seconds
+_user_cache = {}  # {user_id: {'data': user_dict, 'timestamp': unix_timestamp}}
 
 
 def get_db():
@@ -386,6 +396,9 @@ def login_user(username: str, password: str) -> Tuple[Dict, str]:
             ))
             conn.commit()
 
+            # Invalidate cache since we updated amocrm_domain (P0.3 optimization)
+            invalidate_user_cache(user['id'])
+
             print(f"✅ AmoCRM info refreshed: {account_info['subdomain']} (Account: {account_info['account_name']})")
 
             # Use refreshed data
@@ -454,8 +467,52 @@ def verify_jwt(token: str) -> Dict:
         raise ValueError("Invalid token")
 
 
+def invalidate_user_cache(user_id: Optional[int] = None):
+    """
+    Invalidate user cache
+
+    Args:
+        user_id: Specific user ID to invalidate, or None to clear entire cache
+
+    Usage:
+        invalidate_user_cache(5)  # Clear cache for user 5
+        invalidate_user_cache()   # Clear entire cache
+    """
+    if user_id is None:
+        # Clear entire cache
+        _user_cache.clear()
+        # print(f"🧹 Cleared entire user cache")
+    elif user_id in _user_cache:
+        # Clear specific user
+        del _user_cache[user_id]
+        # print(f"🧹 Cleared cache for user {user_id}")
+
+
 def get_user_by_id(user_id: int) -> Optional[Dict]:
-    """Get user by ID"""
+    """
+    Get user by ID with in-memory caching (P0.3 optimization)
+
+    Cache TTL: 5 minutes
+    Expected performance gain: 80-90% reduction in DB queries for active users
+    """
+    current_time = time.time()
+
+    # Check cache first
+    if user_id in _user_cache:
+        cached_entry = _user_cache[user_id]
+        cache_age = current_time - cached_entry['timestamp']
+
+        # Return cached data if still fresh
+        if cache_age < USER_CACHE_TTL:
+            # print(f"🎯 Cache HIT: user {user_id} (age: {cache_age:.1f}s)")
+            return cached_entry['data']
+        else:
+            # print(f"⏰ Cache EXPIRED: user {user_id} (age: {cache_age:.1f}s)")
+            pass
+
+    # Cache miss or expired - query database
+    # print(f"💾 Cache MISS: user {user_id}, querying DB...")
+
     with get_db() as conn:
         cursor = conn.cursor()
 
@@ -469,7 +526,15 @@ def get_user_by_id(user_id: int) -> Optional[Dict]:
         if not user:
             return None
 
-        return dict(user)
+        user_dict = dict(user)
+
+        # Update cache
+        _user_cache[user_id] = {
+            'data': user_dict,
+            'timestamp': current_time
+        }
+
+        return user_dict
 
 
 def get_user_token(user_id: int) -> str:

@@ -16,9 +16,31 @@ DB_PATH = "main.db"
 
 @contextmanager
 def get_db():
-    """Database connection context manager"""
-    conn = sqlite3.connect(DB_PATH)
+    """
+    Database connection context manager with P2.2 optimizations
+
+    Performance optimizations:
+    - WAL mode for concurrent reads
+    - Increased cache size (64MB)
+    - Memory-mapped I/O (128MB)
+    - Increased timeout for busy database
+    """
+    conn = sqlite3.connect(
+        DB_PATH,
+        timeout=30.0,  # Increased from default 5s
+        check_same_thread=False  # Allow multi-threading (safe with proper locking)
+    )
     conn.row_factory = sqlite3.Row
+
+    # P2.2: Performance pragmas
+    cursor = conn.cursor()
+    cursor.execute("PRAGMA journal_mode=WAL")  # Write-Ahead Logging for concurrent reads
+    cursor.execute("PRAGMA synchronous=NORMAL")  # Faster than FULL, safe with WAL
+    cursor.execute("PRAGMA cache_size=-64000")  # 64MB cache (negative = KB)
+    cursor.execute("PRAGMA temp_store=MEMORY")  # Store temp tables in memory
+    cursor.execute("PRAGMA mmap_size=268435456")  # 256MB memory-mapped I/O
+    cursor.execute("PRAGMA busy_timeout=30000")  # 30 second busy timeout
+
     try:
         yield conn
     finally:
@@ -225,6 +247,69 @@ def init_database():
         cursor.execute("""
             CREATE INDEX IF NOT EXISTS idx_quality_scores_total
             ON call_quality_scores(total_score DESC)
+        """)
+
+        # RAG.1: Documents table for RAG feature
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS documents (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                filename TEXT NOT NULL,
+                original_filename TEXT NOT NULL,
+                file_type TEXT NOT NULL,  -- pdf, docx, txt, jpg, png, etc.
+                file_size INTEGER NOT NULL,  -- bytes
+                file_path TEXT NOT NULL,  -- local path to uploaded file
+                upload_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                user_id INTEGER NOT NULL,  -- Multi-user support
+
+                -- Processing status
+                processing_status TEXT DEFAULT 'pending',  -- pending, processing, completed, failed
+                processing_error TEXT,
+
+                -- Extracted content
+                extracted_text TEXT,  -- Full extracted text
+                num_chunks INTEGER DEFAULT 0,  -- Number of chunks created
+                num_tokens INTEGER,  -- Total tokens in document
+
+                -- Metadata
+                metadata TEXT,  -- JSON: {author, creation_date, etc}
+
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        """)
+
+        # RAG.1: Column-Document mapping table
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS column_documents (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                column_id INTEGER NOT NULL,
+                document_id INTEGER NOT NULL,
+                assigned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+                FOREIGN KEY (column_id) REFERENCES dynamic_columns(id) ON DELETE CASCADE,
+                FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE,
+                UNIQUE(column_id, document_id)  -- One document can't be assigned twice to same column
+            )
+        """)
+
+        # RAG.1: Indexes for documents
+        cursor.execute("""
+            CREATE INDEX IF NOT EXISTS idx_documents_user
+            ON documents(user_id)
+        """)
+
+        cursor.execute("""
+            CREATE INDEX IF NOT EXISTS idx_documents_status
+            ON documents(processing_status)
+        """)
+
+        cursor.execute("""
+            CREATE INDEX IF NOT EXISTS idx_column_documents_column
+            ON column_documents(column_id)
+        """)
+
+        cursor.execute("""
+            CREATE INDEX IF NOT EXISTS idx_column_documents_document
+            ON column_documents(document_id)
         """)
 
         conn.commit()

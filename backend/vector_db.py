@@ -19,7 +19,7 @@ class VectorDB:
             path=persist_directory
         )
 
-        # Get or create collection
+        # Get or create collection for calls
         try:
             self.collection = self.client.get_collection("calls")
         except:
@@ -28,7 +28,18 @@ class VectorDB:
                 metadata={"description": "Call transcriptions and metadata"}
             )
 
-        print(f"✅ VectorDB initialized: {self.collection.count()} calls indexed")
+        # RAG: Get or create collection for documents
+        try:
+            self.documents_collection = self.client.get_collection("documents")
+        except:
+            self.documents_collection = self.client.create_collection(
+                name="documents",
+                metadata={"description": "Document chunks for RAG"}
+            )
+
+        print(f"✅ VectorDB initialized:")
+        print(f"   - Calls: {self.collection.count()} indexed")
+        print(f"   - Documents: {self.documents_collection.count()} chunks indexed")
 
     def add_call(self, call_id: int, call_data: Dict[str, Any]) -> bool:
         """
@@ -155,6 +166,79 @@ class VectorDB:
             return self.collection.count()
         except:
             return 0
+
+    # ========================================================================
+    # RAG DOCUMENT METHODS
+    # ========================================================================
+
+    def add(self, ids: List[str], embeddings: List[List[float]],
+            documents: List[str], metadatas: List[Dict[str, Any]]):
+        """
+        Add document chunks to VectorDB
+
+        Args:
+            ids: Unique IDs for chunks (e.g., "doc_123_chunk_0")
+            embeddings: Embedding vectors from Gemini
+            documents: Text chunks
+            metadatas: Metadata (document_id, user_id, chunk_index, etc.)
+        """
+        self.documents_collection.add(
+            ids=ids,
+            embeddings=embeddings,
+            documents=documents,
+            metadatas=metadatas
+        )
+
+    def search_documents(self, query_embedding: List[float], user_id: int,
+                         document_ids: Optional[List[int]] = None,
+                         n_results: int = 5) -> List[Dict[str, Any]]:
+        """
+        Search document chunks by embedding similarity
+
+        Args:
+            query_embedding: Query embedding vector
+            user_id: Filter by user
+            document_ids: Optional list of specific document IDs to search
+            n_results: Number of results to return
+
+        Returns:
+            List of matching chunks with metadata
+        """
+        # Build filter
+        where_filter = {"user_id": user_id}
+
+        if document_ids:
+            # ChromaDB uses $in operator for list matching
+            where_filter["document_id"] = {"$in": document_ids}
+
+        results = self.documents_collection.query(
+            query_embeddings=[query_embedding],
+            n_results=n_results,
+            where=where_filter
+        )
+
+        # Format results
+        chunks = []
+        if results['documents'] and results['documents'][0]:
+            for i, doc in enumerate(results['documents'][0]):
+                chunks.append({
+                    'text': doc,
+                    'metadata': results['metadatas'][0][i] if results['metadatas'] else {},
+                    'distance': results['distances'][0][i] if results['distances'] else None
+                })
+
+        return chunks
+
+    def delete_document_chunks(self, document_id: int):
+        """Delete all chunks for a document"""
+        # Get all IDs for this document
+        results = self.documents_collection.get(
+            where={"document_id": document_id}
+        )
+
+        if results['ids']:
+            self.documents_collection.delete(ids=results['ids'])
+            print(f"🗑️  Deleted {len(results['ids'])} chunks for document {document_id}")
 
 
 # Global instance

@@ -63,6 +63,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# P2.1: Include routers (modular structure)
+from backend.routers import auth, documents
+app.include_router(auth.router)
+app.include_router(documents.router)
+
 # Thread pool for blocking operations
 executor = ThreadPoolExecutor(max_workers=10)
 
@@ -131,101 +136,7 @@ async def run_instagram_sync_job():
 # AUTHENTICATION
 # ============================================================================
 
-async def initial_sync_for_new_user(user_id: int, username: str):
-    """
-    Background task: Fetch last week's calls and Instagram messages for new user
-    """
-    try:
-        print(f"\n{'='*80}")
-        print(f"🚀 Initial Sync Started for User: {username} (ID: {user_id})")
-        print(f"{'='*80}\n")
-
-        # Import here to avoid circular dependency
-        from backend.call_updater import CallUpdater
-        from backend.instagram_sync import get_instagram_sync
-
-        # Fetch last week's calls
-        print("📞 Fetching last week's calls...")
-        call_updater = CallUpdater(user_id=user_id)
-        await call_updater.fetch_last_week_calls()
-
-        # Fetch Instagram messages
-        print("📱 Fetching Instagram messages...")
-        instagram_sync = get_instagram_sync(user_id=user_id)
-        await instagram_sync.sync_for_user()
-
-        print(f"\n{'='*80}")
-        print(f"✅ Initial Sync Completed for User: {username}")
-        print(f"{'='*80}\n")
-
-    except Exception as e:
-        print(f"❌ Initial sync failed for user {username}: {e}")
-        import traceback
-        traceback.print_exc()
-
-
-@app.post("/api/auth/register", response_model=RegisterResponse)
-async def register(request: RegisterRequest):
-    """Register new user with username, password, and AmoCRM token"""
-    try:
-        user_id, jwt_token = register_user(
-            username=request.username,
-            password=request.password,
-            amocrm_token=request.amocrm_token
-        )
-
-        # Start initial sync in SEPARATE THREAD - TRUE NON-BLOCKING!
-        def run_sync():
-            asyncio.run(initial_sync_for_new_user(user_id, request.username))
-
-        sync_thread = threading.Thread(target=run_sync, daemon=True)
-        sync_thread.start()
-
-        # Return response IMMEDIATELY
-        return RegisterResponse(
-            user_id=user_id,
-            username=request.username,
-            token=jwt_token
-        )
-
-    except ValueError as e:
-        print(f"❌ Registration failed: {str(e)}")
-        raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        print(f"❌ Registration error: {str(e)}")
-        import traceback
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"Registration failed: {str(e)}")
-
-
-# REMOVED - /api/sync/progress endpoint
-
-
-@app.post("/api/auth/login", response_model=LoginResponse)
-async def login(request: LoginRequest):
-    """Login with username and password"""
-    try:
-        user, jwt_token = login_user(
-            username=request.username,
-            password=request.password
-        )
-
-        return LoginResponse(
-            user_id=user['id'],
-            username=user['username'],
-            token=jwt_token
-        )
-
-    except ValueError as e:
-        raise HTTPException(status_code=401, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Login failed: {str(e)}")
-
-
-@app.get("/api/auth/me", response_model=UserResponse)
-async def get_me(user: dict = Depends(get_current_user)):
-    """Get current user info"""
-    return UserResponse(**user)
+# P2.1: Auth routes moved to backend/routers/auth.py
 
 
 # ============================================================================
@@ -275,6 +186,7 @@ async def get_stats(current_user: dict = Depends(get_current_user)):
         total_analyzed_values = cursor.fetchone()[0]
 
         # Weekly calls (Monday to Sunday, 7 days)
+        # P1.1 OPTIMIZATION: Use single GROUP BY query instead of 7 separate queries
         # Find the most recent Monday
         now = datetime.now()
         weekday = now.weekday()  # 0=Monday, 6=Sunday
@@ -282,44 +194,57 @@ async def get_stats(current_user: dict = Depends(get_current_user)):
         # Calculate Monday of current week
         monday = now - timedelta(days=weekday)
         monday_start = monday.replace(hour=0, minute=0, second=0, microsecond=0)
+        sunday_end = monday_start + timedelta(days=7)
 
+        monday_start_ts = int(monday_start.timestamp())
+        sunday_end_ts = int(sunday_end.timestamp())
+
+        # Single query to get all daily counts for the week
+        cursor.execute("""
+            SELECT
+                DATE(call_created_at, 'unixepoch', 'localtime') as day,
+                COUNT(*) as count
+            FROM calls
+            WHERE call_created_at >= ? AND call_created_at < ?
+            GROUP BY day
+            ORDER BY day
+        """, (monday_start_ts, sunday_end_ts))
+
+        daily_counts = {row[0]: row[1] for row in cursor.fetchall()}
+
+        # Build weekly_calls array with 0 for days without calls
         weekly_calls = []
-        weekly_incoming_daily = []  # Daily incoming counts (no decision tracking)
-
+        weekly_incoming_daily = []
         for i in range(7):  # Monday to Sunday
             day_start = monday_start + timedelta(days=i)
-            day_end = day_start + timedelta(days=1)
-
-            # Convert to Unix timestamps
-            day_start_ts = int(day_start.timestamp())
-            day_end_ts = int(day_end.timestamp())
-
-            # Count total calls for this day
-            cursor.execute("""
-                SELECT COUNT(*) FROM calls
-                WHERE call_created_at >= ? AND call_created_at < ?
-            """, (day_start_ts, day_end_ts))
-
-            count = cursor.fetchone()[0]
+            day_str = day_start.strftime('%Y-%m-%d')
+            count = daily_counts.get(day_str, 0)
             weekly_calls.append(count)
             weekly_incoming_daily.append(count)  # Same as total for now
 
         # Monthly calls (last 4 weeks)
+        # P1.1 OPTIMIZATION: Use single GROUP BY query instead of 4 separate queries
+        four_weeks_ago = now - timedelta(days=28)
+        four_weeks_ago_ts = int(four_weeks_ago.timestamp())
+
+        # Single query to get weekly counts for last 4 weeks
+        cursor.execute("""
+            SELECT
+                (call_created_at - ?) / (7 * 86400) as week_num,
+                COUNT(*) as count
+            FROM calls
+            WHERE call_created_at >= ?
+            GROUP BY week_num
+            ORDER BY week_num
+        """, (four_weeks_ago_ts, four_weeks_ago_ts))
+
+        weekly_counts = {int(row[0]): row[1] for row in cursor.fetchall()}
+
+        # Build monthly_calls array (oldest to newest)
         monthly_calls = []
         for i in range(4):
-            week_end = now - timedelta(days=i*7)
-            week_start = week_end - timedelta(days=7)
-
-            week_start_ts = int(week_start.timestamp())
-            week_end_ts = int(week_end.timestamp())
-
-            cursor.execute("""
-                SELECT COUNT(*) FROM calls
-                WHERE call_created_at >= ? AND call_created_at < ?
-            """, (week_start_ts, week_end_ts))
-
-            count = cursor.fetchone()[0]
-            monthly_calls.insert(0, count)
+            count = weekly_counts.get(i, 0)
+            monthly_calls.append(count)
 
         # Weekly incoming clients (all calls for now, no decision tracking)
         cursor.execute("""
@@ -333,46 +258,25 @@ async def get_stats(current_user: dict = Depends(get_current_user)):
         weekly_conversion = 0  # Disabled: no decision column
 
         # Monthly stats (last 30 days)
+        # P1.1 OPTIMIZATION: Remove duplicate query
         thirty_days_ago = now - timedelta(days=30)
         thirty_days_ago_ts = int(thirty_days_ago.timestamp())
 
-        # Total calls in last 30 days
+        # Total calls in last 30 days (same as monthly_incoming since no decision tracking)
         cursor.execute("""
             SELECT COUNT(*) FROM calls
             WHERE call_created_at >= ?
         """, (thirty_days_ago_ts,))
         monthly_total_calls = cursor.fetchone()[0]
-
-        # Incoming in last 30 days (all calls, no decision tracking)
-        cursor.execute("""
-            SELECT COUNT(*) FROM calls
-            WHERE call_created_at >= ?
-        """, (thirty_days_ago_ts,))
-        monthly_incoming = cursor.fetchone()[0]
+        monthly_incoming = monthly_total_calls  # Same value (no decision tracking)
 
         # Monthly conversion rate - disabled
         monthly_conversion = 0  # Disabled: no decision column
 
-        # Conversion trend (10 points, each 3 days, last 30 days)
-        conversion_trend = []
-        for i in range(10):
-            # Calculate 3-day window (newest first)
-            period_end = now - timedelta(days=i*3)
-            period_start = period_end - timedelta(days=3)
-
-            period_start_ts = int(period_start.timestamp())
-            period_end_ts = int(period_end.timestamp())
-
-            # Total calls in this 3-day period
-            cursor.execute("""
-                SELECT COUNT(*) FROM calls
-                WHERE call_created_at >= ? AND call_created_at < ?
-            """, (period_start_ts, period_end_ts))
-            period_calls = cursor.fetchone()[0]
-
-            # Conversion disabled - just use 0
-            period_conversion = 0  # Disabled: no decision column
-            conversion_trend.insert(0, period_conversion)  # Insert at beginning to reverse order
+        # Conversion trend (10 points, each 3-days, last 30 days)
+        # P1.1 OPTIMIZATION: Conversion tracking disabled - skip queries
+        # TODO: When conversion tracking is enabled, implement with single GROUP BY query
+        conversion_trend = [0] * 10  # Disabled: no decision column
 
         # TODO: Implement incoming/outgoing/attended logic
         # Hozircha mock data
@@ -434,10 +338,10 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
     with get_db() as conn:
         cursor = conn.cursor()
 
-        # DEBUG: Log date parameters
-        print(f"📊 Dashboard Stats - start_date: {start_date}, end_date: {end_date}")
-        if start_date and end_date:
-            print(f"   📅 Current period: {datetime.fromtimestamp(start_date)} to {datetime.fromtimestamp(end_date)}")
+        # P1.2 OPTIMIZATION: Removed verbose logging on every dashboard request
+        # print(f"📊 Dashboard Stats - start_date: {start_date}, end_date: {end_date}")
+        # if start_date and end_date:
+        #     print(f"   📅 Current period: {datetime.fromtimestamp(start_date)} to {datetime.fromtimestamp(end_date)}")
 
         # Determine if we should calculate trends
         # No trends for "All time" (when no date filter provided)
@@ -465,14 +369,15 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                 prev_end_dt = end_dt - timedelta(days=1)
                 prev_start = int(prev_start_dt.timestamp())
                 prev_end = int(prev_end_dt.timestamp())
-                print(f"   🔄 Partial day comparison (same time of previous day)")
+                # print(f"   🔄 Partial day comparison (same time of previous day)")  # P1.2: Too verbose
             else:
                 # Standard: Previous period with same duration
                 prev_start = start_date - period_duration
                 prev_end = start_date
 
-            print(f"   📅 Previous period: {datetime.fromtimestamp(prev_start)} to {datetime.fromtimestamp(prev_end)}")
-            print(f"   ⏱️  Period duration: {period_duration} seconds ({period_duration / 3600:.1f} hours)")
+            # P1.2: Removed verbose logging
+            # print(f"   📅 Previous period: {datetime.fromtimestamp(prev_start)} to {datetime.fromtimestamp(prev_end)}")
+            # print(f"   ⏱️  Period duration: {period_duration} seconds ({period_duration / 3600:.1f} hours)")
 
         # Get total calls in current period
         if calculate_trends:
@@ -1422,8 +1327,8 @@ async def get_operators_analytics(
     import json
     from collections import Counter
 
-    # Log received parameters for debugging
-    print(f"📊 Operators analytics - start_date: {start_date}, end_date: {end_date}, sort_by: {sort_by}, sort_order: {sort_order}")
+    # P1.2: Removed verbose logging on every operator analytics request
+    # print(f"📊 Operators analytics - start_date: {start_date}, end_date: {end_date}, sort_by: {sort_by}, sort_order: {sort_order}")
 
     user_id = current_user['id']
 
@@ -1443,7 +1348,8 @@ async def get_operators_analytics(
         """, (user_id,))
 
         operators_data = cursor.fetchall()
-        print(f"📋 Found {len(operators_data)} operators for analytics")
+        # P1.2: Removed verbose logging
+        # print(f"📋 Found {len(operators_data)} operators for analytics")
 
         # Get all active columns
         cursor.execute("""
@@ -1454,11 +1360,11 @@ async def get_operators_analytics(
         """, (user_id,))
         active_columns = cursor.fetchall()
 
-        # Debug: Print all active columns
-        print(f"📋 Active columns from database:")
-        for col in active_columns:
-            print(f"  - {col[1]} (id={col[0]}, title={col[2]})")
-        print(f"  Total: {len(active_columns)} columns")
+        # P1.2: Removed verbose debug logging
+        # print(f"📋 Active columns from database:")
+        # for col in active_columns:
+        #     print(f"  - {col[1]} (id={col[0]}, title={col[2]})")
+        # print(f"  Total: {len(active_columns)} columns")
 
         result_operators = []
 
@@ -1473,7 +1379,8 @@ async def get_operators_analytics(
             if start_date is not None and end_date is not None and start_date > 0 and end_date > 0:
                 where_clauses.append("(call_created_at >= ? AND call_created_at <= ?)")
                 params.extend([start_date, end_date])
-                print(f"  🔍 Filtering operator {operator_name}: {start_date} - {end_date}")
+                # P1.2: Removed per-operator logging
+                # print(f"  🔍 Filtering operator {operator_name}: {start_date} - {end_date}")
 
             where_clause = " AND ".join(where_clauses)
 
@@ -1615,11 +1522,13 @@ async def get_operators_analytics(
             if sort_by == 'operator_name':
                 # Sort by operator name (string)
                 result_operators.sort(key=lambda op: op.operator_name.lower(), reverse=reverse)
-                print(f"🔄 Sorted by operator_name ({sort_order})")
+                # P1.2: Removed verbose sort logging
+                # print(f"🔄 Sorted by operator_name ({sort_order})")
             elif sort_by == 'total_calls':
                 # Sort by total calls (number)
                 result_operators.sort(key=lambda op: op.total_calls, reverse=reverse)
-                print(f"🔄 Sorted by total_calls ({sort_order})")
+                # P1.2: Removed verbose sort logging
+                # print(f"🔄 Sorted by total_calls ({sort_order})")
             else:
                 # Sort by metric column
                 def get_metric_sort_value(op):
@@ -1647,11 +1556,13 @@ async def get_operators_analytics(
                     return float('-inf') if reverse else float('inf')
 
                 result_operators.sort(key=get_metric_sort_value, reverse=reverse)
-                print(f"🔄 Sorted by metric column '{sort_by}' ({sort_order})")
+                # P1.2: Removed verbose sort logging
+                # print(f"🔄 Sorted by metric column '{sort_by}' ({sort_order})")
         else:
             # Default: Sort by total_calls descending
             result_operators.sort(key=lambda op: op.total_calls, reverse=True)
-            print(f"🔄 Default sort by total_calls (desc)")
+            # P1.2: Removed verbose sort logging
+            # print(f"🔄 Default sort by total_calls (desc)")
 
     return OperatorsAnalyticsResponse(operators=result_operators)
 
@@ -1958,14 +1869,16 @@ async def get_calls(
         # Check if search is provided and not empty/whitespace
         call_ids = []
         if search and search.strip():
-            print(f"🔍 Searching for: '{search}'")
+            # P1.2: Removed verbose search logging
+            # print(f"🔍 Searching for: '{search}'")
 
             # Try vector search if available
             if vector_db_available:
                 try:
                     vdb = get_vector_db() # type: ignore
                     call_ids = vdb.search(search.strip(), limit=200)  # Limit to top 200 relevant results
-                    print(f"📊 Vector search returned {len(call_ids)} results")
+                    # P1.2: Removed verbose logging
+                    # print(f"📊 Vector search returned {len(call_ids)} results")
                 except Exception as e:
                     print(f"⚠️  Vector search failed: {e}, using SQL LIKE fallback")
                     vector_db_available = False
@@ -1994,7 +1907,8 @@ async def get_calls(
         cursor.execute(count_query, params)
         total = cursor.fetchone()[0]
 
-        print(f"📈 Total matching calls: {total}")
+        # P1.2: Removed verbose logging on every /api/calls request
+        # print(f"📈 Total matching calls: {total}")
 
         # Build ORDER BY clause based on sort parameters
         order_by_clause = ""
@@ -2094,6 +2008,28 @@ async def get_calls(
         calls = cursor.fetchall()
         result = []
 
+        # OPTIMIZATION: Fix N+1 query problem
+        # Fetch all dynamic values for all calls in ONE query instead of N queries
+        if calls:
+            call_ids = [dict(call)['id'] for call in calls]
+            placeholders = ','.join(['?'] * len(call_ids))
+
+            cursor.execute(f"""
+                SELECT dcv.call_id, dc.column_name, dcv.value
+                FROM dynamic_column_values dcv
+                JOIN dynamic_columns dc ON dcv.column_id = dc.id
+                WHERE dcv.call_id IN ({placeholders})
+            """, call_ids)
+
+            # Group dynamic values by call_id in memory
+            all_dynamic_values = cursor.fetchall()
+            dynamic_values_by_call = {}
+            for row in all_dynamic_values:
+                call_id, column_name, value = row
+                if call_id not in dynamic_values_by_call:
+                    dynamic_values_by_call[call_id] = {}
+                dynamic_values_by_call[call_id][column_name] = value
+
         for call in calls:
             call_dict = dict(call)
 
@@ -2108,16 +2044,8 @@ async def get_calls(
             else:
                 call_dict['created_at'] = None
 
-            # Get dynamic column values
-            cursor.execute("""
-                SELECT dc.column_name, dcv.value
-                FROM dynamic_column_values dcv
-                JOIN dynamic_columns dc ON dcv.column_id = dc.id
-                WHERE dcv.call_id = ?
-            """, (call_dict['id'],))
-
-            dynamic_values = cursor.fetchall()
-            dynamic_columns = {row[0]: row[1] for row in dynamic_values}
+            # Get dynamic columns from pre-fetched data
+            dynamic_columns = dynamic_values_by_call.get(call_dict['id'], {})
 
             # Add source_type as a dynamic column with direction for calls
             if call_dict.get('source_type'):
@@ -4894,6 +4822,7 @@ def auto_analyze_call(call_id: int, transcription: str):
                 list_options = json.loads(col_dict['list_options'])
 
             columns_for_batch.append({
+                'column_id': col_dict['id'],  # RAG: Include column_id for document lookup
                 'column_name': col_dict['column_name'],
                 'description': col_dict['description'],
                 'data_type': col_dict['data_type'],
@@ -4901,11 +4830,12 @@ def auto_analyze_call(call_id: int, transcription: str):
             })
             column_id_map[col_dict['column_name']] = col_dict['id']
 
-        # OPTIMIZED: Batch extract ALL columns in ONE request
+        # OPTIMIZED: Batch extract ALL columns in ONE request (with RAG support)
         ai_service = get_ai_service()
         results, token_stats = ai_service.extract_all_dynamic_fields(
             transcription,
-            columns_for_batch
+            columns_for_batch,
+            user_id  # RAG: Pass user_id for document filtering
         )
 
         # Save all results

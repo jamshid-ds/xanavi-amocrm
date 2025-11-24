@@ -253,21 +253,104 @@ Your answer (value only):"""
             "confidence": 0.5
         }
 
+    def _get_rag_context(
+        self,
+        transcription: str,
+        columns: List[Dict[str, Any]],
+        user_id: int
+    ) -> str:
+        """
+        Get RAG context from assigned documents
+
+        Args:
+            transcription: Call transcription to use as search query
+            columns: List of columns with column_id
+            user_id: User ID for filtering
+
+        Returns:
+            Formatted RAG context string to inject into prompt
+        """
+        try:
+            from backend.database import get_db
+            from backend.vector_db import get_vector_db
+
+            # Get all column IDs with assigned documents
+            column_ids = [col.get('column_id') for col in columns if col.get('column_id')]
+            if not column_ids:
+                return ""
+
+            # Query database for assigned documents
+            with get_db() as conn:
+                cursor = conn.cursor()
+
+                # Get unique document IDs assigned to any of these columns
+                placeholders = ','.join('?' * len(column_ids))
+                cursor.execute(f"""
+                    SELECT DISTINCT document_id
+                    FROM column_documents
+                    WHERE column_id IN ({placeholders})
+                """, column_ids)
+
+                document_ids = [row[0] for row in cursor.fetchall()]
+
+            if not document_ids:
+                return ""
+
+            # Generate query embedding from transcription
+            # Use the transcription as the search query (truncate if too long)
+            query_text = transcription[:2000]  # Limit to 2000 chars for embedding
+            query_embedding_result = self.client.models.embed_content( # type: ignore
+                model="text-embedding-004",
+                contents=query_text
+            )
+            query_embedding = query_embedding_result.embeddings[0].values
+
+            # Search VectorDB for relevant chunks
+            vdb = get_vector_db()
+            chunks = vdb.search_documents(
+                query_embedding=query_embedding,
+                user_id=user_id,
+                document_ids=document_ids,
+                n_results=5  # Get top 5 relevant chunks
+            )
+
+            if not chunks:
+                return ""
+
+            # Format chunks as context
+            context_parts = ["\n\n📚 REFERENCE DOCUMENTS (use this information to help answer the questions):"]
+            for i, chunk in enumerate(chunks, 1):
+                source = chunk.get('metadata', {}).get('source', 'Unknown')
+                text = chunk.get('text', '')
+                context_parts.append(f"\nDocument {i} ({source}):\n{text}")
+
+            return '\n'.join(context_parts) + "\n"
+
+        except Exception as e:
+            print(f"⚠️  Error getting RAG context: {e}")
+            import traceback
+            traceback.print_exc()
+            return ""
+
     def extract_all_dynamic_fields(
         self,
         transcription: str,
-        columns: List[Dict[str, Any]]
+        columns: List[Dict[str, Any]],
+        user_id: Optional[int] = None
     ) -> tuple[Dict[str, Dict[str, Any]], Dict[str, int]]:
         """
         Extract ALL dynamic fields in a single batch request (OPTIMIZED!)
+        Now with RAG support - uses assigned documents for additional context
 
         Args:
             transcription: Call transcription
             columns: List of column dicts with keys:
+                - column_id: int (required for RAG)
                 - column_name: str
                 - description: str
                 - data_type: str
                 - list_options: Optional[List[str]]
+            user_id: User ID (required for RAG document filtering)
 
         Returns:
             Tuple of (results, token_stats)
@@ -288,6 +371,9 @@ Your answer (value only):"""
             return mock_results, mock_stats
 
         try:
+            # RAG: Get document context for columns
+            rag_context = self._get_rag_context(transcription, columns, user_id) if user_id else ""
+
             # Build batch prompt
             column_descriptions = []
             for col in columns:
@@ -309,7 +395,7 @@ Your answer (value only):"""
             prompt = f"""You are analyzing a call transcription. Extract ALL of the following fields:
 
 {chr(10).join([f"{i+1}. {desc}" for i, desc in enumerate(column_descriptions)])}
-
+{rag_context}
 Transcription:
 {transcription}
 

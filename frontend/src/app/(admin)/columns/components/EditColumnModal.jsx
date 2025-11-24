@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Modal, Button, Form, Spinner } from 'react-bootstrap';
-import { updateColumn, regenerateColumnIcon } from '@/services/api';
+import { updateColumn, regenerateColumnIcon, getDocuments, getColumnDocuments, assignDocumentsToColumn } from '@/services/api';
 import { useTranslation } from 'react-i18next';
 import { getColumnTitle } from '@/utils/columnTranslation';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
@@ -14,6 +14,11 @@ const EditColumnModal = ({ show, onHide, column, onSuccess }) => {
   const [loading, setLoading] = useState(false);
   const [generatingIcons, setGeneratingIcons] = useState(false);
   const [iconSuggestions, setIconSuggestions] = useState([]);
+
+  // Document selection state
+  const [documents, setDocuments] = useState([]);
+  const [selectedDocumentIds, setSelectedDocumentIds] = useState([]);
+  const [loadingDocuments, setLoadingDocuments] = useState(false);
 
   // Predefined color palette
   const colorPalette = [
@@ -38,8 +43,34 @@ const EditColumnModal = ({ show, onHide, column, onSuccess }) => {
       setIcon(column.icon || '');
       setColor(column.color || '#3b82f6');
       setIconSuggestions([]);
+
+      // Fetch documents and assigned documents
+      fetchDocuments();
     }
   }, [column]);
+
+  const fetchDocuments = async () => {
+    if (!column) return;
+
+    try {
+      setLoadingDocuments(true);
+
+      // Fetch all user documents
+      const response = await getDocuments({ limit: 1000 }); // Get all documents
+      // Handle pagination response: extract data array
+      const allDocs = response.data || response;
+      setDocuments(allDocs);
+
+      // Fetch documents assigned to this column
+      const assignedDocs = await getColumnDocuments(column.id);
+      const assignedIds = assignedDocs.map(doc => doc.id);
+      setSelectedDocumentIds(assignedIds);
+    } catch (error) {
+      console.error('Error fetching documents:', error);
+    } finally {
+      setLoadingDocuments(false);
+    }
+  };
 
   const handleRegenerateIcon = async () => {
     if (!column) return;
@@ -56,6 +87,16 @@ const EditColumnModal = ({ show, onHide, column, onSuccess }) => {
     }
   };
 
+  const handleDocumentToggle = (documentId) => {
+    setSelectedDocumentIds(prev => {
+      if (prev.includes(documentId)) {
+        return prev.filter(id => id !== documentId);
+      } else {
+        return [...prev, documentId];
+      }
+    });
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -63,8 +104,13 @@ const EditColumnModal = ({ show, onHide, column, onSuccess }) => {
 
     try {
       setLoading(true);
+
+      // Update column details
       const updateData = { title, description, icon, color };
       await updateColumn(column.id, updateData);
+
+      // Update document assignments
+      await assignDocumentsToColumn(column.id, selectedDocumentIds);
 
       if (onSuccess) onSuccess();
       onHide();
@@ -247,6 +293,76 @@ const EditColumnModal = ({ show, onHide, column, onSuccess }) => {
             />
             <Form.Text className="text-muted">
               {t('columns.updateHelp')}
+            </Form.Text>
+          </Form.Group>
+
+          {/* Document Selection (RAG) */}
+          <Form.Group className="mb-3">
+            <Form.Label>
+              <IconifyIcon icon="solar:document-text-outline" className="me-2" />
+              {t('documents.knowledgeBase')}
+              {selectedDocumentIds.length > 0 && (
+                <span className="badge bg-primary ms-2">{selectedDocumentIds.length} {t('documents.documentsSelected')}</span>
+              )}
+            </Form.Label>
+
+            {loadingDocuments ? (
+              <div className="text-center py-3">
+                <Spinner animation="border" size="sm" className="me-2" />
+                {t('documents.loadingDocuments')}
+              </div>
+            ) : documents.length === 0 ? (
+              <div className="alert alert-info mb-0">
+                <IconifyIcon icon="solar:info-circle-outline" className="me-2" />
+                {t('documents.noDocuments')}
+              </div>
+            ) : (
+              <div style={{ maxHeight: '250px', overflowY: 'auto', border: '1px solid #dee2e6', borderRadius: '6px', padding: '12px' }}>
+                {documents
+                  .filter(doc => doc.processing_status === 'completed')
+                  .map(doc => (
+                    <Form.Check
+                      key={doc.id}
+                      type="checkbox"
+                      id={`doc-${doc.id}`}
+                      className="mb-2"
+                      checked={selectedDocumentIds.includes(doc.id)}
+                      onChange={() => handleDocumentToggle(doc.id)}
+                      label={
+                        <div className="d-flex align-items-center">
+                          <IconifyIcon
+                            icon={
+                              doc.file_type === 'pdf' ? 'solar:file-text-bold' :
+                              doc.file_type === 'docx' || doc.file_type === 'doc' ? 'solar:document-bold' :
+                              doc.file_type === 'txt' ? 'solar:notes-outline' :
+                              'solar:gallery-bold'
+                            }
+                            className="me-2"
+                            style={{ fontSize: '18px' }}
+                          />
+                          <span>
+                            {doc.original_filename}
+                            {doc.num_chunks > 0 && (
+                              <small className="text-muted ms-2">({doc.num_chunks} chunks)</small>
+                            )}
+                          </span>
+                        </div>
+                      }
+                    />
+                  ))}
+
+                {documents.filter(doc => doc.processing_status === 'completed').length === 0 && (
+                  <div className="text-muted small">
+                    <IconifyIcon icon="solar:hourglass-outline" className="me-2" />
+                    {t('documents.allProcessing')}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <Form.Text className="text-muted">
+              <IconifyIcon icon="solar:lightbulb-outline" className="me-1" />
+              {t('documents.knowledgeBaseHelp')}
             </Form.Text>
           </Form.Group>
 

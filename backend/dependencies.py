@@ -27,51 +27,48 @@ async def get_current_user(authorization: Optional[str] = Header(None)) -> Dict:
     Raises:
         HTTPException: If unauthorized
     """
-    print(f"🔐 Authorization header: {authorization[:50] if authorization else 'MISSING'}...")
+    # P1.2 OPTIMIZATION: Removed verbose logging that runs on every request
+    # Kept only error logging for debugging
 
     if not authorization:
-        print("❌ Missing authorization header")
+        # print("❌ Missing authorization header")  # Too verbose
         raise HTTPException(status_code=401, detail="Missing authorization header")
 
     if not authorization.startswith("Bearer "):
-        print(f"❌ Invalid format: {authorization[:30]}")
+        # print(f"❌ Invalid format: {authorization[:30]}")  # Too verbose
         raise HTTPException(status_code=401, detail="Invalid authorization format")
 
     token = authorization.replace("Bearer ", "")
-    print(f"🔑 Token: {token[:30]}...")
 
     try:
         # Verify JWT
         payload = verify_jwt(token)
         user_id = payload.get('user_id')
-        print(f"✅ JWT verified, user_id: {user_id}")
 
         if not user_id:
-            print("❌ No user_id in payload")
+            print("❌ No user_id in payload")  # Critical error - keep
             raise HTTPException(status_code=401, detail="Invalid token")
 
-        # Get user from DB
+        # Get user from DB (now cached with P0.3 optimization)
         user = get_user_by_id(user_id)
-        print(f"📋 User from DB: {user}")
 
         if not user:
-            print(f"❌ User {user_id} not found in DB")
+            print(f"❌ User {user_id} not found in DB")  # Critical error - keep
             raise HTTPException(status_code=401, detail="User not found")
 
         if not user.get('is_active'):
-            print(f"❌ User {user_id} is inactive")
+            print(f"❌ User {user_id} is inactive")  # Critical error - keep
             raise HTTPException(status_code=403, detail="Account disabled")
 
-        print(f"✅ Auth OK: {user.get('username')}")
         return user
 
     except ValueError as e:
-        print(f"❌ JWT error: {e}")
+        print(f"❌ JWT error: {e}")  # Critical error - keep
         raise HTTPException(status_code=401, detail=str(e))
     except HTTPException:
         raise
     except Exception as e:
-        print(f"❌ Unexpected error: {e}")
+        print(f"❌ Unexpected error: {e}")  # Critical error - keep
         import traceback
         traceback.print_exc()
         raise HTTPException(status_code=500, detail="Authentication error")
