@@ -8,13 +8,20 @@ html {
 html,
 body {
   background-color: #040404 !important;
-  background-image: url(/background.jpg) !important;
-  background-size: cover !important;
-  background-position: center !important;
-  background-repeat: no-repeat !important;
-  background-attachment: fixed !important;
   color: #fff !important;
   color-scheme: dark !important;
+}
+
+// Background image only on mobile
+@media screen and (max-width: 576px) {
+  html,
+  body {
+    background-image: url(/background.jpg) !important;
+    background-size: cover !important;
+    background-position: center !important;
+    background-repeat: no-repeat !important;
+    background-attachment: fixed !important;
+  }
 }
 
 // Ensure all containers are transparent to show body background

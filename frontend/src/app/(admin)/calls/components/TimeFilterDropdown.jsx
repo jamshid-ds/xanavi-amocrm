@@ -99,13 +99,60 @@ const TimeFilterDropdown = ({ show, onClose, anchorEl, onApplyFilter, currentTim
     { key: 'this_year', label: t('timeFilters.thisYear') }
   ];
 
-  // Position calculation
+  // Position calculation with viewport boundary checks
   const getDropdownPosition = () => {
-    if (!anchorEl) return { top: 0, left: 0 };
+    if (!anchorEl) return { top: 0, left: 0, right: 'auto' };
+
     const rect = anchorEl.getBoundingClientRect();
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
+    const isMobile = viewportWidth <= 576;
+
+    // Mobile: use responsive sizing (height: auto, max-height: 100vh - 100px)
+    // Desktop: fixed height 461px
+    const dropdownHeight = isMobile ? Math.min(400, viewportHeight - 100) : 461;
+    const dropdownWidth = isMobile ? viewportWidth - 32 : 376;
+
+    // Calculate top position
+    let top = rect.bottom + 12;
+
+    // On mobile, ensure dropdown doesn't go off-screen
+    if (isMobile) {
+      // Always position with enough space from top
+      top = Math.min(top, viewportHeight - dropdownHeight - 20);
+      top = Math.max(20, top); // Minimum 20px from top
+    } else {
+      // Desktop: Check if dropdown would overflow viewport height
+      if (top + dropdownHeight > viewportHeight) {
+        // Position above the button if overflow
+        top = Math.max(10, rect.top - dropdownHeight - 12);
+      }
+    }
+
+    // Mobile: always center horizontally
+    if (isMobile) {
+      return {
+        top,
+        left: 16, // 16px margin from left
+        right: 16 // 16px margin from right
+      };
+    }
+
+    // Desktop: Check if dropdown would overflow viewport width on the right
+    if (rect.left + dropdownWidth > viewportWidth) {
+      // Position from right edge
+      return {
+        top,
+        right: Math.max(10, viewportWidth - rect.right),
+        left: 'auto'
+      };
+    }
+
+    // Default: position from left
     return {
-      top: rect.bottom + 12, // Чуть увеличил отступ под новый дизайн
-      left: rect.left
+      top,
+      left: Math.max(10, rect.left),
+      right: 'auto'
     };
   };
 
@@ -221,7 +268,8 @@ const TimeFilterDropdown = ({ show, onClose, anchorEl, onApplyFilter, currentTim
         style={{
           position: 'fixed',
           top: `${position.top}px`,
-          left: `${position.left}px`,
+          left: typeof position.left === 'number' ? `${position.left}px` : position.left,
+          right: typeof position.right === 'number' ? `${position.right}px` : position.right,
           zIndex: 1051
         }}
       >
@@ -236,17 +284,32 @@ const TimeFilterDropdown = ({ show, onClose, anchorEl, onApplyFilter, currentTim
         {/* Top Button (Acts as Quick Filter Trigger) */}
         <div
           className={`capsule-btn all-time-btn ${isAllTime ? 'active' : ''}`}
+          onClick={() => {
+            // On mobile, clicking cycles through quick filters instead of showing submenu
+            const isMobile = window.innerWidth <= 576;
+            if (isMobile) {
+              const currentIndex = quickFilters.findIndex(f => f.key === currentTimeFilter);
+              const nextIndex = (currentIndex + 1) % quickFilters.length;
+              handleQuickFilterClick(quickFilters[nextIndex].key);
+            }
+          }}
           onMouseEnter={() => {
-            clearQuickFiltersTimeout();
-            setShowQuickFilters(true);
+            const isMobile = window.innerWidth <= 576;
+            if (!isMobile) {
+              clearQuickFiltersTimeout();
+              setShowQuickFilters(true);
+            }
           }}
           onMouseLeave={() => {
-            clearQuickFiltersTimeout();
-            quickFiltersTimeoutRef.current = setTimeout(() => {
-              if (!quickFiltersSubmenuRef.current?.matches(':hover')) {
-                setShowQuickFilters(false);
-              }
-            }, 100);
+            const isMobile = window.innerWidth <= 576;
+            if (!isMobile) {
+              clearQuickFiltersTimeout();
+              quickFiltersTimeoutRef.current = setTimeout(() => {
+                if (!quickFiltersSubmenuRef.current?.matches(':hover')) {
+                  setShowQuickFilters(false);
+                }
+              }, 100);
+            }
           }}
         >
           <span>{getQuickFilterLabel(currentTimeFilter)}</span>
@@ -314,7 +377,7 @@ const TimeFilterDropdown = ({ show, onClose, anchorEl, onApplyFilter, currentTim
         </div>
       </div>
 
-      {/* Quick Filters Submenu - восстановлено, позиционирование скорректировано */}
+      {/* Quick Filters Submenu - with intelligent positioning */}
       {showQuickFilters && (
         <div
           ref={quickFiltersSubmenuRef}
@@ -322,7 +385,11 @@ const TimeFilterDropdown = ({ show, onClose, anchorEl, onApplyFilter, currentTim
           style={{
             position: 'fixed',
             top: `${position.top}px`,
-            left: `${position.left + 380}px`, // Сдвиг вправо от основного окна
+            // If main dropdown is on right, show submenu on left side
+            ...(position.right !== 'auto'
+              ? { right: `${position.right + 380}px`, left: 'auto' }
+              : { left: `${position.left + 380}px`, right: 'auto' }
+            ),
             zIndex: 1052
           }}
           onMouseEnter={() => {
