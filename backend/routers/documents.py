@@ -29,6 +29,8 @@ ALLOWED_EXTENSIONS = {
     'pdf': 'application/pdf',
     'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     'doc': 'application/msword',
+    'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'xls': 'application/vnd.ms-excel',
     'txt': 'text/plain',
     'jpg': 'image/jpeg',
     'jpeg': 'image/jpeg',
@@ -42,6 +44,8 @@ FILE_SIGNATURES = {
     'pdf': [b'%PDF'],
     'docx': [b'PK\x03\x04'],  # ZIP archive (DOCX is ZIP)
     'doc': [b'\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1'],  # OLE2 (old DOC)
+    'xlsx': [b'PK\x03\x04'],  # ZIP archive (XLSX is ZIP)
+    'xls': [b'\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1'],  # OLE2 (old XLS)
     'jpg': [b'\xFF\xD8\xFF'],
     'jpeg': [b'\xFF\xD8\xFF'],
     'png': [b'\x89PNG\r\n\x1a\n']

@@ -2329,7 +2329,7 @@ async def get_columns(current_user: dict = Depends(get_current_user)):
         response_time_count = cursor.fetchone()[0]
 
         response_time_column = ColumnResponse(
-            id=9999,
+            id=0,  # System column identifier
             column_name='response_time',
             title='Response Time',
             title_en='Response Time',
@@ -2348,7 +2348,8 @@ async def get_columns(current_user: dict = Depends(get_current_user)):
             summary_en='Shows how quickly operators respond to incoming calls',
             summary_ru='Показывает, как быстро операторы отвечают на входящие звонки',
             summary_uz='Operatorlar kiruvchi qo\'ng\'iroqlarga qanchalik tez javob berishini ko\'rsatadi',
-            is_system=False
+            is_system=True,
+            created_at='2025-10-01T09:11:00'  # System column creation date
         )
         result.append(response_time_column)
 

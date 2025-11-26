@@ -25,6 +25,17 @@ try:
 except ImportError:
     Document = None
 
+# Excel support
+try:
+    import openpyxl
+except ImportError:
+    openpyxl = None
+
+try:
+    import xlrd
+except ImportError:
+    xlrd = None
+
 # OCR
 try:
     import pytesseract
@@ -134,12 +145,65 @@ class DocumentProcessor:
         except Exception as e:
             raise ValueError(f"Failed to read text file: {e}")
 
+    def extract_text_from_xlsx(self, file_path: str) -> str:
+        """Extract text from XLSX (Excel 2007+) file"""
+        if not openpyxl:
+            raise ImportError("openpyxl not installed. Run: pip install openpyxl")
+
+        try:
+            workbook = openpyxl.load_workbook(file_path, data_only=True)
+            text_parts = []
+
+            for sheet_name in workbook.sheetnames:
+                sheet = workbook[sheet_name]
+                text_parts.append(f"=== Sheet: {sheet_name} ===")
+
+                for row in sheet.iter_rows():
+                    row_values = []
+                    for cell in row:
+                        if cell.value is not None:
+                            row_values.append(str(cell.value))
+                    if row_values:
+                        text_parts.append(" | ".join(row_values))
+
+            return "\n".join(text_parts).strip()
+        except Exception as e:
+            raise ValueError(f"Failed to extract text from XLSX: {e}")
+
+    def extract_text_from_xls(self, file_path: str) -> str:
+        """Extract text from XLS (Excel 97-2003) file"""
+        if not xlrd:
+            raise ImportError("xlrd not installed. Run: pip install xlrd")
+
+        try:
+            workbook = xlrd.open_workbook(file_path)
+            text_parts = []
+
+            for sheet_idx in range(workbook.nsheets):
+                sheet = workbook.sheet_by_index(sheet_idx)
+                text_parts.append(f"=== Sheet: {sheet.name} ===")
+
+                for row_idx in range(sheet.nrows):
+                    row_values = []
+                    for col_idx in range(sheet.ncols):
+                        cell_value = sheet.cell_value(row_idx, col_idx)
+                        if cell_value:
+                            row_values.append(str(cell_value))
+                    if row_values:
+                        text_parts.append(" | ".join(row_values))
+
+            return "\n".join(text_parts).strip()
+        except Exception as e:
+            raise ValueError(f"Failed to extract text from XLS: {e}")
+
     def extract_text(self, file_path: str, file_type: str) -> str:
         """Extract text based on file type"""
         extractors = {
             'pdf': self.extract_text_from_pdf,
             'docx': self.extract_text_from_docx,
             'doc': self.extract_text_from_docx,
+            'xlsx': self.extract_text_from_xlsx,
+            'xls': self.extract_text_from_xls,
             'txt': self.extract_text_from_txt,
             'jpg': self.extract_text_from_image,
             'jpeg': self.extract_text_from_image,

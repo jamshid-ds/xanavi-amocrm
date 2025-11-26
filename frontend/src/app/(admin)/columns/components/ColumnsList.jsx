@@ -128,7 +128,6 @@ const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreat
             <table className="table table-hover mb-0">
               <thead>
                 <tr>
-                  <th>{t('columns.id')}</th>
                   <th style={{ width: '60px' }}>{t('columns.icon')}</th>
                   <th>{t('columns.columnTitle')}</th>
                   <th>{t('columns.columnName')}</th>
@@ -142,8 +141,7 @@ const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreat
               </thead>
               <tbody>
                 {columns.map((column) => (
-                  <tr key={column.id}>
-                    <td>{column.id}</td>
+                  <tr key={column.id || column.column_name}>
                     <td>
                       {column.icon && (
                         <div
@@ -188,7 +186,9 @@ const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreat
                       <span style={{ fontSize: 'var(--font-size-xl)', fontWeight: 'var(--font-weight-medium)' }}>{column.analyzed_calls}</span>
                     </td>
                     <td>
-                      <small className="text-muted">{new Date(column.created_at).toLocaleString()}</small>
+                      <small className="text-muted">
+                        {column.created_at ? new Date(column.created_at).toLocaleString() : ''}
+                      </small>
                     </td>
                     <td>
                       <Badge bg={column.is_active ? 'success' : 'secondary'}>
