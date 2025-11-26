@@ -1886,199 +1886,269 @@ const CallsTable = () => {
   const gridColumns = useMemo(() => getGridColumns(), [getGridColumns]);
 
   // Initialize tooltips and sorting for column headers
-  useEffect(() => {
-    let tooltipList = [];
-    let attempts = 0;
-    const maxAttempts = 5;
+  // Use refs to store mutable values that don't trigger re-renders
+  const tooltipListRef = useRef([]);
+  const observerRef = useRef(null);
+  const initTimeoutRef = useRef(null);
 
-    const initTooltipsAndSorting = () => {
-      attempts++;
+  // Function to initialize sorting icons and handlers
+  const initSortingAndTooltips = useCallback(() => {
+    // Find all th elements in Grid.js table
+    const table = cardBodyRef.current?.querySelector('table');
+    if (!table) return false;
 
-      // Find all th elements in Grid.js table
-      const table = cardBodyRef.current?.querySelector('table');
-      if (!table) {
-        if (attempts < maxAttempts) {
-          setTimeout(initTooltipsAndSorting, 200);
-        }
-        return;
-      }
+    const thElements = table.querySelectorAll('thead th');
+    if (thElements.length === 0) return false;
 
-      const thElements = table.querySelectorAll('thead th');
-      console.log('🔍 Sorting/Tooltip Debug:', {
-        totalHeaders: thElements.length,
-        headerTexts: Array.from(thElements).map(th => th.textContent),
-        summaries: gridColumns.columnSummaries?.length || 0,
-        attempts: attempts
-      });
+    // Check if table has data rows
+    const rows = table.querySelectorAll('tbody tr');
+    if (rows.length === 0) return false;
 
-      // Check if table is fully rendered (has data rows)
-      const rows = table.querySelectorAll('tbody tr');
-      if (rows.length === 0 && attempts < maxAttempts) {
-        console.log('⏳ No data rows yet, retrying...');
-        setTimeout(initTooltipsAndSorting, 200);
-        return;
-      }
+    // Check if sorting is already initialized (has sort icons)
+    const existingSortIcons = table.querySelectorAll('thead th .sort-icon');
+    if (existingSortIcons.length === thElements.length) {
+      // Already initialized, just update sort state colors
+      const currentSortBy = new URLSearchParams(window.location.search).get('sort_by');
+      const currentSortOrder = new URLSearchParams(window.location.search).get('sort_order') || 'desc';
 
-      if (thElements.length === 0 && attempts < maxAttempts) {
-        console.log('⏳ No headers yet, retrying...');
-        setTimeout(initTooltipsAndSorting, 200);
-        return;
-      }
-
-      // Add click handlers for sorting to ALL column headers
       thElements.forEach((th, index) => {
-        // Make all headers clickable and sortable
-        th.style.cursor = 'pointer';
-        th.style.userSelect = 'none';
-
-        // Get current sort state
-        const currentSortBy = searchParams.get('sort_by');
-        const currentSortOrder = searchParams.get('sort_order') || 'desc';
-        const columnName = getColumnName(index);
-
-        // Remove old sort SVG if exists
-        const oldSvg = th.querySelector('.sort-icon');
-        if (oldSvg) oldSvg.remove();
-
-        // Create sort icon SVG
-        const sortSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        sortSvg.setAttribute('class', 'sort-icon');
-        sortSvg.setAttribute('width', '9');
-        sortSvg.setAttribute('height', '15');
-        sortSvg.setAttribute('viewBox', '0 0 9 15');
-        sortSvg.setAttribute('fill', 'none');
-        sortSvg.style.marginLeft = '0px';
-        sortSvg.style.display = 'inline-block';
-        sortSvg.style.verticalAlign = 'middle';
-        sortSvg.style.flexShrink = '0';
-
-        // Create paths for up and down arrows
-        const pathDown = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        pathDown.setAttribute('d', 'M0.756964 8.70573H8.24304C8.91615 8.70573 9.25271 9.68161 8.77776 10.2506L5.03472 14.7344C4.73905 15.0885 4.26095 15.0885 3.96843 14.7344L0.222245 10.2506C-0.252712 9.68161 0.0838466 8.70573 0.756964 8.70573Z');
-
-        const pathUp = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        pathUp.setAttribute('d', 'M8.77776 4.74943L5.03472 0.265637C4.73905 -0.0885456 4.26095 -0.0885456 3.96843 0.265637L0.222245 4.74943C-0.252712 5.31839 0.0838466 6.29427 0.756964 6.29427H8.24304C8.91615 6.29427 9.25271 5.31839 8.77776 4.74943Z');
-
-        // Set colors based on sort state
-        if (currentSortBy === columnName) {
-          if (currentSortOrder === 'asc') {
-            pathUp.setAttribute('fill', '#BEFF1D');
-            pathDown.setAttribute('fill', 'rgba(255, 255, 255, 0.3)');
-          } else {
-            pathUp.setAttribute('fill', 'rgba(255, 255, 255, 0.3)');
-            pathDown.setAttribute('fill', '#BEFF1D');
-          }
-        } else {
-          pathUp.setAttribute('fill', 'rgba(255, 255, 255, 0.3)');
-          pathDown.setAttribute('fill', 'rgba(255, 255, 255, 0.3)');
-        }
-
-        sortSvg.appendChild(pathUp);
-        sortSvg.appendChild(pathDown);
-        th.appendChild(sortSvg);
-
-        // Remove old click handler if exists
-        const oldHandler = th._sortClickHandler;
-        if (oldHandler) {
-          th.removeEventListener('click', oldHandler);
-        }
-
-        // Add new click handler with 3 states: desc → asc → none
-        const clickHandler = (e) => {
-          console.log(`🖱️ CLICK detected on column ${index}`, e.target);
+        const sortSvg = th.querySelector('.sort-icon');
+        if (sortSvg) {
           const columnName = getColumnName(index);
-          console.log(`🔄 Sorting column ${index}: "${columnName}"`);
-
-          // Get fresh sort state from URL
-          const currentParams = new URLSearchParams(window.location.search);
-          const currentSortBy = currentParams.get('sort_by');
-          const currentSortOrder = currentParams.get('sort_order') || 'desc';
-
-          // Update URL parameters
-          const params = new URLSearchParams(window.location.search);
-          params.set('page', '1'); // Reset to first page
+          const pathUp = sortSvg.querySelector('path:first-child');
+          const pathDown = sortSvg.querySelector('path:last-child');
 
           if (currentSortBy === columnName) {
-            // Clicking same column: cycle through desc → asc → none
-            if (currentSortOrder === 'desc') {
-              // desc → asc
-              console.log(`  ↑ Switching to ASC`);
-              params.set('sort_by', columnName);
-              params.set('sort_order', 'asc');
+            if (currentSortOrder === 'asc') {
+              pathUp?.setAttribute('fill', '#BEFF1D');
+              pathDown?.setAttribute('fill', 'rgba(255, 255, 255, 0.3)');
             } else {
-              // asc → none (remove sorting)
-              console.log(`  ✕ Removing sort`);
-              params.delete('sort_by');
-              params.delete('sort_order');
+              pathUp?.setAttribute('fill', 'rgba(255, 255, 255, 0.3)');
+              pathDown?.setAttribute('fill', '#BEFF1D');
             }
           } else {
-            // Clicking different column: start with desc
-            console.log(`  ↓ Starting with DESC`);
-            params.set('sort_by', columnName);
-            params.set('sort_order', 'desc');
+            pathUp?.setAttribute('fill', 'rgba(255, 255, 255, 0.3)');
+            pathDown?.setAttribute('fill', 'rgba(255, 255, 255, 0.3)');
           }
-
-          // Trigger data reload
-          setSearchParams(params);
-        };
-
-        th._sortClickHandler = clickHandler;
-        th.addEventListener('click', clickHandler);
+        }
       });
+      return true;
+    }
 
-      // Initialize tooltips for dynamic columns (with summaries)
-      if (gridColumns.columnSummaries) {
-        // Start from index 4 (skip ID, Phone, Operator, Date - Response Time is first in columnSummaries)
-        const startIndex = 4;
+    console.log('🔧 Initializing sorting icons...');
 
-        gridColumns.columnSummaries.forEach((colInfo, index) => {
-          const thElement = thElements[startIndex + index];
-          if (thElement && colInfo.summary) {
-            // Check if tooltip already initialized on this element
-            const existingTooltip = tooltipList.find(t => t._element === thElement);
+    // Clear old tooltips
+    tooltipListRef.current.forEach(tooltip => {
+      try { tooltip.dispose(); } catch (e) {}
+    });
+    tooltipListRef.current = [];
 
-            if (existingTooltip) {
-              // Update existing tooltip title
-              thElement.setAttribute('title', colInfo.summary);
-            } else {
-              // Create new tooltip
-              thElement.setAttribute('data-bs-toggle', 'tooltip');
-              thElement.setAttribute('data-bs-placement', 'top');
-              thElement.setAttribute('title', colInfo.summary);
-              thElement.style.borderBottom = '1px dotted #999';
+    // Add click handlers for sorting to ALL column headers
+    thElements.forEach((th, index) => {
+      // Make all headers clickable and sortable
+      th.style.cursor = 'pointer';
+      th.style.userSelect = 'none';
 
-              const tooltip = new Tooltip(thElement, {
-                trigger: 'hover focus',
-                delay: { show: 200, hide: 100 }
-              });
-              tooltipList.push(tooltip);
-            }
-          }
-        });
+      // Get current sort state
+      const currentSortBy = new URLSearchParams(window.location.search).get('sort_by');
+      const currentSortOrder = new URLSearchParams(window.location.search).get('sort_order') || 'desc';
+      const columnName = getColumnName(index);
 
-        console.log('✅ Initialized', tooltipList.length, 'tooltips');
+      // Remove old sort SVG if exists
+      const oldSvg = th.querySelector('.sort-icon');
+      if (oldSvg) oldSvg.remove();
+
+      // Create sort icon SVG
+      const sortSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      sortSvg.setAttribute('class', 'sort-icon');
+      sortSvg.setAttribute('width', '9');
+      sortSvg.setAttribute('height', '15');
+      sortSvg.setAttribute('viewBox', '0 0 9 15');
+      sortSvg.setAttribute('fill', 'none');
+      sortSvg.style.marginLeft = '0px';
+      sortSvg.style.display = 'inline-block';
+      sortSvg.style.verticalAlign = 'middle';
+      sortSvg.style.flexShrink = '0';
+
+      // Create paths for up and down arrows
+      const pathDown = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      pathDown.setAttribute('d', 'M0.756964 8.70573H8.24304C8.91615 8.70573 9.25271 9.68161 8.77776 10.2506L5.03472 14.7344C4.73905 15.0885 4.26095 15.0885 3.96843 14.7344L0.222245 10.2506C-0.252712 9.68161 0.0838466 8.70573 0.756964 8.70573Z');
+
+      const pathUp = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      pathUp.setAttribute('d', 'M8.77776 4.74943L5.03472 0.265637C4.73905 -0.0885456 4.26095 -0.0885456 3.96843 0.265637L0.222245 4.74943C-0.252712 5.31839 0.0838466 6.29427 0.756964 6.29427H8.24304C8.91615 6.29427 9.25271 5.31839 8.77776 4.74943Z');
+
+      // Set colors based on sort state
+      if (currentSortBy === columnName) {
+        if (currentSortOrder === 'asc') {
+          pathUp.setAttribute('fill', '#BEFF1D');
+          pathDown.setAttribute('fill', 'rgba(255, 255, 255, 0.3)');
+        } else {
+          pathUp.setAttribute('fill', 'rgba(255, 255, 255, 0.3)');
+          pathDown.setAttribute('fill', '#BEFF1D');
+        }
+      } else {
+        pathUp.setAttribute('fill', 'rgba(255, 255, 255, 0.3)');
+        pathDown.setAttribute('fill', 'rgba(255, 255, 255, 0.3)');
       }
 
-      console.log('✅ Attached sort handlers to', thElements.length, 'column headers');
+      sortSvg.appendChild(pathUp);
+      sortSvg.appendChild(pathDown);
+      th.appendChild(sortSvg);
 
-      // Initialize tooltips for date cells
-      const dateCells = table.querySelectorAll('.date-cell-tooltip');
-      dateCells.forEach(cell => {
-        const tooltip = new Tooltip(cell, {
-          trigger: 'hover focus',
-          delay: { show: 200, hide: 100 }
-        });
-        tooltipList.push(tooltip);
+      // Remove old click handler if exists
+      const oldHandler = th._sortClickHandler;
+      if (oldHandler) {
+        th.removeEventListener('click', oldHandler);
+      }
+
+      // Add new click handler with 3 states: desc → asc → none
+      const clickHandler = (e) => {
+        console.log(`🖱️ CLICK detected on column ${index}`, e.target);
+        const colName = getColumnName(index);
+        console.log(`🔄 Sorting column ${index}: "${colName}"`);
+
+        // Get fresh sort state from URL
+        const currentParams = new URLSearchParams(window.location.search);
+        const sortBy = currentParams.get('sort_by');
+        const sortOrder = currentParams.get('sort_order') || 'desc';
+
+        // Update URL parameters
+        const params = new URLSearchParams(window.location.search);
+        params.set('page', '1'); // Reset to first page
+
+        if (sortBy === colName) {
+          // Clicking same column: cycle through desc → asc → none
+          if (sortOrder === 'desc') {
+            // desc → asc
+            console.log(`  ↑ Switching to ASC`);
+            params.set('sort_by', colName);
+            params.set('sort_order', 'asc');
+          } else {
+            // asc → none (remove sorting)
+            console.log(`  ✕ Removing sort`);
+            params.delete('sort_by');
+            params.delete('sort_order');
+          }
+        } else {
+          // Clicking different column: start with desc
+          console.log(`  ↓ Starting with DESC`);
+          params.set('sort_by', colName);
+          params.set('sort_order', 'desc');
+        }
+
+        // Trigger data reload
+        setSearchParams(params);
+      };
+
+      th._sortClickHandler = clickHandler;
+      th.addEventListener('click', clickHandler);
+    });
+
+    // Initialize tooltips for dynamic columns (with summaries)
+    if (gridColumns.columnSummaries) {
+      // Start from index 4 (skip ID, Phone, Operator, Date - Response Time is first in columnSummaries)
+      const startIndex = 4;
+
+      gridColumns.columnSummaries.forEach((colInfo, index) => {
+        const thElement = thElements[startIndex + index];
+        if (thElement && colInfo.summary) {
+          thElement.setAttribute('data-bs-toggle', 'tooltip');
+          thElement.setAttribute('data-bs-placement', 'top');
+          thElement.setAttribute('title', colInfo.summary);
+          thElement.style.borderBottom = '1px dotted #999';
+
+          const tooltip = new Tooltip(thElement, {
+            trigger: 'hover focus',
+            delay: { show: 200, hide: 100 }
+          });
+          tooltipListRef.current.push(tooltip);
+        }
       });
-      console.log('✅ Initialized', dateCells.length, 'date cell tooltips');
+    }
+
+    // Initialize tooltips for date cells
+    const dateCells = table.querySelectorAll('.date-cell-tooltip');
+    dateCells.forEach(cell => {
+      const tooltip = new Tooltip(cell, {
+        trigger: 'hover focus',
+        delay: { show: 200, hide: 100 }
+      });
+      tooltipListRef.current.push(tooltip);
+    });
+
+    console.log('✅ Sorting initialized with', thElements.length, 'columns');
+    return true;
+  }, [getColumnName, setSearchParams, gridColumns.columnSummaries]);
+
+  // Effect to set up MutationObserver for detecting Grid.js table changes
+  useEffect(() => {
+    const cardBody = cardBodyRef.current;
+    if (!cardBody) return;
+
+    // Initial setup with retry
+    let attempts = 0;
+    const maxAttempts = 10;
+
+    const tryInit = () => {
+      attempts++;
+      if (initSortingAndTooltips()) {
+        return;
+      }
+      if (attempts < maxAttempts) {
+        initTimeoutRef.current = setTimeout(tryInit, 200);
+      }
     };
 
-    // Start initialization after a short delay
-    const timer = setTimeout(initTooltipsAndSorting, 300);
+    initTimeoutRef.current = setTimeout(tryInit, 100);
+
+    // Set up MutationObserver to detect when Grid.js recreates the table
+    observerRef.current = new MutationObserver((mutations) => {
+      // Check if any mutation affected the table structure
+      const tableAffected = mutations.some(mutation => {
+        // Check if table was added/removed
+        if (mutation.type === 'childList') {
+          const hasTableChange = Array.from(mutation.addedNodes).some(node =>
+            node.nodeType === 1 && (node.tagName === 'TABLE' || node.querySelector?.('table'))
+          ) || Array.from(mutation.removedNodes).some(node =>
+            node.nodeType === 1 && (node.tagName === 'TABLE' || node.querySelector?.('table'))
+          );
+          if (hasTableChange) return true;
+        }
+        // Check if thead was modified
+        if (mutation.target.tagName === 'THEAD' || mutation.target.closest?.('thead')) {
+          return true;
+        }
+        return false;
+      });
+
+      if (tableAffected) {
+        // Debounce re-initialization
+        if (initTimeoutRef.current) {
+          clearTimeout(initTimeoutRef.current);
+        }
+        initTimeoutRef.current = setTimeout(() => {
+          console.log('🔄 Table structure changed, re-initializing sorting...');
+          initSortingAndTooltips();
+        }, 100);
+      }
+    });
+
+    observerRef.current.observe(cardBody, {
+      childList: true,
+      subtree: true,
+      attributes: false
+    });
 
     return () => {
-      clearTimeout(timer);
-      tooltipList.forEach(tooltip => tooltip.dispose());
+      if (initTimeoutRef.current) {
+        clearTimeout(initTimeoutRef.current);
+      }
+      if (observerRef.current) {
+        observerRef.current.disconnect();
+      }
+      tooltipListRef.current.forEach(tooltip => {
+        try { tooltip.dispose(); } catch (e) {}
+      });
       // Remove click handlers on cleanup
       const table = cardBodyRef.current?.querySelector('table');
       if (table) {
@@ -2092,7 +2162,18 @@ const CallsTable = () => {
         });
       }
     };
-  }, [gridData, gridColumns]); // Remove getColumnName, searchParams, setSearchParams to prevent too many re-renders
+  }, [initSortingAndTooltips]);
+
+  // Re-initialize sorting when gridData changes (new data loaded)
+  useEffect(() => {
+    if (gridData.length > 0) {
+      // Small delay to let Grid.js render
+      const timer = setTimeout(() => {
+        initSortingAndTooltips();
+      }, 100);
+      return () => clearTimeout(timer);
+    }
+  }, [gridData, initSortingAndTooltips]);
 
   if (loading) {
     return (
