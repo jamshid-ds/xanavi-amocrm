@@ -490,16 +490,102 @@ class InstagramSyncService:
             print(f"    ❌ Transcription error: {e}")
             return None, {}
 
+    async def check_is_conversational(self, messages: List[Dict]) -> tuple[bool, Dict]:
+        """
+        Quick check if chat is conversational using Gemini 2.5 Flash
+
+        Criteria for conversational:
+        - Contains meaningful dialogue (not just "hi", emojis, spam)
+        - Has actual business/sales related content
+
+        Returns:
+            Tuple of (is_conversational: bool, token_stats: dict)
+        """
+        if not messages:
+            return False, {}
+
+        # Build simple transcript for quick check
+        transcript_lines = []
+        for msg in messages:
+            role = "Client" if msg["type"] == "incoming" else "Operator"
+            text = msg.get("text", "")[:100]  # Limit text length for quick check
+            transcript_lines.append(f"{role}: {text}")
+
+        transcript = "\n".join(transcript_lines[:20])  # Limit to first 20 messages
+
+        prompt = f"""Analyze this Instagram chat and determine if it's a MEANINGFUL CONVERSATION.
+
+CHAT:
+{transcript}
+
+A chat is CONVERSATIONAL if:
+- It has back-and-forth dialogue (not just one-sided)
+- Contains actual questions/answers about products, services, or business
+- Has meaningful content (not just greetings, emojis, or spam)
+
+A chat is NOT CONVERSATIONAL if:
+- Only contains "hi", "hello", single emojis, or reactions
+- Is spam or automated messages
+- Has no real dialogue or substance
+- Only one party is talking
+
+Reply with ONLY one character:
+1 - if this is a meaningful conversation
+0 - if this is NOT a meaningful conversation"""
+
+        try:
+            client = genai.Client(api_key=GEMINI_API_KEY)
+
+            response = await asyncio.to_thread(
+                client.models.generate_content,
+                model="gemini-2.5-flash",
+                contents=prompt,
+                config=genai_types.GenerateContentConfig(
+                    temperature=0,
+                    max_output_tokens=1
+                )
+            )
+
+            result = response.text.strip()
+
+            # Track tokens
+            usage = response.usage_metadata
+            input_tokens = usage.prompt_token_count or 0
+            output_tokens = usage.candidates_token_count or 0
+
+            # Calculate cost (flash pricing)
+            INPUT_PRICE_FLASH = 0.075 * 4  # $0.3 per 1M
+            OUTPUT_PRICE_FLASH = 0.30 * 4  # $1.2 per 1M
+            UZS_RATE = 12800
+
+            cost_uzs = int(((input_tokens / 1_000_000) * INPUT_PRICE_FLASH +
+                          (output_tokens / 1_000_000) * OUTPUT_PRICE_FLASH) * UZS_RATE)
+
+            token_stats = {
+                "check_tokens": input_tokens + output_tokens,
+                "check_cost_uzs": cost_uzs
+            }
+
+            is_conversational = result == "1"
+            print(f"  🔍 Conversational check: {'YES ✅' if is_conversational else 'NO ❌'} (tokens: {input_tokens + output_tokens})")
+
+            return is_conversational, token_stats
+
+        except Exception as e:
+            print(f"  ❌ Conversational check error: {e}")
+            # Default to True on error to not lose data
+            return True, {}
+
     async def analyze_chat_with_ai(self, lead_id: int, messages: List[Dict]) -> tuple[Optional[Dict], Dict]:
         """
-        Analyze Instagram chat with Gemini 2.5 Flash
+        Analyze Instagram chat with Gemini 2.5 Pro (for quality analysis)
         Transcribes voice messages first, then analyzes
         Returns tuple of (column_values, token_stats)
         """
         if not messages:
             return None, {}
 
-        print(f"\n🤖 Analyzing chat for lead {lead_id} with Gemini 2.5 Flash...")
+        print(f"\n🤖 Analyzing chat for lead {lead_id} with Gemini 2.5 Pro...")
 
         # Track total tokens
         total_voice_tokens = 0
@@ -617,7 +703,7 @@ class InstagramSyncService:
             # PARALLEL: Run in thread to enable parallel processing
             response = await asyncio.to_thread(
                 client.models.generate_content,
-                model="gemini-2.5-flash",  # Fast & stable
+                model="gemini-2.5-pro",  # Pro model for quality analysis
                 contents=prompt,
                 config=genai_types.GenerateContentConfig(
                     temperature=0,
@@ -633,13 +719,13 @@ class InstagramSyncService:
             analysis_output = usage.candidates_token_count or 0
             analysis_tokens = usage.total_token_count or (analysis_input + analysis_output)
 
-            # Calculate cost (2.5-flash pricing * 4)
-            INPUT_PRICE_FLASH = 0.075 * 4  # $0.3 per 1M
-            OUTPUT_PRICE_FLASH = 0.30 * 4  # $1.2 per 1M
+            # Calculate cost (2.5-pro pricing * 4)
+            INPUT_PRICE_PRO = 1.25 * 4  # $5 per 1M
+            OUTPUT_PRICE_PRO = 10.00 * 4  # $40 per 1M
             UZS_RATE = 12800
 
-            analysis_cost = int(((analysis_input / 1_000_000) * INPUT_PRICE_FLASH +
-                                (analysis_output / 1_000_000) * OUTPUT_PRICE_FLASH) * UZS_RATE)
+            analysis_cost = int(((analysis_input / 1_000_000) * INPUT_PRICE_PRO +
+                                (analysis_output / 1_000_000) * OUTPUT_PRICE_PRO) * UZS_RATE)
 
             # Check if response is empty
             if not response_text:
@@ -751,8 +837,14 @@ class InstagramSyncService:
         return None
 
     def save_analysis_results(self, lead_id: int, column_values: Dict, last_message_id: str,
-                            messages: List[Dict], chat_info: Dict, token_stats: Dict):
-        """Save chat transcription and AI analysis results to database"""
+                            messages: List[Dict], chat_info: Dict, token_stats: Dict,
+                            is_conversational: bool = True):
+        """Save chat transcription and AI analysis results to database
+
+        Args:
+            is_conversational: Whether the chat is a meaningful conversation (default True)
+                              Non-conversational chats are stored but hidden from stats/tables
+        """
         # Even if column_values is empty, we still want to save the transcription
 
         with get_db() as conn:
@@ -846,6 +938,9 @@ class InstagramSyncService:
             # outgoing = operator/bot started the conversation
             call_direction = 'incoming' if (messages and messages[0]["type"] == "incoming") else 'outgoing'
 
+            # Convert is_conversational to integer for SQLite
+            is_conv_int = 1 if is_conversational else 0
+
             if existing:
                 # Update existing record
                 call_id, call_created_at = existing[0], existing[1]
@@ -853,9 +948,11 @@ class InstagramSyncService:
                 message_timestamp = messages[0]["timestamp"] if messages else int(time.time())
                 cursor.execute("""
                     UPDATE calls
-                    SET transcription = ?, phone_number = ?, created_at = ?, call_created_at = ?, response_time = ?, token_count = ?, call_direction = ?
+                    SET transcription = ?, phone_number = ?, created_at = ?, call_created_at = ?,
+                        response_time = ?, token_count = ?, call_direction = ?, is_conversational = ?
                     WHERE id = ?
-                """, (transcript, instagram_username, message_timestamp, message_timestamp, response_time, token_count_str, call_direction, call_id))
+                """, (transcript, instagram_username, message_timestamp, message_timestamp,
+                      response_time, token_count_str, call_direction, is_conv_int, call_id))
             else:
                 # Insert new record - use FIRST message timestamp (conversation start time)
                 message_timestamp = messages[0]["timestamp"] if messages else int(time.time())
@@ -870,8 +967,9 @@ class InstagramSyncService:
                         user_id,
                         response_time,
                         token_count,
-                        call_direction
-                    ) VALUES (?, ?, ?, ?, ?, 'instagram', ?, ?, ?, ?)
+                        call_direction,
+                        is_conversational
+                    ) VALUES (?, ?, ?, ?, ?, 'instagram', ?, ?, ?, ?, ?)
                 """, (
                     str(lead_id),
                     message_timestamp,
@@ -881,7 +979,8 @@ class InstagramSyncService:
                     self.user_id,
                     response_time,
                     token_count_str,
-                    call_direction
+                    call_direction,
+                    is_conv_int
                 ))
                 call_id = cursor.lastrowid
 
@@ -934,7 +1033,12 @@ class InstagramSyncService:
                     print(f"  ⚠️  Quality analysis failed: {e}")
 
     async def process_chat(self, chat_db_row: Dict):
-        """Process single chat: get timeline, analyze if new messages (async for voice transcription)"""
+        """
+        Process single chat with 2-step AI flow:
+        1. Quick check if conversational (gemini-2.5-flash)
+        2. If yes: full analysis with gemini-2.5-pro + quality assessment
+        3. If no: save to DB but hidden from stats/tables
+        """
         lead_id = chat_db_row["lead_id"]
         last_analyzed_msg_id = chat_db_row.get("last_analyzed_message_id")
 
@@ -967,18 +1071,261 @@ class InstagramSyncService:
             print(f"  ✅ Already analyzed (no new messages)")
             return
 
-        print(f"  🆕 New messages detected, analyzing...")
+        print(f"  🆕 New messages detected, processing...")
 
-        # Analyze (async - will transcribe voice messages)
-        column_values, token_stats = await self.analyze_chat_with_ai(lead_id, messages)
+        # Track total tokens
+        total_token_stats = {}
 
-        # Save results (even if AI analysis failed, we want the transcription saved)
-        if column_values:
-            self.save_analysis_results(lead_id, column_values, latest_msg_id, messages, chat_db_row, token_stats)
+        # Step 1: Transcribe voice messages first (for record keeping, even if not conversational)
+        for msg in messages:
+            if msg.get("is_voice") and msg.get("audio_url"):
+                print(f"  🎙️  Voice message detected ({msg['audio_duration']}s)")
+                transcription, voice_stats = await self.transcribe_voice_message(
+                    msg["audio_url"],
+                    msg["audio_duration"]
+                )
+                if transcription:
+                    msg["text"] = transcription
+                    # Add voice tokens to total
+                    total_token_stats["voice_tokens"] = total_token_stats.get("voice_tokens", 0) + voice_stats.get("tokens", 0)
+                    total_token_stats["voice_cost_uzs"] = total_token_stats.get("voice_cost_uzs", 0) + voice_stats.get("cost_uzs", 0)
+                else:
+                    msg["text"] = "[Голосовое сообщение - не удалось распознать]"
+
+        # Step 2: Quick check if conversational (gemini-2.5-flash)
+        is_conversational, check_stats = await self.check_is_conversational(messages)
+        total_token_stats["check_tokens"] = check_stats.get("check_tokens", 0)
+        total_token_stats["check_cost_uzs"] = check_stats.get("check_cost_uzs", 0)
+
+        if is_conversational:
+            # Step 3a: Full analysis with gemini-2.5-pro + quality assessment
+            print(f"  ✅ Chat is conversational - running full analysis...")
+
+            # Run full analysis (voice already transcribed, so we pass messages directly)
+            column_values, analysis_stats = await self._analyze_without_voice_transcription(lead_id, messages)
+
+            # Merge token stats
+            total_token_stats["analysis_tokens"] = analysis_stats.get("analysis_tokens", 0)
+            total_token_stats["analysis_cost_uzs"] = analysis_stats.get("cost_uzs", 0)
+            total_token_stats["tokens"] = (
+                total_token_stats.get("voice_tokens", 0) +
+                total_token_stats.get("check_tokens", 0) +
+                total_token_stats.get("analysis_tokens", 0)
+            )
+            total_token_stats["cost_uzs"] = (
+                total_token_stats.get("voice_cost_uzs", 0) +
+                total_token_stats.get("check_cost_uzs", 0) +
+                total_token_stats.get("analysis_cost_uzs", 0)
+            )
+
+            # Save with is_conversational=True
+            self.save_analysis_results(
+                lead_id, column_values or {}, latest_msg_id, messages,
+                chat_db_row, total_token_stats, is_conversational=True
+            )
         else:
-            # AI analysis failed, but save the chat without column values
-            print(f"  ⚠️  AI analysis failed, saving chat without extracted fields")
-            self.save_analysis_results(lead_id, {}, latest_msg_id, messages, chat_db_row, token_stats)
+            # Step 3b: Not conversational - save to DB but skip full analysis and quality
+            print(f"  ⏭️  Chat is NOT conversational - saving without full analysis")
+
+            # Calculate total tokens (only voice + check)
+            total_token_stats["tokens"] = (
+                total_token_stats.get("voice_tokens", 0) +
+                total_token_stats.get("check_tokens", 0)
+            )
+            total_token_stats["cost_uzs"] = (
+                total_token_stats.get("voice_cost_uzs", 0) +
+                total_token_stats.get("check_cost_uzs", 0)
+            )
+
+            # Save with is_conversational=False (no column values, no quality assessment)
+            self.save_analysis_results(
+                lead_id, {}, latest_msg_id, messages,
+                chat_db_row, total_token_stats, is_conversational=False
+            )
+
+    async def _analyze_without_voice_transcription(self, lead_id: int, messages: List[Dict]) -> tuple[Optional[Dict], Dict]:
+        """
+        Analyze chat with Gemini 2.5 Pro (voice already transcribed)
+        Returns tuple of (column_values, token_stats)
+        """
+        if not messages:
+            return None, {}
+
+        print(f"\n🤖 Analyzing chat for lead {lead_id} with Gemini 2.5 Pro...")
+
+        # Build conversation transcript - call format with timestamps
+        transcript_lines = []
+        start_time = messages[0]["timestamp"] if messages else 0
+
+        for msg in messages:
+            role = "Клиент" if msg["type"] == "incoming" else "Оператор"
+            relative_seconds = msg["timestamp"] - start_time
+            minutes = int(relative_seconds // 60)
+            seconds = int(relative_seconds % 60)
+            timestamp = f"({minutes:02d}:{seconds:02d}-{minutes:02d}:{seconds:02d})"
+            transcript_lines.append(f"{role} {timestamp}: {msg['text']}")
+
+        transcript = "\n".join(transcript_lines)
+
+        # Get active columns
+        with get_db() as conn:
+            cursor = conn.cursor()
+
+            # Get ALL active columns (for parsing later)
+            cursor.execute("""
+                SELECT column_name, description, data_type, list_options, summary_en, summary_ru, summary_uz
+                FROM dynamic_columns
+                WHERE is_active = 1 AND user_id = ?
+            """, (self.user_id,))
+            columns_data = cursor.fetchall()
+
+            # Get ONLY user columns for extraction (exclude system quality columns)
+            cursor.execute("""
+                SELECT column_name, description, data_type, list_options, summary_en, summary_ru, summary_uz
+                FROM dynamic_columns
+                WHERE is_active = 1 AND is_system = 0 AND user_id = ?
+            """, (self.user_id,))
+            user_columns_data = cursor.fetchall()
+
+        if not user_columns_data:
+            print("  ℹ️  No user columns to extract")
+            return None, {}
+
+        # Build field list with STRICT format instructions per data type
+        field_list = []
+        for row in user_columns_data:
+            col_name, description, data_type, list_options, summary_en, summary_ru, summary_uz = row
+            field_desc = summary_en if summary_en else description[:50]
+
+            if data_type == 'boolean' and list_options:
+                try:
+                    options = json.loads(list_options) if isinstance(list_options, str) else list_options
+                    if options and len(options) > 0:
+                        yes_opt = options[0]
+                        no_opt = options[1] if len(options) > 1 else options[0]
+                        format_hint = f" (СТРОГО: {yes_opt} или {no_opt})"
+                    else:
+                        format_hint = " (СТРОГО: да или нет)"
+                except:
+                    format_hint = " (СТРОГО: да или нет)"
+            elif data_type == 'number':
+                format_hint = " (ТОЛЬКО ЧИСЛО)"
+            elif data_type == 'list' and list_options:
+                options = list_options.strip()
+                format_hint = f" (ВЫБЕРИ ОДНО: {options})"
+            else:
+                format_hint = ""
+
+            field_list.append(f"{field_desc}{format_hint}")
+
+        prompt = f"""Проанализируй Instagram переписку и извлеки данные:
+
+ЧАТ:
+{transcript}
+
+ЗАДАЧА - Извлечение данных:
+Из содержания переписки определи значения полей:
+{chr(10).join([f"{i+1}. {f}" for i, f in enumerate(field_list)])}
+
+ВАЖНО:
+- Анализируй ВСЮ переписку внимательно
+- Для каждого поля ищи информацию в чате
+- Если информации нет - пиши "-"
+- Строго следуй указанным форматам (СТРОГО, ТОЛЬКО, ВЫБЕРИ ОДНО)
+
+Ответ в JSON:
+{{"{ '","'.join([row[0] for row in user_columns_data]) }":"значение"}}"""
+
+        try:
+            client = genai.Client(api_key=GEMINI_API_KEY)
+
+            response = await asyncio.to_thread(
+                client.models.generate_content,
+                model="gemini-2.5-pro",  # Pro model for quality analysis
+                contents=prompt,
+                config=genai_types.GenerateContentConfig(
+                    temperature=0,
+                    response_mime_type="application/json"
+                )
+            )
+
+            response_text = response.text.strip()
+
+            # Track tokens
+            usage = response.usage_metadata
+            analysis_input = usage.prompt_token_count or 0
+            analysis_output = usage.candidates_token_count or 0
+            analysis_tokens = usage.total_token_count or (analysis_input + analysis_output)
+
+            # Calculate cost (2.5-pro pricing * 4)
+            INPUT_PRICE_PRO = 1.25 * 4
+            OUTPUT_PRICE_PRO = 10.00 * 4
+            UZS_RATE = 12800
+
+            analysis_cost = int(((analysis_input / 1_000_000) * INPUT_PRICE_PRO +
+                                (analysis_output / 1_000_000) * OUTPUT_PRICE_PRO) * UZS_RATE)
+
+            if not response_text:
+                print(f"  ⚠️  Empty response from Gemini")
+                return None, {}
+
+            # Remove markdown if present
+            if response_text.startswith('```'):
+                lines = response_text.split('\n')
+                response_text = '\n'.join(lines[1:-1]) if len(lines) > 2 else response_text
+                response_text = response_text.replace('```json', '').replace('```', '').strip()
+
+            # Parse JSON
+            columns_json = json.loads(response_text)
+
+            if isinstance(columns_json, list):
+                if len(columns_json) > 0 and isinstance(columns_json[0], dict):
+                    columns_json = columns_json[0]
+                else:
+                    return None, {}
+            elif not isinstance(columns_json, dict):
+                return None, {}
+
+            # Convert to standard format
+            column_values = {}
+            for col_name, raw_value in columns_json.items():
+                col_info = None
+                for row in columns_data:
+                    if row[0] == col_name:
+                        col_info = {
+                            'data_type': row[2],
+                            'list_options': json.loads(row[3]) if row[3] else None
+                        }
+                        break
+
+                if col_info:
+                    parsed_value = self.ai_service._parse_value(
+                        str(raw_value),
+                        col_info['data_type'],
+                        col_info['list_options']
+                    )
+                    confidence = 0.80 if parsed_value is not None else 0.0
+                    column_values[col_name] = {
+                        "value": parsed_value,
+                        "confidence": confidence
+                    }
+
+            token_stats = {
+                "analysis_tokens": analysis_tokens,
+                "cost_uzs": analysis_cost
+            }
+
+            print(f"  ✅ Analyzed {len(column_values)} fields")
+            print(f"  📊 Analysis tokens: {analysis_tokens}")
+            print(f"  💰 Analysis cost: {analysis_cost} so'm")
+
+            return column_values, token_stats
+
+        except Exception as e:
+            print(f"  ❌ AI analysis error: {e}")
+            import traceback
+            traceback.print_exc()
+            return None, {}
 
     async def sync_for_user(self):
         """

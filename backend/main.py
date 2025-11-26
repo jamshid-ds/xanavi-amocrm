@@ -155,16 +155,19 @@ async def get_stats(current_user: dict = Depends(get_current_user)):
     with get_db() as conn:
         cursor = conn.cursor()
 
-        # Total calls for this user
-        cursor.execute("SELECT COUNT(*) FROM calls WHERE user_id = ?", (user_id,))
+        # Total calls for this user (only conversational)
+        cursor.execute("""
+            SELECT COUNT(*) FROM calls
+            WHERE user_id = ? AND (is_conversational IS NULL OR is_conversational = 1)
+        """, (user_id,))
         total_calls = cursor.fetchone()[0]
 
-        # Analyzed calls (with at least one dynamic value) for this user
+        # Analyzed calls (with at least one dynamic value) for this user (only conversational)
         cursor.execute("""
             SELECT COUNT(DISTINCT dcv.call_id)
             FROM dynamic_column_values dcv
             JOIN calls c ON dcv.call_id = c.id
-            WHERE c.user_id = ?
+            WHERE c.user_id = ? AND (c.is_conversational IS NULL OR c.is_conversational = 1)
         """, (user_id,))
         analyzed_calls = cursor.fetchone()[0]
 
@@ -199,13 +202,14 @@ async def get_stats(current_user: dict = Depends(get_current_user)):
         monday_start_ts = int(monday_start.timestamp())
         sunday_end_ts = int(sunday_end.timestamp())
 
-        # Single query to get all daily counts for the week
+        # Single query to get all daily counts for the week (only conversational)
         cursor.execute("""
             SELECT
                 DATE(call_created_at, 'unixepoch', 'localtime') as day,
                 COUNT(*) as count
             FROM calls
             WHERE call_created_at >= ? AND call_created_at < ?
+                AND (is_conversational IS NULL OR is_conversational = 1)
             GROUP BY day
             ORDER BY day
         """, (monday_start_ts, sunday_end_ts))
@@ -227,13 +231,14 @@ async def get_stats(current_user: dict = Depends(get_current_user)):
         four_weeks_ago = now - timedelta(days=28)
         four_weeks_ago_ts = int(four_weeks_ago.timestamp())
 
-        # Single query to get weekly counts for last 4 weeks
+        # Single query to get weekly counts for last 4 weeks (only conversational)
         cursor.execute("""
             SELECT
                 (call_created_at - ?) / (7 * 86400) as week_num,
                 COUNT(*) as count
             FROM calls
             WHERE call_created_at >= ?
+                AND (is_conversational IS NULL OR is_conversational = 1)
             GROUP BY week_num
             ORDER BY week_num
         """, (four_weeks_ago_ts, four_weeks_ago_ts))
@@ -246,10 +251,11 @@ async def get_stats(current_user: dict = Depends(get_current_user)):
             count = weekly_counts.get(i, 0)
             monthly_calls.append(count)
 
-        # Weekly incoming clients (all calls for now, no decision tracking)
+        # Weekly incoming clients (all calls for now, no decision tracking) - only conversational
         cursor.execute("""
             SELECT COUNT(*) FROM calls
             WHERE call_created_at >= ?
+                AND (is_conversational IS NULL OR is_conversational = 1)
         """, (int(monday_start.timestamp()),))
         weekly_incoming = cursor.fetchone()[0]
 
@@ -262,10 +268,11 @@ async def get_stats(current_user: dict = Depends(get_current_user)):
         thirty_days_ago = now - timedelta(days=30)
         thirty_days_ago_ts = int(thirty_days_ago.timestamp())
 
-        # Total calls in last 30 days (same as monthly_incoming since no decision tracking)
+        # Total calls in last 30 days (same as monthly_incoming since no decision tracking) - only conversational
         cursor.execute("""
             SELECT COUNT(*) FROM calls
             WHERE call_created_at >= ?
+                AND (is_conversational IS NULL OR is_conversational = 1)
         """, (thirty_days_ago_ts,))
         monthly_total_calls = cursor.fetchone()[0]
         monthly_incoming = monthly_total_calls  # Same value (no decision tracking)
@@ -379,16 +386,18 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
             # print(f"   📅 Previous period: {datetime.fromtimestamp(prev_start)} to {datetime.fromtimestamp(prev_end)}")
             # print(f"   ⏱️  Period duration: {period_duration} seconds ({period_duration / 3600:.1f} hours)")
 
-        # Get total calls in current period
+        # Get total calls in current period (only conversational)
         if calculate_trends:
             cursor.execute("""
                 SELECT COUNT(*) FROM calls
                 WHERE user_id = ? AND call_created_at >= ? AND call_created_at <= ?
+                AND (is_conversational IS NULL OR is_conversational = 1)
             """, (user_id, start_date, end_date))
         else:
             # All time - no date filter
             cursor.execute("""
                 SELECT COUNT(*) FROM calls WHERE user_id = ?
+                AND (is_conversational IS NULL OR is_conversational = 1)
             """, (user_id,))
         total_calls = cursor.fetchone()[0]
 
@@ -423,6 +432,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                           AND call_created_at >= ?
                           AND call_created_at <= ?
                           AND response_time IS NOT NULL
+                          AND (is_conversational IS NULL OR is_conversational = 1)
                     """, (user_id, start_date, end_date))
                 else:
                     cursor.execute("""
@@ -434,6 +444,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                         FROM calls
                         WHERE user_id = ?
                           AND response_time IS NOT NULL
+                          AND (is_conversational IS NULL OR is_conversational = 1)
                     """, (user_id,))
 
                 current_response = cursor.fetchone()
@@ -461,6 +472,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                               AND call_created_at >= ?
                               AND call_created_at < ?
                               AND response_time IS NOT NULL
+                              AND (is_conversational IS NULL OR is_conversational = 1)
                         """, (user_id, prev_start, prev_end))
                         prev_avg = cursor.fetchone()[0]
 
@@ -495,6 +507,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                         JOIN calls c ON dcv.call_id = c.id
                         WHERE dcv.column_id = ?
                           AND c.user_id = ?
+                          AND (c.is_conversational IS NULL OR c.is_conversational = 1)
                           AND c.call_created_at >= ?
                           AND c.call_created_at <= ?
                           AND dcv.value IS NOT NULL
@@ -512,6 +525,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                         JOIN calls c ON dcv.call_id = c.id
                         WHERE dcv.column_id = ?
                           AND c.user_id = ?
+                          AND (c.is_conversational IS NULL OR c.is_conversational = 1)
                           AND dcv.value IS NOT NULL
                           AND dcv.value != ''
                     """, (col_id, user_id))
@@ -530,6 +544,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                         JOIN calls c ON dcv.call_id = c.id
                         WHERE dcv.column_id = ?
                           AND c.user_id = ?
+                          AND (c.is_conversational IS NULL OR c.is_conversational = 1)
                           AND c.call_created_at >= ?
                           AND c.call_created_at < ?
                           AND dcv.value IS NOT NULL
@@ -585,7 +600,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                     ))
 
             elif col_type == 'boolean':
-                # Get current period distribution
+                # Get current period distribution (only conversational)
                 if calculate_trends:
                     cursor.execute("""
                         SELECT value, COUNT(*) as count
@@ -593,6 +608,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                         JOIN calls c ON dcv.call_id = c.id
                         WHERE dcv.column_id = ?
                           AND c.user_id = ?
+                          AND (c.is_conversational IS NULL OR c.is_conversational = 1)
                           AND c.call_created_at >= ?
                           AND c.call_created_at <= ?
                           AND dcv.value IS NOT NULL
@@ -607,6 +623,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                         JOIN calls c ON dcv.call_id = c.id
                         WHERE dcv.column_id = ?
                           AND c.user_id = ?
+                          AND (c.is_conversational IS NULL OR c.is_conversational = 1)
                           AND dcv.value IS NOT NULL
                           AND dcv.value != ''
                         GROUP BY value
@@ -622,6 +639,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                         JOIN calls c ON dcv.call_id = c.id
                         WHERE dcv.column_id = ?
                           AND c.user_id = ?
+                          AND (c.is_conversational IS NULL OR c.is_conversational = 1)
                           AND c.call_created_at >= ?
                           AND c.call_created_at < ?
                           AND dcv.value IS NOT NULL
@@ -671,7 +689,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                     ))
 
             elif col_type == 'list':
-                # Get current period distribution
+                # Get current period distribution (only conversational)
                 # Special handling for source_type to include direction
                 if col_name == 'source_type':
                     if calculate_trends:
@@ -685,6 +703,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                                 COUNT(*) as count
                             FROM calls c
                             WHERE c.user_id = ?
+                              AND (c.is_conversational IS NULL OR c.is_conversational = 1)
                               AND c.call_created_at >= ?
                               AND c.call_created_at <= ?
                             GROUP BY source
@@ -701,6 +720,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                                 COUNT(*) as count
                             FROM calls c
                             WHERE c.user_id = ?
+                              AND (c.is_conversational IS NULL OR c.is_conversational = 1)
                             GROUP BY source
                             ORDER BY count DESC
                         """, (user_id,))
@@ -712,6 +732,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                             JOIN calls c ON dcv.call_id = c.id
                             WHERE dcv.column_id = ?
                               AND c.user_id = ?
+                              AND (c.is_conversational IS NULL OR c.is_conversational = 1)
                               AND c.call_created_at >= ?
                               AND c.call_created_at <= ?
                               AND dcv.value IS NOT NULL
@@ -727,6 +748,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                             JOIN calls c ON dcv.call_id = c.id
                             WHERE dcv.column_id = ?
                               AND c.user_id = ?
+                              AND (c.is_conversational IS NULL OR c.is_conversational = 1)
                               AND dcv.value IS NOT NULL
                               AND dcv.value != ''
                             GROUP BY value
@@ -749,6 +771,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                                 COUNT(*) as count
                             FROM calls c
                             WHERE c.user_id = ?
+                              AND (c.is_conversational IS NULL OR c.is_conversational = 1)
                               AND c.call_created_at >= ?
                               AND c.call_created_at < ?
                             GROUP BY source
@@ -760,6 +783,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                             JOIN calls c ON dcv.call_id = c.id
                             WHERE dcv.column_id = ?
                               AND c.user_id = ?
+                              AND (c.is_conversational IS NULL OR c.is_conversational = 1)
                               AND c.call_created_at >= ?
                               AND c.call_created_at < ?
                               AND dcv.value IS NOT NULL
@@ -799,7 +823,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                     ))
 
             elif col_type == 'text':
-                # Get current period distribution - ALL unique values (no limit)
+                # Get current period distribution - ALL unique values (no limit, only conversational)
                 if calculate_trends:
                     cursor.execute("""
                         SELECT value, COUNT(*) as count
@@ -807,6 +831,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                         JOIN calls c ON dcv.call_id = c.id
                         WHERE dcv.column_id = ?
                           AND c.user_id = ?
+                          AND (c.is_conversational IS NULL OR c.is_conversational = 1)
                           AND c.call_created_at >= ?
                           AND c.call_created_at <= ?
                           AND dcv.value IS NOT NULL
@@ -822,6 +847,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                         JOIN calls c ON dcv.call_id = c.id
                         WHERE dcv.column_id = ?
                           AND c.user_id = ?
+                          AND (c.is_conversational IS NULL OR c.is_conversational = 1)
                           AND dcv.value IS NOT NULL
                           AND dcv.value != ''
                         GROUP BY value
@@ -838,6 +864,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                         JOIN calls c ON dcv.call_id = c.id
                         WHERE dcv.column_id = ?
                           AND c.user_id = ?
+                          AND (c.is_conversational IS NULL OR c.is_conversational = 1)
                           AND c.call_created_at >= ?
                           AND c.call_created_at < ?
                           AND dcv.value IS NOT NULL
@@ -876,7 +903,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                         color=col_color
                     ))
 
-        # Add built-in metrics: Response Time (if not already in dynamic_columns)
+        # Add built-in metrics: Response Time (if not already in dynamic_columns, only conversational)
         has_response_time = any(col.column_name == 'response_time' for col in number_columns)
         if not has_response_time:
             if calculate_trends:
@@ -888,6 +915,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                         GROUP_CONCAT(response_time) as all_values
                     FROM calls
                     WHERE user_id = ?
+                      AND (is_conversational IS NULL OR is_conversational = 1)
                       AND call_created_at >= ?
                       AND call_created_at <= ?
                       AND response_time IS NOT NULL
@@ -902,6 +930,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                         GROUP_CONCAT(response_time) as all_values
                     FROM calls
                     WHERE user_id = ?
+                      AND (is_conversational IS NULL OR is_conversational = 1)
                       AND response_time IS NOT NULL
                       AND response_time > 0
                 """, (user_id,))
@@ -928,6 +957,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                         SELECT AVG(response_time)
                         FROM calls
                         WHERE user_id = ?
+                          AND (is_conversational IS NULL OR is_conversational = 1)
                           AND call_created_at >= ?
                           AND call_created_at < ?
                           AND response_time IS NOT NULL
@@ -952,7 +982,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                     color='#3B82F6'
                 ))
 
-        # Add built-in metrics: Source Type distribution
+        # Add built-in metrics: Source Type distribution (only conversational)
         has_source_type = any(col.column_name == 'source_type' for col in list_columns)
         if not has_source_type:
             if calculate_trends:
@@ -966,6 +996,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                         COUNT(*) as count
                     FROM calls
                     WHERE user_id = ?
+                      AND (is_conversational IS NULL OR is_conversational = 1)
                       AND call_created_at >= ?
                       AND call_created_at <= ?
                     GROUP BY source
@@ -982,6 +1013,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                         COUNT(*) as count
                     FROM calls
                     WHERE user_id = ?
+                      AND (is_conversational IS NULL OR is_conversational = 1)
                     GROUP BY source
                     ORDER BY count DESC
                 """, (user_id,))
@@ -1045,8 +1077,8 @@ def _get_dashboard_data(user_id: int, start_date: Optional[int], end_date: Optio
     with get_db() as conn:
         cursor = conn.cursor()
 
-        # Build WHERE clause for user and date filtering
-        where_clauses = ["user_id = ?"]
+        # Build WHERE clause for user and date filtering (only conversational)
+        where_clauses = ["user_id = ?", "(is_conversational IS NULL OR is_conversational = 1)"]
         params = [user_id]
 
         if start_date and end_date:
@@ -1274,7 +1306,7 @@ async def get_operators(current_user: dict = Depends(get_current_user)):
     with get_db() as conn:
         cursor = conn.cursor()
 
-        # Get unique operators from calls table with real names
+        # Get unique operators from calls table with real names (only conversational)
         cursor.execute("""
             SELECT
                 responsible_user_id,
@@ -1282,6 +1314,7 @@ async def get_operators(current_user: dict = Depends(get_current_user)):
                 COUNT(*) as call_count
             FROM calls
             WHERE user_id = ? AND responsible_user_id IS NOT NULL
+            AND (is_conversational IS NULL OR is_conversational = 1)
             GROUP BY responsible_user_id
             ORDER BY call_count DESC
         """, (user_id,))
@@ -1335,7 +1368,7 @@ async def get_operators_analytics(
     with get_db() as conn:
         cursor = conn.cursor()
 
-        # Get unique operators from calls table with real names
+        # Get unique operators from calls table with real names (only conversational)
         cursor.execute("""
             SELECT
                 responsible_user_id,
@@ -1343,6 +1376,7 @@ async def get_operators_analytics(
                 COUNT(*) as call_count
             FROM calls
             WHERE user_id = ? AND responsible_user_id IS NOT NULL
+            AND (is_conversational IS NULL OR is_conversational = 1)
             GROUP BY responsible_user_id
             ORDER BY call_count DESC
         """, (user_id,))
@@ -1372,8 +1406,8 @@ async def get_operators_analytics(
             operator_id = op_row[0]
             operator_name = op_row[1] or f"Operator {operator_id}"
 
-            # Build WHERE clause for date filter and user isolation
-            where_clauses = ["user_id = ?", "responsible_user_id = ?"]
+            # Build WHERE clause for date filter and user isolation (only conversational)
+            where_clauses = ["user_id = ?", "responsible_user_id = ?", "(is_conversational IS NULL OR is_conversational = 1)"]
             params = [user_id, operator_id]
 
             if start_date is not None and end_date is not None and start_date > 0 and end_date > 0:
@@ -1608,7 +1642,7 @@ async def get_calls(
 
         # Build WHERE clause for user, search, date range, and operator
         user_id = current_user['id']
-        where_clauses = ["user_id = ?"]
+        where_clauses = ["user_id = ?", "(is_conversational IS NULL OR is_conversational = 1)"]
         params = [user_id]
 
         # Operator filter
@@ -2325,6 +2359,7 @@ async def get_columns(current_user: dict = Depends(get_current_user)):
         cursor.execute("""
             SELECT COUNT(*) FROM calls
             WHERE response_time IS NOT NULL AND user_id = ?
+            AND (is_conversational IS NULL OR is_conversational = 1)
         """, (user_id,))
         response_time_count = cursor.fetchone()[0]
 
@@ -3014,10 +3049,11 @@ async def test_column(
 
         column_dict = dict(column)
 
-        # Get 10 random calls with transcription for this user
+        # Get 10 random calls with transcription for this user (only conversational)
         cursor.execute("""
             SELECT * FROM calls
             WHERE transcription IS NOT NULL AND transcription != '' AND user_id = ?
+            AND (is_conversational IS NULL OR is_conversational = 1)
             ORDER BY RANDOM()
             LIMIT 10
         """, (user_id,))
@@ -3104,8 +3140,8 @@ async def analyze_column(
             WHERE id = ? AND user_id = ?
         """, (column_id, user_id))
 
-        # Get calls in time_range for this user
-        query = "SELECT COUNT(*) FROM calls WHERE transcription IS NOT NULL AND user_id = ?"
+        # Get calls in time_range for this user (only conversational)
+        query = "SELECT COUNT(*) FROM calls WHERE transcription IS NOT NULL AND user_id = ? AND (is_conversational IS NULL OR is_conversational = 1)"
         params = [user_id]
 
         time_range = analyze_request.time_range.value
@@ -3461,7 +3497,7 @@ def fetch_dataframes_for_chat(user_id: int, data_requirements: dict) -> dict:
             req = data_requirements["calls"]
             filters = req.get("filters", {})
 
-            query = "SELECT * FROM calls WHERE user_id = ?"
+            query = "SELECT * FROM calls WHERE user_id = ? AND (is_conversational IS NULL OR is_conversational = 1)"
             params = [user_id]
 
             # Add filters
@@ -3487,7 +3523,7 @@ def fetch_dataframes_for_chat(user_id: int, data_requirements: dict) -> dict:
                 FROM dynamic_column_values cv
                 JOIN calls c ON cv.call_id = c.id
                 JOIN dynamic_columns dc ON cv.column_id = dc.id
-                WHERE c.user_id = ?
+                WHERE c.user_id = ? AND (c.is_conversational IS NULL OR c.is_conversational = 1)
             """
             params = [user_id]
 
@@ -3507,7 +3543,7 @@ def fetch_dataframes_for_chat(user_id: int, data_requirements: dict) -> dict:
             query = "SELECT * FROM dynamic_columns WHERE user_id = ? AND is_active = 1"
             dataframes["columns_meta"] = pd.read_sql_query(query, conn, params=[user_id])
 
-        # Fetch operators list
+        # Fetch operators list (only conversational calls)
         if "operators" in data_requirements:
             query = """
                 SELECT responsible_user_id as operator_id,
@@ -3515,6 +3551,7 @@ def fetch_dataframes_for_chat(user_id: int, data_requirements: dict) -> dict:
                        COUNT(*) as total_calls
                 FROM calls
                 WHERE user_id = ? AND responsible_user_id IS NOT NULL
+                AND (is_conversational IS NULL OR is_conversational = 1)
                 GROUP BY responsible_user_id
             """
             dataframes["operators"] = pd.read_sql_query(query, conn, params=[user_id])
@@ -3800,7 +3837,8 @@ QUESTION: "{question}"
 📞 CALLS (звонки):
 - Table: calls
 - Date field: call_created_at (Unix timestamp)
-- Example: SELECT * FROM calls WHERE user_id = {user_id} AND call_created_at >= 1731628800
+- IMPORTANT: Always filter by (is_conversational IS NULL OR is_conversational = 1) to exclude non-conversational chats
+- Example: SELECT * FROM calls WHERE user_id = {user_id} AND (is_conversational IS NULL OR is_conversational = 1) AND call_created_at >= 1731628800
 
 📱 INSTAGRAM CHATS (чаты в Instagram):
 - Table: instagram_chats
@@ -3823,7 +3861,7 @@ QUESTION: "{question}"
   LEFT JOIN dynamic_columns dc_closing ON dcv_closing.column_id = dc_closing.id AND dc_closing.column_name = 'closing_score' AND dc_closing.user_id = {user_id}
   LEFT JOIN dynamic_column_values dcv_total ON c.id = dcv_total.call_id
   LEFT JOIN dynamic_columns dc_total ON dcv_total.column_id = dc_total.id AND dc_total.column_name = 'total_score' AND dc_total.user_id = {user_id}
-  WHERE c.user_id = {user_id}
+  WHERE c.user_id = {user_id} AND (c.is_conversational IS NULL OR c.is_conversational = 1)
 
 📦 CUSTOM FIELDS (продукты, доставка и т.д.):
 - Table: dynamic_column_values joined with dynamic_columns
@@ -3837,18 +3875,19 @@ QUESTION: "{question}"
 
 === RULES ===
 1. ALWAYS filter by user_id = {user_id} in SQL
-2. Return valid JSON ONLY (no markdown, no explanations)
-3. SQL query "name" MUST MATCH Python function parameter name
-4. If question mentions "Instagram" or "чаты", query instagram_chats table
-5. If question mentions "звонки" or "calls", query calls table
-6. For quality/scores, use dynamic_column_values (NOT call_quality_scores)
-7. ⚠️ CRITICAL: NO placeholders in SQL! Use actual Unix timestamp numbers or CAST/STRFTIME
+2. ALWAYS add "(is_conversational IS NULL OR is_conversational = 1)" filter when querying calls table - this excludes non-conversational Instagram chats
+3. Return valid JSON ONLY (no markdown, no explanations)
+4. SQL query "name" MUST MATCH Python function parameter name
+5. If question mentions "Instagram" or "чаты", query instagram_chats table
+6. If question mentions "звонки" or "calls", query calls table
+7. For quality/scores, use dynamic_column_values (NOT call_quality_scores)
+8. ⚠️ CRITICAL: NO placeholders in SQL! Use actual Unix timestamp numbers or CAST/STRFTIME
    - WRONG: "WHERE call_created_at >= {{start_timestamp}}"
    - RIGHT Option 1: Use STRFTIME - "WHERE call_created_at >= CAST(STRFTIME('%s', 'now', '-30 days') AS INTEGER)"
    - RIGHT Option 2: Use actual number - "WHERE call_created_at >= 1731628800"
    - For "this month", "last week", etc., use SQLite date functions with STRFTIME
    - DO NOT generate SQL with curly braces {{}}
-8. ⚠️ CRITICAL: DataFrame Boolean Checks - ABSOLUTELY FORBIDDEN PATTERNS!
+9. ⚠️ CRITICAL: DataFrame Boolean Checks - ABSOLUTELY FORBIDDEN PATTERNS!
    - ❌ NEVER WRITE: "if not instagram_chats_data:"
    - ❌ NEVER WRITE: "if not calls_data:"
    - ❌ NEVER WRITE: "if not data or not data[0]:"
@@ -3865,8 +3904,8 @@ RETURN THIS JSON FORMAT:
   "sql_queries": [
     {{
       "name": "calls_data",
-      "sql": "SELECT id, operator_name, call_created_at FROM calls WHERE user_id = {user_id}",
-      "description": "Fetch calls"
+      "sql": "SELECT id, operator_name, call_created_at FROM calls WHERE user_id = {user_id} AND (is_conversational IS NULL OR is_conversational = 1)",
+      "description": "Fetch calls (only conversational)"
     }}
   ],
   "code": "def analyze(calls_data):\\n    import pandas as pd\\n    from datetime import datetime, timedelta\\n    df = pd.DataFrame(calls_data)\\n    if df.empty: return {{\"\"result\"\": \"\"No data\"\", \"\"details\"\": {{}}}}\\n    # analysis here\\n    return {{\"\"result\"\": \"\"answer\"\", \"\"details\"\": {{}}}}"
@@ -4421,7 +4460,7 @@ async def fetch_analytics_data_for_chat(
             if time_days:
                 time_filter = f"AND created_at >= datetime('now', '-{time_days} days')"
 
-        # If asking about specific operator
+        # If asking about specific operator (only conversational)
         if filters.operator_id:
             # Get operator analytics
             query = f"""
@@ -4432,6 +4471,7 @@ async def fetch_analytics_data_for_chat(
                 FROM calls
                 WHERE user_id = ?
                 AND responsible_user_id = ?
+                AND (is_conversational IS NULL OR is_conversational = 1)
                 {time_filter}
                 GROUP BY responsible_user_id, operator_name
             """
@@ -4457,7 +4497,7 @@ async def fetch_analytics_data_for_chat(
                     col_type_row = cursor.fetchone()
 
                     if col_type_row and col_type_row[0] == 'number':
-                        # For number columns, provide distribution
+                        # For number columns, provide distribution (only conversational)
                         column_query = f"""
                             SELECT
                                 AVG(CAST(cv.value AS FLOAT)) as avg_value,
@@ -4473,6 +4513,7 @@ async def fetch_analytics_data_for_chat(
                             JOIN dynamic_columns dc ON cv.column_id = dc.id
                             WHERE c.user_id = ?
                             AND c.responsible_user_id = ?
+                            AND (c.is_conversational IS NULL OR c.is_conversational = 1)
                             AND dc.column_name = ?
                             {time_filter}
                             AND cv.value IS NOT NULL
@@ -4498,7 +4539,7 @@ async def fetch_analytics_data_for_chat(
                                 }
                             })
                     else:
-                        # For text/list columns, show top values
+                        # For text/list columns, show top values (only conversational)
                         column_query = f"""
                             SELECT cv.value, COUNT(*) as count
                             FROM dynamic_column_values cv
@@ -4506,6 +4547,7 @@ async def fetch_analytics_data_for_chat(
                             JOIN dynamic_columns dc ON cv.column_id = dc.id
                             WHERE c.user_id = ?
                             AND c.responsible_user_id = ?
+                            AND (c.is_conversational IS NULL OR c.is_conversational = 1)
                             AND dc.column_name = ?
                             {time_filter}
                             AND cv.value IS NOT NULL
@@ -4547,7 +4589,7 @@ async def fetch_analytics_data_for_chat(
                     data_type = column_row[0]
 
                     if data_type in ['text', 'list']:
-                        # For text/list columns, show most common values
+                        # For text/list columns, show most common values (only conversational)
                         # Fix: Add table alias to created_at to avoid ambiguity
                         time_filter_fixed = time_filter.replace("created_at", "c.created_at") if time_filter else ""
                         query = f"""
@@ -4556,6 +4598,7 @@ async def fetch_analytics_data_for_chat(
                             JOIN calls c ON cv.call_id = c.id
                             JOIN dynamic_columns dc ON cv.column_id = dc.id
                             WHERE c.user_id = ?
+                            AND (c.is_conversational IS NULL OR c.is_conversational = 1)
                             AND dc.column_name = ?
                             {time_filter_fixed}
                             AND cv.value IS NOT NULL
@@ -4575,7 +4618,7 @@ async def fetch_analytics_data_for_chat(
                         }
 
                     elif data_type == 'number':
-                        # For number columns, show average/min/max and distribution
+                        # For number columns, show average/min/max and distribution (only conversational)
                         time_filter_fixed = time_filter.replace("created_at", "c.created_at") if time_filter else ""
                         query = f"""
                             SELECT
@@ -4591,6 +4634,7 @@ async def fetch_analytics_data_for_chat(
                             JOIN calls c ON cv.call_id = c.id
                             JOIN dynamic_columns dc ON cv.column_id = dc.id
                             WHERE c.user_id = ?
+                            AND (c.is_conversational IS NULL OR c.is_conversational = 1)
                             AND dc.column_name = ?
                             {time_filter_fixed}
                             AND cv.value IS NOT NULL
@@ -4616,7 +4660,7 @@ async def fetch_analytics_data_for_chat(
                         }
 
                     elif data_type == 'boolean':
-                        # For boolean columns, show true/false counts
+                        # For boolean columns, show true/false counts (only conversational)
                         time_filter_fixed = time_filter.replace("created_at", "c.created_at") if time_filter else ""
                         query = f"""
                             SELECT cv.value, COUNT(*) as count
@@ -4624,6 +4668,7 @@ async def fetch_analytics_data_for_chat(
                             JOIN calls c ON cv.call_id = c.id
                             JOIN dynamic_columns dc ON cv.column_id = dc.id
                             WHERE c.user_id = ?
+                            AND (c.is_conversational IS NULL OR c.is_conversational = 1)
                             AND dc.column_name = ?
                             {time_filter_fixed}
                             AND cv.value IS NOT NULL
@@ -4639,7 +4684,7 @@ async def fetch_analytics_data_for_chat(
                             "values": [{"value": v[0], "count": v[1]} for v in values]
                         }
 
-            # Also include top operators if not asking about a specific operator
+            # Also include top operators if not asking about a specific operator (only conversational)
             query = f"""
                 SELECT
                     responsible_user_id,
@@ -4647,6 +4692,7 @@ async def fetch_analytics_data_for_chat(
                     COUNT(*) as call_count
                 FROM calls
                 WHERE user_id = ?
+                AND (is_conversational IS NULL OR is_conversational = 1)
                 {time_filter}
                 AND responsible_user_id IS NOT NULL
                 GROUP BY responsible_user_id, operator_name
@@ -4665,10 +4711,11 @@ async def fetch_analytics_data_for_chat(
                 for op in operators
             ]
 
-            # Get total call count
+            # Get total call count (only conversational)
             count_query = f"""
                 SELECT COUNT(*) FROM calls
                 WHERE user_id = ?
+                AND (is_conversational IS NULL OR is_conversational = 1)
                 {time_filter}
             """
             cursor.execute(count_query, (user_id,))
@@ -5080,8 +5127,8 @@ async def run_full_analysis(task_id: str, column_id: int, time_range: str):
             if col_dict.get('list_options'):
                 list_options = json.loads(col_dict['list_options'])
 
-            # Get calls in time_range for this user
-            query = "SELECT * FROM calls WHERE transcription IS NOT NULL AND user_id = ?"
+            # Get calls in time_range for this user (only conversational)
+            query = "SELECT * FROM calls WHERE transcription IS NOT NULL AND user_id = ? AND (is_conversational IS NULL OR is_conversational = 1)"
             params = [user_id]
 
             if time_range != "all":

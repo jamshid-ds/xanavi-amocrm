@@ -105,6 +105,24 @@ def init_database():
             )
         """)
 
+        # 1.1 Add is_conversational column if not exists (for filtering non-conversational Instagram chats)
+        try:
+            cursor.execute("ALTER TABLE calls ADD COLUMN is_conversational INTEGER DEFAULT 1")
+        except sqlite3.OperationalError:
+            pass  # Column already exists
+
+        # 1.2 Add call_direction column if not exists
+        try:
+            cursor.execute("ALTER TABLE calls ADD COLUMN call_direction TEXT")
+        except sqlite3.OperationalError:
+            pass  # Column already exists
+
+        # 1.3 Create index for is_conversational filtering
+        cursor.execute("""
+            CREATE INDEX IF NOT EXISTS idx_calls_is_conversational
+            ON calls(is_conversational)
+        """)
+
         # 2. Dynamic columns table
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS dynamic_columns (
