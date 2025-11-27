@@ -116,7 +116,13 @@
     "applyFilter": "Filterni qo'llash",
     "selectMultiple": "Ko'plab tanlash...",
     "noOptions": "Variantlar yo'q",
-    "noFiltersAvailable": "Bu ustunlar uchun filterlar mavjud emas"
+    "noFiltersAvailable": "Bu ustunlar uchun filterlar mavjud emas",
+    "aiAssistant": "AI Yordamchi",
+    "askAboutConversation": "Suhbat haqida so'rang",
+    "aiChatPlaceholder": "Suhbat haqida savol bering",
+    "aiChatExamples": "Masalan, \"Qanday mahsulotlar muhokama qilindi?\" yoki \"Mijoz qiziqish bildirdimi?\"",
+    "aiThinking": "AI o'ylayapti...",
+    "aiInputPlaceholder": "Suhbat haqida so'rang..."
   },
   "columns": {
     "title": "Aqlli ustunlar (AI)",

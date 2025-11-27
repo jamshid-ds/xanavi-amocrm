@@ -396,28 +396,6 @@ const CallsTable = () => {
     }
   }, [aiChatInput, aiChatLoading, modalContent.callId, aiChatMessages]);
 
-  // Handle timestamp click in AI response - scroll to message
-  const handleAiTimestampClick = useCallback((timestamp) => {
-    // Find message with this timestamp
-    const messages = parseTranscription(modalContent.content);
-    const messageIndex = messages.findIndex(msg => {
-      if (!msg.timestamp) return false;
-      const msgTime = msg.timestamp.replace(/[()]/g, '').split('-')[0].trim();
-      return msgTime === timestamp || msg.timestamp.includes(timestamp);
-    });
-
-    if (messageIndex >= 0) {
-      setHighlightedMessageIndex(messageIndex);
-      // Scroll to message
-      const messageElement = transcriptionMessagesRef.current[messageIndex];
-      if (messageElement) {
-        messageElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-      // Clear highlight after 3 seconds
-      setTimeout(() => setHighlightedMessageIndex(null), 3000);
-    }
-  }, [modalContent.content]);
-
   // Scroll AI chat to bottom when new messages arrive
   useEffect(() => {
     if (aiChatContainerRef.current) {
@@ -1175,6 +1153,43 @@ const CallsTable = () => {
     // Fallback for unknown format
     return [{ speaker: 'operator', text: transcription, timestamp: null }];
   }, [columns, t]);
+
+  // Handle timestamp click in AI response - scroll to message AND seek audio
+  const handleAiTimestampClick = useCallback((timestamp) => {
+    // Find message with this timestamp
+    const messages = parseTranscription(modalContent.content);
+    const messageIndex = messages.findIndex(msg => {
+      if (!msg.timestamp) return false;
+      const msgTime = msg.timestamp.replace(/[()]/g, '').split('-')[0].trim();
+      return msgTime === timestamp || msg.timestamp.includes(timestamp);
+    });
+
+    if (messageIndex >= 0) {
+      setHighlightedMessageIndex(messageIndex);
+      // Scroll to message
+      const messageElement = transcriptionMessagesRef.current[messageIndex];
+      if (messageElement) {
+        messageElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      // Clear highlight after 3 seconds
+      setTimeout(() => setHighlightedMessageIndex(null), 3000);
+    }
+
+    // Also seek audio to this timestamp
+    if (wavesurfer) {
+      const seconds = parseTimestampToSeconds(timestamp);
+      if (seconds !== null) {
+        const duration = wavesurfer.getDuration();
+        if (duration > 0) {
+          wavesurfer.seekTo(seconds / duration);
+          // Auto-play after seeking
+          if (!isPlaying) {
+            wavesurfer.play();
+          }
+        }
+      }
+    }
+  }, [modalContent.content, wavesurfer, isPlaying, parseTimestampToSeconds, parseTranscription]);
 
   // Format time to MM:SS
   const formatTime = (seconds) => {
@@ -2590,6 +2605,92 @@ const CallsTable = () => {
       {/* Transcription Chat Modal */}
       <Modal show={showContentModal} onHide={handleModalClose} size="xl" centered contentClassName="rounded-modal">
         <Modal.Body style={{ maxHeight: '85vh', overflowY: 'hidden', padding: '20px', background: 'var(--bs-body-bg)' }}>
+          {/* Instagram Header - Only show for Instagram chats */}
+          {modalContent.callId && modalContent.sourceType === 'instagram' && (
+            <div style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              paddingBottom: '16px',
+              marginBottom: '16px',
+              borderBottom: '1px solid rgba(255, 255, 255, 0.1)'
+            }}>
+              <div style={{
+                fontSize: 'var(--font-size-lg)',
+                fontWeight: 'var(--font-weight-medium)',
+                color: 'var(--bs-body-color)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '10px'
+              }}>
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M12 2C14.717 2 15.056 2.01 16.122 2.06C17.187 2.11 17.912 2.277 18.55 2.525C19.21 2.779 19.766 3.123 20.322 3.678C20.8305 4.1779 21.224 4.78259 21.475 5.45C21.722 6.087 21.89 6.813 21.94 7.878C21.987 8.944 22 9.283 22 12C22 14.717 21.99 15.056 21.94 16.122C21.89 17.187 21.722 17.912 21.475 18.55C21.2247 19.2178 20.8311 19.8226 20.322 20.322C19.822 20.8303 19.2173 21.2238 18.55 21.475C17.913 21.722 17.187 21.89 16.122 21.94C15.056 21.987 14.717 22 12 22C9.283 22 8.944 21.99 7.878 21.94C6.813 21.89 6.088 21.722 5.45 21.475C4.78233 21.2245 4.17753 20.8309 3.678 20.322C3.16941 19.8222 2.77593 19.2175 2.525 18.55C2.277 17.913 2.11 17.187 2.06 16.122C2.013 15.056 2 14.717 2 12C2 9.283 2.01 8.944 2.06 7.878C2.11 6.812 2.277 6.088 2.525 5.45C2.77524 4.78218 3.1688 4.17732 3.678 3.678C4.17767 3.16923 4.78243 2.77573 5.45 2.525C6.088 2.277 6.812 2.11 7.878 2.06C8.944 2.013 9.283 2 12 2ZM12 7C10.6739 7 9.40215 7.52678 8.46447 8.46447C7.52678 9.40215 7 10.6739 7 12C7 13.3261 7.52678 14.5979 8.46447 15.5355C9.40215 16.4732 10.6739 17 12 17C13.3261 17 14.5979 16.4732 15.5355 15.5355C16.4732 14.5979 17 13.3261 17 12C17 10.6739 16.4732 9.40215 15.5355 8.46447C14.5979 7.52678 13.3261 7 12 7ZM18.5 6.75C18.5 6.41848 18.3683 6.10054 18.1339 5.86612C17.8995 5.6317 17.5815 5.5 17.25 5.5C16.9185 5.5 16.6005 5.6317 16.3661 5.86612C16.1317 6.10054 16 6.41848 16 6.75C16 7.08152 16.1317 7.39946 16.3661 7.63388C16.6005 7.8683 16.9185 8 17.25 8C17.5815 8 17.8995 7.8683 18.1339 7.63388C18.3683 7.39946 18.5 7.08152 18.5 6.75ZM12 9C12.7956 9 13.5587 9.31607 14.1213 9.87868C14.6839 10.4413 15 11.2044 15 12C15 12.7956 14.6839 13.5587 14.1213 14.1213C13.5587 14.6839 12.7956 15 12 15C11.2044 15 10.4413 14.6839 9.87868 14.1213C9.31607 13.5587 9 12.7956 9 12C9 11.2044 9.31607 10.4413 9.87868 9.87868C10.4413 9.31607 11.2044 9 12 9Z" fill="url(#instagram_gradient)"/>
+                  <defs>
+                    <linearGradient id="instagram_gradient" x1="2" y1="22" x2="22" y2="2" gradientUnits="userSpaceOnUse">
+                      <stop stopColor="#FFDC80"/>
+                      <stop offset="0.5" stopColor="#F56040"/>
+                      <stop offset="1" stopColor="#833AB4"/>
+                    </linearGradient>
+                  </defs>
+                </svg>
+                Instagram - {modalContent.contact || 'N/A'}
+              </div>
+
+              {/* Copy Button for Instagram */}
+              <div style={{ position: 'relative' }}>
+                <button
+                  onClick={() => {
+                    const messages = parseTranscription(modalContent.content);
+                    const formattedText = messages.map(msg => {
+                      const speaker = msg.speaker === 'operator' ? t('calls.operator') : t('calls.caller');
+                      const timestamp = msg.timestamp ? msg.timestamp.replace(/[()]/g, '') : '';
+                      return `${timestamp} ${speaker}\n${msg.text}`;
+                    }).join('\n\n');
+                    navigator.clipboard.writeText(formattedText);
+                    setShowCopyTooltip(true);
+                    setTimeout(() => setShowCopyTooltip(false), 2000);
+                  }}
+                  style={{
+                    width: '36px',
+                    height: '36px',
+                    border: '1px solid rgba(255, 255, 255, 0.1)',
+                    borderRadius: '8px',
+                    background: 'rgba(30, 41, 59, 0.5)',
+                    color: '#787B84',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s'
+                  }}
+                  title="Copy transcription"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 19 19" fill="none">
+                    <path fillRule="evenodd" clipRule="evenodd" d="M7.125 0C8.31929 0 9.48236 0.108571 10.5911 0.233429C11.4689 0.33462 12.2879 0.730246 12.9119 1.35578C13.536 1.98131 13.9297 2.79984 14.0288 3.67786V3.68193C14.0686 4.04021 14.1048 4.40438 14.1374 4.77443C14.5128 4.80881 14.8838 4.84681 15.2502 4.88843C16.1522 4.9925 16.9937 5.39906 17.635 6.04182C18.2762 6.68459 18.6809 7.52564 18.7829 8.42786V8.43329C18.8996 9.51629 19 10.6563 19 11.8289C19 13.0028 18.8996 14.1414 18.7829 15.2258V15.2299C18.6809 16.1321 18.2762 16.9731 17.635 17.6159C16.9937 18.2587 16.1535 18.6652 15.2516 18.7693H15.2489C14.1591 18.8914 13.0109 19 11.8289 19C10.6481 19 9.49864 18.8914 8.40886 18.7693C7.50688 18.6652 6.6654 18.2587 6.02411 17.6159C5.38283 16.9731 4.9782 16.1321 4.87621 15.2299V15.2258C4.83623 14.8611 4.80004 14.496 4.76764 14.1306C4.39307 14.0962 4.02348 14.0582 3.65886 14.0166H3.6575C2.77972 13.9154 1.96213 13.5198 1.33807 12.8942C0.714018 12.2687 0.320327 11.4502 0.221214 10.5721V10.5681C0.100429 9.46471 0 8.30979 0 7.125C0 5.94021 0.101786 4.78529 0.219857 3.68057V3.67786C0.318802 2.79919 0.712757 1.98003 1.33738 1.35417C1.962 0.728317 2.78038 0.332748 3.65886 0.232071H3.66157C4.769 0.109929 5.93071 0 7.125 0Z" fill="currentColor"/>
+                  </svg>
+                </button>
+                {showCopyTooltip && (
+                  <div style={{
+                    position: 'absolute',
+                    top: '100%',
+                    left: '50%',
+                    transform: 'translateX(-50%)',
+                    marginTop: '8px',
+                    padding: '6px 12px',
+                    background: '#1e293b',
+                    borderRadius: '6px',
+                    fontSize: 'var(--font-size-xs)',
+                    color: '#fff',
+                    whiteSpace: 'nowrap',
+                    zIndex: 1000
+                  }}>
+                    {t('common.copied')}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Audio Player - Only show for phone calls, not Instagram chats */}
           {modalContent.callId && modalContent.sourceType !== 'instagram' && (
             <div className="audio-player-container" style={{
@@ -2610,7 +2711,10 @@ const CallsTable = () => {
                   fontWeight: 'var(--font-weight-medium)',
                   color: 'var(--bs-body-color)'
                 }}>
-                  {t('calls.recording')} - {modalContent.contact || 'N/A'}
+                  {modalContent.sourceType === 'instagram'
+                    ? `Instagram - ${modalContent.contact || 'N/A'}`
+                    : `${t('calls.recording')} - ${modalContent.contact || 'N/A'}`
+                  }
                 </div>
 
                 {/* Action Buttons */}
@@ -3171,10 +3275,10 @@ const CallsTable = () => {
                 </div>
                 <div>
                   <div style={{ fontSize: 'var(--font-size-base)', fontWeight: 'var(--font-weight-medium)', color: 'var(--bs-body-color)' }}>
-                    AI Assistant
+                    {t('calls.aiAssistant')}
                   </div>
                   <div style={{ fontSize: 'var(--font-size-xs)', color: 'rgba(255, 255, 255, 0.5)' }}>
-                    {t('calls.askAboutConversation') || 'Ask about this conversation'}
+                    {t('calls.askAboutConversation')}
                   </div>
                 </div>
               </div>
@@ -3208,10 +3312,10 @@ const CallsTable = () => {
                       <path d="M7 9H17V11H7V9ZM7 12H14V14H7V12Z" fill="currentColor"/>
                     </svg>
                     <div style={{ fontSize: 'var(--font-size-sm)' }}>
-                      {t('calls.aiChatPlaceholder') || 'Ask questions about this conversation'}
+                      {t('calls.aiChatPlaceholder')}
                     </div>
                     <div style={{ fontSize: 'var(--font-size-xs)', marginTop: '8px' }}>
-                      {t('calls.aiChatExamples') || 'E.g., "What products were discussed?" or "Did the caller seem interested?"'}
+                      {t('calls.aiChatExamples')}
                     </div>
                   </div>
                 ) : (
@@ -3235,31 +3339,51 @@ const CallsTable = () => {
                         color: 'var(--bs-body-color)',
                         fontSize: 'var(--font-size-sm)',
                         lineHeight: '1.5',
-                        whiteSpace: 'pre-wrap',
                         wordBreak: 'break-word'
                       }}>
                         {msg.role === 'assistant' ? (
-                          // Parse AI response for timestamp links [MM:SS]
-                          msg.content.split(/(\[\d{1,2}:\d{2}\])/).map((part, partIndex) => {
-                            const timestampMatch = part.match(/^\[(\d{1,2}:\d{2})\]$/);
-                            if (timestampMatch) {
-                              return (
-                                <span
-                                  key={partIndex}
-                                  onClick={() => handleAiTimestampClick(timestampMatch[1])}
-                                  style={{
-                                    color: '#60a5fa',
-                                    cursor: 'pointer',
-                                    textDecoration: 'underline',
-                                    fontWeight: 'var(--font-weight-medium)'
-                                  }}
-                                >
-                                  {part}
-                                </span>
-                              );
-                            }
-                            return <span key={partIndex}>{part}</span>;
-                          })
+                          // Parse AI response for timestamps and markdown
+                          (() => {
+                            // Helper to render markdown (bold, newlines)
+                            const renderMarkdown = (text, baseKey) => {
+                              // Split by bold markers **text**
+                              return text.split(/(\*\*[^*]+\*\*)/).map((segment, segIdx) => {
+                                const boldMatch = segment.match(/^\*\*([^*]+)\*\*$/);
+                                if (boldMatch) {
+                                  return <strong key={`${baseKey}-${segIdx}`}>{boldMatch[1]}</strong>;
+                                }
+                                // Handle newlines
+                                return segment.split('\n').map((line, lineIdx, arr) => (
+                                  <span key={`${baseKey}-${segIdx}-${lineIdx}`}>
+                                    {line}
+                                    {lineIdx < arr.length - 1 && <br />}
+                                  </span>
+                                ));
+                              });
+                            };
+
+                            // Split by timestamps [MM:SS] or [MM:SS-MM:SS]
+                            return msg.content.split(/(\[\d{1,2}:\d{2}(?:-\d{1,2}:\d{2})?\])/).map((part, partIndex) => {
+                              const timestampMatch = part.match(/^\[(\d{1,2}:\d{2})(?:-\d{1,2}:\d{2})?\]$/);
+                              if (timestampMatch) {
+                                return (
+                                  <span
+                                    key={partIndex}
+                                    onClick={() => handleAiTimestampClick(timestampMatch[1])}
+                                    style={{
+                                      color: '#60a5fa',
+                                      cursor: 'pointer',
+                                      textDecoration: 'underline',
+                                      fontWeight: 'var(--font-weight-medium)'
+                                    }}
+                                  >
+                                    {part}
+                                  </span>
+                                );
+                              }
+                              return <span key={partIndex}>{renderMarkdown(part, partIndex)}</span>;
+                            });
+                          })()
                         ) : (
                           msg.content
                         )}
@@ -3282,7 +3406,7 @@ const CallsTable = () => {
                       <span className="visually-hidden">{t('common.loading')}</span>
                     </div>
                     <span style={{ fontSize: 'var(--font-size-sm)', color: 'rgba(255, 255, 255, 0.6)' }}>
-                      {t('calls.aiThinking') || 'AI is thinking...'}
+                      {t('calls.aiThinking')}
                     </span>
                   </div>
                 )}
@@ -3305,7 +3429,7 @@ const CallsTable = () => {
                       sendAiChatMessage();
                     }
                   }}
-                  placeholder={t('calls.aiInputPlaceholder') || 'Ask about this conversation...'}
+                  placeholder={t('calls.aiInputPlaceholder')}
                   disabled={aiChatLoading}
                   style={{
                     flex: 1,

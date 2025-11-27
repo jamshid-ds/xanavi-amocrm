@@ -4839,8 +4839,8 @@ async def transcription_chat(
 
             # Get call data with transcription
             cursor.execute("""
-                SELECT id, transcription, operator_name, contact_name, phone,
-                       call_created_at, source_type, call_direction, duration
+                SELECT id, transcription, operator_name, phone_number,
+                       call_created_at, source_type, call_direction
                 FROM calls
                 WHERE id = ? AND user_id = ?
             """, (call_id, user_id))
@@ -4854,18 +4854,17 @@ async def transcription_chat(
                 raise HTTPException(status_code=400, detail="No transcription available for this call")
 
             operator_name = call[2] or "Unknown"
-            contact_name = call[3] or call[4] or "Unknown"
-            call_date = datetime.fromtimestamp(call[5]).strftime("%Y-%m-%d %H:%M") if call[5] else "Unknown"
-            source_type = call[6] or "call"
-            call_direction = call[7] or "outgoing"
-            duration = call[8] or 0
+            contact_info = call[3] or "Unknown"
+            call_date = datetime.fromtimestamp(call[4]).strftime("%Y-%m-%d %H:%M") if call[4] else "Unknown"
+            source_type = call[5] or "call"
+            call_direction = call[6] or "outgoing"
 
-            # Get all active columns (smart fields) with their prompts
+            # Get all active columns (smart fields) with their descriptions
             cursor.execute("""
-                SELECT column_name, title, extraction_prompt, data_type, is_system
+                SELECT column_name, title, description, data_type, is_system
                 FROM dynamic_columns
                 WHERE user_id = ? AND is_active = 1
-                ORDER BY display_order
+                ORDER BY created_at
             """, (user_id,))
             columns = cursor.fetchall()
 
@@ -4881,9 +4880,8 @@ async def transcription_chat(
         # Build smart fields context
         smart_fields_context = []
         for col in columns:
-            col_name, title, prompt, data_type, is_system = col
+            col_name, title, description, data_type, is_system = col
             value = extracted_values.get(col_name, "Not extracted")
-            field_type = "System" if is_system else "Custom"
             smart_fields_context.append(f"- {title} ({col_name}): {value}")
 
         smart_fields_str = "\n".join(smart_fields_context) if smart_fields_context else "No smart fields configured"
@@ -4893,10 +4891,9 @@ async def transcription_chat(
 
 === CONVERSATION METADATA ===
 - Operator: {operator_name}
-- Contact: {contact_name}
+- Contact: {contact_info}
 - Date: {call_date}
 - Type: {source_type} ({call_direction})
-- Duration: {duration} seconds
 
 === EXTRACTED SMART FIELDS ===
 {smart_fields_str}
@@ -4920,8 +4917,9 @@ Answer user questions about this conversation. When referencing specific parts o
         # Build conversation history for Gemini
         contents = []
 
-        # Add previous messages from history
-        for msg in (request.history or []):
+        # Add previous messages from history (limit to last 10 messages to control token usage)
+        history = (request.history or [])[-10:]  # Keep only last 10 messages
+        for msg in history:
             contents.append({
                 "role": "user" if msg.role == "user" else "model",
                 "parts": [{"text": msg.content}]
@@ -4934,7 +4932,10 @@ Answer user questions about this conversation. When referencing specific parts o
         })
 
         # Call Gemini 2.5 Pro
-        client = genai.Client(api_key=GEMINI_API_KEY)
+        gemini_api_key = os.getenv("GEMINI_API_KEY")
+        if not gemini_api_key:
+            raise HTTPException(status_code=500, detail="Gemini API key not configured")
+        client = genai.Client(api_key=gemini_api_key)
 
         response = await asyncio.to_thread(
             client.models.generate_content,

@@ -115,7 +115,13 @@
     "applyFilter": "Применить фильтр",
     "selectMultiple": "Выберите несколько...",
     "noOptions": "Нет опций",
-    "noFiltersAvailable": "Нет доступных фильтров для этих колонок"
+    "noFiltersAvailable": "Нет доступных фильтров для этих колонок",
+    "aiAssistant": "ИИ Ассистент",
+    "askAboutConversation": "Спросите о разговоре",
+    "aiChatPlaceholder": "Задайте вопросы о разговоре",
+    "aiChatExamples": "Например, \"Какие продукты обсуждались?\" или \"Клиент заинтересован?\"",
+    "aiThinking": "ИИ думает...",
+    "aiInputPlaceholder": "Спросите о разговоре..."
   },
   "columns": {
     "title": "Умные поля (ИИ)",

@@ -116,7 +116,13 @@
     "applyFilter": "Apply Filter",
     "selectMultiple": "Select multiple...",
     "noOptions": "No options",
-    "noFiltersAvailable": "No filters available for these columns"
+    "noFiltersAvailable": "No filters available for these columns",
+    "aiAssistant": "AI Assistant",
+    "askAboutConversation": "Ask about this conversation",
+    "aiChatPlaceholder": "Ask questions about this conversation",
+    "aiChatExamples": "E.g., \"What products were discussed?\" or \"Did the caller seem interested?\"",
+    "aiThinking": "AI is thinking...",
+    "aiInputPlaceholder": "Ask about this conversation..."
   },
   "columns": {
     "title": "Smart Fields (AI)",
