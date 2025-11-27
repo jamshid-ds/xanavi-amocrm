@@ -1155,7 +1155,7 @@ const DashboardPage = () => {
       };
       const textStyle = {
         color: color,
-        fontFamily: "Stolzl",
+        fontFamily: "var(--font-family-base)",
         fontSize: `${20 * scale}px`, // 20px
         fontStyle: "normal",
         fontWeight: "400",
@@ -1170,7 +1170,7 @@ const DashboardPage = () => {
       };
       const trendTextStyle = {
         color: dynamicArrowFill,
-        fontFamily: "Stolzl",
+        fontFamily: "var(--font-family-base)",
         fontSize: `${20 * scale}px`, // 20px
         fontStyle: "normal",
         fontWeight: "400",
@@ -1247,7 +1247,7 @@ const DashboardPage = () => {
         {/* == КАРТОЧКА == */}
         <div
           style={{
-            fontFamily: "Stolzl, sans-serif",
+            fontFamily: "var(--font-family-base)",
             borderRadius: `${50 * scale}px`, // 50px
             background:
               "linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)", // ❗️ -1px 1px 2px 0 ... 0 4px 40px 0
@@ -1320,7 +1320,7 @@ const DashboardPage = () => {
                   style={{
                     width: `${200 * scale}px`, // 200px
                     color: "#FFF",
-                    fontFamily: "Stolzl",
+                    fontFamily: "var(--font-family-base)",
                     fontSize: `${25 * scale}px`, // 25px
                     fontStyle: "normal",
                     fontWeight: "300",
@@ -1347,7 +1347,7 @@ const DashboardPage = () => {
               <span
                 style={{
                   color: "#FFF",
-                  fontFamily: "Stolzl",
+                  fontFamily: "var(--font-family-base)",
                   fontSize: `${40 * scale}px`, // 40px
                   fontStyle: "normal",
                   fontWeight: "300",
@@ -1410,7 +1410,7 @@ const DashboardPage = () => {
                   <span
                     style={{
                       color: "#0F1119",
-                      fontFamily: "Stolzl",
+                      fontFamily: "var(--font-family-base)",
                       fontSize: `${16 * scale}px`,
                       fontWeight: 400,
                       lineHeight: `${30 * scale}px`,
@@ -1446,7 +1446,7 @@ const DashboardPage = () => {
                     <span
                       style={{
                         color: "#0F1119",
-                        fontFamily: "Stolzl",
+                        fontFamily: "var(--font-family-base)",
                         fontSize: `${16 * scale}px`,
                         fontWeight: 400,
                         lineHeight: `${30 * scale}px`,
@@ -1485,7 +1485,7 @@ const DashboardPage = () => {
                     style={{
                       height: `${22 * scale}px`,
                       color: "#787B84",
-                      fontFamily: "Stolzl",
+                      fontFamily: "var(--font-family-base)",
                       fontSize: `${15 * scale}px`,
                       fontWeight: 400,
                       lineHeight: `${30 * scale}px`,
@@ -1497,7 +1497,7 @@ const DashboardPage = () => {
                     style={{
                       height: `${22 * scale}px`,
                       color: "#787B84",
-                      fontFamily: "Stolzl",
+                      fontFamily: "var(--font-family-base)",
                       fontSize: `${15 * scale}px`,
                       fontWeight: 400,
                       lineHeight: `${30 * scale}px`,
@@ -1549,7 +1549,7 @@ const DashboardPage = () => {
     // --- Стили (С МАСШТАБИРОВАНИЕМ) ---
     const labelStyle = {
       color: "#FFF",
-      fontFamily: "Stolzl",
+      fontFamily: "var(--font-family-base)",
       fontSize: `${9 * scale}px`, // 9px
       fontStyle: "normal",
       fontWeight: "400",
@@ -1567,7 +1567,7 @@ const DashboardPage = () => {
 
     const legendTextStyle = {
       color: "#FFF",
-      fontFamily: "Stolzl",
+      fontFamily: "var(--font-family-base)",
       fontSize: `${20 * scale}px`, // 20px
       fontStyle: "normal",
       fontWeight: "400",
@@ -1669,7 +1669,7 @@ const DashboardPage = () => {
         {/* == КАРТОЧКА == */}
         <div
           style={{
-            fontFamily: "Stolzl, sans-serif",
+            fontFamily: "var(--font-family-base)",
             borderRadius: `${50 * scale}px`, // 50px
             background:
               "linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)",
@@ -1723,7 +1723,7 @@ const DashboardPage = () => {
             <h6
               style={{
                 color: "#FFF",
-                fontFamily: "Stolzl",
+                fontFamily: "var(--font-family-base)",
                 fontSize: `${25 * scale}px`, // 25px
                 fontStyle: "normal",
                 fontWeight: "400",
@@ -1884,7 +1884,7 @@ const DashboardPage = () => {
   //   // == ОСНОВНАЯ КАРТОЧКА ==
   //   // Стили из renderBooleanColumn
   //   const cardStyle = {
-  //     fontFamily: "Stolzl, sans-serif",
+  //     fontFamily: "var(--font-family-base)",
   //     borderRadius: `${50 * scale}px`, // 50px
   //     background:
   //       "linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)",
@@ -1939,7 +1939,7 @@ const DashboardPage = () => {
   //   // 4. Стиль текста внутри сегмента
   //   const segmentTextStyle = {
   //     color: "#12151E",
-  //     fontFamily: "Stolzl",
+  //     fontFamily: "var(--font-family-base)",
   //     fontSize: `${15 * scale}px`,
   //     fontStyle: "normal",
   //     fontWeight: 500,
@@ -1964,7 +1964,7 @@ const DashboardPage = () => {
   //     justifyContent: "center",
   //     alignItems: "center",
   //     color: "#787B84",
-  //     fontFamily: "Stolzl",
+  //     fontFamily: "var(--font-family-base)",
   //     fontSize: `${12 * scale}px`,
   //     fontWeight: 400,
   //     textAlign: "center",
@@ -2032,7 +2032,7 @@ const DashboardPage = () => {
   //                 style={{
   //                   width: `${250 * scale}px`,
   //                   color: "#FFF",
-  //                   fontFamily: "Stolzl",
+  //                   fontFamily: "var(--font-family-base)",
   //                   fontSize: `${25 * scale}px`,
   //                   fontStyle: "normal",
   //                   fontWeight: "300",
@@ -2172,7 +2172,7 @@ const DashboardPage = () => {
     };
 
     const cardStyle = {
-      fontFamily: "Stolzl, sans-serif",
+      fontFamily: "var(--font-family-base)",
       borderRadius: `${50 * scale}px`,
       background:
         "linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)",
@@ -2214,7 +2214,7 @@ const DashboardPage = () => {
 
     const yAxisLabelStyle = {
       color: "#3C4253",
-      fontFamily: "Stolzl",
+      fontFamily: "var(--font-family-base)",
       fontSize: `${10 * scale}px`,
       // ... (остальные стили)
       lineHeight: 1,
@@ -2280,7 +2280,7 @@ const DashboardPage = () => {
 
     const barLabelStyle = {
       color: "#787B84",
-      fontFamily: "Stolzl",
+      fontFamily: "var(--font-family-base)",
       fontSize: `${12 * scale}px`,
       // ... (остальные стили)
       lineHeight: 1.2,
@@ -2323,7 +2323,7 @@ const DashboardPage = () => {
     };
 
     const tooltipTextStyle = (isPositive) => ({
-      fontFamily: "Stolzl",
+      fontFamily: "var(--font-family-base)",
       fontSize: `${11 * scale}px`,
       fontStyle: "normal",
       fontWeight: 500,
@@ -2398,7 +2398,7 @@ const DashboardPage = () => {
                   style={{
                     width: `${250 * scale}px`,
                     color: "#FFF",
-                    fontFamily: "Stolzl",
+                    fontFamily: "var(--font-family-base)",
                     fontSize: `${25 * scale}px`,
                     fontStyle: "normal",
                     fontWeight: "300",
@@ -2514,7 +2514,7 @@ const DashboardPage = () => {
                             <span
                               style={{
                                 color: "#0F1119",
-                                fontFamily: "Stolzl",
+                                fontFamily: "var(--font-family-base)",
                                 fontSize: `${14 * scale}px`,
                                 fontWeight: 500,
                               }}
@@ -2532,7 +2532,7 @@ const DashboardPage = () => {
                               right: 0,
                               textAlign: "center",
                               color: "#787B84",
-                              fontFamily: "Stolzl",
+                              fontFamily: "var(--font-family-base)",
                               fontSize: `${14 * scale}px`,
                               fontWeight: 500,
                             }}
@@ -2732,7 +2732,7 @@ const DashboardPage = () => {
           WebkitBackdropFilter: "blur(7.5px)",
           boxShadow:
             "-1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25)",
-          fontSize: "16px",
+          fontSize: "var(--font-size-lg)",
           fontWeight: "600",
         }}
       >
@@ -2984,7 +2984,7 @@ const DashboardPage = () => {
                   </div>
                 )}
 
-              {/* Text/List/Boolean Columns - Three Column Grid */}
+              {/* Text/List/Boolean Columns - Dynamic Layout (only show non-empty columns) */}
               {(filteredStats?.text_columns?.length > 0 ||
                 filteredStats?.list_columns?.length > 0 ||
                 filteredStats?.boolean_columns?.length > 0) && (
@@ -2995,47 +2995,53 @@ const DashboardPage = () => {
                       alignItems: "flex-start",
                     }}
                   >
-                    {/* Column 1: Text Columns */}
-                    <div
-                      style={{
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: `${33.301 * scale}px`,
-                        flex: "1 1 0",
-                        minWidth: `${680.136 * scale}px`,
-                        maxWidth: `${680.136 * scale}px`,
-                      }}
-                    >
-                      {filteredStats?.text_columns?.map(renderTextColumn)}
-                    </div>
+                    {/* Text Columns - only render if has items */}
+                    {filteredStats?.text_columns?.length > 0 && (
+                      <div
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: `${33.301 * scale}px`,
+                          flex: "0 0 auto",
+                          minWidth: `${680.136 * scale}px`,
+                          maxWidth: `${680.136 * scale}px`,
+                        }}
+                      >
+                        {filteredStats.text_columns.map(renderTextColumn)}
+                      </div>
+                    )}
 
-                    {/* Column 2: List Columns */}
-                    <div
-                      style={{
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: `${33.301 * scale}px`,
-                        flex: "1 1 0",
-                        minWidth: `${680.136 * scale}px`,
-                        maxWidth: `${680.136 * scale}px`,
-                      }}
-                    >
-                      {filteredStats?.list_columns?.map(renderListColumn)}
-                    </div>
+                    {/* List Columns - only render if has items */}
+                    {filteredStats?.list_columns?.length > 0 && (
+                      <div
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: `${33.301 * scale}px`,
+                          flex: "0 0 auto",
+                          minWidth: `${680.136 * scale}px`,
+                          maxWidth: `${680.136 * scale}px`,
+                        }}
+                      >
+                        {filteredStats.list_columns.map(renderListColumn)}
+                      </div>
+                    )}
 
-                    {/* Column 3: Boolean Columns */}
-                    <div
-                      style={{
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: `${33.301 * scale}px`,
-                        flex: "1 1 0",
-                        minWidth: `${680.136 * scale}px`,
-                        maxWidth: `${680.136 * scale}px`,
-                      }}
-                    >
-                      {filteredStats?.boolean_columns?.map(renderBooleanColumn)}
-                    </div>
+                    {/* Boolean Columns - only render if has items */}
+                    {filteredStats?.boolean_columns?.length > 0 && (
+                      <div
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: `${33.301 * scale}px`,
+                          flex: "0 0 auto",
+                          minWidth: `${680.136 * scale}px`,
+                          maxWidth: `${680.136 * scale}px`,
+                        }}
+                      >
+                        {filteredStats.boolean_columns.map(renderBooleanColumn)}
+                      </div>
+                    )}
                   </div>
                 )}
             </>
@@ -3121,7 +3127,7 @@ const DashboardPage = () => {
                   >
                     <span
                       style={{
-                        fontFamily: "Stolzl",
+                        fontFamily: "var(--font-family-base)",
                         fontSize: `${18 * safeScale}px`,
                         fontStyle: "normal",
                         fontWeight: "400",

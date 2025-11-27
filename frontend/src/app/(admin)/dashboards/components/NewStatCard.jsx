@@ -124,7 +124,7 @@ const NewStatCard = ({
         display: "flex",
         flexDirection: "column",
         justifyContent: "space-evenly",
-        fontFamily: "Stolzl, sans-serif",
+        fontFamily: "var(--font-family-base)",
         position: "relative",
         boxSizing: "border-box",
         ...(isTotalScore
@@ -155,7 +155,7 @@ const NewStatCard = ({
 
     const titleStyle = {
         fontSize: `${20 * scale}px`, // 20px
-        fontFamily: "Stolzl",
+        fontFamily: "var(--font-family-base)",
         fontWeight: 300,
         lineHeight: `${25 * scale}px`, // 25px
         color: isTotalScore ? "#030304" : "#FFFFFF",
@@ -164,7 +164,7 @@ const NewStatCard = ({
 
     const subtitleStyle = {
         fontSize: `${15 * scale}px`, // 15px
-        fontFamily: "Stolzl",
+        fontFamily: "var(--font-family-base)",
         fontWeight: 300,
         lineHeight: `${25 * scale}px`, // 25px
         color: isTotalScore ? "#030304" : "#FFFFFF",
@@ -197,7 +197,7 @@ const NewStatCard = ({
     const valueStyle = {
         fontSize: `${45 * scale}px`, // 50px
         lineHeight: `${45 * scale}px`, // 50px
-        fontFamily: "Stolzl",
+        fontFamily: "var(--font-family-base)",
         fontWeight: 300,
         color: isTotalScore ? "#000" : "#FFFFFF",
         wordBreak: "break-word",
@@ -225,7 +225,7 @@ const NewStatCard = ({
 
     const badgeTextStyle = {
         fontSize: `${18 * scale}px`, // 18px
-        fontFamily: "Stolzl",
+        fontFamily: "var(--font-family-base)",
         fontWeight: 300,
         color: "inherit",
     };

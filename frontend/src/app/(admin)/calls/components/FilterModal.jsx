@@ -689,7 +689,7 @@ const FilterModal = ({ show, onHide, columns, onApplyFilter }) => {
         }
 
         .rdrCalendarWrapper {
-          font-size: 13px;
+          font-size: var(--font-size-sm);
         }
 
         .rdrDateDisplayWrapper {

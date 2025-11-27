@@ -1082,7 +1082,7 @@ const OperatorsTable = () => {
           backdropFilter: 'blur(7.5px)',
           WebkitBackdropFilter: 'blur(7.5px)',
           boxShadow: '-1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25)',
-          fontSize: '16px',
+          fontSize: 'var(--font-size-lg)',
           fontWeight: '600'
         }}
       >

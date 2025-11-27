@@ -375,11 +375,11 @@ const TestResultsModal = ({ show, onHide, column }) => {
                       }}>
                         <div className="d-flex justify-content-between align-items-start mb-2">
                           <div>
-                            <strong style={{ fontSize: '14px' }}>
+                            <strong style={{ fontSize: 'var(--font-size-base)' }}>
                               {t('columns.call')} №{test.call_id}
                             </strong>
                             {test.phone_number && (
-                              <div className="text-muted" style={{ fontSize: '12px' }}>
+                              <div className="text-muted" style={{ fontSize: 'var(--font-size-xs)' }}>
                                 {test.phone_number}
                               </div>
                             )}
@@ -395,11 +395,11 @@ const TestResultsModal = ({ show, onHide, column }) => {
                           borderRadius: '8px',
                           marginTop: '8px'
                         }}>
-                          <div style={{ fontSize: '11px', color: 'rgba(255, 255, 255, 0.6)', marginBottom: '4px' }}>
+                          <div style={{ fontSize: 'var(--font-size-xs)', color: 'rgba(255, 255, 255, 0.6)', marginBottom: '4px' }}>
                             {t('columns.extractedValue')}
                           </div>
                           <code style={{
-                            fontSize: '13px',
+                            fontSize: 'var(--font-size-sm)',
                             color: 'var(--bs-body-color)',
                             wordBreak: 'break-word'
                           }}>
@@ -426,13 +426,13 @@ const TestResultsModal = ({ show, onHide, column }) => {
                               style={{
                                 display: 'flex',
                                 gap: '8px',
-                                fontSize: '13px'
+                                fontSize: 'var(--font-size-sm)'
                               }}
                             >
                               {/* Timestamp */}
                               {message.timestamp && (
                                 <div style={{
-                                  fontSize: '11px',
+                                  fontSize: 'var(--font-size-xs)',
                                   color: 'rgba(255, 255, 255, 0.4)',
                                   minWidth: '80px',
                                   flexShrink: 0
@@ -444,7 +444,7 @@ const TestResultsModal = ({ show, onHide, column }) => {
                               {/* Speaker and Text */}
                               <div style={{ flex: 1, minWidth: 0 }}>
                                 <div style={{
-                                  fontSize: '12px',
+                                  fontSize: 'var(--font-size-xs)',
                                   fontWeight: '600',
                                   color: message.speaker === 'operator' ? '#BEFF1D' : '#3b82f6',
                                   marginBottom: '2px'
@@ -452,7 +452,7 @@ const TestResultsModal = ({ show, onHide, column }) => {
                                   {message.speaker === 'operator' ? t('calls.operator') : t('calls.caller')}
                                 </div>
                                 <div style={{
-                                  fontSize: '13px',
+                                  fontSize: 'var(--font-size-sm)',
                                   color: 'var(--bs-body-color)',
                                   lineHeight: '1.4',
                                   wordBreak: 'break-word'
@@ -463,7 +463,7 @@ const TestResultsModal = ({ show, onHide, column }) => {
                             </div>
                           ))
                         ) : (
-                          <div className="text-muted" style={{ fontSize: '12px' }}>
+                          <div className="text-muted" style={{ fontSize: 'var(--font-size-xs)' }}>
                             {t('calls.noTranscription')}
                           </div>
                         )}

@@ -59,7 +59,7 @@
   color: #787B84;
   padding: 12px 20px;
   border-radius: 50px;
-  font-size: 16px;
+  font-size: var(--font-size-base);
   font-weight: 500;
   margin-bottom: 10px;
   cursor: pointer;
@@ -157,7 +157,7 @@
   color: #fff !important;
   /* background: #1e2330 !important; */
   border: 1px solid rgba(255, 255, 255, 0.05) !important;
-  font-family: 'Stolzl', sans-serif !important;
+  font-family: var(--font-family-base) !important;
   font-weight: 500 !important;
   border-radius: 6px;
   padding: 3px 6px;
@@ -174,7 +174,7 @@
 /* 3. Дни недели (Пн, Вт...) */
 .date-range-submenu .rdrWeekDay {
   color: #787B84 !important;
-  font-family: 'Stolzl', sans-serif;
+  font-family: var(--font-family-base);
   font-weight: 500;
   text-transform: capitalize; 
 }
@@ -224,8 +224,8 @@
 /* Базовый стиль цифры */
 .date-range-submenu .rdrDayNumber span {
   color: #787B84 !important; /* Серый по умолчанию */
-  font-family: 'Stolzl', sans-serif;
-  font-size: 16px !important;
+  font-family: var(--font-family-base);
+  font-size: var(--font-size-lg) !important;
   font-weight: 400 !important;
   line-height: 30px;
   position: relative;
@@ -393,7 +393,7 @@
   padding: 8px 16px;
   border: none;
   border-radius: 20px;
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-base);
   font-weight: 600;
   cursor: pointer;
   transition: all 0.2s ease;
@@ -547,7 +547,7 @@
   }
 
   .glass-filter-card .card-header span {
-    font-size: 16px !important;
+    font-size: var(--font-size-lg) !important;
     line-height: 24px !important;
   }
 
@@ -555,7 +555,7 @@
   .all-time-btn {
     margin-bottom: 8px !important;
     height: 40px !important;
-    font-size: 16px !important;
+    font-size: var(--font-size-lg) !important;
   }
 
   .date-inputs-row {
@@ -565,7 +565,7 @@
 
   .date-btn {
     height: 40px !important;
-    font-size: 14px !important;
+    font-size: var(--font-size-base) !important;
   }
 
   /* Hide quick filters submenu on mobile (not enough space) */
@@ -586,7 +586,7 @@
   --fd-text-grey: #787B84;
   --fd-text-white: #FFFFFF;
   --fd-text-black: #000000;
-  --fd-font-family: 'Stolzl', 'Inter', sans-serif;
+  --fd-font-family: var(--font-family-base);
 }
 
 /* --- 1. Main Layout --- */
@@ -618,9 +618,9 @@
 .card-header span {
   color: var(--fd-text-grey);
   font-family: var(--fd-font-family);
-  font-size: 20px;
+  font-size: var(--font-size-base);
   font-weight: 400;
-  line-height: 30px;
+  line-height: 24px;
 }
 
 /* Buttons */
@@ -637,6 +637,7 @@
   color: var(--fd-text-white);
 }
 
+.capsule-btn span { font-size: var(--font-size-base); }
 .capsule-btn .arrow-icon { fill: var(--fd-text-white); flex-shrink: 0; }
 .capsule-btn .calendar-icon { width: 20px; height: 20px; }
 .capsule-btn.active { background: var(--fd-primary-green); color: var(--fd-text-black); }
@@ -647,9 +648,13 @@
   height: 33px;
   padding: 0 15px;
   margin-bottom: 10px;
-  font-size: 18px;
+  font-size: var(--font-size-base);
   line-height: 30px;
   flex-shrink: 0;
+}
+
+.all-time-btn span {
+  font-size: var(--font-size-base);
 }
 
 .date-inputs-row {
@@ -666,7 +671,11 @@
   flex: 1;
   height: 33px;
   padding: 1px 11px;
-  font-size: 16px;
+  font-size: var(--font-size-base);
+}
+
+.date-btn span {
+  font-size: var(--font-size-base);
 }
 
 .date-btn-content {
@@ -703,7 +712,7 @@
   border-radius: 12px;
   color: var(--fd-text-grey);
   font-family: var(--fd-font-family);
-  font-size: 14px;
+  font-size: var(--font-size-base);
   cursor: pointer;
   transition: background 0.2s;
 }
@@ -726,7 +735,7 @@
 .rdrMonthAndYearPickers select {
   color: var(--fd-text-white) !important;
   font-family: var(--fd-font-family) !important;
-  font-size: 18px !important;
+  font-size: var(--font-size-xl) !important;
   font-weight: 400 !important;
 }
 .rdrMonthPicker select:hover, .rdrYearPicker select:hover { background: transparent; }
@@ -743,7 +752,7 @@
 .rdrWeekDay {
   color: var(--fd-text-grey) !important;
   font-family: var(--fd-font-family) !important;
-  font-size: 16px !important;
+  font-size: var(--font-size-lg) !important;
   font-weight: 400 !important;
   text-transform: capitalize !important;
 }
@@ -761,7 +770,7 @@
 .rdrDayNumber span {
   color: var(--fd-text-grey) !important;
   font-family: var(--fd-font-family) !important;
-  font-size: 16px !important;
+  font-size: var(--font-size-lg) !important;
   font-weight: 400 !important;
 }
 

@@ -72,7 +72,7 @@ const DocumentCard = ({ document, onDelete }) => {
               />
             </div>
             <div>
-              <h6 className="mb-0" style={{ fontSize: '14px', fontWeight: 600 }}>
+              <h6 className="mb-0" style={{ fontSize: 'var(--font-size-base)', fontWeight: 600 }}>
                 {original_filename}
               </h6>
               <small className="text-muted">{formatFileSize(file_size)}</small>
