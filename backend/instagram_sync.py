@@ -546,7 +546,19 @@ Reply with ONLY one character:
                 )
             )
 
-            result = response.text.strip()
+            # Handle None response - check for safety blocks or empty response
+            if not response.text:
+                # Check if blocked by safety filters
+                if hasattr(response, 'candidates') and response.candidates:
+                    candidate = response.candidates[0]
+                    if hasattr(candidate, 'finish_reason'):
+                        print(f"  ⚠️ Gemini finish_reason: {candidate.finish_reason}")
+                    if hasattr(candidate, 'safety_ratings'):
+                        print(f"  ⚠️ Safety ratings: {candidate.safety_ratings}")
+                print(f"  ⚠️ Empty response from Gemini - marking as non-conversational")
+                result = "0"  # Default to non-conversational if no response
+            else:
+                result = response.text.strip()
 
             # Track tokens
             usage = response.usage_metadata
@@ -566,8 +578,9 @@ Reply with ONLY one character:
                 "check_cost_uzs": cost_uzs
             }
 
+            # If response is empty or not "1", treat as non-conversational
             is_conversational = result == "1"
-            print(f"  🔍 Conversational check: {'YES ✅' if is_conversational else 'NO ❌'} (tokens: {input_tokens + output_tokens})")
+            print(f"  🔍 Conversational check: {'YES ✅' if is_conversational else 'NO ❌'} (result='{result}', tokens: {input_tokens + output_tokens})")
 
             return is_conversational, token_stats
 
