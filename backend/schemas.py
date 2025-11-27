@@ -416,3 +416,24 @@ class ChatResponse(BaseModel):
     response: str
     filters: Optional[ChatFilters] = None
     data: Optional[Dict[str, Any]] = None
+
+
+# ============================================================================
+# Transcription AI Chat (per-call conversation)
+# ============================================================================
+
+class TranscriptionChatMessage(BaseModel):
+    """Single message in transcription chat history"""
+    role: str  # "user" or "assistant"
+    content: str
+
+class TranscriptionChatRequest(BaseModel):
+    """Request for transcription chat"""
+    message: str = Field(..., min_length=1, max_length=2000)
+    history: Optional[List[TranscriptionChatMessage]] = []  # Previous messages in conversation
+
+class TranscriptionChatResponse(BaseModel):
+    """Response from transcription chat AI"""
+    response: str  # AI response with [HH:MM] timestamp links
+    tokens_used: Optional[int] = None
+    cost_uzs: Optional[int] = None

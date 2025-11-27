@@ -227,6 +227,12 @@ const CallsTable = () => {
   const [currentPlayingMessageIndex, setCurrentPlayingMessageIndex] = useState(null);
   const [highlightedMessageIndex, setHighlightedMessageIndex] = useState(null); // Clicked from column list
 
+  // AI Chat state
+  const [aiChatMessages, setAiChatMessages] = useState([]); // [{role: 'user'|'assistant', content: string}]
+  const [aiChatInput, setAiChatInput] = useState('');
+  const [aiChatLoading, setAiChatLoading] = useState(false);
+  const aiChatContainerRef = useRef(null);
+
   // Mobile view detection
   const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth <= 768 : false);
 
@@ -329,8 +335,95 @@ const CallsTable = () => {
       callId: call.id,  // Store call ID for audio
       sourceType: call.source_type  // Store source type to check if audio exists
     });
+    // Reset AI chat when opening new call
+    setAiChatMessages([]);
+    setAiChatInput('');
     setShowContentModal(true);
   }, [t]);
+
+  // Send message to AI chat
+  const sendAiChatMessage = useCallback(async () => {
+    if (!aiChatInput.trim() || aiChatLoading || !modalContent.callId) return;
+
+    const userMessage = aiChatInput.trim();
+    setAiChatInput('');
+    setAiChatLoading(true);
+
+    // Add user message to chat
+    const newMessages = [...aiChatMessages, { role: 'user', content: userMessage }];
+    setAiChatMessages(newMessages);
+
+    try {
+      const authDataStr = localStorage.getItem('_DARKONE_AUTH_KEY_');
+      const authData = authDataStr ? JSON.parse(authDataStr) : null;
+
+      if (!authData?.token) {
+        throw new Error('Authentication required');
+      }
+
+      const API_BASE_URL = import.meta.env.VITE_API_URL ||
+        (window.location.hostname === 'localhost' ? 'http://localhost:8000/api' : 'https://api.xanavi-ai.uz/api');
+
+      const response = await fetch(`${API_BASE_URL}/calls/${modalContent.callId}/chat`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${authData.token}`
+        },
+        body: JSON.stringify({
+          message: userMessage,
+          history: aiChatMessages
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to get AI response');
+      }
+
+      const data = await response.json();
+
+      // Add AI response to chat
+      setAiChatMessages(prev => [...prev, { role: 'assistant', content: data.response }]);
+
+    } catch (error) {
+      console.error('AI Chat error:', error);
+      setAiChatMessages(prev => [...prev, {
+        role: 'assistant',
+        content: `Error: ${error.message}. Please try again.`
+      }]);
+    } finally {
+      setAiChatLoading(false);
+    }
+  }, [aiChatInput, aiChatLoading, modalContent.callId, aiChatMessages]);
+
+  // Handle timestamp click in AI response - scroll to message
+  const handleAiTimestampClick = useCallback((timestamp) => {
+    // Find message with this timestamp
+    const messages = parseTranscription(modalContent.content);
+    const messageIndex = messages.findIndex(msg => {
+      if (!msg.timestamp) return false;
+      const msgTime = msg.timestamp.replace(/[()]/g, '').split('-')[0].trim();
+      return msgTime === timestamp || msg.timestamp.includes(timestamp);
+    });
+
+    if (messageIndex >= 0) {
+      setHighlightedMessageIndex(messageIndex);
+      // Scroll to message
+      const messageElement = transcriptionMessagesRef.current[messageIndex];
+      if (messageElement) {
+        messageElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      // Clear highlight after 3 seconds
+      setTimeout(() => setHighlightedMessageIndex(null), 3000);
+    }
+  }, [modalContent.content]);
+
+  // Scroll AI chat to bottom when new messages arrive
+  useEffect(() => {
+    if (aiChatContainerRef.current) {
+      aiChatContainerRef.current.scrollTop = aiChatContainerRef.current.scrollHeight;
+    }
+  }, [aiChatMessages]);
 
   useEffect(() => {
     fetchColumns();
@@ -2738,10 +2831,10 @@ const CallsTable = () => {
             </div>
           )}
 
-          {/* Two Column Layout: Column Values (Left) + Transcription (Right) */}
+          {/* Three Column Layout: Column Values (Left) + Transcription (Middle) + AI Chat (Right) */}
           <Row style={{ height: modalContent.callId && modalContent.sourceType !== 'instagram' ? 'calc(85vh - 220px)' : 'calc(85vh - 60px)' }}>
             {/* Left Column - Column Values */}
-            <Col md={4} style={{
+            <Col md={3} style={{
               overflowY: 'auto',
               paddingRight: '12px',
               borderRight: '1px solid rgba(255, 255, 255, 0.1)',
@@ -2910,8 +3003,8 @@ const CallsTable = () => {
               })()}
             </Col>
 
-            {/* Right Column - Transcription */}
-            <Col md={8} style={{
+            {/* Middle Column - Transcription */}
+            <Col md={5} style={{
               overflowY: 'auto',
               paddingLeft: '12px',
               maxHeight: '100%'
@@ -3044,6 +3137,213 @@ const CallsTable = () => {
                   {modalContent.content}
                 </div>
               )}
+            </Col>
+
+            {/* Right Column - AI Chat */}
+            <Col md={4} style={{
+              display: 'flex',
+              flexDirection: 'column',
+              paddingLeft: '12px',
+              borderLeft: '1px solid rgba(255, 255, 255, 0.1)',
+              maxHeight: '100%'
+            }}>
+              {/* Chat Header */}
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                marginBottom: '12px',
+                paddingBottom: '12px',
+                borderBottom: '1px solid rgba(255, 255, 255, 0.1)'
+              }}>
+                <div style={{
+                  width: '32px',
+                  height: '32px',
+                  borderRadius: '8px',
+                  background: 'linear-gradient(135deg, #8b5cf6, #6366f1)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M12 2C6.48 2 2 6.48 2 12C2 17.52 6.48 22 12 22C17.52 22 22 17.52 22 12C22 6.48 17.52 2 12 2ZM12 20C7.59 20 4 16.41 4 12C4 7.59 7.59 4 12 4C16.41 4 20 7.59 20 12C20 16.41 16.41 20 12 20ZM15.88 8.29L10 14.17L8.12 12.29C7.73 11.9 7.1 11.9 6.71 12.29C6.32 12.68 6.32 13.31 6.71 13.7L9.3 16.29C9.69 16.68 10.32 16.68 10.71 16.29L17.29 9.71C17.68 9.32 17.68 8.69 17.29 8.3C16.9 7.9 16.27 7.9 15.88 8.29Z" fill="white"/>
+                  </svg>
+                </div>
+                <div>
+                  <div style={{ fontSize: 'var(--font-size-base)', fontWeight: 'var(--font-weight-medium)', color: 'var(--bs-body-color)' }}>
+                    AI Assistant
+                  </div>
+                  <div style={{ fontSize: 'var(--font-size-xs)', color: 'rgba(255, 255, 255, 0.5)' }}>
+                    {t('calls.askAboutConversation') || 'Ask about this conversation'}
+                  </div>
+                </div>
+              </div>
+
+              {/* Messages Container */}
+              <div
+                ref={aiChatContainerRef}
+                style={{
+                  flex: 1,
+                  overflowY: 'auto',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '12px',
+                  paddingRight: '8px',
+                  marginBottom: '12px'
+                }}
+              >
+                {aiChatMessages.length === 0 ? (
+                  <div style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    height: '100%',
+                    color: 'rgba(255, 255, 255, 0.4)',
+                    textAlign: 'center',
+                    padding: '20px'
+                  }}>
+                    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ marginBottom: '12px', opacity: 0.5 }}>
+                      <path d="M20 2H4C2.9 2 2 2.9 2 4V22L6 18H20C21.1 18 22 17.1 22 16V4C22 2.9 21.1 2 20 2ZM20 16H6L4 18V4H20V16Z" fill="currentColor"/>
+                      <path d="M7 9H17V11H7V9ZM7 12H14V14H7V12Z" fill="currentColor"/>
+                    </svg>
+                    <div style={{ fontSize: 'var(--font-size-sm)' }}>
+                      {t('calls.aiChatPlaceholder') || 'Ask questions about this conversation'}
+                    </div>
+                    <div style={{ fontSize: 'var(--font-size-xs)', marginTop: '8px' }}>
+                      {t('calls.aiChatExamples') || 'E.g., "What products were discussed?" or "Did the caller seem interested?"'}
+                    </div>
+                  </div>
+                ) : (
+                  aiChatMessages.map((msg, index) => (
+                    <div
+                      key={index}
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: msg.role === 'user' ? 'flex-end' : 'flex-start'
+                      }}
+                    >
+                      <div style={{
+                        maxWidth: '90%',
+                        padding: '10px 14px',
+                        borderRadius: msg.role === 'user' ? '16px 16px 4px 16px' : '16px 16px 16px 4px',
+                        background: msg.role === 'user'
+                          ? 'linear-gradient(135deg, #3b82f6, #2563eb)'
+                          : 'rgba(30, 41, 59, 0.6)',
+                        border: msg.role === 'user' ? 'none' : '1px solid rgba(255, 255, 255, 0.1)',
+                        color: 'var(--bs-body-color)',
+                        fontSize: 'var(--font-size-sm)',
+                        lineHeight: '1.5',
+                        whiteSpace: 'pre-wrap',
+                        wordBreak: 'break-word'
+                      }}>
+                        {msg.role === 'assistant' ? (
+                          // Parse AI response for timestamp links [MM:SS]
+                          msg.content.split(/(\[\d{1,2}:\d{2}\])/).map((part, partIndex) => {
+                            const timestampMatch = part.match(/^\[(\d{1,2}:\d{2})\]$/);
+                            if (timestampMatch) {
+                              return (
+                                <span
+                                  key={partIndex}
+                                  onClick={() => handleAiTimestampClick(timestampMatch[1])}
+                                  style={{
+                                    color: '#60a5fa',
+                                    cursor: 'pointer',
+                                    textDecoration: 'underline',
+                                    fontWeight: 'var(--font-weight-medium)'
+                                  }}
+                                >
+                                  {part}
+                                </span>
+                              );
+                            }
+                            return <span key={partIndex}>{part}</span>;
+                          })
+                        ) : (
+                          msg.content
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
+                {aiChatLoading && (
+                  <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '10px 14px',
+                    background: 'rgba(30, 41, 59, 0.6)',
+                    border: '1px solid rgba(255, 255, 255, 0.1)',
+                    borderRadius: '16px 16px 16px 4px',
+                    maxWidth: '90%'
+                  }}>
+                    <div className="spinner-border spinner-border-sm" role="status" style={{ width: '14px', height: '14px', color: '#8b5cf6' }}>
+                      <span className="visually-hidden">{t('common.loading')}</span>
+                    </div>
+                    <span style={{ fontSize: 'var(--font-size-sm)', color: 'rgba(255, 255, 255, 0.6)' }}>
+                      {t('calls.aiThinking') || 'AI is thinking...'}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Input Area */}
+              <div style={{
+                display: 'flex',
+                gap: '8px',
+                paddingTop: '12px',
+                borderTop: '1px solid rgba(255, 255, 255, 0.1)'
+              }}>
+                <input
+                  type="text"
+                  value={aiChatInput}
+                  onChange={(e) => setAiChatInput(e.target.value)}
+                  onKeyPress={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      sendAiChatMessage();
+                    }
+                  }}
+                  placeholder={t('calls.aiInputPlaceholder') || 'Ask about this conversation...'}
+                  disabled={aiChatLoading}
+                  style={{
+                    flex: 1,
+                    padding: '10px 14px',
+                    borderRadius: '12px',
+                    border: '1px solid rgba(255, 255, 255, 0.2)',
+                    background: 'rgba(30, 41, 59, 0.4)',
+                    color: 'var(--bs-body-color)',
+                    fontSize: 'var(--font-size-sm)',
+                    outline: 'none',
+                    transition: 'border-color 0.2s'
+                  }}
+                  onFocus={(e) => e.target.style.borderColor = 'rgba(139, 92, 246, 0.5)'}
+                  onBlur={(e) => e.target.style.borderColor = 'rgba(255, 255, 255, 0.2)'}
+                />
+                <button
+                  onClick={sendAiChatMessage}
+                  disabled={aiChatLoading || !aiChatInput.trim()}
+                  style={{
+                    padding: '10px 16px',
+                    borderRadius: '12px',
+                    border: 'none',
+                    background: aiChatLoading || !aiChatInput.trim()
+                      ? 'rgba(139, 92, 246, 0.3)'
+                      : 'linear-gradient(135deg, #8b5cf6, #6366f1)',
+                    color: 'white',
+                    cursor: aiChatLoading || !aiChatInput.trim() ? 'not-allowed' : 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    transition: 'all 0.2s'
+                  }}
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M2.01 21L23 12L2.01 3L2 10L17 12L2 14L2.01 21Z" fill="currentColor"/>
+                  </svg>
+                </button>
+              </div>
             </Col>
           </Row>
         </Modal.Body>

@@ -27,7 +27,8 @@ from backend.schemas import (
     OperatorResponse, OperatorAnalytics, OperatorMetric, OperatorsAnalyticsResponse,
     DashboardStatsResponse, NumberColumnStats, BooleanColumnStats, ListColumnStats, TextColumnStats,
     TrendData, ListOptionStats,
-    ChatRequest, ChatResponse, ChatFilters
+    ChatRequest, ChatResponse, ChatFilters,
+    TranscriptionChatRequest, TranscriptionChatResponse, TranscriptionChatMessage
 )
 from backend.database import get_db
 from backend.ai_service import get_ai_service
@@ -4813,6 +4814,170 @@ async def chat(
             filters=None,
             data=None
         )
+
+
+# ============================================================================
+# TRANSCRIPTION AI CHAT (per-call conversation)
+# ============================================================================
+
+@app.post("/api/calls/{call_id}/chat", response_model=TranscriptionChatResponse)
+async def transcription_chat(
+    call_id: int,
+    request: TranscriptionChatRequest,
+    current_user: dict = Depends(get_current_user)
+):
+    """
+    AI Chat for a specific call transcription.
+    User can ask questions about the conversation, and AI will respond
+    with references to specific timestamps [HH:MM] that can be clicked.
+    """
+    user_id = current_user['id']
+
+    try:
+        with get_db() as conn:
+            cursor = conn.cursor()
+
+            # Get call data with transcription
+            cursor.execute("""
+                SELECT id, transcription, operator_name, contact_name, phone,
+                       call_created_at, source_type, call_direction, duration
+                FROM calls
+                WHERE id = ? AND user_id = ?
+            """, (call_id, user_id))
+            call = cursor.fetchone()
+
+            if not call:
+                raise HTTPException(status_code=404, detail="Call not found")
+
+            transcription = call[1]
+            if not transcription:
+                raise HTTPException(status_code=400, detail="No transcription available for this call")
+
+            operator_name = call[2] or "Unknown"
+            contact_name = call[3] or call[4] or "Unknown"
+            call_date = datetime.fromtimestamp(call[5]).strftime("%Y-%m-%d %H:%M") if call[5] else "Unknown"
+            source_type = call[6] or "call"
+            call_direction = call[7] or "outgoing"
+            duration = call[8] or 0
+
+            # Get all active columns (smart fields) with their prompts
+            cursor.execute("""
+                SELECT column_name, title, extraction_prompt, data_type, is_system
+                FROM dynamic_columns
+                WHERE user_id = ? AND is_active = 1
+                ORDER BY display_order
+            """, (user_id,))
+            columns = cursor.fetchall()
+
+            # Get extracted values for this call
+            cursor.execute("""
+                SELECT dc.column_name, dcv.value
+                FROM dynamic_column_values dcv
+                JOIN dynamic_columns dc ON dcv.column_id = dc.id
+                WHERE dcv.call_id = ? AND dc.user_id = ?
+            """, (call_id, user_id))
+            extracted_values = {row[0]: row[1] for row in cursor.fetchall()}
+
+        # Build smart fields context
+        smart_fields_context = []
+        for col in columns:
+            col_name, title, prompt, data_type, is_system = col
+            value = extracted_values.get(col_name, "Not extracted")
+            field_type = "System" if is_system else "Custom"
+            smart_fields_context.append(f"- {title} ({col_name}): {value}")
+
+        smart_fields_str = "\n".join(smart_fields_context) if smart_fields_context else "No smart fields configured"
+
+        # Build system prompt
+        system_prompt = f"""You are an AI assistant helping analyze a {'phone call' if source_type == 'call' else 'Instagram chat'} conversation.
+
+=== CONVERSATION METADATA ===
+- Operator: {operator_name}
+- Contact: {contact_name}
+- Date: {call_date}
+- Type: {source_type} ({call_direction})
+- Duration: {duration} seconds
+
+=== EXTRACTED SMART FIELDS ===
+{smart_fields_str}
+
+=== FULL TRANSCRIPTION ===
+{transcription}
+
+=== YOUR TASK ===
+Answer user questions about this conversation. When referencing specific parts of the conversation:
+1. Use timestamp format [MM:SS] or [HH:MM:SS] to link to specific messages
+2. The user can click these timestamps to scroll to that part of the conversation
+3. Be specific and quote relevant parts when helpful
+4. You can analyze sales techniques, communication quality, and provide suggestions
+
+=== RESPONSE FORMAT ===
+- Keep responses concise but informative
+- Use [MM:SS] timestamps when referencing specific moments
+- If the user asks about something not in the conversation, say so clearly
+- Respond in the same language the user uses (Russian, Uzbek, or English)"""
+
+        # Build conversation history for Gemini
+        contents = []
+
+        # Add previous messages from history
+        for msg in (request.history or []):
+            contents.append({
+                "role": "user" if msg.role == "user" else "model",
+                "parts": [{"text": msg.content}]
+            })
+
+        # Add current user message
+        contents.append({
+            "role": "user",
+            "parts": [{"text": request.message}]
+        })
+
+        # Call Gemini 2.5 Pro
+        client = genai.Client(api_key=GEMINI_API_KEY)
+
+        response = await asyncio.to_thread(
+            client.models.generate_content,
+            model="gemini-2.5-pro",
+            contents=contents,
+            config=genai_types.GenerateContentConfig(
+                system_instruction=system_prompt,
+                temperature=0.7,
+                max_output_tokens=2000
+            )
+        )
+
+        ai_response = response.text if response.text else "Sorry, I couldn't generate a response."
+
+        # Track tokens
+        usage = response.usage_metadata
+        input_tokens = usage.prompt_token_count or 0
+        output_tokens = usage.candidates_token_count or 0
+        total_tokens = input_tokens + output_tokens
+
+        # Calculate cost (Pro pricing)
+        INPUT_PRICE_PRO = 1.25 * 4  # $5 per 1M
+        OUTPUT_PRICE_PRO = 10.0 * 4  # $40 per 1M (thinking tokens)
+        UZS_RATE = 12800
+
+        cost_uzs = int(((input_tokens / 1_000_000) * INPUT_PRICE_PRO +
+                       (output_tokens / 1_000_000) * OUTPUT_PRICE_PRO) * UZS_RATE)
+
+        print(f"📝 Transcription chat for call {call_id}: {total_tokens} tokens, {cost_uzs} so'm")
+
+        return TranscriptionChatResponse(
+            response=ai_response,
+            tokens_used=total_tokens,
+            cost_uzs=cost_uzs
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"❌ Transcription chat error: {e}")
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 # ============================================================================
