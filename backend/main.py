@@ -404,7 +404,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
 
         # Get active columns
         cursor.execute("""
-            SELECT id, column_name, title, data_type, list_options, is_system, icon, color
+            SELECT id, column_name, title, data_type, list_options, is_system, icon, color, title_en, title_ru, title_uz
             FROM dynamic_columns
             WHERE is_active = 1 AND user_id = ?
             ORDER BY created_at
@@ -417,7 +417,7 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
         text_columns = []
 
         for col in columns:
-            col_id, col_name, col_title, col_type, list_options, is_system, col_icon, col_color = col
+            col_id, col_name, col_title, col_type, list_options, is_system, col_icon, col_color, title_en, title_ru, title_uz = col
 
             # Special handling for response_time - get data from calls table, not dynamic_column_values
             if col_name == 'response_time' and col_type == 'number':
@@ -484,6 +484,9 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                     number_columns.append(NumberColumnStats(
                         column_name=col_name,
                         title=col_title,
+                        title_en=title_en,
+                        title_ru=title_ru,
+                        title_uz=title_uz,
                         min=round(min_val, 1) if min_val else 0,
                         max=round(max_val, 1) if max_val else 0,
                         avg=round(avg_val, 1) if avg_val else 0,
@@ -590,6 +593,9 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                     number_columns.append(NumberColumnStats(
                         column_name=col_name,
                         title=col_title,
+                        title_en=title_en,
+                        title_ru=title_ru,
+                        title_uz=title_uz,
                         min=round(current[0], 2),
                         max=round(current[1], 2),
                         avg=round(current[2], 2),
@@ -678,6 +684,9 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                     boolean_columns.append(BooleanColumnStats(
                         column_name=col_name,
                         title=col_title,
+                        title_en=title_en,
+                        title_ru=title_ru,
+                        title_uz=title_uz,
                         yes_count=yes_count,
                         no_count=no_count,
                         yes_percentage=yes_pct,
@@ -817,6 +826,9 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                     list_columns.append(ListColumnStats(
                         column_name=col_name,
                         title=col_title,
+                        title_en=title_en,
+                        title_ru=title_ru,
+                        title_uz=title_uz,
                         options=options,
                         is_system=is_system,
                         icon=col_icon,
@@ -898,6 +910,9 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                     text_columns.append(TextColumnStats(
                         column_name=col_name,
                         title=col_title,
+                        title_en=title_en,
+                        title_ru=title_ru,
+                        title_uz=title_uz,
                         options=options,
                         is_system=is_system,
                         icon=col_icon,
@@ -973,6 +988,9 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                 number_columns.append(NumberColumnStats(
                     column_name='response_time',
                     title='Response Time',
+                    title_en='Response Time',
+                    title_ru='Время ответа',
+                    title_uz='Javob vaqti',
                     min=round(min_val, 1) if min_val else 0,
                     max=round(max_val, 1) if max_val else 0,
                     avg=round(avg_val, 1) if avg_val else 0,
@@ -1026,17 +1044,20 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
                 distribution = []
                 for row in source_results:
                     source_val, count_val = row
-                    distribution.append(ListValueStats(
-                        value=source_val,
+                    distribution.append(ListOptionStats(
+                        label=source_val,
                         count=count_val,
-                        percent=round(count_val / total_analyzed * 100, 1) if total_analyzed > 0 else 0,
+                        percentage=round(count_val / total_analyzed * 100, 1) if total_analyzed > 0 else 0,
                         trend=None
                     ))
 
                 list_columns.append(ListColumnStats(
                     column_name='source_type',
                     title='Source',
-                    distribution=distribution,
+                    title_en='Source',
+                    title_ru='Источник',
+                    title_uz='Manba',
+                    options=distribution,
                     is_system=True,
                     icon='source',
                     color='#10B981'

@@ -329,6 +329,9 @@ class NumberColumnStats(BaseModel):
     """Statistics for number column"""
     column_name: str
     title: str
+    title_en: Optional[str] = None
+    title_ru: Optional[str] = None
+    title_uz: Optional[str] = None
     min: float
     max: float
     avg: float
@@ -351,6 +354,9 @@ class ListColumnStats(BaseModel):
     """Statistics for list column"""
     column_name: str
     title: str
+    title_en: Optional[str] = None
+    title_ru: Optional[str] = None
+    title_uz: Optional[str] = None
     options: List[ListOptionStats]
     is_system: bool = False
     icon: Optional[str] = None
@@ -361,6 +367,9 @@ class BooleanColumnStats(BaseModel):
     """Statistics for boolean column"""
     column_name: str
     title: str
+    title_en: Optional[str] = None
+    title_ru: Optional[str] = None
+    title_uz: Optional[str] = None
     yes_count: int
     no_count: int
     yes_percentage: float
@@ -376,6 +385,9 @@ class TextColumnStats(BaseModel):
     """Statistics for text column - shows all unique values"""
     column_name: str
     title: str
+    title_en: Optional[str] = None
+    title_ru: Optional[str] = None
+    title_uz: Optional[str] = None
     options: List[ListOptionStats]  # All unique text values with counts
     is_system: bool = False
     icon: Optional[str] = None
