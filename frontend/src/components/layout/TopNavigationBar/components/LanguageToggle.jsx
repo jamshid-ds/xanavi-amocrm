@@ -39,7 +39,7 @@ const LanguageToggle = ({ isMobileWrapped }) => {
           cursor: 'pointer',
           padding: 0,
           fontWeight: '600',
-          fontSize: '14px',
+          fontSize: '15px',
           color: 'rgba(255, 255, 255, 0.87)',
           width: '100%',
           height: '100%',
@@ -65,7 +65,7 @@ const LanguageToggle = ({ isMobileWrapped }) => {
         cursor: 'pointer',
         padding: '0.5rem',
         fontWeight: '600',
-        fontSize: '14px'
+        fontSize: '12.5px'
       }}
       title="Change Language"
     >

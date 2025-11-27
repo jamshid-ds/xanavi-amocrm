@@ -154,10 +154,10 @@ const NewStatCard = ({
     };
 
     const titleStyle = {
-        fontSize: `${20 * scale}px`, // 20px
+        fontSize: `${25 * scale}px`, // 12.5px - consistent with all cards
         fontFamily: "var(--font-family-base)",
         fontWeight: 300,
-        lineHeight: `${25 * scale}px`, // 25px
+        lineHeight: `${30 * scale}px`, // 15px
         color: isTotalScore ? "#030304" : "#FFFFFF",
         wordBreak: "break-word",
     };

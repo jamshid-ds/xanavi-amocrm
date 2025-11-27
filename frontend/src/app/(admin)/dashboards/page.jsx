@@ -2732,7 +2732,7 @@ const DashboardPage = () => {
           WebkitBackdropFilter: "blur(7.5px)",
           boxShadow:
             "-1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25)",
-          fontSize: "var(--font-size-lg)",
+          fontSize: "15px",
           fontWeight: "600",
         }}
       >
@@ -2875,7 +2875,7 @@ const DashboardPage = () => {
             marginTop: "80px",
           }}
         >
-          <p className="text-muted mb-0">
+          <p className="text-muted mb-0" style={{ fontSize: '14px' }}>
             {t("dashboard.dashboardTotal")}:{" "}
             {formatNumberAbbreviated(stats?.total_calls || 0)}{" "}
             {t("dashboard.calls")} / 9 {t("dashboard.activeSpeakers")}

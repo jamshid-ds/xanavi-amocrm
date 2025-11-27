@@ -233,6 +233,7 @@ const CallsFilters = () => {
           value={searchQuery}
           onChange={(e) => handleSearch(e.target.value)}
           size="sm"
+          style={{ fontSize: '15px' }}
         />
       </div>
 
@@ -258,7 +259,7 @@ const CallsFilters = () => {
               fill="#787B84"
             />
           </svg>
-          <span>{t("common.filter") || "ФИЛЬТР"}</span>
+          <span style={{ fontSize: '15px' }}>{t("common.filter") || "ФИЛЬТР"}</span>
           <svg width="12" height="8" viewBox="0 0 12 8" fill="none">
             <path
               d="M1 1.5L6 6.5L11 1.5"

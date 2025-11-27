@@ -637,7 +637,7 @@
   color: var(--fd-text-white);
 }
 
-.capsule-btn span { font-size: var(--font-size-base); }
+.capsule-btn span { font-size: 15px; }
 .capsule-btn .arrow-icon { fill: var(--fd-text-white); flex-shrink: 0; }
 .capsule-btn .calendar-icon { width: 20px; height: 20px; }
 .capsule-btn.active { background: var(--fd-primary-green); color: var(--fd-text-black); }
@@ -648,13 +648,13 @@
   height: 33px;
   padding: 0 15px;
   margin-bottom: 10px;
-  font-size: var(--font-size-base);
+  font-size: 15px;
   line-height: 30px;
   flex-shrink: 0;
 }
 
 .all-time-btn span {
-  font-size: var(--font-size-base);
+  font-size: 15px;
 }
 
 .date-inputs-row {
@@ -671,11 +671,11 @@
   flex: 1;
   height: 33px;
   padding: 1px 11px;
-  font-size: var(--font-size-base);
+  font-size: 15px;
 }
 
 .date-btn span {
-  font-size: var(--font-size-base);
+  font-size: 15px;
 }
 
 .date-btn-content {

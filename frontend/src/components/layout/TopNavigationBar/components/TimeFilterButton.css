@@ -1,7 +1,7 @@
 /* Time Filter Button - Large Size */
 .time-filter-button-large {
   padding: 12px 48px !important;
-  font-size: var(--font-size-base) !important;
+  font-size: 15px !important;
   height: auto !important;
   min-height: 48px !important;
   min-width: 280px !important;
@@ -24,7 +24,7 @@
 }
 
 .time-filter-button-large span {
-  font-size: var(--font-size-base) !important;
+  font-size: 15px !important;
   font-weight: 500 !important;
 }
 
