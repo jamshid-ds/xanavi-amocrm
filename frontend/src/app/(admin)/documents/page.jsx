@@ -60,7 +60,6 @@ const DocumentsPage = () => {
         <Col xs={12}>
           <div className="page-title-box">
             <h4 className="page-title">{t('documents.title')}</h4>
-            <p className="text-muted">{t('documents.subtitle')}</p>
           </div>
         </Col>
       </Row>
