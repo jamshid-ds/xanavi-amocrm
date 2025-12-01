@@ -193,6 +193,11 @@
       "date": "Extract the preferred delivery date mentioned in the call. Return in format: YYYY-MM-DD."
     },
     "editColumnTitle": "Edit Field Description",
+    "editQualityCriteria": "Edit Evaluation Criteria",
+    "systemColumnEditNote": "This is a system column. You can only edit the evaluation criteria.",
+    "evaluationCriteria": "Evaluation Criteria",
+    "evaluationCriteriaHelp": "This text defines the criteria used by AI to evaluate calls",
+    "systemEditNote": "Changes will affect future evaluations. Previous results will not change.",
     "columnLabel": "Field:",
     "typeLabel": "Type:",
     "iconLabel": "Icon",
@@ -297,7 +302,9 @@
     "from": "From",
     "download": "Download",
     "read": "Read",
-    "copied": "Copied!"
+    "copied": "Copied!",
+    "shareLink": "Share link",
+    "linkCopied": "Link copied!"
   },
   "breadcrumb": {
     "home": "Home",

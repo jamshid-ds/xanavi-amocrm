@@ -108,7 +108,7 @@ const CallCard = ({ call, columns, activeFilters, onCallClick }) => {
           {/* Response time */}
           {call.response_time && (
             <div className="call-card-field">
-              <span className="call-card-field-label">{t('columns.response_time')}:</span>
+              <span className="call-card-field-label">{t('calls.responseTime')}:</span>
               <span className="call-card-field-value">{call.response_time}s</span>
             </div>
           )}

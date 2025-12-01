@@ -302,7 +302,9 @@
     "from": "Dan",
     "download": "Yuklab olish",
     "read": "O'qish",
-    "copied": "Nusxalandi!"
+    "copied": "Nusxalandi!",
+    "shareLink": "Havolani ulashish",
+    "linkCopied": "Havola nusxalandi!"
   },
   "breadcrumb": {
     "home": "Bosh sahifa",
