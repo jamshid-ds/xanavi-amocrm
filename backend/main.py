@@ -4965,7 +4965,7 @@ Answer user questions about this conversation. When referencing specific parts o
             config=genai_types.GenerateContentConfig(
                 system_instruction=system_prompt,
                 temperature=0.7,
-                max_output_tokens=2000
+                max_output_tokens=20000
             )
         )
 

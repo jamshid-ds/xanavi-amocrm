@@ -52,3 +52,63 @@
         color: $white !important;
     }
 }
+
+// Fix mobile modal z-index to be above MobileBottomNav (which has z-index: 9999)
+.modal {
+    z-index: 10050 !important;
+}
+
+.modal-backdrop {
+    z-index: 10040 !important;
+}
+
+// Hide top navigation when modal is open on mobile
+body.modal-open .app-topbar {
+    display: none !important;
+}
+
+// Mobile modal - leave space for bottom navigation
+@media (max-width: 576px) {
+    // Hide backdrop on mobile
+    .modal-backdrop {
+        display: none !important;
+    }
+
+    .modal {
+        padding: 0 !important;
+    }
+
+    // Override Bootstrap's centered modal behavior
+    .modal-dialog,
+    .modal-dialog-centered {
+        margin: 0 !important;
+        max-width: 100% !important;
+        width: 100% !important;
+        height: calc(100vh - 78px) !important;
+        max-height: calc(100vh - 78px) !important;
+        min-height: auto !important;
+        display: block !important;
+        align-items: stretch !important;
+        transform: none !important;
+    }
+
+    .modal-content {
+        border: none !important;
+        border-radius: 0 !important;
+        height: 100% !important;
+        display: flex !important;
+        flex-direction: column !important;
+    }
+
+    .modal-body {
+        flex: 1 !important;
+        overflow-y: auto !important;
+        padding-bottom: 0 !important;
+        min-height: 0 !important;
+    }
+
+    // Ensure bottom nav stays visible and clickable above modal
+    body.modal-open .mobile-bottom-nav {
+        z-index: 10060 !important;
+    }
+}

@@ -34,7 +34,16 @@ const CallCard = ({ call, columns, activeFilters, onCallClick }) => {
     return 'mdi:phone';
   };
 
-  // Quality columns
+  // Quality columns with their max scores and translation keys
+  const qualityColumns = {
+    'opening_score': { maxScore: 10, label: t('quality.opening') || 'Ochilish' },
+    'discovery_score': { maxScore: 25, label: t('quality.discovery') || 'Aniqlash' },
+    'presentation_score': { maxScore: 30, label: t('quality.presentation') || 'Taqdimot' },
+    'objection_score': { maxScore: 20, label: t('quality.objection') || "E'tirozlar" },
+    'closing_score': { maxScore: 15, label: t('quality.closing') || 'Yakunlash' },
+  };
+
+  // For backwards compatibility
   const qualityColumnsMaxScores = {
     'opening_score': 10,
     'discovery_score': 25,
@@ -105,20 +114,19 @@ const CallCard = ({ call, columns, activeFilters, onCallClick }) => {
           )}
 
           {/* Quality scores */}
-          {['opening_score', 'discovery_score', 'presentation_score', 'objection_score', 'closing_score'].map(colName => {
+          {Object.entries(qualityColumns).map(([colName, colInfo]) => {
             const isVisible = activeFilters?.columnVisibility?.[colName] !== false;
             if (!isVisible) return null;
 
             const value = call.dynamic_columns?.[colName];
             if (value === null || value === undefined) return null;
 
-            const maxScore = qualityColumnsMaxScores[colName];
             const score = parseFloat(value);
-            const percentage = (score / maxScore) * 100;
+            const percentage = (score / colInfo.maxScore) * 100;
             return (
               <div key={colName} className="call-card-field">
                 <span className="call-card-field-label">
-                  {getColumnTitle(colName, i18n.language)}:
+                  {colInfo.label}:
                 </span>
                 <Badge bg={getScoreBadgeColor(percentage)} className="call-card-field-badge">
                   {percentage.toFixed(0)}%
@@ -142,7 +150,7 @@ const CallCard = ({ call, columns, activeFilters, onCallClick }) => {
               return (
                 <div key={column.column_name} className="call-card-field">
                   <span className="call-card-field-label">
-                    {getColumnTitle(column.column_name, i18n.language)}:
+                    {getColumnTitle(column, i18n.language)}:
                   </span>
                   <span className="call-card-field-value">{value}</span>
                 </div>

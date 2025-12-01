@@ -122,7 +122,10 @@
     "aiChatPlaceholder": "Suhbat haqida savol bering",
     "aiChatExamples": "Masalan, \"Qanday mahsulotlar muhokama qilindi?\" yoki \"Mijoz qiziqish bildirdimi?\"",
     "aiThinking": "AI o'ylayapti...",
-    "aiInputPlaceholder": "Suhbat haqida so'rang..."
+    "aiInputPlaceholder": "Suhbat haqida so'rang...",
+    "values": "Ma'lumotlar",
+    "callDetails": "Qo'ng'iroq ma'lumotlari",
+    "parameters": "parametr"
   },
   "columns": {
     "title": "Aqlli ustunlar (AI)",
@@ -190,6 +193,11 @@
       "date": "Suhbatda aytilgan yetkazib berish sanasini ajratib oling. YYYY-MM-DD formatida qaytaring."
     },
     "editColumnTitle": "Maydon tavsifini tahrirlash",
+    "editQualityCriteria": "Baholash mezonlarini tahrirlash",
+    "systemColumnEditNote": "Bu tizim ustuni. Faqat baholash mezonlarini tahrirlashingiz mumkin.",
+    "evaluationCriteria": "Baholash mezonlari",
+    "evaluationCriteriaHelp": "Bu matn AI tomonidan qo'ng'iroqlarni baholashda ishlatiladigan mezonlarni belgilaydi",
+    "systemEditNote": "O'zgartirishlar keyingi baholashlarga ta'sir qiladi. Avvalgi natijalar o'zgarmaydi.",
     "columnLabel": "Maydon:",
     "typeLabel": "Turi:",
     "iconLabel": "Ikonka",

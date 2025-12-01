@@ -3,7 +3,7 @@ import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { Grid } from 'gridjs-react';
 import { h, html } from 'gridjs';
 import { Card, CardBody, CardHeader, Badge, Button, Modal, Row, Col, Tooltip as BSTooltip, OverlayTrigger } from 'react-bootstrap';
-import { getCalls, getColumns, exportCalls, getOperators } from '@/services/api';
+import { getCalls, getCall, getColumns, exportCalls, getOperators } from '@/services/api';
 import { useTranslation } from 'react-i18next';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import WaveSurfer from 'wavesurfer.js';
@@ -223,6 +223,7 @@ const CallsTable = () => {
   const [showColumnsDropdown, setShowColumnsDropdown] = useState(false);
   const [columnsAnchorEl, setColumnsAnchorEl] = useState(null);
   const [showCopyTooltip, setShowCopyTooltip] = useState(false);
+  const [showShareTooltip, setShowShareTooltip] = useState(false);
   const [selectedColumnMentions, setSelectedColumnMentions] = useState(null); // {columnName, mentionIndexes, currentIndex}
   const [currentPlayingMessageIndex, setCurrentPlayingMessageIndex] = useState(null);
   const [highlightedMessageIndex, setHighlightedMessageIndex] = useState(null); // Clicked from column list
@@ -233,6 +234,9 @@ const CallsTable = () => {
   const [aiChatLoading, setAiChatLoading] = useState(false);
   const aiChatContainerRef = useRef(null);
 
+  // Mobile modal tab state: 'values' | 'transcription' | 'assistant'
+  const [activeModalTab, setActiveModalTab] = useState('transcription');
+
   // Mobile view detection
   const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth <= 768 : false);
 
@@ -242,6 +246,8 @@ const CallsTable = () => {
   const timeDisplayRef = useRef(null);
   const currentTimeRef = useRef(0);
   const transcriptionMessagesRef = useRef({});
+  const showContentModalRef = useRef(showContentModal); // Ref to track modal state for popstate
+  const wavesurferRef = useRef(wavesurfer); // Ref to track wavesurfer for popstate
 
   // Read filters from URL
   const searchQuery = searchParams.get('search') || '';
@@ -253,6 +259,7 @@ const CallsTable = () => {
   const columnFiltersParam = searchParams.get('column_filters');
   const sortBy = searchParams.get('sort_by');
   const sortOrder = searchParams.get('sort_order');
+  const sharedDealId = searchParams.get('deal_id') ? parseInt(searchParams.get('deal_id')) : null;
 
   // Helper function to get date range from time filter
   const getDateRangeFromFilter = (filterKey) => {
@@ -339,7 +346,23 @@ const CallsTable = () => {
     setAiChatMessages([]);
     setAiChatInput('');
     setShowContentModal(true);
-  }, [t]);
+
+    // Update URL with deal_id for sharing
+    setSearchParams(prev => {
+      const newParams = new URLSearchParams(prev);
+      newParams.set('deal_id', call.id.toString());
+      return newParams;
+    });
+  }, [t, setSearchParams]);
+
+  // Copy share link to clipboard
+  const copyShareLink = useCallback(() => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('deal_id', modalContent.callId);
+    navigator.clipboard.writeText(url.toString());
+    setShowShareTooltip(true);
+    setTimeout(() => setShowShareTooltip(false), 2000);
+  }, [modalContent.callId]);
 
   // Send message to AI chat
   const sendAiChatMessage = useCallback(async () => {
@@ -630,6 +653,120 @@ const CallsTable = () => {
   useEffect(() => {
     fetchCalls();
   }, [fetchCalls]);
+
+  // Helper function to close modal and cleanup
+  const closeModalAndCleanup = useCallback(() => {
+    // Cleanup wavesurfer if playing
+    if (wavesurfer) {
+      try {
+        if (wavesurfer.isPlaying()) {
+          wavesurfer.pause();
+        }
+        wavesurfer.destroy();
+      } catch (error) {
+        console.error('Error cleaning up wavesurfer:', error);
+      }
+      setWavesurfer(null);
+      setIsPlaying(false);
+      setDuration(0);
+    }
+    setShowContentModal(false);
+    setModalContent({ title: '', content: '', callId: null });
+  }, [wavesurfer]);
+
+  // Keep refs in sync with state
+  useEffect(() => {
+    showContentModalRef.current = showContentModal;
+  }, [showContentModal]);
+
+  useEffect(() => {
+    wavesurferRef.current = wavesurfer;
+  }, [wavesurfer]);
+
+  // Handle browser back/forward navigation directly via popstate
+  useEffect(() => {
+    const handlePopState = () => {
+      // Check URL directly when browser navigation happens
+      const urlParams = new URLSearchParams(window.location.search);
+      const dealIdFromUrl = urlParams.get('deal_id');
+
+      // If no deal_id in URL but modal is open, close it
+      // Use refs to get latest state values and avoid stale closures
+      if (!dealIdFromUrl && showContentModalRef.current) {
+        const ws = wavesurferRef.current;
+        if (ws) {
+          try {
+            if (ws.isPlaying()) {
+              ws.pause();
+            }
+            ws.destroy();
+          } catch (error) {
+            console.error('Error cleaning up wavesurfer:', error);
+          }
+          setWavesurfer(null);
+          setIsPlaying(false);
+          setDuration(0);
+        }
+        setShowContentModal(false);
+        setModalContent({ title: '', content: '', callId: null });
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []); // No dependencies - refs handle the latest values
+
+  // Sync modal with URL - open when deal_id exists
+  useEffect(() => {
+    // If deal_id removed from URL (e.g., browser back), close modal
+    if (!sharedDealId && showContentModal) {
+      closeModalAndCleanup();
+      return;
+    }
+
+    // If deal_id in URL but modal not open (or different deal), open it
+    if (sharedDealId && (!showContentModal || modalContent.callId !== sharedDealId)) {
+      const openSharedDeal = async () => {
+        // First check if deal is in current loaded calls
+        let call = calls.find(c => c.id === sharedDealId);
+
+        // If not found in current list, fetch from API
+        if (!call) {
+          try {
+            call = await getCall(sharedDealId);
+          } catch (error) {
+            console.error('Error fetching shared deal:', error);
+            // Remove invalid deal_id from URL
+            const newParams = new URLSearchParams(searchParams);
+            newParams.delete('deal_id');
+            setSearchParams(newParams, { replace: true });
+            return;
+          }
+        }
+
+        if (call) {
+          // Open modal with this call
+          const contactDisplay = call.source_type === 'instagram'
+            ? (call.phone_number ? `@${call.phone_number}` : 'N/A')
+            : (call.phone_number || 'N/A');
+
+          setModalContent({
+            title: `${t('calls.transcription')} - ${contactDisplay}`,
+            contact: contactDisplay,
+            content: call.transcription || t('calls.noTranscription'),
+            isChat: true,
+            callId: call.id,
+            sourceType: call.source_type
+          });
+          setAiChatMessages([]);
+          setAiChatInput('');
+          setShowContentModal(true);
+        }
+      };
+
+      openSharedDeal();
+    }
+  }, [sharedDealId, showContentModal, modalContent.callId, calls, searchParams, setSearchParams, t, closeModalAndCleanup]);
 
   // Handle page change
   const handlePageChange = useCallback((newPage) => {
@@ -1165,11 +1302,24 @@ const CallsTable = () => {
     });
 
     if (messageIndex >= 0) {
-      setHighlightedMessageIndex(messageIndex);
-      // Scroll to message
-      const messageElement = transcriptionMessagesRef.current[messageIndex];
-      if (messageElement) {
-        messageElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      // On mobile, switch to transcription tab first
+      if (isMobile) {
+        setActiveModalTab('transcription');
+        // Wait for tab switch and DOM update, then scroll
+        setTimeout(() => {
+          setHighlightedMessageIndex(messageIndex);
+          const messageElement = transcriptionMessagesRef.current[messageIndex];
+          if (messageElement) {
+            messageElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        }, 100);
+      } else {
+        setHighlightedMessageIndex(messageIndex);
+        // Scroll to message
+        const messageElement = transcriptionMessagesRef.current[messageIndex];
+        if (messageElement) {
+          messageElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
       }
       // Clear highlight after 3 seconds
       setTimeout(() => setHighlightedMessageIndex(null), 3000);
@@ -1189,7 +1339,7 @@ const CallsTable = () => {
         }
       }
     }
-  }, [modalContent.content, wavesurfer, isPlaying, parseTimestampToSeconds, parseTranscription]);
+  }, [modalContent.content, wavesurfer, isPlaying, parseTimestampToSeconds, parseTranscription, isMobile]);
 
   // Format time to MM:SS
   const formatTime = (seconds) => {
@@ -1515,7 +1665,7 @@ const CallsTable = () => {
     }
   }, [wavesurfer]);
 
-  // Handle modal close - stop audio and cleanup
+  // Handle modal close - stop audio, cleanup, and go back to /calls
   const handleModalClose = useCallback(() => {
     // Stop and destroy wavesurfer
     if (wavesurfer) {
@@ -1527,13 +1677,10 @@ const CallsTable = () => {
       } catch (error) {
         console.error('Error cleaning up wavesurfer:', error);
       }
-      setWavesurfer(null);
-      setIsPlaying(false);
-      currentTimeRef.current = 0;
-      setDuration(0);
     }
 
-    setShowContentModal(false);
+    // Full page navigation to /calls - ensures clean state
+    window.location.href = '/calls';
   }, [wavesurfer]);
 
   // Handle spacebar for play/pause
@@ -2303,7 +2450,7 @@ const CallsTable = () => {
       {/* Custom CSS for pagination */}
       <style>{paginationStyles}</style>
 
-      {/* Refresh Button - Floating */}
+      {/* Refresh Button - Floating (hidden on mobile) */}
       <button
         className="refresh-button-glassmorphism"
         onClick={() => fetchCalls()}
@@ -2313,6 +2460,7 @@ const CallsTable = () => {
           top: "85px",
           left: "170px",
           zIndex: 1040,
+          display: isMobile ? 'none' : 'flex',
           width: "65px",
           height: "65px",
           borderRadius: "50%",
@@ -2347,7 +2495,7 @@ const CallsTable = () => {
         </svg>
       </button>
 
-      {/* Filter Button - Floating */}
+      {/* Filter Button - Floating (hidden on mobile) */}
       <button
         ref={columnsAnchorEl}
         className="filter-button-glassmorphism"
@@ -2358,6 +2506,7 @@ const CallsTable = () => {
           top: "85px",
           left: "250px",
           zIndex: 1040,
+          display: isMobile ? 'none' : 'flex',
           height: "65px",
           minWidth: "160px",
           padding: "0 24px",
@@ -2426,6 +2575,7 @@ const CallsTable = () => {
             top: "85px",
             right: "200px",
             zIndex: 1040,
+            display: isMobile ? 'none' : 'flex',
             width: "65px",
             height: "65px",
             borderRadius: "50%",
@@ -2458,7 +2608,7 @@ const CallsTable = () => {
         </button>
       )}
 
-      {/* Export Button - Floating */}
+      {/* Export Button - Floating (hidden on mobile) */}
       <button
         className="export-button-glassmorphism"
         onClick={handleExport}
@@ -2468,6 +2618,7 @@ const CallsTable = () => {
           top: "85px",
           right: "120px",
           zIndex: 1040,
+          display: isMobile ? 'none' : 'flex',
           width: "65px",
           height: "65px",
           borderRadius: "50%",
@@ -2504,7 +2655,7 @@ const CallsTable = () => {
       </button>
 
       <Card style={{ marginTop: '60px', marginBottom: '0', background: 'transparent', border: 'none', boxShadow: 'none' }}>
-        <CardHeader style={{ background: 'transparent', border: 'none', padding: '0', marginBottom: '0', marginTop: isMobile ? '320px' : '80px' }}>
+        <CardHeader style={{ background: 'transparent', border: 'none', padding: '0', marginBottom: '0', marginTop: isMobile ? '20px' : '80px' }}>
           <p className="text-muted mb-0">
             {t('calls.allCalls')}: {t('calls.total')}: {totalCalls} {t('calls.calls')} / {operators.length} {t('dashboard.activeSpeakers')}
           </p>
@@ -2553,22 +2704,21 @@ const CallsTable = () => {
             )}
 
             {/* Custom Pagination */}
-            <div className="d-flex justify-content-between align-items-center mt-3 custom-pagination" style={{ marginBottom: '0', paddingBottom: '0' }}>
-              <div>
-                {t('common.showing')} {((currentPage - 1) * 50) + 1} {t('common.to')} {Math.min(currentPage * 50, totalCalls)} {t('common.of')} {totalCalls} {t('common.results')}
+            <div className={`${isMobile ? 'flex-column gap-2' : 'd-flex justify-content-between'} align-items-center mt-3 custom-pagination`} style={{ marginBottom: isMobile ? '100px' : '0', paddingBottom: '0', display: 'flex' }}>
+              <div style={{ fontSize: isMobile ? 'var(--font-size-xs)' : 'inherit', textAlign: isMobile ? 'center' : 'left' }}>
+                {t('common.showing')} {((currentPage - 1) * 50) + 1}-{Math.min(currentPage * 50, totalCalls)} / {totalCalls}
               </div>
-              <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Button
                   variant="outline-primary"
                   size="sm"
-                  className="me-2"
                   disabled={currentPage === 1}
                   onClick={() => handlePageChange(currentPage - 1)}
                 >
-                  {t('common.previous')}
+                  {isMobile ? '←' : t('common.previous')}
                 </Button>
-                <span className="mx-2">
-                  {t('common.page')} {currentPage} {t('common.of')} {Math.ceil(totalCalls / 50)}
+                <span style={{ fontSize: isMobile ? 'var(--font-size-sm)' : 'inherit' }}>
+                  {currentPage}/{Math.ceil(totalCalls / 50)}
                 </span>
                 <Button
                   variant="outline-primary"
@@ -2576,7 +2726,7 @@ const CallsTable = () => {
                   disabled={currentPage >= Math.ceil(totalCalls / 50)}
                   onClick={() => handlePageChange(currentPage + 1)}
                 >
-                  {t('common.next')}
+                  {isMobile ? '→' : t('common.next')}
                 </Button>
               </div>
             </div>
@@ -2604,7 +2754,14 @@ const CallsTable = () => {
 
       {/* Transcription Chat Modal */}
       <Modal show={showContentModal} onHide={handleModalClose} size="xl" centered contentClassName="rounded-modal">
-        <Modal.Body style={{ maxHeight: '85vh', overflowY: 'hidden', padding: '20px', background: 'var(--bs-body-bg)' }}>
+        <Modal.Body style={{
+          maxHeight: isMobile ? 'none' : '85vh',
+          overflowY: isMobile ? 'auto' : 'hidden',
+          padding: isMobile ? '16px' : '20px',
+          background: 'var(--bs-body-bg)',
+          display: isMobile ? 'flex' : 'block',
+          flexDirection: 'column'
+        }}>
           {/* Instagram Header - Only show for Instagram chats */}
           {modalContent.callId && modalContent.sourceType === 'instagram' && (
             <div style={{
@@ -2623,66 +2780,119 @@ const CallsTable = () => {
                 Instagram - {modalContent.contact || 'N/A'}
               </div>
 
-              {/* Copy Button for Instagram */}
-              <div style={{ position: 'relative' }}>
-                <button
-                  onClick={() => {
-                    const messages = parseTranscription(modalContent.content);
-                    const formattedText = messages.map(msg => {
-                      const speaker = msg.speaker === 'operator' ? t('calls.operator') : t('calls.caller');
-                      const timestamp = msg.timestamp ? msg.timestamp.replace(/[()]/g, '') : '';
-                      return `${timestamp} ${speaker}\n${msg.text}`;
-                    }).join('\n\n');
-                    navigator.clipboard.writeText(formattedText);
-                    setShowCopyTooltip(true);
-                    setTimeout(() => setShowCopyTooltip(false), 2000);
-                  }}
-                  style={{
-                    width: '30px',
-                    height: '30px',
-                    border: 'none',
-                    background: 'transparent',
-                    color: '#787B84',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    cursor: 'pointer',
-                    transition: 'all 0.2s',
-                    padding: 0
-                  }}
-                  title="Copy transcription"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 19 19" fill="none">
-                    <path fillRule="evenodd" clipRule="evenodd" d="M7.125 0C8.31929 0 9.48236 0.108571 10.5911 0.233429C11.4689 0.33462 12.2879 0.730246 12.9119 1.35578C13.536 1.98131 13.9297 2.79984 14.0288 3.67786V3.68193C14.0686 4.04021 14.1048 4.40438 14.1374 4.77443C14.5128 4.80881 14.8838 4.84681 15.2502 4.88843C16.1522 4.9925 16.9937 5.39906 17.635 6.04182C18.2762 6.68459 18.6809 7.52564 18.7829 8.42786V8.43329C18.8996 9.51629 19 10.6563 19 11.8289C19 13.0028 18.8996 14.1414 18.7829 15.2258V15.2299C18.6809 16.1321 18.2762 16.9731 17.635 17.6159C16.9937 18.2587 16.1535 18.6652 15.2516 18.7693H15.2489C14.1591 18.8914 13.0109 19 11.8289 19C10.6481 19 9.49864 18.8914 8.40886 18.7693C7.50688 18.6652 6.6654 18.2587 6.02411 17.6159C5.38283 16.9731 4.9782 16.1321 4.87621 15.2299V15.2258C4.83623 14.8611 4.80004 14.496 4.76764 14.1306C4.39307 14.0962 4.02348 14.0582 3.65886 14.0166H3.6575C2.77972 13.9154 1.96213 13.5198 1.33807 12.8942C0.714018 12.2687 0.320327 11.4502 0.221214 10.5721V10.5681C0.100429 9.46471 0 8.30979 0 7.125C0 5.94021 0.101786 4.78529 0.219857 3.68057V3.67786C0.318802 2.79919 0.712757 1.98003 1.33738 1.35417C1.962 0.728317 2.78038 0.332748 3.65886 0.232071H3.66157C4.769 0.109929 5.93071 0 7.125 0ZM11.6076 4.66043L11.8289 4.65907L11.6076 4.66043ZM15.0589 6.574C15.5791 6.63465 16.0635 6.86947 16.4333 7.24029C16.8031 7.61112 17.0367 8.09614 17.0959 8.6165C17.2099 9.68186 17.3036 10.7499 17.3036 11.8289C17.3036 12.9091 17.2099 13.9759 17.0959 15.0426C17.0367 15.5629 16.8031 16.048 16.4333 16.4188C16.0635 16.7896 15.5791 17.0244 15.0589 17.0851C13.984 17.2045 12.9132 17.3036 11.8289 17.3036C10.7445 17.3036 9.67371 17.2045 8.60021 17.0851C8.07977 17.0247 7.59506 16.79 7.22495 16.4192C6.85484 16.0483 6.62111 15.5631 6.56179 15.0426C6.43526 13.9758 6.3664 12.903 6.3555 11.8289C6.3555 10.7499 6.44779 9.68186 6.56179 8.61514C6.62105 8.09478 6.85458 7.60976 7.22442 7.23894C7.59426 6.86811 8.07865 6.63329 8.59886 6.57264C9.67507 6.45457 10.7459 6.3555 11.8289 6.3555C12.9132 6.3555 13.9867 6.45321 15.0589 6.574Z" fill="currentColor"/>
-                  </svg>
-                </button>
-                {showCopyTooltip && (
-                  <div style={{
-                    position: 'absolute',
-                    top: '100%',
-                    left: '50%',
-                    transform: 'translateX(-50%)',
-                    marginTop: '8px',
-                    padding: '6px 12px',
-                    background: 'rgba(30, 41, 59, 0.95)',
-                    color: 'var(--bs-body-color)',
-                    borderRadius: '6px',
-                    fontSize: 'var(--font-size-xs)',
-                    fontWeight: 'var(--font-weight-medium)',
-                    whiteSpace: 'nowrap',
-                    zIndex: 1000,
-                    animation: 'fadeInDown 0.2s ease-in-out',
-                    border: '1px solid rgba(255, 255, 255, 0.1)'
-                  }}>
-                    {t('common.copied')}
-                  </div>
-                )}
+              {/* Action Buttons for Instagram */}
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                {/* Share Link Button */}
+                <div style={{ position: 'relative' }}>
+                  <button
+                    onClick={copyShareLink}
+                    style={{
+                      width: '30px',
+                      height: '30px',
+                      border: 'none',
+                      background: 'transparent',
+                      color: '#787B84',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                      transition: 'all 0.2s',
+                      padding: 0
+                    }}
+                    title={t('common.shareLink') || 'Share link'}
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <circle cx="18" cy="5" r="3"></circle>
+                      <circle cx="6" cy="12" r="3"></circle>
+                      <circle cx="18" cy="19" r="3"></circle>
+                      <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+                      <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+                    </svg>
+                  </button>
+                  {showShareTooltip && (
+                    <div style={{
+                      position: 'absolute',
+                      top: '100%',
+                      left: '50%',
+                      transform: 'translateX(-50%)',
+                      marginTop: '8px',
+                      padding: '6px 12px',
+                      background: 'rgba(30, 41, 59, 0.95)',
+                      color: 'var(--bs-body-color)',
+                      borderRadius: '6px',
+                      fontSize: 'var(--font-size-xs)',
+                      fontWeight: 'var(--font-weight-medium)',
+                      whiteSpace: 'nowrap',
+                      zIndex: 1000,
+                      animation: 'fadeInDown 0.2s ease-in-out',
+                      border: '1px solid rgba(255, 255, 255, 0.1)'
+                    }}>
+                      {t('common.linkCopied') || 'Link copied!'}
+                    </div>
+                  )}
+                </div>
+
+                {/* Copy Transcription Button */}
+                <div style={{ position: 'relative' }}>
+                  <button
+                    onClick={() => {
+                      const messages = parseTranscription(modalContent.content);
+                      const formattedText = messages.map(msg => {
+                        const speaker = msg.speaker === 'operator' ? t('calls.operator') : t('calls.caller');
+                        const timestamp = msg.timestamp ? msg.timestamp.replace(/[()]/g, '') : '';
+                        return `${timestamp} ${speaker}\n${msg.text}`;
+                      }).join('\n\n');
+                      navigator.clipboard.writeText(formattedText);
+                      setShowCopyTooltip(true);
+                      setTimeout(() => setShowCopyTooltip(false), 2000);
+                    }}
+                    style={{
+                      width: '30px',
+                      height: '30px',
+                      border: 'none',
+                      background: 'transparent',
+                      color: '#787B84',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                      transition: 'all 0.2s',
+                      padding: 0
+                    }}
+                    title="Copy transcription"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 19 19" fill="none">
+                      <path fillRule="evenodd" clipRule="evenodd" d="M7.125 0C8.31929 0 9.48236 0.108571 10.5911 0.233429C11.4689 0.33462 12.2879 0.730246 12.9119 1.35578C13.536 1.98131 13.9297 2.79984 14.0288 3.67786V3.68193C14.0686 4.04021 14.1048 4.40438 14.1374 4.77443C14.5128 4.80881 14.8838 4.84681 15.2502 4.88843C16.1522 4.9925 16.9937 5.39906 17.635 6.04182C18.2762 6.68459 18.6809 7.52564 18.7829 8.42786V8.43329C18.8996 9.51629 19 10.6563 19 11.8289C19 13.0028 18.8996 14.1414 18.7829 15.2258V15.2299C18.6809 16.1321 18.2762 16.9731 17.635 17.6159C16.9937 18.2587 16.1535 18.6652 15.2516 18.7693H15.2489C14.1591 18.8914 13.0109 19 11.8289 19C10.6481 19 9.49864 18.8914 8.40886 18.7693C7.50688 18.6652 6.6654 18.2587 6.02411 17.6159C5.38283 16.9731 4.9782 16.1321 4.87621 15.2299V15.2258C4.83623 14.8611 4.80004 14.496 4.76764 14.1306C4.39307 14.0962 4.02348 14.0582 3.65886 14.0166H3.6575C2.77972 13.9154 1.96213 13.5198 1.33807 12.8942C0.714018 12.2687 0.320327 11.4502 0.221214 10.5721V10.5681C0.100429 9.46471 0 8.30979 0 7.125C0 5.94021 0.101786 4.78529 0.219857 3.68057V3.67786C0.318802 2.79919 0.712757 1.98003 1.33738 1.35417C1.962 0.728317 2.78038 0.332748 3.65886 0.232071H3.66157C4.769 0.109929 5.93071 0 7.125 0ZM11.6076 4.66043L11.8289 4.65907L11.6076 4.66043ZM15.0589 6.574C15.5791 6.63465 16.0635 6.86947 16.4333 7.24029C16.8031 7.61112 17.0367 8.09614 17.0959 8.6165C17.2099 9.68186 17.3036 10.7499 17.3036 11.8289C17.3036 12.9091 17.2099 13.9759 17.0959 15.0426C17.0367 15.5629 16.8031 16.048 16.4333 16.4188C16.0635 16.7896 15.5791 17.0244 15.0589 17.0851C13.984 17.2045 12.9132 17.3036 11.8289 17.3036C10.7445 17.3036 9.67371 17.2045 8.60021 17.0851C8.07977 17.0247 7.59506 16.79 7.22495 16.4192C6.85484 16.0483 6.62111 15.5631 6.56179 15.0426C6.43526 13.9758 6.3664 12.903 6.3555 11.8289C6.3555 10.7499 6.44779 9.68186 6.56179 8.61514C6.62105 8.09478 6.85458 7.60976 7.22442 7.23894C7.59426 6.86811 8.07865 6.63329 8.59886 6.57264C9.67507 6.45457 10.7459 6.3555 11.8289 6.3555C12.9132 6.3555 13.9867 6.45321 15.0589 6.574Z" fill="currentColor"/>
+                    </svg>
+                  </button>
+                  {showCopyTooltip && (
+                    <div style={{
+                      position: 'absolute',
+                      top: '100%',
+                      left: '50%',
+                      transform: 'translateX(-50%)',
+                      marginTop: '8px',
+                      padding: '6px 12px',
+                      background: 'rgba(30, 41, 59, 0.95)',
+                      color: 'var(--bs-body-color)',
+                      borderRadius: '6px',
+                      fontSize: 'var(--font-size-xs)',
+                      fontWeight: 'var(--font-weight-medium)',
+                      whiteSpace: 'nowrap',
+                      zIndex: 1000,
+                      animation: 'fadeInDown 0.2s ease-in-out',
+                      border: '1px solid rgba(255, 255, 255, 0.1)'
+                    }}>
+                      {t('common.copied')}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           )}
 
-          {/* Audio Player - Only show for phone calls, not Instagram chats */}
-          {modalContent.callId && modalContent.sourceType !== 'instagram' && (
+          {/* Audio Player - Only show for phone calls, not Instagram chats, and only on Transcription tab for mobile */}
+          {modalContent.callId && modalContent.sourceType !== 'instagram' && (!isMobile || activeModalTab === 'transcription') && (
             <div className="audio-player-container" style={{
               background: 'var(--bs-body-bg)',
               paddingBottom: '20px',
@@ -2709,6 +2919,56 @@ const CallsTable = () => {
 
                 {/* Action Buttons */}
                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                  {/* Share Link Button */}
+                  <div style={{ position: 'relative' }}>
+                    <button
+                      onClick={copyShareLink}
+                      style={{
+                        width: '30px',
+                        height: '30px',
+                        border: 'none',
+                        background: 'transparent',
+                        color: '#787B84',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        cursor: 'pointer',
+                        transition: 'all 0.2s',
+                        padding: 0
+                      }}
+                      title={t('common.shareLink') || 'Share link'}
+                    >
+                      <svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <circle cx="18" cy="5" r="3"></circle>
+                        <circle cx="6" cy="12" r="3"></circle>
+                        <circle cx="18" cy="19" r="3"></circle>
+                        <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+                        <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+                      </svg>
+                    </button>
+                    {showShareTooltip && (
+                      <div style={{
+                        position: 'absolute',
+                        top: '100%',
+                        left: '50%',
+                        transform: 'translateX(-50%)',
+                        marginTop: '8px',
+                        padding: '6px 12px',
+                        background: 'rgba(30, 41, 59, 0.95)',
+                        color: 'var(--bs-body-color)',
+                        borderRadius: '6px',
+                        fontSize: 'var(--font-size-xs)',
+                        fontWeight: 'var(--font-weight-medium)',
+                        whiteSpace: 'nowrap',
+                        zIndex: 1000,
+                        animation: 'fadeInDown 0.2s ease-in-out',
+                        border: '1px solid rgba(255, 255, 255, 0.1)'
+                      }}>
+                        {t('common.linkCopied') || 'Link copied!'}
+                      </div>
+                    )}
+                  </div>
+
                   {/* Copy Transcription Icon */}
                   <div style={{ position: 'relative' }}>
                     <button
@@ -2926,13 +3186,19 @@ const CallsTable = () => {
           )}
 
           {/* Three Column Layout: Column Values (Left) + Transcription (Middle) + AI Chat (Right) */}
-          <Row style={{ height: modalContent.callId && modalContent.sourceType !== 'instagram' ? 'calc(85vh - 220px)' : 'calc(85vh - 120px)' }}>
+          <Row style={{
+            flex: isMobile ? 1 : 'none',
+            height: isMobile ? '100%' : (modalContent.callId && modalContent.sourceType !== 'instagram' ? 'calc(85vh - 220px)' : 'calc(85vh - 120px)'),
+            minHeight: 0
+          }}>
             {/* Left Column - Column Values */}
             <Col md={3} style={{
               overflowY: 'auto',
-              paddingRight: '12px',
-              borderRight: '1px solid rgba(255, 255, 255, 0.1)',
-              maxHeight: '100%'
+              padding: isMobile ? '0' : undefined,
+              paddingRight: isMobile ? '0' : '12px',
+              borderRight: isMobile ? 'none' : '1px solid rgba(255, 255, 255, 0.1)',
+              height: '100%',
+              display: isMobile && activeModalTab !== 'values' ? 'none' : 'block'
             }}>
               {modalContent.callId && (() => {
                 // Find the call from calls array
@@ -2970,6 +3236,39 @@ const CallsTable = () => {
 
                 return (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    {/* Header - Only show on mobile */}
+                    {isMobile && (
+                      <div style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        marginBottom: '12px',
+                        paddingBottom: '12px',
+                        borderBottom: '1px solid rgba(255, 255, 255, 0.1)'
+                      }}>
+                        <div style={{
+                          width: '32px',
+                          height: '32px',
+                          borderRadius: '8px',
+                          background: 'linear-gradient(135deg, #3b82f6, #2563eb)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center'
+                        }}>
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z" fill="white"/>
+                          </svg>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: 'var(--font-size-base)', fontWeight: 'var(--font-weight-medium)', color: 'var(--bs-body-color)' }}>
+                            {t('calls.callDetails')}
+                          </div>
+                          <div style={{ fontSize: 'var(--font-size-xs)', color: 'rgba(255, 255, 255, 0.5)' }}>
+                            {filteredColumns.length} {t('calls.parameters')}
+                          </div>
+                        </div>
+                      </div>
+                    )}
                     {filteredColumns.map(col => {
                       // Get the value for this column
                       let value = currentCall.dynamic_columns?.[col.column_name];
@@ -3100,8 +3399,9 @@ const CallsTable = () => {
             {/* Middle Column - Transcription */}
             <Col md={5} style={{
               overflowY: 'auto',
-              paddingLeft: '12px',
-              maxHeight: '100%'
+              paddingLeft: isMobile ? '0' : '12px',
+              height: '100%',
+              display: isMobile && activeModalTab !== 'transcription' ? 'none' : 'block'
             }}>
               {modalContent.isChat ? (
             <div className="transcription-container" style={{
@@ -3235,11 +3535,12 @@ const CallsTable = () => {
 
             {/* Right Column - AI Chat */}
             <Col md={4} style={{
-              display: 'flex',
+              display: isMobile && activeModalTab !== 'assistant' ? 'none' : 'flex',
               flexDirection: 'column',
-              paddingLeft: '12px',
-              borderLeft: '1px solid rgba(255, 255, 255, 0.1)',
-              maxHeight: '100%'
+              padding: isMobile ? '0' : undefined,
+              paddingLeft: isMobile ? '0' : '12px',
+              borderLeft: isMobile ? 'none' : '1px solid rgba(255, 255, 255, 0.1)',
+              height: '100%'
             }}>
               {/* Chat Header */}
               <div style={{
@@ -3460,7 +3761,71 @@ const CallsTable = () => {
               </div>
             </Col>
           </Row>
+
         </Modal.Body>
+
+        {/* Mobile Tab Navigation - At bottom of modal */}
+        {isMobile && (
+          <div style={{
+            display: 'flex',
+            gap: '8px',
+            padding: '12px 16px',
+            background: 'var(--bs-body-bg)',
+            borderTop: '1px solid rgba(255, 255, 255, 0.1)'
+          }}>
+            <button
+              onClick={() => setActiveModalTab('values')}
+              style={{
+                flex: 1,
+                padding: '12px 8px',
+                border: 'none',
+                borderRadius: '10px',
+                background: activeModalTab === 'values' ? 'rgba(190, 255, 29, 0.15)' : 'rgba(30, 41, 59, 0.5)',
+                color: activeModalTab === 'values' ? '#BEFF1D' : 'rgba(255, 255, 255, 0.6)',
+                fontSize: 'var(--font-size-sm)',
+                fontWeight: activeModalTab === 'values' ? 'var(--font-weight-medium)' : 'var(--font-weight-normal)',
+                cursor: 'pointer',
+                transition: 'all 0.2s'
+              }}
+            >
+              {t('calls.values') || "Ma'lumotlar"}
+            </button>
+            <button
+              onClick={() => setActiveModalTab('transcription')}
+              style={{
+                flex: 1,
+                padding: '12px 8px',
+                border: 'none',
+                borderRadius: '10px',
+                background: activeModalTab === 'transcription' ? 'rgba(190, 255, 29, 0.15)' : 'rgba(30, 41, 59, 0.5)',
+                color: activeModalTab === 'transcription' ? '#BEFF1D' : 'rgba(255, 255, 255, 0.6)',
+                fontSize: 'var(--font-size-sm)',
+                fontWeight: activeModalTab === 'transcription' ? 'var(--font-weight-medium)' : 'var(--font-weight-normal)',
+                cursor: 'pointer',
+                transition: 'all 0.2s'
+              }}
+            >
+              {t('calls.transcription') || 'Suhbat'}
+            </button>
+            <button
+              onClick={() => setActiveModalTab('assistant')}
+              style={{
+                flex: 1,
+                padding: '12px 8px',
+                border: 'none',
+                borderRadius: '10px',
+                background: activeModalTab === 'assistant' ? 'rgba(190, 255, 29, 0.15)' : 'rgba(30, 41, 59, 0.5)',
+                color: activeModalTab === 'assistant' ? '#BEFF1D' : 'rgba(255, 255, 255, 0.6)',
+                fontSize: 'var(--font-size-sm)',
+                fontWeight: activeModalTab === 'assistant' ? 'var(--font-weight-medium)' : 'var(--font-weight-normal)',
+                cursor: 'pointer',
+                transition: 'all 0.2s'
+              }}
+            >
+              {t('calls.aiAssistant') || 'Yordamchi'}
+            </button>
+          </div>
+        )}
       </Modal>
 
       {/* CSS for clickable rows and chat styling */}

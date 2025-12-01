@@ -227,6 +227,22 @@ const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreat
                     </td>
                     <td>
                       <div className="d-flex gap-1">
+                        {/* Editable system quality columns */}
+                        {column.is_system && ['opening_score', 'discovery_score', 'presentation_score', 'objection_score', 'closing_score'].includes(column.column_name) && (
+                          <OverlayTrigger
+                            placement="top"
+                            overlay={<Tooltip>{t('columns.edit')}</Tooltip>}
+                          >
+                            <Button
+                              variant="soft-warning"
+                              size="sm"
+                              onClick={() => onEdit(column)}
+                            >
+                              <IconifyIcon icon="solar:pen-outline" />
+                            </Button>
+                          </OverlayTrigger>
+                        )}
+                        {/* Custom (non-system) columns */}
                         {!column.is_system && (
                           <>
                             <OverlayTrigger

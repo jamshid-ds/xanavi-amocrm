@@ -20,6 +20,9 @@ const EditColumnModal = ({ show, onHide, column, onSuccess }) => {
   const [selectedDocumentIds, setSelectedDocumentIds] = useState([]);
   const [loadingDocuments, setLoadingDocuments] = useState(false);
 
+  // Check if this is a system quality column
+  const isSystemQualityColumn = column?.is_system && ['opening_score', 'discovery_score', 'presentation_score', 'objection_score', 'closing_score'].includes(column?.column_name);
+
   // Predefined color palette
   const colorPalette = [
     '#3b82f6', // Blue
@@ -39,13 +42,15 @@ const EditColumnModal = ({ show, onHide, column, onSuccess }) => {
   useEffect(() => {
     if (column) {
       setTitle(column.title || '');
-      setDescription(column.description);
+      setDescription(column.description || '');
       setIcon(column.icon || '');
       setColor(column.color || '#3b82f6');
       setIconSuggestions([]);
 
-      // Fetch documents and assigned documents
-      fetchDocuments();
+      // Fetch documents only for non-system columns
+      if (!column.is_system) {
+        fetchDocuments();
+      }
     }
   }, [column]);
 
@@ -105,12 +110,17 @@ const EditColumnModal = ({ show, onHide, column, onSuccess }) => {
     try {
       setLoading(true);
 
-      // Update column details
-      const updateData = { title, description, icon, color };
+      // For system columns, only update description, icon, color (not title)
+      const updateData = isSystemQualityColumn
+        ? { description, icon, color }
+        : { title, description, icon, color };
+
       await updateColumn(column.id, updateData);
 
-      // Update document assignments
-      await assignDocumentsToColumn(column.id, selectedDocumentIds);
+      // Update document assignments only for non-system columns
+      if (!isSystemQualityColumn) {
+        await assignDocumentsToColumn(column.id, selectedDocumentIds);
+      }
 
       if (onSuccess) onSuccess();
       onHide();
@@ -127,28 +137,63 @@ const EditColumnModal = ({ show, onHide, column, onSuccess }) => {
   return (
     <Modal show={show} onHide={onHide} size="lg">
       <Modal.Header closeButton>
-        <Modal.Title>{t('columns.editColumnTitle')}</Modal.Title>
+        <Modal.Title>
+          {isSystemQualityColumn
+            ? t('columns.editQualityCriteria') || 'Baholash mezonlarini tahrirlash'
+            : t('columns.editColumnTitle')}
+        </Modal.Title>
       </Modal.Header>
       <Form onSubmit={handleSubmit}>
         <Modal.Body>
+          {/* System column info header */}
+          {isSystemQualityColumn && (
+            <div className="alert alert-info mb-3">
+              <div className="d-flex align-items-center gap-2 mb-2">
+                <div
+                  style={{
+                    width: '36px',
+                    height: '36px',
+                    borderRadius: '8px',
+                    backgroundColor: column.color || '#3b82f6',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: 'white'
+                  }}
+                >
+                  {column.icon && <IconifyIcon icon={column.icon} width={20} height={20} />}
+                </div>
+                <div>
+                  <strong>{getColumnTitle(column, t)}</strong>
+                  <div className="text-muted small">{column.column_name}</div>
+                </div>
+              </div>
+              <small>
+                {t('columns.systemColumnEditNote') || 'Bu tizim ustuni. Faqat baholash mezonlarini (description) tahrirlashingiz mumkin.'}
+              </small>
+            </div>
+          )}
+
           <div className="mb-3">
             <strong>{t('columns.typeLabel')}</strong> <code>{column.data_type}</code>
           </div>
 
-          {/* Title Input */}
-          <Form.Group className="mb-3">
-            <Form.Label>{t('columns.columnTitle')}</Form.Label>
-            <Form.Control
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder={t('columns.titlePlaceholder')}
-              required
-            />
-            <Form.Text className="text-muted">
-              {t('columns.titleHelp')}
-            </Form.Text>
-          </Form.Group>
+          {/* Title Input - only for non-system columns */}
+          {!isSystemQualityColumn && (
+            <Form.Group className="mb-3">
+              <Form.Label>{t('columns.columnTitle')}</Form.Label>
+              <Form.Control
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder={t('columns.titlePlaceholder')}
+                required
+              />
+              <Form.Text className="text-muted">
+                {t('columns.titleHelp')}
+              </Form.Text>
+            </Form.Group>
+          )}
 
           {/* Icon Selection */}
           <Form.Group className="mb-3">
@@ -279,95 +324,108 @@ const EditColumnModal = ({ show, onHide, column, onSuccess }) => {
             </Form.Text>
           </Form.Group>
 
-          {/* Description */}
+          {/* Description / Evaluation Criteria */}
           <Form.Group className="mb-3">
             <Form.Label>
-              {t('columns.aiDescription')} <span className="text-danger">*</span>
+              {isSystemQualityColumn
+                ? (t('columns.evaluationCriteria') || 'Baholash mezonlari')
+                : t('columns.aiDescription')
+              } <span className="text-danger">*</span>
             </Form.Label>
             <Form.Control
               as="textarea"
-              rows={5}
+              rows={isSystemQualityColumn ? 8 : 5}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               required
             />
             <Form.Text className="text-muted">
-              {t('columns.updateHelp')}
+              {isSystemQualityColumn
+                ? (t('columns.evaluationCriteriaHelp') || 'Bu matn AI tomonidan qo\'ng\'iroqlarni baholashda ishlatiladigan mezonlarni belgilaydi')
+                : t('columns.updateHelp')
+              }
             </Form.Text>
           </Form.Group>
 
-          {/* Document Selection (RAG) */}
-          <Form.Group className="mb-3">
-            <Form.Label>
-              <IconifyIcon icon="solar:document-text-outline" className="me-2" />
-              {t('documents.knowledgeBase')}
-              {selectedDocumentIds.length > 0 && (
-                <span className="badge bg-primary ms-2">{selectedDocumentIds.length} {t('documents.documentsSelected')}</span>
-              )}
-            </Form.Label>
-
-            {loadingDocuments ? (
-              <div className="text-center py-3">
-                <Spinner animation="border" size="sm" className="me-2" />
-                {t('documents.loadingDocuments')}
-              </div>
-            ) : documents.length === 0 ? (
-              <div className="alert alert-info mb-0">
-                <IconifyIcon icon="solar:info-circle-outline" className="me-2" />
-                {t('documents.noDocuments')}
-              </div>
-            ) : (
-              <div style={{ maxHeight: '250px', overflowY: 'auto', border: '1px solid #dee2e6', borderRadius: '6px', padding: '12px' }}>
-                {documents
-                  .filter(doc => doc.processing_status === 'completed')
-                  .map(doc => (
-                    <Form.Check
-                      key={doc.id}
-                      type="checkbox"
-                      id={`doc-${doc.id}`}
-                      className="mb-2"
-                      checked={selectedDocumentIds.includes(doc.id)}
-                      onChange={() => handleDocumentToggle(doc.id)}
-                      label={
-                        <div className="d-flex align-items-center">
-                          <IconifyIcon
-                            icon={
-                              doc.file_type === 'pdf' ? 'solar:file-text-bold' :
-                              doc.file_type === 'docx' || doc.file_type === 'doc' ? 'solar:document-bold' :
-                              doc.file_type === 'txt' ? 'solar:notes-outline' :
-                              'solar:gallery-bold'
-                            }
-                            className="me-2"
-                            style={{ fontSize: '18px' }}
-                          />
-                          <span>
-                            {doc.original_filename}
-                            {doc.num_chunks > 0 && (
-                              <small className="text-muted ms-2">({doc.num_chunks} chunks)</small>
-                            )}
-                          </span>
-                        </div>
-                      }
-                    />
-                  ))}
-
-                {documents.filter(doc => doc.processing_status === 'completed').length === 0 && (
-                  <div className="text-muted small">
-                    <IconifyIcon icon="solar:hourglass-outline" className="me-2" />
-                    {t('documents.allProcessing')}
-                  </div>
+          {/* Document Selection (RAG) - only for non-system columns */}
+          {!isSystemQualityColumn && (
+            <Form.Group className="mb-3">
+              <Form.Label>
+                <IconifyIcon icon="solar:document-text-outline" className="me-2" />
+                {t('documents.knowledgeBase')}
+                {selectedDocumentIds.length > 0 && (
+                  <span className="badge bg-primary ms-2">{selectedDocumentIds.length} {t('documents.documentsSelected')}</span>
                 )}
-              </div>
-            )}
+              </Form.Label>
 
-            <Form.Text className="text-muted">
-              <IconifyIcon icon="solar:lightbulb-outline" className="me-1" />
-              {t('documents.knowledgeBaseHelp')}
-            </Form.Text>
-          </Form.Group>
+              {loadingDocuments ? (
+                <div className="text-center py-3">
+                  <Spinner animation="border" size="sm" className="me-2" />
+                  {t('documents.loadingDocuments')}
+                </div>
+              ) : documents.length === 0 ? (
+                <div className="alert alert-info mb-0">
+                  <IconifyIcon icon="solar:info-circle-outline" className="me-2" />
+                  {t('documents.noDocuments')}
+                </div>
+              ) : (
+                <div style={{ maxHeight: '250px', overflowY: 'auto', border: '1px solid #dee2e6', borderRadius: '6px', padding: '12px' }}>
+                  {documents
+                    .filter(doc => doc.processing_status === 'completed')
+                    .map(doc => (
+                      <Form.Check
+                        key={doc.id}
+                        type="checkbox"
+                        id={`doc-${doc.id}`}
+                        className="mb-2"
+                        checked={selectedDocumentIds.includes(doc.id)}
+                        onChange={() => handleDocumentToggle(doc.id)}
+                        label={
+                          <div className="d-flex align-items-center">
+                            <IconifyIcon
+                              icon={
+                                doc.file_type === 'pdf' ? 'solar:file-text-bold' :
+                                doc.file_type === 'docx' || doc.file_type === 'doc' ? 'solar:document-bold' :
+                                doc.file_type === 'txt' ? 'solar:notes-outline' :
+                                'solar:gallery-bold'
+                              }
+                              className="me-2"
+                              style={{ fontSize: '18px' }}
+                            />
+                            <span>
+                              {doc.original_filename}
+                              {doc.num_chunks > 0 && (
+                                <small className="text-muted ms-2">({doc.num_chunks} chunks)</small>
+                              )}
+                            </span>
+                          </div>
+                        }
+                      />
+                    ))}
 
-          <div className="alert alert-warning mb-0">
-            <strong>{t('columns.note')}:</strong> {t('columns.editNote')}
+                  {documents.filter(doc => doc.processing_status === 'completed').length === 0 && (
+                    <div className="text-muted small">
+                      <IconifyIcon icon="solar:hourglass-outline" className="me-2" />
+                      {t('documents.allProcessing')}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <Form.Text className="text-muted">
+                <IconifyIcon icon="solar:lightbulb-outline" className="me-1" />
+                {t('documents.knowledgeBaseHelp')}
+              </Form.Text>
+            </Form.Group>
+          )}
+
+          {/* Warning note */}
+          <div className={`alert ${isSystemQualityColumn ? 'alert-info' : 'alert-warning'} mb-0`}>
+            <strong>{t('columns.note')}:</strong>{' '}
+            {isSystemQualityColumn
+              ? (t('columns.systemEditNote') || 'O\'zgartirishlar keyingi baholashlarga ta\'sir qiladi. Avvalgi natijalar o\'zgarmaydi.')
+              : t('columns.editNote')
+            }
           </div>
         </Modal.Body>
         <Modal.Footer>
