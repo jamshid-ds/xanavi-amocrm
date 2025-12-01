@@ -2758,6 +2758,7 @@ const CallsTable = () => {
           maxHeight: isMobile ? 'none' : '85vh',
           overflowY: isMobile ? 'auto' : 'hidden',
           padding: isMobile ? '16px' : '20px',
+          paddingBottom: isMobile ? '120px' : '20px',
           background: 'var(--bs-body-bg)',
           display: isMobile ? 'flex' : 'block',
           flexDirection: 'column'
@@ -3708,7 +3709,8 @@ const CallsTable = () => {
                 display: 'flex',
                 gap: '8px',
                 paddingTop: '12px',
-                borderTop: '1px solid rgba(255, 255, 255, 0.1)'
+                borderTop: '1px solid rgba(255, 255, 255, 0.1)',
+                marginBottom: isMobile ? '100px' : '0'
               }}>
                 <input
                   type="text"
@@ -3764,14 +3766,20 @@ const CallsTable = () => {
 
         </Modal.Body>
 
-        {/* Mobile Tab Navigation - At bottom of modal */}
+        {/* Mobile Tab Navigation - Fixed at bottom like MobileBottomNav */}
         {isMobile && (
           <div style={{
+            position: 'fixed',
+            bottom: '32px',
+            left: '16px',
+            right: '16px',
+            zIndex: 10070,
             display: 'flex',
             gap: '8px',
             padding: '12px 16px',
             background: 'var(--bs-body-bg)',
-            borderTop: '1px solid rgba(255, 255, 255, 0.1)'
+            borderTop: '1px solid rgba(255, 255, 255, 0.1)',
+            borderRadius: '12px'
           }}>
             <button
               onClick={() => setActiveModalTab('values')}
