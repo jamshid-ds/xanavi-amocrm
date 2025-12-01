@@ -67,7 +67,7 @@ body.modal-open .app-topbar {
     display: none !important;
 }
 
-// Mobile modal - leave space for bottom navigation
+// Mobile modal - fullscreen without bottom navigation
 @media (max-width: 576px) {
     // Hide backdrop on mobile
     .modal-backdrop {
@@ -84,8 +84,8 @@ body.modal-open .app-topbar {
         margin: 0 !important;
         max-width: 100% !important;
         width: 100% !important;
-        height: calc(100vh - 78px) !important;
-        max-height: calc(100vh - 78px) !important;
+        height: 100vh !important;
+        max-height: 100vh !important;
         min-height: auto !important;
         display: block !important;
         align-items: stretch !important;
@@ -107,8 +107,8 @@ body.modal-open .app-topbar {
         min-height: 0 !important;
     }
 
-    // Ensure bottom nav stays visible and clickable above modal
+    // Hide bottom nav when modal is open
     body.modal-open .mobile-bottom-nav {
-        z-index: 10060 !important;
+        display: none !important;
     }
 }

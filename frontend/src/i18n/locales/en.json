@@ -122,7 +122,10 @@
     "aiChatPlaceholder": "Ask questions about this conversation",
     "aiChatExamples": "E.g., \"What products were discussed?\" or \"Did the caller seem interested?\"",
     "aiThinking": "AI is thinking...",
-    "aiInputPlaceholder": "Ask about this conversation..."
+    "aiInputPlaceholder": "Ask about this conversation...",
+    "values": "Values",
+    "callDetails": "Call Details",
+    "parameters": "parameters"
   },
   "columns": {
     "title": "Smart Fields (AI)",

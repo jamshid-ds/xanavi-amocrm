@@ -121,7 +121,10 @@
     "aiChatPlaceholder": "Задайте вопросы о разговоре",
     "aiChatExamples": "Например, \"Какие продукты обсуждались?\" или \"Клиент заинтересован?\"",
     "aiThinking": "ИИ думает...",
-    "aiInputPlaceholder": "Спросите о разговоре..."
+    "aiInputPlaceholder": "Спросите о разговоре...",
+    "values": "Данные",
+    "callDetails": "Детали звонка",
+    "parameters": "параметр"
   },
   "columns": {
     "title": "Умные поля (ИИ)",
