@@ -1020,6 +1020,24 @@ JSON format:
                     except Exception as e:
                         print(f"  ⚠️  Failed to save quality assessment: {e}")
 
+                # Analyze for objections (async in background)
+                if transcription and call_id:
+                    try:
+                        from backend.objection_analyzer import get_objection_analyzer
+                        analyzer = get_objection_analyzer()
+                        if analyzer.is_available():
+                            objection_count = analyzer.analyze_call(
+                                db_path="main.db",
+                                user_id=self.user_id,
+                                call_id=call_id,
+                                transcription=transcription_str,
+                                operator_name=operator_name
+                            )
+                            if objection_count > 0:
+                                print(f"  ✅ Found {objection_count} objections")
+                    except Exception as e:
+                        print(f"  ⚠️  Objection analysis failed: {e}")
+
             # 4. Sync to AmoCRM
             if transcription and column_values:
                 await self.sync_to_amocrm(call_id) # type: ignore
@@ -1402,6 +1420,29 @@ JSON format:
                                 print(f"    ✅ Saved quality assessment (score: {total_score}/100)")
                             except Exception as e:
                                 print(f"    ⚠️  Failed to save quality: {e}")
+
+                        # Analyze for objections
+                        if transcription:
+                            try:
+                                from backend.objection_analyzer import get_objection_analyzer
+                                analyzer = get_objection_analyzer()
+                                if analyzer.is_available():
+                                    # Get operator name
+                                    cursor.execute("SELECT operator_name FROM calls WHERE id = ?", (call_id,))
+                                    op_row = cursor.fetchone()
+                                    op_name = op_row[0] if op_row else None
+
+                                    obj_count = analyzer.analyze_call(
+                                        db_path="main.db",
+                                        user_id=self.user_id,
+                                        call_id=call_id,
+                                        transcription=transcription,
+                                        operator_name=op_name
+                                    )
+                                    if obj_count > 0:
+                                        print(f"    ✅ Found {obj_count} objections")
+                            except Exception as e:
+                                print(f"    ⚠️  Objection analysis failed: {e}")
 
                         # Sync to AmoCRM
                         if column_values:

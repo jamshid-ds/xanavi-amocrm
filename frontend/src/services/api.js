@@ -139,4 +139,35 @@ export const assignDocumentsToColumn = async (columnId, documentIds) => {
   return response.data;
 };
 
+// Objections
+export const getObjectionCategories = async () => {
+  const response = await httpClient.get('/objections/categories');
+  return response.data;
+};
+
+export const getObjectionMatrix = async (params = {}) => {
+  const response = await httpClient.get('/objections/matrix', { params });
+  return response.data;
+};
+
+export const getObjectionsByOperator = async (params = {}) => {
+  const response = await httpClient.get('/objections/by-operator', { params });
+  return response.data;
+};
+
+export const getObjectionInstances = async (params = {}) => {
+  const response = await httpClient.get('/objections/instances', { params });
+  return response.data;
+};
+
+export const getObjectionOperators = async () => {
+  const response = await httpClient.get('/objections/operators');
+  return response.data;
+};
+
+export const getObjectionStats = async (params = {}) => {
+  const response = await httpClient.get('/objections/stats', { params });
+  return response.data;
+};
+
 export default httpClient;

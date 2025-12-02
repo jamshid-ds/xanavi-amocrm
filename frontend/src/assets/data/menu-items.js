@@ -37,6 +37,12 @@ export const MENU_ITEMS = [
     icon: 'custom:documents',
     url: '/documents'
   },
+  {
+    key: 'objections',
+    label: 'menu.objections',
+    icon: 'solar:chat-round-warning-outline',
+    url: '/objections'
+  },
 
   // OTHER Section
   {
