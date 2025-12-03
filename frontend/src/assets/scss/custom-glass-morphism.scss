@@ -10,6 +10,21 @@ body {
   background-color: #040404 !important;
   color: #fff !important;
   color-scheme: dark !important;
+  // Prevent zoom on mobile
+  -webkit-text-size-adjust: 100%;
+  -ms-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  // Use dynamic viewport height for iOS
+  min-height: 100dvh;
+  // Smooth scroll for iOS
+  -webkit-overflow-scrolling: touch;
+}
+
+// iOS safe area support
+@supports (padding-bottom: env(safe-area-inset-bottom)) {
+  body {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
 }
 
 // Background image only on mobile
@@ -894,6 +909,14 @@ body {
     .page-content {
       padding-top: 0 !important;
       margin-top: 0 !important;
+    }
+
+    // Prevent iOS zoom on input focus (font-size must be >= 16px)
+    input,
+    textarea,
+    select,
+    .form-control {
+      font-size: 16px !important;
     }
   }
 }

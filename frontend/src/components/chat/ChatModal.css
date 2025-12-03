@@ -352,8 +352,9 @@
   .chat-widget {
     width: calc(100vw - 32px);
     left: 16px;
-    bottom: 80px;
-    height: 450px;
+    bottom: calc(100px + env(safe-area-inset-bottom, 0px));
+    height: auto;
+    max-height: calc(100dvh - 140px - env(safe-area-inset-bottom, 0px));
   }
 
   .chat-header,
@@ -364,6 +365,15 @@
 
   .messages-container {
     padding: 12px;
+  }
+
+  /* iOS keyboard fix - input should scroll into view */
+  .chat-footer {
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .chat-input {
+    font-size: 16px !important; /* Prevent iOS zoom on focus */
   }
 }
 

@@ -54,7 +54,7 @@ const MobileBottomNav = () => {
       className="mobile-bottom-nav"
       style={{
         position: 'fixed',
-        bottom: '32px',
+        bottom: 'calc(20px + env(safe-area-inset-bottom, 0px))',
         left: '50%',
         transform: 'translateX(-50%)',
         zIndex: 9999,

@@ -2762,13 +2762,14 @@ const CallsTable = () => {
       {/* Transcription Chat Modal */}
       <Modal show={showContentModal} onHide={handleModalClose} size="xl" centered contentClassName="rounded-modal">
         <Modal.Body style={{
-          maxHeight: isMobile ? 'none' : '85vh',
+          maxHeight: isMobile ? 'calc(100dvh - 60px)' : '85vh',
           overflowY: isMobile ? 'auto' : 'hidden',
           padding: isMobile ? '16px' : '20px',
-          paddingBottom: isMobile ? '120px' : '20px',
+          paddingBottom: isMobile ? 'calc(120px + env(safe-area-inset-bottom, 0px))' : '20px',
           background: 'var(--bs-body-bg)',
           display: isMobile ? 'flex' : 'block',
-          flexDirection: 'column'
+          flexDirection: 'column',
+          WebkitOverflowScrolling: 'touch'
         }}>
           {/* Instagram Header - Only show for Instagram chats */}
           {modalContent.callId && modalContent.sourceType === 'instagram' && (
@@ -3718,7 +3719,7 @@ const CallsTable = () => {
                 gap: '8px',
                 paddingTop: '12px',
                 borderTop: '1px solid rgba(255, 255, 255, 0.1)',
-                marginBottom: isMobile ? '100px' : '0'
+                marginBottom: isMobile ? 'calc(100px + env(safe-area-inset-bottom, 0px))' : '0'
               }}>
                 <input
                   type="text"
@@ -3739,7 +3740,7 @@ const CallsTable = () => {
                     border: '1px solid rgba(255, 255, 255, 0.2)',
                     background: 'rgba(30, 41, 59, 0.4)',
                     color: 'var(--bs-body-color)',
-                    fontSize: 'var(--font-size-sm)',
+                    fontSize: '16px', // Prevent iOS auto-zoom on focus
                     outline: 'none',
                     transition: 'border-color 0.2s'
                   }}
@@ -3778,7 +3779,7 @@ const CallsTable = () => {
         {isMobile && (
           <div style={{
             position: 'fixed',
-            bottom: '32px',
+            bottom: 'calc(32px + env(safe-area-inset-bottom, 0px))',
             left: '16px',
             right: '16px',
             zIndex: 10070,
@@ -3859,6 +3860,15 @@ const CallsTable = () => {
         .rounded-modal {
           border-radius: 20px !important;
           overflow: hidden;
+        }
+        @media (max-width: 576px) {
+          .rounded-modal {
+            max-height: calc(100dvh - 40px) !important;
+            margin: 20px 10px !important;
+          }
+          .rounded-modal .modal-body {
+            -webkit-overflow-scrolling: touch;
+          }
         }
         .gridjs-table tbody tr {
           cursor: pointer;
