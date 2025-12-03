@@ -647,6 +647,7 @@ body {
       display: flex !important;
       flex-wrap: wrap !important;
       width: 100% !important;
+      transition: all 0.3s ease !important;
       margin: 0 !important;
       margin-top: 16px !important;
       margin-bottom: 20px !important;
@@ -662,10 +663,12 @@ body {
         gap: 12px !important;
 
         // Second row: Search container with icon - full width with glassmorphism
-        > div:first-child {
+        > div:first-child,
+        .search-container {
           position: relative !important;
           width: 100% !important;
           flex: 1 1 100% !important;
+          transition: all 0.3s ease !important;
 
           // Search input
           .form-control {
@@ -727,9 +730,11 @@ body {
           color: #787B84 !important;
           cursor: pointer !important;
           padding: 0 16px !important;
+          transition: all 0.3s ease !important;
 
           svg {
             flex-shrink: 0 !important;
+            transition: all 0.3s ease !important;
           }
 
           &:hover,
@@ -760,12 +765,14 @@ body {
           color: #787B84 !important;
           cursor: pointer !important;
           padding: 0 16px !important;
+          transition: all 0.3s ease !important;
 
           svg {
             flex-shrink: 0 !important;
             position: static !important;
             transform: none !important;
             color: currentColor !important;
+            transition: all 0.3s ease !important;
           }
 
           &:hover,
@@ -792,6 +799,8 @@ body {
       justify-content: space-between !important;
       align-items: center !important;
       background: transparent !important;
+      transition: all 0.3s ease !important;
+      overflow: hidden !important;
 
       // Reset desktop styles for child elements
       > .d-flex.align-items-center.gap-2:first-child,
@@ -803,6 +812,81 @@ body {
         max-width: none !important;
         min-width: auto !important;
         background: transparent !important;
+      }
+    }
+
+    // ========== COLLAPSED HEADER STATE ==========
+    // When header-hidden class is added, collapse to single row
+    &.header-hidden {
+      padding-top: 12px !important;
+      padding-bottom: 12px !important;
+
+      .navbar-header {
+        opacity: 0 !important;
+        max-height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        pointer-events: none !important;
+      }
+
+      .mobile-filter-container.filters-collapsed {
+        margin-top: 0 !important;
+        margin-bottom: 0 !important;
+
+        > div,
+        .calls-filters-wrapper {
+          flex-wrap: nowrap !important;
+          gap: 8px !important;
+
+          // Search - CENTER (order 2), 33%
+          .search-container,
+          > div:first-child {
+            flex: 1 1 33.33% !important;
+            width: 33.33% !important;
+            max-width: 33.33% !important;
+            min-width: 0 !important;
+            order: 2 !important;
+
+            svg {
+              display: none !important;
+            }
+
+            .form-control {
+              height: 42px !important;
+              padding-left: 14px !important;
+              padding-right: 14px !important;
+              text-align: center !important;
+            }
+          }
+
+          // Filter - LEFT (order 1), 33%
+          .filter-button-mobile {
+            flex: 1 1 33.33% !important;
+            width: 33.33% !important;
+            min-width: 0 !important;
+            max-width: 33.33% !important;
+            order: 1 !important;
+            height: 42px !important;
+
+            svg {
+              display: none !important;
+            }
+          }
+
+          // Time filter - RIGHT (order 3), 33%
+          .time-filter-button-large {
+            flex: 1 1 33.33% !important;
+            width: 33.33% !important;
+            min-width: 0 !important;
+            max-width: 33.33% !important;
+            order: 3 !important;
+            height: 42px !important;
+
+            svg {
+              display: none !important;
+            }
+          }
+        }
       }
     }
 

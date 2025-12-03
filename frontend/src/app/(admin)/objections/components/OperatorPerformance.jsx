@@ -236,9 +236,18 @@ const styles = `
   }
 
   @media (max-width: 768px) {
+    .operator-performance {
+      margin: 0 -12px;
+      padding: 0 12px;
+    }
+
+    .performance-table {
+      min-width: 700px;
+    }
+
     .performance-table thead th,
     .performance-table tbody td {
-      padding: 12px 8px;
+      padding: 10px 8px;
       font-size: 12px;
     }
 
@@ -248,8 +257,32 @@ const styles = `
       font-size: 11px;
     }
 
-    .objection-detail {
-      padding-left: 20px;
+    .operator-cell span {
+      max-width: 100px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .category-badge {
+      padding: 4px 8px;
+      font-size: 11px;
+    }
+
+    .score-bar {
+      width: 40px;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .performance-table {
+      min-width: 600px;
+    }
+
+    .performance-table thead th,
+    .performance-table tbody td {
+      padding: 8px 6px;
+      font-size: 11px;
     }
   }
 `;
@@ -388,8 +421,8 @@ const OperatorPerformance = ({ data }) => {
   }, [expandedCategories, categoryInstances]);
 
   // Navigate to call
-  const goToCall = useCallback((callId) => {
-    navigate(`/calls?call_id=${callId}`);
+  const goToCall = useCallback((dealId) => {
+    navigate(`/calls?deal_id=${dealId}`);
   }, [navigate]);
 
   if (!data || !data.data || data.data.length === 0) {

@@ -6,11 +6,13 @@ import DashboardFilters from './components/DashboardFilters';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import IconWrapper from '@/components/icons/IconWrapper';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 
 const page = () => {
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
   const [searchParams, setSearchParams] = useSearchParams();
+  const [isHeaderHidden, setIsHeaderHidden] = useState(false);
+  const lastScrollY = useRef(0);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -24,6 +26,39 @@ const page = () => {
   }, []);
 
   const isMobile = windowWidth <= 576;
+
+  // Simple scroll detection - hide on scroll down, show on scroll up
+  useEffect(() => {
+    if (!isMobile) {
+      setIsHeaderHidden(false);
+      return;
+    }
+
+    const handleScroll = () => {
+      const currentScrollY = window.scrollY;
+
+      // Always show at top
+      if (currentScrollY < 50) {
+        setIsHeaderHidden(false);
+        lastScrollY.current = currentScrollY;
+        return;
+      }
+
+      // Scrolling down - hide
+      if (currentScrollY > lastScrollY.current + 10) {
+        setIsHeaderHidden(true);
+      }
+      // Scrolling up - show
+      else if (currentScrollY < lastScrollY.current - 10) {
+        setIsHeaderHidden(false);
+      }
+
+      lastScrollY.current = currentScrollY;
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, [isMobile]);
 
   // Check if any filters are active
   const hasActiveFilters = () => {
@@ -74,7 +109,7 @@ const page = () => {
   // Mobile layout
   if (isMobile) {
     return (
-      <header className="app-topbar">
+      <header className={`app-topbar ${isHeaderHidden ? 'header-hidden' : ''}`}>
         {/* First Row: Logo, Logout, Lang, Avatar */}
         <div
           className="navbar-header"
@@ -184,7 +219,7 @@ const page = () => {
         </div>
 
         {/* Second Row: Search and Filters */}
-        <div className="filter-container mobile-filter-container">
+        <div className={`filter-container mobile-filter-container ${isHeaderHidden ? 'filters-collapsed' : ''}`}>
           <CallsFilters />
           <OperatorsFilters />
           <DashboardFilters />

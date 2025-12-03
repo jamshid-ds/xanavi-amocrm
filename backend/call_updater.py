@@ -1327,13 +1327,14 @@ JSON format:
         with get_db() as conn:
             cursor = conn.cursor()
 
-            # Find calls with audio but no transcription
+            # Find calls with audio but no transcription (only phone calls, not Instagram)
             cursor.execute("""
                 SELECT id, audio_url, phone_number
                 FROM calls
                 WHERE audio_url IS NOT NULL
                 AND audio_url != ''
                 AND (transcription IS NULL OR transcription = '')
+                AND source_type = 'call'
                 LIMIT 10
             """)
 

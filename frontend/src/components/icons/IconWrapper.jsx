@@ -6,6 +6,7 @@ import ColumnsIcon from './ColumnsIcon';
 import HelpIcon from './HelpIcon';
 import SettingsIcon from './SettingsIcon';
 import LogoutIcon from './LogoutIcon';
+import ObjectionsIcon from './ObjectionsIcon';
 
 const IconWrapper = ({ icon, ...props }) => {
   // Handle custom icons - just use IconifyIcon for all
@@ -46,6 +47,10 @@ const IconWrapper = ({ icon, ...props }) => {
 
     if (icon === 'custom:documents') {
       return <IconifyIcon icon="solar:documents-outline" {...props} />;
+    }
+
+    if (icon === 'custom:objections') {
+      return <ObjectionsIcon {...props} />;
     }
 
     const mappedIcon = customIconMap[icon] || 'solar:widget-outline';

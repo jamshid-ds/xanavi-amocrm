@@ -23,10 +23,11 @@ const MobileBottomNav = () => {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Filter for the 5 specific menu items
-  const bottomNavItems = menuItems.filter(item =>
-    ['dashboards', 'calls', 'operators', 'columns', 'documents'].includes(item.key)
-  );
+  // Filter for the 6 main menu items (in order)
+  const navOrder = ['dashboards', 'calls', 'operators', 'columns', 'documents', 'objections'];
+  const bottomNavItems = navOrder
+    .map(key => menuItems.find(item => item.key === key))
+    .filter(Boolean);
 
   const isActive = (url) => {
     return pathname === url;
@@ -67,7 +68,7 @@ const MobileBottomNav = () => {
       <nav
         className="bottom-nav-container"
         style={{
-          width: '307px',
+          width: '360px',
           height: '68px',
           flexShrink: 0,
           borderRadius: '100px',
@@ -88,8 +89,8 @@ const MobileBottomNav = () => {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              width: '49px',
-              height: '49px',
+              width: '44px',
+              height: '44px',
               borderRadius: '50px',
               color: isActive(item.url) ? '#BEFF1D' : 'rgba(255, 255, 255, 0.6)',
               transition: 'all 0.3s ease',

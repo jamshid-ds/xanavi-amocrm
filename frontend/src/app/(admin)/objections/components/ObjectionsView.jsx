@@ -109,19 +109,64 @@ const styles = `
     .objections-tabs {
       width: 100%;
       justify-content: center;
+      border-radius: 16px;
+      padding: 6px;
     }
 
     .objections-tab {
       padding: 10px 16px;
       font-size: 13px;
+      flex: 1;
+      justify-content: center;
+    }
+
+    .objections-stats {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
     }
 
     .stat-card {
-      min-width: 140px;
+      min-width: unset;
+      padding: 14px 16px;
     }
 
     .stat-card-value {
-      font-size: 22px;
+      font-size: 20px;
+    }
+
+    .stat-card-label {
+      font-size: 11px;
+    }
+
+    .filter-bar {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .filter-select {
+      width: 100%;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .objections-stats {
+      grid-template-columns: 1fr;
+    }
+
+    .stat-card-value {
+      font-size: 24px;
+    }
+
+    .objections-tab {
+      padding: 8px 12px;
+      font-size: 12px;
+      gap: 4px;
+    }
+
+    .objections-tab svg {
+      width: 14px;
+      height: 14px;
     }
   }
 `;

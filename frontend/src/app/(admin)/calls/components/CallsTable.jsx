@@ -215,6 +215,7 @@ const CallsTable = () => {
   const [activeFilters, setActiveFilters] = useState(null);
   const [totalCalls, setTotalCalls] = useState(0);
   const [calls, setCalls] = useState([]);
+  const [sharedCall, setSharedCall] = useState(null); // Call fetched from URL deal_id (not in calls list)
   const [loadingCalls, setLoadingCalls] = useState(false);
   const [wavesurfer, setWavesurfer] = useState(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -672,6 +673,7 @@ const CallsTable = () => {
     }
     setShowContentModal(false);
     setModalContent({ title: '', content: '', callId: null });
+    setSharedCall(null); // Clear shared call when modal closes
   }, [wavesurfer]);
 
   // Keep refs in sync with state
@@ -734,6 +736,8 @@ const CallsTable = () => {
         if (!call) {
           try {
             call = await getCall(sharedDealId);
+            // Store fetched call for modal to use (since it's not in calls array)
+            setSharedCall(call);
           } catch (error) {
             console.error('Error fetching shared deal:', error);
             // Remove invalid deal_id from URL
@@ -742,6 +746,9 @@ const CallsTable = () => {
             setSearchParams(newParams, { replace: true });
             return;
           }
+        } else {
+          // Clear sharedCall if found in calls array
+          setSharedCall(null);
         }
 
         if (call) {
@@ -3202,11 +3209,12 @@ const CallsTable = () => {
               display: isMobile && activeModalTab !== 'values' ? 'none' : 'block'
             }}>
               {modalContent.callId && (() => {
-                // Find the call from calls array
-                const currentCall = calls.find(c => c.id === modalContent.callId);
+                // Find the call from calls array or use sharedCall (fetched from URL)
+                const currentCall = calls.find(c => c.id === modalContent.callId) || sharedCall;
                 console.log('🔍 Pills Debug:', {
                   callId: modalContent.callId,
                   currentCall,
+                  sharedCall,
                   columns: columns.length,
                   callKeys: currentCall ? Object.keys(currentCall) : [],
                   fullCall: currentCall

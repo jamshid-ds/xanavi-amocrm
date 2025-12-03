@@ -40,7 +40,7 @@ export const MENU_ITEMS = [
   {
     key: 'objections',
     label: 'menu.objections',
-    icon: 'solar:chat-round-warning-outline',
+    icon: 'custom:objections',
     url: '/objections'
   },
 

@@ -223,9 +223,9 @@ const CallsFilters = () => {
   }
 
   return (
-    <div className="d-flex align-items-center gap-2">
+    <div className="d-flex align-items-center gap-2 calls-filters-wrapper">
       {/* Search */}
-      <div>
+      <div className="search-container">
         <SearchIcon />
         <Form.Control
           type="search"
