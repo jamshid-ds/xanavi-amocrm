@@ -3,6 +3,7 @@ import LanguageToggle from './components/LanguageToggle';
 import CallsFilters from './components/CallsFilters';
 import OperatorsFilters from './components/OperatorsFilters';
 import DashboardFilters from './components/DashboardFilters';
+import ObjectionsFilters from './components/ObjectionsFilters';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import IconWrapper from '@/components/icons/IconWrapper';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
@@ -223,6 +224,7 @@ const page = () => {
           <CallsFilters />
           <OperatorsFilters />
           <DashboardFilters />
+          <ObjectionsFilters />
         </div>
       </header>
     );
@@ -236,6 +238,7 @@ const page = () => {
           <CallsFilters />
           <OperatorsFilters />
           <DashboardFilters />
+          <ObjectionsFilters />
         </div>
         <div className="d-flex align-items-center gap-2">
           <LanguageToggle />

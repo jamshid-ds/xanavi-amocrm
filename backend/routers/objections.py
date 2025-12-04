@@ -144,8 +144,8 @@ class ObjectionListResponse(BaseModel):
 # Helper Functions
 # ============================================================================
 
-def get_date_filter(time_range: str) -> Optional[str]:
-    """Convert time range to SQL date filter"""
+def get_date_filter(time_range: str) -> Optional[int]:
+    """Convert time range to Unix timestamp for filtering by call created_at"""
     now = datetime.now()
 
     if time_range == "today":
@@ -161,7 +161,7 @@ def get_date_filter(time_range: str) -> Optional[str]:
     else:
         return None
 
-    return start.strftime("%Y-%m-%d %H:%M:%S")
+    return int(start.timestamp())
 
 
 # ============================================================================
@@ -221,7 +221,8 @@ async def get_objection_categories(
 @router.get("/matrix", response_model=CategoryMatrixResponse)
 async def get_category_matrix(
     time_range: str = Query("all", description="Time range: today, week, month, year, all"),
-    operator_name: Optional[str] = Query(None, description="Filter by operator"),
+    operator_name: Optional[str] = Query(None, description="Filter by single operator (deprecated)"),
+    operator_names: Optional[str] = Query(None, description="Filter by multiple operators (comma-separated)"),
     user: dict = Depends(get_current_user)
 ):
     """Get objection category matrix with aggregated stats"""
@@ -229,27 +230,35 @@ async def get_category_matrix(
     conn.row_factory = sqlite3.Row
     cursor = conn.cursor()
 
-    # Build WHERE clause
+    # Build WHERE clause - filter by call's created_at
     where_clauses = ["oi.user_id = ?"]
     params = [user['id']]
 
     date_filter = get_date_filter(time_range)
     if date_filter:
-        where_clauses.append("oi.analyzed_at >= ?")
+        where_clauses.append("c.created_at >= ?")
         params.append(date_filter)
 
-    if operator_name:
+    # Support multiple operators (comma-separated) or single operator
+    if operator_names:
+        ops = [op.strip() for op in operator_names.split(',') if op.strip()]
+        if ops:
+            placeholders = ','.join(['?' for _ in ops])
+            where_clauses.append(f"oi.operator_name IN ({placeholders})")
+            params.extend(ops)
+    elif operator_name:
         where_clauses.append("oi.operator_name = ?")
         params.append(operator_name)
 
     where_sql = " AND ".join(where_clauses)
 
-    # Get total stats
+    # Get total stats - join with calls table
     cursor.execute(f"""
         SELECT
             COUNT(*) as total_objections,
-            COUNT(DISTINCT call_id) as total_calls
+            COUNT(DISTINCT oi.call_id) as total_calls
         FROM objection_instances oi
+        JOIN calls c ON c.id = oi.call_id
         WHERE {where_sql}
     """, params)
 
@@ -257,7 +266,8 @@ async def get_category_matrix(
     total_objections = totals['total_objections'] or 0
     total_calls = totals['total_calls'] or 1
 
-    # Get category stats
+    # Get category stats - join with calls table for date filtering
+    category_where = where_sql.replace('oi.user_id = ?', 'oi.user_id = oc.user_id')
     cursor.execute(f"""
         SELECT
             oc.id as category_id,
@@ -275,12 +285,13 @@ async def get_category_matrix(
             ROUND(AVG(CASE WHEN oi.was_resolved = 1 THEN 100.0 ELSE 0 END), 1) as success_rate,
             ROUND(AVG(COALESCE(oi.duration_sec, 0)), 1) as avg_duration_sec
         FROM objection_categories oc
-        LEFT JOIN objection_instances oi ON oi.category_id = oc.id AND {where_sql.replace('oi.user_id = ?', 'oi.user_id = oc.user_id')}
-        WHERE oc.user_id = ?
+        LEFT JOIN objection_instances oi ON oi.category_id = oc.id AND oi.user_id = oc.user_id
+        LEFT JOIN calls c ON c.id = oi.call_id
+        WHERE oc.user_id = ? AND ({category_where} OR oi.id IS NULL)
         GROUP BY oc.id
         HAVING COUNT(oi.id) > 0
         ORDER BY total_count DESC
-    """, [total_objections] + params[1:] + [user['id']])
+    """, [total_objections] + [user['id']] + params[1:])
 
     categories = []
     for row in cursor.fetchall():
@@ -308,7 +319,8 @@ async def get_category_matrix(
 @router.get("/by-operator", response_model=OperatorPerformanceResponse)
 async def get_objections_by_operator(
     time_range: str = Query("all", description="Time range: today, week, month, year, all"),
-    category: Optional[str] = Query(None, description="Filter by category name"),
+    category: Optional[str] = Query(None, description="Filter by single category name (deprecated)"),
+    categories: Optional[str] = Query(None, description="Filter by multiple categories (comma-separated)"),
     user: dict = Depends(get_current_user),
     lang: str = Query("uz", description="Language for category names: uz, ru, en")
 ):
@@ -317,16 +329,23 @@ async def get_objections_by_operator(
     conn.row_factory = sqlite3.Row
     cursor = conn.cursor()
 
-    # Build WHERE clause
+    # Build WHERE clause - filter by call's created_at
     where_clauses = ["oi.user_id = ?"]
     params = [user['id']]
 
     date_filter = get_date_filter(time_range)
     if date_filter:
-        where_clauses.append("oi.analyzed_at >= ?")
+        where_clauses.append("c.created_at >= ?")
         params.append(date_filter)
 
-    if category:
+    # Support multiple categories (comma-separated) or single category
+    if categories:
+        cats = [cat.strip() for cat in categories.split(',') if cat.strip()]
+        if cats:
+            placeholders = ','.join(['?' for _ in cats])
+            where_clauses.append(f"oi.objection_group IN ({placeholders})")
+            params.extend(cats)
+    elif category:
         where_clauses.append("oi.objection_group = ?")
         params.append(category)
 
@@ -335,7 +354,7 @@ async def get_objections_by_operator(
     # Language field mapping
     lang_field = f"name_{lang}" if lang in ["uz", "ru", "en"] else "name_uz"
 
-    # Get operator-category breakdown
+    # Get operator-category breakdown - join with calls table
     cursor.execute(f"""
         SELECT
             oi.operator_name,
@@ -349,6 +368,7 @@ async def get_objections_by_operator(
             ROUND(AVG(CASE WHEN oi.was_ignored = 1 THEN 100.0 ELSE 0 END), 1) as ignored_rate,
             ROUND(AVG(oi.clarifying_questions), 1) as avg_clarifying_questions
         FROM objection_instances oi
+        JOIN calls c ON c.id = oi.call_id
         LEFT JOIN objection_categories oc ON oc.id = oi.category_id
         WHERE {where_sql}
         GROUP BY oi.operator_name, oi.objection_group
@@ -358,12 +378,13 @@ async def get_objections_by_operator(
     rows = cursor.fetchall()
 
     # Calculate percentage_of_calls for each operator
-    # First get operator's total calls
+    # First get operator's total calls - join with calls table
     cursor.execute(f"""
-        SELECT operator_name, COUNT(DISTINCT call_id) as total_calls
+        SELECT oi.operator_name, COUNT(DISTINCT oi.call_id) as total_calls
         FROM objection_instances oi
+        JOIN calls c ON c.id = oi.call_id
         WHERE {where_sql}
-        GROUP BY operator_name
+        GROUP BY oi.operator_name
     """, params)
 
     operator_calls = {row['operator_name']: row['total_calls'] for row in cursor.fetchall()}
@@ -407,39 +428,45 @@ async def get_objection_instances(
     conn.row_factory = sqlite3.Row
     cursor = conn.cursor()
 
-    # Build WHERE clause
-    where_clauses = ["user_id = ?"]
+    # Build WHERE clause - filter by call's created_at
+    where_clauses = ["oi.user_id = ?"]
     params = [user['id']]
 
     date_filter = get_date_filter(time_range)
     if date_filter:
-        where_clauses.append("analyzed_at >= ?")
+        where_clauses.append("c.created_at >= ?")
         params.append(date_filter)
 
     if operator_name:
-        where_clauses.append("operator_name = ?")
+        where_clauses.append("oi.operator_name = ?")
         params.append(operator_name)
 
     if category:
-        where_clauses.append("objection_group = ?")
+        where_clauses.append("oi.objection_group = ?")
         params.append(category)
 
     if call_id:
-        where_clauses.append("call_id = ?")
+        where_clauses.append("oi.call_id = ?")
         params.append(call_id)
 
     where_sql = " AND ".join(where_clauses)
 
-    # Get total count
-    cursor.execute(f"SELECT COUNT(*) as cnt FROM objection_instances WHERE {where_sql}", params)
+    # Get total count - join with calls table
+    cursor.execute(f"""
+        SELECT COUNT(*) as cnt
+        FROM objection_instances oi
+        JOIN calls c ON c.id = oi.call_id
+        WHERE {where_sql}
+    """, params)
     total = cursor.fetchone()['cnt']
 
-    # Get paginated data
+    # Get paginated data - join with calls table
     offset = (page - 1) * limit
     cursor.execute(f"""
-        SELECT * FROM objection_instances
+        SELECT oi.* FROM objection_instances oi
+        JOIN calls c ON c.id = oi.call_id
         WHERE {where_sql}
-        ORDER BY analyzed_at DESC
+        ORDER BY c.created_at DESC
         LIMIT ? OFFSET ?
     """, params + [limit, offset])
 
@@ -486,13 +513,13 @@ async def get_objection_stats(
     conn.row_factory = sqlite3.Row
     cursor = conn.cursor()
 
-    # Build WHERE clause
-    where_clauses = ["user_id = ?"]
+    # Build WHERE clause - filter by call's created_at
+    where_clauses = ["oi.user_id = ?"]
     params = [user['id']]
 
     date_filter = get_date_filter(time_range)
     if date_filter:
-        where_clauses.append("analyzed_at >= ?")
+        where_clauses.append("c.created_at >= ?")
         params.append(date_filter)
 
     where_sql = " AND ".join(where_clauses)
@@ -500,12 +527,13 @@ async def get_objection_stats(
     cursor.execute(f"""
         SELECT
             COUNT(*) as total_objections,
-            COUNT(DISTINCT call_id) as calls_with_objections,
-            COUNT(DISTINCT operator_name) as operators_count,
-            ROUND(AVG(handling_score), 1) as avg_handling_score,
-            ROUND(AVG(CASE WHEN was_resolved = 1 THEN 100.0 ELSE 0 END), 1) as overall_success_rate,
-            ROUND(AVG(CASE WHEN was_ignored = 1 THEN 100.0 ELSE 0 END), 1) as overall_ignored_rate
-        FROM objection_instances
+            COUNT(DISTINCT oi.call_id) as calls_with_objections,
+            COUNT(DISTINCT oi.operator_name) as operators_count,
+            ROUND(AVG(oi.handling_score), 1) as avg_handling_score,
+            ROUND(AVG(CASE WHEN oi.was_resolved = 1 THEN 100.0 ELSE 0 END), 1) as overall_success_rate,
+            ROUND(AVG(CASE WHEN oi.was_ignored = 1 THEN 100.0 ELSE 0 END), 1) as overall_ignored_rate
+        FROM objection_instances oi
+        JOIN calls c ON c.id = oi.call_id
         WHERE {where_sql}
     """, params)
 

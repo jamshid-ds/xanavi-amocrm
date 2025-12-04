@@ -247,10 +247,19 @@ const CallsFilters = () => {
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"
-            width="31"
-            height="16"
+            width="24"
+            height="14"
             viewBox="0 0 31 16"
             fill="none"
+            style={{
+              width: '24px',
+              height: '14px',
+              minWidth: '24px',
+              minHeight: '14px',
+              position: 'static',
+              transform: 'none',
+              flexShrink: 0
+            }}
           >
             <path
               fillRule="evenodd"
@@ -260,7 +269,21 @@ const CallsFilters = () => {
             />
           </svg>
           <span style={{ fontSize: '15px' }}>{t("common.filter") || "ФИЛЬТР"}</span>
-          <svg width="12" height="8" viewBox="0 0 12 8" fill="none">
+          <svg
+            width="12"
+            height="8"
+            viewBox="0 0 12 8"
+            fill="none"
+            style={{
+              width: '12px',
+              height: '8px',
+              minWidth: '12px',
+              minHeight: '8px',
+              position: 'static',
+              transform: 'none',
+              flexShrink: 0
+            }}
+          >
             <path
               d="M1 1.5L6 6.5L11 1.5"
               stroke="#787B84"

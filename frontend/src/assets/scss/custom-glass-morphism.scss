@@ -678,7 +678,6 @@ body {
         gap: 12px !important;
 
         // Second row: Search container with icon - full width with glassmorphism
-        > div:first-child,
         .search-container {
           position: relative !important;
           width: 100% !important;
@@ -711,8 +710,8 @@ body {
             }
           }
 
-          // Search icon positioning
-          svg {
+          // Search icon positioning - ONLY direct child SVG
+          > svg {
             position: absolute !important;
             left: 18px !important;
             top: 50% !important;
@@ -747,9 +746,31 @@ body {
           padding: 0 16px !important;
           transition: all 0.3s ease !important;
 
+          // Reset SVG styles - override search container styles
           svg {
+            position: static !important;
             flex-shrink: 0 !important;
-            transition: all 0.3s ease !important;
+            transform: none !important;
+            top: auto !important;
+            left: auto !important;
+            z-index: auto !important;
+            color: inherit !important;
+          }
+
+          // Filter icon (first svg - 3 lines)
+          svg:first-of-type {
+            width: 24px !important;
+            height: 14px !important;
+            min-width: 24px !important;
+            min-height: 14px !important;
+          }
+
+          // Arrow chevron icon (last svg)
+          svg:last-of-type {
+            width: 12px !important;
+            height: 8px !important;
+            min-width: 12px !important;
+            min-height: 8px !important;
           }
 
           &:hover,
@@ -758,6 +779,7 @@ body {
             border: 1px solid rgba(255, 255, 255, 0.12) !important;
           }
         }
+
 
         // Third row: Calendar button - 50% width
         .time-filter-button-large {
