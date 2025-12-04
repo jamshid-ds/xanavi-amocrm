@@ -482,6 +482,8 @@
     "viewCall": "View call",
     "totalCount": "Total count",
     "handled": "Handled",
-    "summary": "Summary"
+    "summary": "Summary",
+    "expandAll": "Expand all",
+    "collapseAll": "Collapse all"
   }
 }

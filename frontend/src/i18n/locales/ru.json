@@ -481,6 +481,8 @@
     "viewCall": "Посмотреть звонок",
     "totalCount": "Всего",
     "handled": "Обработано",
-    "summary": "Итого"
+    "summary": "Итого",
+    "expandAll": "Развернуть все",
+    "collapseAll": "Свернуть все"
   }
 }

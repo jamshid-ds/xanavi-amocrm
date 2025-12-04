@@ -482,6 +482,8 @@
     "viewCall": "Qo'ng'iroqni ko'rish",
     "totalCount": "Jami soni",
     "handled": "Ishlov berilgan",
-    "summary": "Umumiy"
+    "summary": "Umumiy",
+    "expandAll": "Hammasini ochish",
+    "collapseAll": "Hammasini yig'ish"
   }
 }
