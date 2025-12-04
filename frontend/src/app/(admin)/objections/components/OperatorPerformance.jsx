@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
@@ -287,9 +287,12 @@ const styles = `
   }
 `;
 
-const OperatorPerformance = ({ data }) => {
+const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = true }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+
+  // Check if column is visible
+  const isColumnVisible = (columnKey) => !hiddenColumns.includes(columnKey);
 
   // State for collapsed operators (default: expanded)
   const [collapsedOperators, setCollapsedOperators] = useState(new Set());
@@ -362,6 +365,18 @@ const OperatorPerformance = ({ data }) => {
   const sortedOperators = useMemo(() => {
     return Object.values(groupedByOperator).sort((a, b) => b.total_objections - a.total_objections);
   }, [groupedByOperator]);
+
+  // Effect to handle allExpanded prop changes
+  useEffect(() => {
+    if (allExpanded) {
+      // Expand all - clear collapsed set
+      setCollapsedOperators(new Set());
+    } else {
+      // Collapse all - add all operator names to collapsed set
+      const allOperatorNames = Object.keys(groupedByOperator);
+      setCollapsedOperators(new Set(allOperatorNames));
+    }
+  }, [allExpanded, groupedByOperator]);
 
   // Toggle operator collapse
   const toggleOperator = useCallback((operatorName) => {
@@ -440,13 +455,13 @@ const OperatorPerformance = ({ data }) => {
         <table className="performance-table">
           <thead>
             <tr>
-              <th style={{ width: '200px' }}>{t('objections.operator', 'Operator')}</th>
-              <th>{t('objections.category', 'Kategoriya')}</th>
-              <th>{t('objections.count', 'E\'tirozlar')}</th>
-              <th>{t('objections.avgScore', 'O\'rt. sifat')}</th>
-              <th>{t('objections.successRate', '% hal qildi')}</th>
-              <th>{t('objections.ignoredRate', '% e\'tiborsiz')}</th>
-              <th>{t('objections.clarifyingQuestions', 'O\'rt. savollar')}</th>
+              {isColumnVisible('operator_name') && <th style={{ width: '200px' }}>{t('objections.operator', 'Operator')}</th>}
+              {isColumnVisible('category_name') && <th>{t('objections.category', 'Kategoriya')}</th>}
+              {isColumnVisible('objection_count') && <th>{t('objections.count', 'E\'tirozlar')}</th>}
+              {isColumnVisible('avg_handling_score') && <th>{t('objections.avgScore', 'O\'rt. sifat')}</th>}
+              {isColumnVisible('success_rate') && <th>{t('objections.successRate', '% hal qildi')}</th>}
+              {isColumnVisible('ignored_rate') && <th>{t('objections.ignoredRate', '% e\'tiborsiz')}</th>}
+              {isColumnVisible('avg_clarifying_questions') && <th>{t('objections.clarifyingQuestions', 'O\'rt. savollar')}</th>}
             </tr>
           </thead>
           <tbody>
@@ -461,71 +476,85 @@ const OperatorPerformance = ({ data }) => {
                       className="operator-row collapsed"
                       onClick={() => toggleOperator(operator.operator_name)}
                     >
-                      <td>
-                        <div className="operator-cell">
-                          <IconifyIcon
-                            icon="solar:alt-arrow-right-outline"
-                            width={16}
-                            className="chevron"
-                          />
-                          <div className="operator-avatar">
-                            {getInitials(operator.operator_name)}
-                          </div>
-                          <span>{operator.operator_name}</span>
-                        </div>
-                      </td>
-                      <td>
-                        <span style={{ color: '#787B84' }}>
-                          {operator.categories.length} {t('objections.categories', 'kategoriya')}
-                        </span>
-                      </td>
-                      <td>
-                        <span className="count-cell">{operator.total_objections}</span>
-                      </td>
-                      <td>
-                        <div className="score-cell">
-                          <div className="score-bar">
-                            <div
-                              className="score-bar-fill"
-                              style={{
-                                width: `${operator.avg_handling_score}%`,
-                                backgroundColor: getScoreColor(operator.avg_handling_score)
-                              }}
+                      {isColumnVisible('operator_name') && (
+                        <td>
+                          <div className="operator-cell">
+                            <IconifyIcon
+                              icon="solar:alt-arrow-right-outline"
+                              width={16}
+                              className="chevron"
                             />
+                            <div className="operator-avatar">
+                              {getInitials(operator.operator_name)}
+                            </div>
+                            <span>{operator.operator_name}</span>
                           </div>
-                          <span style={{ color: getScoreColor(operator.avg_handling_score), fontWeight: 600 }}>
-                            {operator.avg_handling_score}
+                        </td>
+                      )}
+                      {isColumnVisible('category_name') && (
+                        <td>
+                          <span style={{ color: '#787B84' }}>
+                            {operator.categories.length} {t('objections.categories', 'kategoriya')}
                           </span>
-                        </div>
-                      </td>
-                      <td>
-                        <span
-                          className="percentage-badge"
-                          style={{
-                            backgroundColor: `${getScoreColor(operator.avg_success_rate)}20`,
-                            color: getScoreColor(operator.avg_success_rate)
-                          }}
-                        >
-                          {operator.avg_success_rate}%
-                        </span>
-                      </td>
-                      <td>
-                        <span
-                          className="percentage-badge"
-                          style={{
-                            backgroundColor: operator.avg_ignored_rate > 20 ? 'rgba(239, 68, 68, 0.2)' : 'rgba(120, 123, 132, 0.2)',
-                            color: operator.avg_ignored_rate > 20 ? '#ef4444' : '#787B84'
-                          }}
-                        >
-                          {operator.avg_ignored_rate}%
-                        </span>
-                      </td>
-                      <td>
-                        <div className="questions-cell">
-                          <IconifyIcon icon="solar:chat-line-outline" width={16} />
-                          <span>{operator.avg_clarifying_questions}</span>
-                        </div>
-                      </td>
+                        </td>
+                      )}
+                      {isColumnVisible('objection_count') && (
+                        <td>
+                          <span className="count-cell">{operator.total_objections}</span>
+                        </td>
+                      )}
+                      {isColumnVisible('avg_handling_score') && (
+                        <td>
+                          <div className="score-cell">
+                            <div className="score-bar">
+                              <div
+                                className="score-bar-fill"
+                                style={{
+                                  width: `${operator.avg_handling_score}%`,
+                                  backgroundColor: getScoreColor(operator.avg_handling_score)
+                                }}
+                              />
+                            </div>
+                            <span style={{ color: getScoreColor(operator.avg_handling_score), fontWeight: 600 }}>
+                              {operator.avg_handling_score}
+                            </span>
+                          </div>
+                        </td>
+                      )}
+                      {isColumnVisible('success_rate') && (
+                        <td>
+                          <span
+                            className="percentage-badge"
+                            style={{
+                              backgroundColor: `${getScoreColor(operator.avg_success_rate)}20`,
+                              color: getScoreColor(operator.avg_success_rate)
+                            }}
+                          >
+                            {operator.avg_success_rate}%
+                          </span>
+                        </td>
+                      )}
+                      {isColumnVisible('ignored_rate') && (
+                        <td>
+                          <span
+                            className="percentage-badge"
+                            style={{
+                              backgroundColor: operator.avg_ignored_rate > 20 ? 'rgba(239, 68, 68, 0.2)' : 'rgba(120, 123, 132, 0.2)',
+                              color: operator.avg_ignored_rate > 20 ? '#ef4444' : '#787B84'
+                            }}
+                          >
+                            {operator.avg_ignored_rate}%
+                          </span>
+                        </td>
+                      )}
+                      {isColumnVisible('avg_clarifying_questions') && (
+                        <td>
+                          <div className="questions-cell">
+                            <IconifyIcon icon="solar:chat-line-outline" width={16} />
+                            <span>{operator.avg_clarifying_questions}</span>
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   )}
 
@@ -544,115 +573,139 @@ const OperatorPerformance = ({ data }) => {
                           onClick={() => toggleCategory(operator.operator_name, row.category_name)}
                         >
                           {/* Operator cell - only on first category, empty on others */}
-                          <td
-                            style={{ cursor: 'pointer' }}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              toggleOperator(operator.operator_name);
-                            }}
-                          >
-                            {isFirstCategory ? (
-                              <div className="operator-cell">
+                          {isColumnVisible('operator_name') && (
+                            <td
+                              style={{ cursor: 'pointer' }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleOperator(operator.operator_name);
+                              }}
+                            >
+                              {isFirstCategory ? (
+                                <div className="operator-cell">
+                                  <IconifyIcon
+                                    icon="solar:alt-arrow-right-outline"
+                                    width={16}
+                                    className="chevron expanded"
+                                  />
+                                  <div className="operator-avatar">
+                                    {getInitials(operator.operator_name)}
+                                  </div>
+                                  <span>{operator.operator_name}</span>
+                                </div>
+                              ) : null}
+                            </td>
+                          )}
+                          {isColumnVisible('category_name') && (
+                            <td>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                                 <IconifyIcon
                                   icon="solar:alt-arrow-right-outline"
-                                  width={16}
-                                  className="chevron expanded"
+                                  width={14}
+                                  className={`chevron ${isExpanded ? 'expanded' : ''}`}
                                 />
-                                <div className="operator-avatar">
-                                  {getInitials(operator.operator_name)}
+                                <div
+                                  className="category-badge"
+                                  style={{
+                                    backgroundColor: `${row.color || '#6366f1'}20`,
+                                    color: row.color || '#6366f1'
+                                  }}
+                                >
+                                  {row.category_name_localized || row.category_name}
                                 </div>
-                                <span>{operator.operator_name}</span>
                               </div>
-                            ) : null}
-                          </td>
-                          <td>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                              <IconifyIcon
-                                icon="solar:alt-arrow-right-outline"
-                                width={14}
-                                className={`chevron ${isExpanded ? 'expanded' : ''}`}
-                              />
-                              <div
-                                className="category-badge"
+                            </td>
+                          )}
+                          {isColumnVisible('objection_count') && (
+                            <td>
+                              <span className="count-cell">{row.objection_count}</span>
+                            </td>
+                          )}
+                          {isColumnVisible('avg_handling_score') && (
+                            <td>
+                              <div className="score-cell">
+                                <div className="score-bar">
+                                  <div
+                                    className="score-bar-fill"
+                                    style={{
+                                      width: `${row.avg_handling_score}%`,
+                                      backgroundColor: getScoreColor(row.avg_handling_score)
+                                    }}
+                                  />
+                                </div>
+                                <span style={{ color: getScoreColor(row.avg_handling_score), fontWeight: 600 }}>
+                                  {row.avg_handling_score}
+                                </span>
+                              </div>
+                            </td>
+                          )}
+                          {isColumnVisible('success_rate') && (
+                            <td>
+                              <span
+                                className="percentage-badge"
                                 style={{
-                                  backgroundColor: `${row.color || '#6366f1'}20`,
-                                  color: row.color || '#6366f1'
+                                  backgroundColor: `${getScoreColor(row.success_rate)}20`,
+                                  color: getScoreColor(row.success_rate)
                                 }}
                               >
-                                {row.category_name_localized || row.category_name}
-                              </div>
-                            </div>
-                          </td>
-                          <td>
-                            <span className="count-cell">{row.objection_count}</span>
-                          </td>
-                          <td>
-                            <div className="score-cell">
-                              <div className="score-bar">
-                                <div
-                                  className="score-bar-fill"
-                                  style={{
-                                    width: `${row.avg_handling_score}%`,
-                                    backgroundColor: getScoreColor(row.avg_handling_score)
-                                  }}
-                                />
-                              </div>
-                              <span style={{ color: getScoreColor(row.avg_handling_score), fontWeight: 600 }}>
-                                {row.avg_handling_score}
+                                {row.success_rate}%
                               </span>
-                            </div>
-                          </td>
-                          <td>
-                            <span
-                              className="percentage-badge"
-                              style={{
-                                backgroundColor: `${getScoreColor(row.success_rate)}20`,
-                                color: getScoreColor(row.success_rate)
-                              }}
-                            >
-                              {row.success_rate}%
-                            </span>
-                          </td>
-                          <td>
-                            <span
-                              className="percentage-badge"
-                              style={{
-                                backgroundColor: row.ignored_rate > 20 ? 'rgba(239, 68, 68, 0.2)' : 'rgba(120, 123, 132, 0.2)',
-                                color: row.ignored_rate > 20 ? '#ef4444' : '#787B84'
-                              }}
-                            >
-                              {row.ignored_rate}%
-                            </span>
-                          </td>
-                          <td>
-                            <div className="questions-cell">
-                              <IconifyIcon icon="solar:chat-line-outline" width={16} />
-                              <span>{row.avg_clarifying_questions}</span>
-                            </div>
-                          </td>
+                            </td>
+                          )}
+                          {isColumnVisible('ignored_rate') && (
+                            <td>
+                              <span
+                                className="percentage-badge"
+                                style={{
+                                  backgroundColor: row.ignored_rate > 20 ? 'rgba(239, 68, 68, 0.2)' : 'rgba(120, 123, 132, 0.2)',
+                                  color: row.ignored_rate > 20 ? '#ef4444' : '#787B84'
+                                }}
+                              >
+                                {row.ignored_rate}%
+                              </span>
+                            </td>
+                          )}
+                          {isColumnVisible('avg_clarifying_questions') && (
+                            <td>
+                              <div className="questions-cell">
+                                <IconifyIcon icon="solar:chat-line-outline" width={16} />
+                                <span>{row.avg_clarifying_questions}</span>
+                              </div>
+                            </td>
+                          )}
                         </tr>
 
                         {/* Detail rows (shown when category is expanded) - table format */}
-                        {isExpanded && (
-                          isLoading ? (
-                            <tr className="loading-row">
-                              <td></td>
-                              <td colSpan={6}>
-                                <IconifyIcon icon="solar:refresh-outline" width={16} className="me-2" />
-                                {t('common.loading', 'Yuklanmoqda...')}
-                              </td>
-                            </tr>
-                          ) : instances.length === 0 ? (
-                            <tr className="no-data-row">
-                              <td></td>
-                              <td colSpan={6}>
-                                {t('objections.noInstances', 'E\'tirozlar topilmadi')}
-                              </td>
-                            </tr>
-                          ) : (
-                            instances.slice(0, 5).map((instance, idx) => (
-                              <tr key={instance.id || idx} className="detail-row">
-                                <td></td>
+                        {isExpanded && (() => {
+                          const visibleColCount = ['operator_name', 'category_name', 'objection_count', 'avg_handling_score', 'success_rate', 'ignored_rate', 'avg_clarifying_questions'].filter(isColumnVisible).length;
+
+                          if (isLoading) {
+                            return (
+                              <tr className="loading-row">
+                                {isColumnVisible('operator_name') && <td></td>}
+                                <td colSpan={visibleColCount - (isColumnVisible('operator_name') ? 1 : 0)}>
+                                  <IconifyIcon icon="solar:refresh-outline" width={16} className="me-2" />
+                                  {t('common.loading', 'Yuklanmoqda...')}
+                                </td>
+                              </tr>
+                            );
+                          }
+
+                          if (instances.length === 0) {
+                            return (
+                              <tr className="no-data-row">
+                                {isColumnVisible('operator_name') && <td></td>}
+                                <td colSpan={visibleColCount - (isColumnVisible('operator_name') ? 1 : 0)}>
+                                  {t('objections.noInstances', 'E\'tirozlar topilmadi')}
+                                </td>
+                              </tr>
+                            );
+                          }
+
+                          return instances.slice(0, 5).map((instance, idx) => (
+                            <tr key={instance.id || idx} className="detail-row">
+                              {isColumnVisible('operator_name') && <td></td>}
+                              {isColumnVisible('category_name') && (
                                 <td style={{ paddingLeft: '32px', maxWidth: '300px' }}>
                                   <span style={{
                                     color: '#c4c7cf',
@@ -665,6 +718,8 @@ const OperatorPerformance = ({ data }) => {
                                     {instance.objection_text?.substring(0, 60)}{instance.objection_text?.length > 60 ? '...' : ''}
                                   </span>
                                 </td>
+                              )}
+                              {isColumnVisible('objection_count') && (
                                 <td>
                                   {instance.call_id ? (
                                     <span
@@ -678,6 +733,8 @@ const OperatorPerformance = ({ data }) => {
                                     </span>
                                   ) : '—'}
                                 </td>
+                              )}
+                              {isColumnVisible('avg_handling_score') && (
                                 <td>
                                   <div className="score-cell">
                                     <div className="score-bar">
@@ -694,6 +751,8 @@ const OperatorPerformance = ({ data }) => {
                                     </span>
                                   </div>
                                 </td>
+                              )}
+                              {isColumnVisible('success_rate') && (
                                 <td>
                                   {instance.was_resolved ? (
                                     <span className="percentage-badge" style={{ backgroundColor: 'rgba(16, 185, 129, 0.2)', color: '#10b981' }}>
@@ -701,6 +760,8 @@ const OperatorPerformance = ({ data }) => {
                                     </span>
                                   ) : '—'}
                                 </td>
+                              )}
+                              {isColumnVisible('ignored_rate') && (
                                 <td>
                                   {instance.was_ignored ? (
                                     <span className="percentage-badge" style={{ backgroundColor: 'rgba(239, 68, 68, 0.2)', color: '#ef4444' }}>
@@ -708,16 +769,18 @@ const OperatorPerformance = ({ data }) => {
                                     </span>
                                   ) : '—'}
                                 </td>
+                              )}
+                              {isColumnVisible('avg_clarifying_questions') && (
                                 <td>
                                   <div className="questions-cell">
                                     <IconifyIcon icon="solar:chat-line-outline" width={16} />
                                     <span>{instance.clarifying_questions}</span>
                                   </div>
                                 </td>
-                              </tr>
-                            ))
-                          )
-                        )}
+                              )}
+                            </tr>
+                          ));
+                        })()}
                       </React.Fragment>
                     );
                   })}

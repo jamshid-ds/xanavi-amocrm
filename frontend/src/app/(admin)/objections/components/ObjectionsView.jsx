@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
@@ -10,7 +10,7 @@ import {
 } from '@/services/api';
 import CategoryMatrix from './CategoryMatrix';
 import OperatorPerformance from './OperatorPerformance';
-import ObjectionsFilterDropdown from './ObjectionsFilterDropdown';
+import ObjectionsColumnsDropdown from './ObjectionsColumnsDropdown';
 
 // Custom styles
 const styles = `
@@ -134,19 +134,59 @@ const styles = `
       height: 14px;
     }
   }
+
 `;
 
 const ObjectionsView = () => {
   const { t, i18n } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
 
+  // Mobile view detection
+  const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth <= 768 : false);
+
+  // Handle resize
+  useEffect(() => {
+    const handleResize = () => {
+      setIsMobile(window.innerWidth <= 768);
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
   // Read filters from URL params (set by ObjectionsFilters component)
   const activeTab = searchParams.get('tab') || 'categories';
   const timeFilter = searchParams.get('time_filter') || 'all_time';
-  // Support multiple selection - stored as comma-separated values
-  const selectedOperators = searchParams.get('operators') ? searchParams.get('operators').split(',') : [];
-  const selectedCategories = searchParams.get('categories') ? searchParams.get('categories').split(',') : [];
   const searchQuery = searchParams.get('search') || '';
+
+  // Store URL param strings to use in dependencies (avoid creating new arrays each render)
+  const operatorsParam = searchParams.get('operators') || '';
+  const categoriesParam = searchParams.get('categories') || '';
+  const columnFiltersParam = searchParams.get('column_filters') || '';
+  const hiddenColumnsParam = searchParams.get('hidden_columns') || '';
+
+  // Memoize arrays to prevent infinite loop
+  const selectedOperators = useMemo(() => {
+    return operatorsParam ? operatorsParam.split(',') : [];
+  }, [operatorsParam]);
+
+  const selectedCategories = useMemo(() => {
+    return categoriesParam ? categoriesParam.split(',') : [];
+  }, [categoriesParam]);
+
+  // Parse column_filters from URL
+  const selectedNumberFilters = useMemo(() => {
+    if (!columnFiltersParam) return {};
+    try {
+      return JSON.parse(columnFiltersParam);
+    } catch {
+      return {};
+    }
+  }, [columnFiltersParam]);
+
+  // Parse hidden_columns from URL
+  const hiddenColumns = useMemo(() => {
+    return hiddenColumnsParam ? hiddenColumnsParam.split(',') : [];
+  }, [hiddenColumnsParam]);
 
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState({});
@@ -155,6 +195,9 @@ const ObjectionsView = () => {
 
   // Filter dropdown state
   const [showFilterDropdown, setShowFilterDropdown] = useState(false);
+
+  // Expand/collapse all state for OperatorPerformance
+  const [allExpanded, setAllExpanded] = useState(true);
   const filterButtonRef = useRef(null);
   const [operators, setOperators] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -172,12 +215,24 @@ const ObjectionsView = () => {
     fetchFilterData();
   }, []);
 
-  // Update categories from matrix data
+  // Update categories from matrix data or operator data
   useEffect(() => {
     if (matrixData?.categories) {
       setCategories(matrixData.categories.map(c => c.category_name));
     }
   }, [matrixData]);
+
+  // Also get categories from operator data (for when on operators tab)
+  useEffect(() => {
+    if (operatorData?.categories && operatorData.categories.length > 0) {
+      setCategories(prev => {
+        if (prev.length === 0) {
+          return operatorData.categories;
+        }
+        return prev;
+      });
+    }
+  }, [operatorData]);
 
 
   // Convert time filter to API format
@@ -209,12 +264,16 @@ const ObjectionsView = () => {
       if (selectedOperators.length > 0) {
         params.operator_names = selectedOperators.join(',');
       }
+      // Add column filters if present
+      if (columnFiltersParam) {
+        params.column_filters = columnFiltersParam;
+      }
       const data = await getObjectionMatrix(params);
       setMatrixData(data);
     } catch (error) {
       console.error('Error fetching matrix data:', error);
     }
-  }, [getTimeRangeParam, selectedOperators]);
+  }, [getTimeRangeParam, selectedOperators, columnFiltersParam]);
 
   // Fetch operator performance data
   const fetchOperatorData = useCallback(async () => {
@@ -226,12 +285,16 @@ const ObjectionsView = () => {
       if (selectedCategories.length > 0) {
         params.categories = selectedCategories.join(',');
       }
+      // Add column filters if present
+      if (columnFiltersParam) {
+        params.column_filters = columnFiltersParam;
+      }
       const data = await getObjectionsByOperator(params);
       setOperatorData(data);
     } catch (error) {
       console.error('Error fetching operator data:', error);
     }
-  }, [getTimeRangeParam, selectedCategories, i18n.language]);
+  }, [getTimeRangeParam, selectedCategories, columnFiltersParam, i18n.language]);
 
   // Fetch data when filters change
   useEffect(() => {
@@ -244,13 +307,14 @@ const ObjectionsView = () => {
       setLoading(false);
     };
     loadData();
-  }, [fetchStats, fetchMatrixData, fetchOperatorData, activeTab, timeFilter, selectedOperators, selectedCategories]);
+  }, [fetchStats, fetchMatrixData, fetchOperatorData, activeTab, timeFilter, operatorsParam, categoriesParam, columnFiltersParam]);
 
   // Update URL when tab changes
   const handleTabChange = (tab) => {
     const params = new URLSearchParams(searchParams);
     params.set('tab', tab);
-    // Clear operator/category filter when switching tabs
+    // Clear filters when switching tabs (different columns)
+    params.delete('column_filters');
     if (tab === 'categories') {
       params.delete('categories');
     } else {
@@ -289,6 +353,22 @@ const ObjectionsView = () => {
     ]);
     setLoading(false);
   };
+
+  // Reset all filters
+  const handleResetFilters = useCallback(() => {
+    // Keep only tab parameter
+    const params = new URLSearchParams();
+    params.set('tab', activeTab);
+    setSearchParams(params);
+  }, [activeTab, setSearchParams]);
+
+  // Check if there are active filters
+  const hasActiveFilters = useMemo(() => {
+    const params = Array.from(searchParams.keys());
+    // Filter out non-filter params
+    const filterParams = params.filter(p => p !== 'tab' && p !== 'time_range');
+    return filterParams.length > 0;
+  }, [searchParams]);
 
   // Export to CSV
   const exportToCSV = () => {
@@ -343,13 +423,13 @@ const ObjectionsView = () => {
           top: '85px',
           left: '170px',
           zIndex: 1040,
+          display: isMobile ? 'none' : 'flex',
           width: '65px',
           height: '65px',
           borderRadius: '50%',
           background: 'linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)',
           border: '1px solid rgba(255, 255, 255, 0.08)',
           color: 'rgba(255, 255, 255, 0.8)',
-          display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
           cursor: 'pointer',
@@ -374,6 +454,7 @@ const ObjectionsView = () => {
           top: '85px',
           left: '250px',
           zIndex: 1040,
+          display: isMobile ? 'none' : 'flex',
           height: '65px',
           minWidth: '160px',
           padding: '0 24px',
@@ -381,7 +462,6 @@ const ObjectionsView = () => {
           background: 'linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)',
           border: '1px solid rgba(255, 255, 255, 0.08)',
           color: '#787B84',
-          display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
           gap: '12px',
@@ -402,29 +482,112 @@ const ObjectionsView = () => {
         </svg>
       </button>
 
-      {/* Filter Dropdown - Using same pattern as ColumnsDropdown */}
-      <ObjectionsFilterDropdown
+      {/* Filter Dropdown - Full ColumnsDropdown pattern with subfilters */}
+      <ObjectionsColumnsDropdown
         show={showFilterDropdown}
         onClose={() => setShowFilterDropdown(false)}
         anchorEl={filterButtonRef.current}
-        filterType={activeTab === 'categories' ? 'operator' : 'category'}
-        options={activeTab === 'categories'
-          ? operators.map(op => ({ value: op.name, label: op.name }))
-          : categories.map(cat => ({ value: cat, label: cat }))
-        }
-        selectedValues={activeTab === 'categories' ? selectedOperators : selectedCategories}
-        onApply={(values) => {
-          if (activeTab === 'categories') {
-            handleOperatorsChange(values);
+        activeTab={activeTab}
+        operators={operators.map(op => ({ value: op.name, label: op.name }))}
+        categories={categories}
+        selectedOperators={selectedOperators}
+        selectedCategories={selectedCategories}
+        selectedNumberFilters={selectedNumberFilters}
+        hiddenColumns={hiddenColumns}
+        onApplyFilter={(result) => {
+          // Handle filter application - update URL params
+          const { operators: ops, categories: cats, numberFilters, columnVisibility } = result;
+
+          const params = new URLSearchParams(searchParams);
+
+          // Update operators filter
+          if (ops && ops.length > 0) {
+            params.set('operators', ops.join(','));
           } else {
-            handleCategoriesChange(values);
+            params.delete('operators');
           }
-        }}
-        onClear={() => {
-          handleOperatorsChange([]);
-          handleCategoriesChange([]);
+
+          // Update categories filter
+          if (cats && cats.length > 0) {
+            params.set('categories', cats.join(','));
+          } else {
+            params.delete('categories');
+          }
+
+          // Update number filters (column_filters)
+          if (numberFilters && Object.keys(numberFilters).length > 0) {
+            // Only include filters with actual values
+            const validFilters = {};
+            Object.entries(numberFilters).forEach(([key, val]) => {
+              if (val && (val.min || val.max)) {
+                validFilters[key] = val;
+              }
+            });
+            if (Object.keys(validFilters).length > 0) {
+              params.set('column_filters', JSON.stringify(validFilters));
+            } else {
+              params.delete('column_filters');
+            }
+          } else {
+            params.delete('column_filters');
+          }
+
+          // Update hidden columns
+          if (columnVisibility) {
+            const hiddenCols = Object.entries(columnVisibility)
+              .filter(([_, visible]) => !visible)
+              .map(([key]) => key);
+            if (hiddenCols.length > 0) {
+              params.set('hidden_columns', hiddenCols.join(','));
+            } else {
+              params.delete('hidden_columns');
+            }
+          }
+
+          setSearchParams(params);
         }}
       />
+
+      {/* Clear Filters Button - Floating (shows only when filters active) */}
+      {hasActiveFilters && (
+        <button
+          className="clear-filter-button-glassmorphism"
+          onClick={handleResetFilters}
+          title={t('filters.clearFilters') || 'Clear filters'}
+          style={{
+            position: 'fixed',
+            top: '85px',
+            right: '200px',
+            zIndex: 1040,
+            display: isMobile ? 'none' : 'flex',
+            width: '65px',
+            height: '65px',
+            borderRadius: '50%',
+            background: 'linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)',
+            border: '1px solid rgba(255, 255, 255, 0.08)',
+            color: 'rgba(255, 255, 255, 0.8)',
+            alignItems: 'center',
+            justifyContent: 'center',
+            cursor: 'pointer',
+            backdropFilter: 'blur(7.5px)',
+            WebkitBackdropFilter: 'blur(7.5px)',
+            boxShadow: '-1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25)'
+          }}
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="22"
+            height="24"
+            viewBox="0 0 22 24"
+            fill="none"
+          >
+            <path
+              d="M20.2618 3.57562C20.5779 3.57562 20.8811 3.70119 21.1046 3.92471C21.3281 4.14823 21.4537 4.45138 21.4537 4.76749C21.4537 5.08359 21.3281 5.38675 21.1046 5.61027C20.8811 5.83379 20.5779 5.95936 20.2618 5.95936H19.07L19.0664 6.04398L17.9544 21.6229C17.9116 22.2243 17.6424 22.7872 17.2012 23.1981C16.76 23.609 16.1795 23.8375 15.5766 23.8374H5.87593C5.27301 23.8375 4.69248 23.609 4.25127 23.1981C3.81006 22.7872 3.54095 22.2243 3.49814 21.6229L2.38613 6.04517L2.38374 5.95936H1.19187C0.875768 5.95936 0.57261 5.83379 0.349091 5.61027C0.125572 5.38675 0 5.08359 0 4.76749C0 4.45138 0.125572 4.14823 0.349091 3.92471C0.57261 3.70119 0.875768 3.57562 1.19187 3.57562H20.2618ZM13.1106 0C13.4267 0 13.7299 0.125572 13.9534 0.349091C14.1769 0.57261 14.3025 0.875768 14.3025 1.19187C14.3025 1.50798 14.1769 1.81113 13.9534 2.03465C13.7299 2.25817 13.4267 2.38374 13.1106 2.38374H8.3431C8.027 2.38374 7.72384 2.25817 7.50032 2.03465C7.2768 1.81113 7.15123 1.50798 7.15123 1.19187C7.15123 0.875768 7.2768 0.57261 7.50032 0.349091C7.72384 0.125572 8.027 0 8.3431 0H13.1106Z"
+              fill="white"
+            />
+          </svg>
+        </button>
+      )}
 
       {/* Export Button - Floating */}
       <button
@@ -435,13 +598,13 @@ const ObjectionsView = () => {
           top: '85px',
           right: '120px',
           zIndex: 1040,
+          display: isMobile ? 'none' : 'flex',
           width: '65px',
           height: '65px',
           borderRadius: '50%',
           background: 'linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)',
           border: '1px solid rgba(255, 255, 255, 0.08)',
           color: 'rgba(255, 255, 255, 0.8)',
-          display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
           cursor: 'pointer',
@@ -456,7 +619,7 @@ const ObjectionsView = () => {
         </svg>
       </button>
 
-      <div className="page-content" style={{ marginTop: '80px' }}>
+      <div style={{ marginTop: isMobile ? '200px' : '120px', padding: isMobile ? '0 16px' : '0 24px' }}>
         {/* Tabs */}
         <div className="objections-tabs mb-4">
           <button
@@ -474,6 +637,39 @@ const ObjectionsView = () => {
             {t('objections.operatorsTab', 'Operatorlar bo\'yicha')}
           </button>
         </div>
+
+        {/* Expand/Collapse Toggle - Only show on operators tab, hide on mobile */}
+        {activeTab === 'operators' && !isMobile && (
+          <div style={{ marginBottom: '16px' }}>
+            <button
+              onClick={() => setAllExpanded(!allExpanded)}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '10px 16px',
+                background: 'linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)',
+                border: '1px solid rgba(255, 255, 255, 0.08)',
+                borderRadius: '10px',
+                color: '#fff',
+                fontSize: '14px',
+                fontWeight: '500',
+                cursor: 'pointer',
+                backdropFilter: 'blur(7.5px)',
+                transition: 'all 0.2s ease'
+              }}
+            >
+              <IconifyIcon
+                icon={allExpanded ? 'solar:minimize-square-outline' : 'solar:maximize-square-outline'}
+                width={18}
+              />
+              {allExpanded
+                ? t('objections.collapseAll', 'Hammasini yig\'ish')
+                : t('objections.expandAll', 'Hammasini ochish')
+              }
+            </button>
+          </div>
+        )}
 
         {/* Stats Cards */}
         <div className="objections-stats">
@@ -509,10 +705,10 @@ const ObjectionsView = () => {
         ) : (
           <>
             {activeTab === 'categories' && matrixData && (
-              <CategoryMatrix data={matrixData} />
+              <CategoryMatrix data={matrixData} hiddenColumns={hiddenColumns} />
             )}
             {activeTab === 'operators' && operatorData && (
-              <OperatorPerformance data={operatorData} />
+              <OperatorPerformance data={operatorData} hiddenColumns={hiddenColumns} allExpanded={allExpanded} />
             )}
           </>
         )}

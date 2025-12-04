@@ -211,8 +211,11 @@ const styles = `
   }
 `;
 
-const CategoryMatrix = ({ data }) => {
+const CategoryMatrix = ({ data, hiddenColumns = [] }) => {
   const { t, i18n } = useTranslation();
+
+  // Check if column is visible
+  const isColumnVisible = (columnKey) => !hiddenColumns.includes(columnKey);
 
   // Get localized category name
   const getCategoryName = (cat) => {
@@ -250,111 +253,123 @@ const CategoryMatrix = ({ data }) => {
         <table className="matrix-table">
           <thead>
             <tr>
-              <th>{t('objections.category', 'Kategoriya')}</th>
-              <th>{t('objections.count', 'Soni')}</th>
-              <th>{t('objections.percentage', '% dan')}</th>
-              <th>{t('objections.avgScore', 'O\'rt. ball')}</th>
-              <th>{t('objections.successRate', 'Hal qilish')}</th>
-              <th>{t('objections.recommendation', 'Tavsiya')}</th>
+              {isColumnVisible('category_name') && <th>{t('objections.category', 'Kategoriya')}</th>}
+              {isColumnVisible('total_count') && <th>{t('objections.count', 'Soni')}</th>}
+              {isColumnVisible('percentage_of_all') && <th>{t('objections.percentage', '% dan')}</th>}
+              {isColumnVisible('avg_handling_score') && <th>{t('objections.avgScore', 'O\'rt. ball')}</th>}
+              {isColumnVisible('success_rate') && <th>{t('objections.successRate', 'Hal qilish')}</th>}
+              {isColumnVisible('recommendation') && <th>{t('objections.recommendation', 'Tavsiya')}</th>}
             </tr>
           </thead>
           <tbody>
             {sortedCategories.map((cat) => (
               <tr key={cat.category_id}>
                 {/* Category */}
-                <td>
-                  <div className="category-cell">
-                    <div
-                      className="category-icon"
-                      style={{ backgroundColor: `${cat.color}20` }}
-                    >
-                      <IconifyIcon
-                        icon={cat.icon || 'solar:chat-round-warning-outline'}
-                        width={20}
-                        style={{ color: cat.color }}
-                      />
+                {isColumnVisible('category_name') && (
+                  <td>
+                    <div className="category-cell">
+                      <div
+                        className="category-icon"
+                        style={{ backgroundColor: `${cat.color}20` }}
+                      >
+                        <IconifyIcon
+                          icon={cat.icon || 'solar:chat-round-warning-outline'}
+                          width={20}
+                          style={{ color: cat.color }}
+                        />
+                      </div>
+                      <div className="category-info">
+                        <span className="category-name">{getCategoryName(cat)}</span>
+                        {cat.example_phrase && (
+                          <span className="category-example" title={cat.example_phrase}>
+                            "{cat.example_phrase}"
+                          </span>
+                        )}
+                      </div>
                     </div>
-                    <div className="category-info">
-                      <span className="category-name">{getCategoryName(cat)}</span>
-                      {cat.example_phrase && (
-                        <span className="category-example" title={cat.example_phrase}>
-                          "{cat.example_phrase}"
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </td>
+                  </td>
+                )}
 
                 {/* Count */}
-                <td>
-                  <div className="count-badge">
-                    {cat.total_count}
-                  </div>
-                </td>
+                {isColumnVisible('total_count') && (
+                  <td>
+                    <div className="count-badge">
+                      {cat.total_count}
+                    </div>
+                  </td>
+                )}
 
                 {/* Percentage of all */}
-                <td>
-                  <div className="score-cell">
-                    <div className="score-bar">
-                      <div
-                        className="score-bar-fill"
-                        style={{
-                          width: `${cat.percentage_of_all}%`,
-                          backgroundColor: cat.color
-                        }}
-                      />
+                {isColumnVisible('percentage_of_all') && (
+                  <td>
+                    <div className="score-cell">
+                      <div className="score-bar">
+                        <div
+                          className="score-bar-fill"
+                          style={{
+                            width: `${cat.percentage_of_all}%`,
+                            backgroundColor: cat.color
+                          }}
+                        />
+                      </div>
+                      <span style={{ color: cat.color, fontWeight: 600 }}>
+                        {cat.percentage_of_all}%
+                      </span>
                     </div>
-                    <span style={{ color: cat.color, fontWeight: 600 }}>
-                      {cat.percentage_of_all}%
-                    </span>
-                  </div>
-                </td>
+                  </td>
+                )}
 
                 {/* Average handling score */}
-                <td>
-                  <span
-                    className="percentage-badge"
-                    style={{
-                      backgroundColor: `${getScoreColor(cat.avg_handling_score)}20`,
-                      color: getScoreColor(cat.avg_handling_score)
-                    }}
-                  >
-                    {cat.avg_handling_score}%
-                  </span>
-                </td>
+                {isColumnVisible('avg_handling_score') && (
+                  <td>
+                    <span
+                      className="percentage-badge"
+                      style={{
+                        backgroundColor: `${getScoreColor(cat.avg_handling_score)}20`,
+                        color: getScoreColor(cat.avg_handling_score)
+                      }}
+                    >
+                      {cat.avg_handling_score}%
+                    </span>
+                  </td>
+                )}
 
                 {/* Success rate */}
-                <td>
-                  <div className="score-cell">
-                    <div className="score-bar">
-                      <div
-                        className="score-bar-fill"
-                        style={{
-                          width: `${cat.success_rate}%`,
-                          backgroundColor: getScoreColor(cat.success_rate)
-                        }}
-                      />
+                {isColumnVisible('success_rate') && (
+                  <td>
+                    <div className="score-cell">
+                      <div className="score-bar">
+                        <div
+                          className="score-bar-fill"
+                          style={{
+                            width: `${cat.success_rate}%`,
+                            backgroundColor: getScoreColor(cat.success_rate)
+                          }}
+                        />
+                      </div>
+                      <span style={{ color: getScoreColor(cat.success_rate), fontWeight: 600 }}>
+                        {cat.success_rate}%
+                      </span>
                     </div>
-                    <span style={{ color: getScoreColor(cat.success_rate), fontWeight: 600 }}>
-                      {cat.success_rate}%
-                    </span>
-                  </div>
-                </td>
+                  </td>
+                )}
 
                 {/* Recommendation */}
-                <td>
-                  {cat.recommendation && (
-                    <div
-                      className="recommendation-tooltip"
-                      style={{ color: '#787B84' }}
-                      title={cat.recommendation}
-                    >
-                      {cat.recommendation.length > 50
-                        ? cat.recommendation.slice(0, 50) + '...'
-                        : cat.recommendation}
-                    </div>
-                  )}
-                </td>
+                {isColumnVisible('recommendation') && (
+                  <td>
+                    {cat.recommendation && (
+                      <div
+                        className="recommendation-tooltip"
+                        style={{ color: '#787B84' }}
+                        title={cat.recommendation}
+                      >
+                        {cat.recommendation.length > 50
+                          ? cat.recommendation.slice(0, 50) + '...'
+                          : cat.recommendation}
+                      </div>
+                    )}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>

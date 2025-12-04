@@ -223,6 +223,7 @@ async def get_category_matrix(
     time_range: str = Query("all", description="Time range: today, week, month, year, all"),
     operator_name: Optional[str] = Query(None, description="Filter by single operator (deprecated)"),
     operator_names: Optional[str] = Query(None, description="Filter by multiple operators (comma-separated)"),
+    column_filters: Optional[str] = Query(None, description="JSON string with column filters: {column: {min, max}}"),
     user: dict = Depends(get_current_user)
 ):
     """Get objection category matrix with aggregated stats"""
@@ -304,9 +305,42 @@ async def get_category_matrix(
             except:
                 cat['example_phrase'] = None
         del cat['example_phrases']
-        categories.append(CategoryMatrixRow(**cat))
+        categories.append(cat)
 
     conn.close()
+
+    # Apply number filters (min-max) from column_filters
+    if column_filters:
+        try:
+            filters = json.loads(column_filters)
+            filtered_categories = []
+            for cat in categories:
+                include = True
+                for col_key, filter_val in filters.items():
+                    if not filter_val:
+                        continue
+                    min_val = filter_val.get('min')
+                    max_val = filter_val.get('max')
+                    cat_val = cat.get(col_key)
+
+                    if cat_val is not None:
+                        if min_val is not None and min_val != '':
+                            if float(cat_val) < float(min_val):
+                                include = False
+                                break
+                        if max_val is not None and max_val != '':
+                            if float(cat_val) > float(max_val):
+                                include = False
+                                break
+
+                if include:
+                    filtered_categories.append(cat)
+            categories = filtered_categories
+        except Exception as e:
+            print(f"Error parsing column_filters: {e}")
+
+    # Convert to response model
+    categories = [CategoryMatrixRow(**cat) for cat in categories]
 
     return CategoryMatrixResponse(
         categories=categories,
@@ -321,6 +355,7 @@ async def get_objections_by_operator(
     time_range: str = Query("all", description="Time range: today, week, month, year, all"),
     category: Optional[str] = Query(None, description="Filter by single category name (deprecated)"),
     categories: Optional[str] = Query(None, description="Filter by multiple categories (comma-separated)"),
+    column_filters: Optional[str] = Query(None, description="JSON string with column filters: {column: {min, max}}"),
     user: dict = Depends(get_current_user),
     lang: str = Query("uz", description="Language for category names: uz, ru, en")
 ):
@@ -339,14 +374,17 @@ async def get_objections_by_operator(
         params.append(date_filter)
 
     # Support multiple categories (comma-separated) or single category
+    # Note: Filter by category_id using subquery to match oc.name (what frontend sends)
     if categories:
         cats = [cat.strip() for cat in categories.split(',') if cat.strip()]
         if cats:
             placeholders = ','.join(['?' for _ in cats])
-            where_clauses.append(f"oi.objection_group IN ({placeholders})")
+            where_clauses.append(f"oi.category_id IN (SELECT id FROM objection_categories WHERE user_id = ? AND name IN ({placeholders}))")
+            params.append(user['id'])
             params.extend(cats)
     elif category:
-        where_clauses.append("oi.objection_group = ?")
+        where_clauses.append("oi.category_id IN (SELECT id FROM objection_categories WHERE user_id = ? AND name = ?)")
+        params.append(user['id'])
         params.append(category)
 
     where_sql = " AND ".join(where_clauses)
@@ -391,25 +429,58 @@ async def get_objections_by_operator(
 
     data = []
     operators = set()
-    categories = set()
+    categories_set = set()
 
     for row in rows:
         r = dict(row)
         operators.add(r['operator_name'])
-        categories.add(r['category_name'])
+        categories_set.add(r['category_name'])
 
         # Calculate percentage of calls
         total_calls = operator_calls.get(r['operator_name'], 1)
         r['percentage_of_calls'] = round(r['objection_count'] * 100.0 / total_calls, 1) if total_calls > 0 else 0
 
-        data.append(OperatorPerformanceRow(**r))
+        data.append(r)
 
     conn.close()
+
+    # Apply number filters (min-max) from column_filters
+    if column_filters:
+        try:
+            filters = json.loads(column_filters)
+            filtered_data = []
+            for item in data:
+                include = True
+                for col_key, filter_val in filters.items():
+                    if not filter_val:
+                        continue
+                    min_val = filter_val.get('min')
+                    max_val = filter_val.get('max')
+                    item_val = item.get(col_key)
+
+                    if item_val is not None:
+                        if min_val is not None and min_val != '':
+                            if float(item_val) < float(min_val):
+                                include = False
+                                break
+                        if max_val is not None and max_val != '':
+                            if float(item_val) > float(max_val):
+                                include = False
+                                break
+
+                if include:
+                    filtered_data.append(item)
+            data = filtered_data
+        except Exception as e:
+            print(f"Error parsing column_filters: {e}")
+
+    # Convert to response model
+    data = [OperatorPerformanceRow(**item) for item in data]
 
     return OperatorPerformanceResponse(
         data=data,
         operators=sorted(list(operators)),
-        categories=sorted(list(categories))
+        categories=sorted(list(categories_set))
     )
 
 
