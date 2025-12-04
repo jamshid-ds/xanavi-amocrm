@@ -25,6 +25,15 @@ const styles = `
     width: fit-content;
   }
 
+  .objections-tabs.floating {
+    position: fixed;
+    top: 85px;
+    left: 440px;
+    z-index: 1040;
+    height: 65px;
+    box-shadow: -1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25);
+  }
+
   .objections-tab {
     padding: 12px 24px;
     border-radius: 40px;
@@ -619,9 +628,9 @@ const ObjectionsView = () => {
         </svg>
       </button>
 
-      <div style={{ marginTop: isMobile ? '200px' : '120px', padding: isMobile ? '0 16px' : '0 24px' }}>
-        {/* Tabs */}
-        <div className="objections-tabs mb-4">
+      {/* Tabs - Floating on desktop, inside content on mobile */}
+      {!isMobile && (
+        <div className="objections-tabs floating">
           <button
             className={`objections-tab ${activeTab === 'categories' ? 'active' : ''}`}
             onClick={() => handleTabChange('categories')}
@@ -637,6 +646,28 @@ const ObjectionsView = () => {
             {t('objections.operatorsTab', 'Operatorlar bo\'yicha')}
           </button>
         </div>
+      )}
+
+      <div style={{ marginTop: isMobile ? '200px' : '140px', padding: isMobile ? '0 16px' : '0 0px' }}>
+        {/* Tabs - Mobile only */}
+        {isMobile && (
+          <div className="objections-tabs mb-4">
+            <button
+              className={`objections-tab ${activeTab === 'categories' ? 'active' : ''}`}
+              onClick={() => handleTabChange('categories')}
+            >
+              <IconifyIcon icon="solar:chart-square-outline" width={18} />
+              {t('objections.categoriesTab', 'E\'tirozlar matritsasi')}
+            </button>
+            <button
+              className={`objections-tab ${activeTab === 'operators' ? 'active' : ''}`}
+              onClick={() => handleTabChange('operators')}
+            >
+              <IconifyIcon icon="solar:users-group-rounded-outline" width={18} />
+              {t('objections.operatorsTab', 'Operatorlar bo\'yicha')}
+            </button>
+          </div>
+        )}
 
         {/* Expand/Collapse Toggle - Only show on operators tab, hide on mobile */}
         {activeTab === 'operators' && !isMobile && (

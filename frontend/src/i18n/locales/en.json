@@ -305,7 +305,8 @@
     "read": "Read",
     "copied": "Copied!",
     "shareLink": "Share link",
-    "linkCopied": "Link copied!"
+    "linkCopied": "Link copied!",
+    "showMore": "Show more"
   },
   "breadcrumb": {
     "home": "Home",

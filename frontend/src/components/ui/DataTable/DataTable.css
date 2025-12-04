@@ -1,0 +1,347 @@
+/* DataTable - Glassmorphic design matching Calls page */
+
+.data-table-wrapper {
+  width: 100%;
+}
+
+.data-table-container {
+  overflow-x: auto;
+  border-radius: 32.5px;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  border-spacing: 0;
+}
+
+/* Header */
+.data-table thead tr {
+  box-shadow: -1px 1px 2px 0 #000 inset, 0 0 25px 0 rgba(0, 0, 0, 0.25);
+}
+
+.data-table thead th {
+  background: linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%);
+  backdrop-filter: blur(2.5px);
+  padding: 14px 16px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  color: #787B84;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+  border: none;
+  border-bottom: 16px solid transparent;
+}
+
+.data-table thead th.first-col {
+  border-top-left-radius: 32.5px;
+  border-bottom-left-radius: 32.5px;
+  padding-left: 24px;
+}
+
+.data-table thead th.last-col {
+  border-top-right-radius: 32.5px;
+  border-bottom-right-radius: 32.5px;
+  padding-right: 24px;
+}
+
+.data-table thead th.sortable {
+  cursor: pointer;
+  user-select: none;
+  transition: all 0.2s ease;
+}
+
+.data-table thead th.sortable:hover {
+  color: #BEFF1D;
+}
+
+.data-table thead th.sorted {
+  color: #BEFF1D;
+}
+
+.data-table thead.sticky-header th {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.th-content {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sort-indicator {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Body */
+.data-table tbody tr {
+  background: transparent;
+  transition: all 0.2s ease;
+}
+
+.data-table tbody tr:hover {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.data-table tbody td {
+  background: rgba(26, 31, 44, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  padding: 14px 16px;
+  font-size: 14px;
+  color: #fff;
+  vertical-align: middle;
+}
+
+.data-table tbody td.first-col {
+  padding-left: 24px;
+}
+
+.data-table tbody td.last-col {
+  padding-right: 24px;
+}
+
+/* First row - top corners rounded */
+.data-table tbody tr.first-row td.first-col,
+.data-table tbody td.first-row.first-col {
+  border-top-left-radius: 32.5px;
+}
+
+.data-table tbody tr.first-row td.last-col,
+.data-table tbody td.first-row.last-col {
+  border-top-right-radius: 32.5px;
+}
+
+/* Last row - bottom corners rounded */
+.data-table tbody tr.last-row td.first-col,
+.data-table tbody td.last-row.first-col {
+  border-bottom-left-radius: 32.5px;
+}
+
+.data-table tbody tr.last-row td.last-col,
+.data-table tbody td.last-row.last-col {
+  border-bottom-right-radius: 32.5px;
+}
+
+/* Empty state */
+.data-table-empty {
+  text-align: center;
+  padding: 48px 24px;
+  color: #787B84;
+  font-size: 14px;
+}
+
+/* Summary footer */
+.data-table-summary {
+  margin-top: 20px;
+  padding: 16px 24px;
+  background: linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%);
+  border-radius: 12px;
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+  font-size: 14px;
+  color: #787B84;
+}
+
+.data-table-summary strong {
+  color: #fff;
+}
+
+/* Collapsible row styles */
+.data-table tbody tr.group-header {
+  cursor: pointer;
+}
+
+.data-table tbody tr.group-header:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.data-table tbody tr.group-header td {
+  font-weight: 600;
+}
+
+.data-table tbody tr.sub-row td {
+  background: rgba(26, 31, 44, 0.4);
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+.data-table tbody tr.sub-row:last-child td {
+  padding-bottom: 14px;
+}
+
+/* Expand/collapse icon */
+.expand-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  margin-right: 12px;
+  transition: all 0.2s ease;
+}
+
+.expand-icon.expanded {
+  background: rgba(190, 255, 29, 0.1);
+}
+
+/* Mobile responsive */
+@media (max-width: 768px) {
+  .data-table-container {
+    margin: 0 -12px;
+    padding: 0 12px;
+    border-radius: 20px;
+  }
+
+  .data-table {
+    min-width: 600px;
+  }
+
+  .data-table thead th,
+  .data-table tbody td {
+    padding: 10px 12px;
+    font-size: 12px;
+  }
+
+  .data-table thead th.first-col,
+  .data-table tbody td.first-col {
+    padding-left: 16px;
+  }
+
+  .data-table thead th.last-col,
+  .data-table tbody td.last-col {
+    padding-right: 16px;
+  }
+
+  .data-table thead th.first-col {
+    border-top-left-radius: 20px;
+    border-bottom-left-radius: 20px;
+  }
+
+  .data-table thead th.last-col {
+    border-top-right-radius: 20px;
+    border-bottom-right-radius: 20px;
+  }
+
+  .data-table tbody tr.first-row td.first-col,
+  .data-table tbody td.first-row.first-col {
+    border-top-left-radius: 20px;
+  }
+
+  .data-table tbody tr.first-row td.last-col,
+  .data-table tbody td.first-row.last-col {
+    border-top-right-radius: 20px;
+  }
+
+  .data-table tbody tr.last-row td.first-col,
+  .data-table tbody td.last-row.first-col {
+    border-bottom-left-radius: 20px;
+  }
+
+  .data-table tbody tr.last-row td.last-col,
+  .data-table tbody td.last-row.last-col {
+    border-bottom-right-radius: 20px;
+  }
+}
+
+@media (max-width: 480px) {
+  .data-table {
+    min-width: 500px;
+  }
+
+  .data-table thead th,
+  .data-table tbody td {
+    padding: 8px 10px;
+    font-size: 11px;
+  }
+
+  .data-table-summary {
+    padding: 12px 16px;
+    gap: 16px;
+    font-size: 12px;
+  }
+}
+
+/* Helper classes for cell content */
+.cell-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+.cell-score {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cell-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.progress-bar {
+  width: 60px;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.progress-bar-fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.3s ease;
+}
+
+.cell-icon-text {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cell-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.cell-text-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cell-text-primary {
+  font-weight: 600;
+  color: #fff;
+}
+
+.cell-text-secondary {
+  font-size: 12px;
+  color: #787B84;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

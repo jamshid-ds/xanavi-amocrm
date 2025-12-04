@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import { getObjectionInstances } from '@/services/api';
@@ -7,93 +7,144 @@ import { getObjectionInstances } from '@/services/api';
 const styles = `
   .operator-performance {
     overflow-x: auto;
+    border-radius: 32.5px;
   }
 
   .performance-table {
     width: 100%;
-    border-collapse: separate;
+    border-collapse: collapse;
     border-spacing: 0;
+  }
+
+  /* Header - glassmorphic style matching Calls page */
+  .performance-table thead tr {
+    box-shadow: -1px 1px 2px 0 #000 inset, 0 0 25px 0 rgba(0, 0, 0, 0.25);
   }
 
   .performance-table thead th {
     position: sticky;
     top: 0;
-    z-index: 10;
-    background: linear-gradient(180deg, rgba(26, 31, 44, 0.95) 3.33%, rgba(26, 31, 44, 0.85) 100%);
-    backdrop-filter: blur(7.5px);
-    padding: 16px 12px;
+    z-index: 20;
+    background: linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%);
+    backdrop-filter: blur(2.5px);
+    padding: 14px 16px;
     text-align: left;
     font-size: 12px;
     font-weight: 600;
     color: #787B84;
     text-transform: uppercase;
     letter-spacing: 0.5px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     white-space: nowrap;
+    border: none;
+    border-bottom: 16px solid transparent;
   }
 
   .performance-table thead th:first-child {
-    border-top-left-radius: 16px;
-    padding-left: 20px;
+    border-top-left-radius: 32.5px;
+    border-bottom-left-radius: 32.5px;
+    padding-left: 24px;
   }
 
   .performance-table thead th:last-child {
-    border-top-right-radius: 16px;
-    padding-right: 20px;
+    border-top-right-radius: 32.5px;
+    border-bottom-right-radius: 32.5px;
+    padding-right: 24px;
   }
 
+  .performance-table thead th.sortable {
+    cursor: pointer;
+    user-select: none;
+    transition: all 0.2s ease;
+  }
+
+  .performance-table thead th.sortable:hover {
+    color: #BEFF1D;
+  }
+
+  .performance-table thead th.sorted {
+    color: #BEFF1D;
+  }
+
+  .th-content {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .sort-indicator {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  /* Body rows */
   .performance-table tbody tr {
-    background: linear-gradient(180deg, rgba(26, 31, 44, 0.6) 3.33%, rgba(26, 31, 44, 0.4) 100%);
+    background: transparent;
     transition: all 0.2s ease;
   }
 
   .performance-table tbody tr:hover {
-    background: linear-gradient(180deg, rgba(26, 31, 44, 0.8) 3.33%, rgba(26, 31, 44, 0.6) 100%);
-  }
-
-  .performance-table tbody tr.operator-row {
-    cursor: pointer;
-  }
-
-  .performance-table tbody tr.operator-row.collapsed {
-    background: linear-gradient(180deg, rgba(26, 31, 44, 0.7) 3.33%, rgba(26, 31, 44, 0.5) 100%);
-  }
-
-  .performance-table tbody tr.category-row {
-    cursor: pointer;
-  }
-
-  .performance-table tbody tr.category-row:hover {
-    background: linear-gradient(180deg, rgba(99, 102, 241, 0.15) 3.33%, rgba(99, 102, 241, 0.08) 100%);
-  }
-
-  .performance-table tbody tr.detail-row {
-    background: linear-gradient(180deg, rgba(26, 31, 44, 0.5) 3.33%, rgba(26, 31, 44, 0.35) 100%);
-  }
-
-  .performance-table tbody tr.detail-row:hover {
-    background: linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.5) 100%);
-  }
-
-  .performance-table tbody tr.detail-row td {
-    padding: 10px 12px;
-    font-size: 13px;
+    background: rgba(255, 255, 255, 0.02);
   }
 
   .performance-table tbody td {
-    padding: 14px 12px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    background: rgba(26, 31, 44, 0.6);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    padding: 14px 16px;
     font-size: 14px;
     color: #fff;
     vertical-align: middle;
   }
 
   .performance-table tbody td:first-child {
-    padding-left: 20px;
+    padding-left: 24px;
   }
 
   .performance-table tbody td:last-child {
-    padding-right: 20px;
+    padding-right: 24px;
+  }
+
+  /* First row top corners */
+  .performance-table tbody tr:first-child td:first-child {
+    border-top-left-radius: 32.5px;
+  }
+
+  .performance-table tbody tr:first-child td:last-child {
+    border-top-right-radius: 32.5px;
+  }
+
+  /* Last row bottom corners */
+  .performance-table tbody tr:last-child td:first-child {
+    border-bottom-left-radius: 32.5px;
+  }
+
+  .performance-table tbody tr:last-child td:last-child {
+    border-bottom-right-radius: 32.5px;
+  }
+
+  .performance-table tbody tr.operator-row {
+    cursor: pointer;
+  }
+
+  .performance-table tbody tr.operator-row.collapsed td {
+    background: rgba(26, 31, 44, 0.7);
+  }
+
+  .performance-table tbody tr.category-row {
+    cursor: pointer;
+  }
+
+  .performance-table tbody tr.category-row:hover td {
+    background: rgba(99, 102, 241, 0.1);
+  }
+
+  .performance-table tbody tr.detail-row td {
+    background: rgba(26, 31, 44, 0.4);
+    padding: 10px 16px;
+    font-size: 13px;
+  }
+
+  .performance-table tbody tr.detail-row:hover td {
+    background: rgba(26, 31, 44, 0.55);
   }
 
   .operator-cell {
@@ -239,6 +290,7 @@ const styles = `
     .operator-performance {
       margin: 0 -12px;
       padding: 0 12px;
+      border-radius: 20px;
     }
 
     .performance-table {
@@ -247,8 +299,44 @@ const styles = `
 
     .performance-table thead th,
     .performance-table tbody td {
-      padding: 10px 8px;
+      padding: 10px 12px;
       font-size: 12px;
+    }
+
+    .performance-table thead th:first-child,
+    .performance-table tbody td:first-child {
+      padding-left: 16px;
+    }
+
+    .performance-table thead th:last-child,
+    .performance-table tbody td:last-child {
+      padding-right: 16px;
+    }
+
+    .performance-table thead th:first-child {
+      border-top-left-radius: 20px;
+      border-bottom-left-radius: 20px;
+    }
+
+    .performance-table thead th:last-child {
+      border-top-right-radius: 20px;
+      border-bottom-right-radius: 20px;
+    }
+
+    .performance-table tbody tr:first-child td:first-child {
+      border-top-left-radius: 20px;
+    }
+
+    .performance-table tbody tr:first-child td:last-child {
+      border-top-right-radius: 20px;
+    }
+
+    .performance-table tbody tr:last-child td:first-child {
+      border-bottom-left-radius: 20px;
+    }
+
+    .performance-table tbody tr:last-child td:last-child {
+      border-bottom-right-radius: 20px;
     }
 
     .operator-avatar {
@@ -281,7 +369,7 @@ const styles = `
 
     .performance-table thead th,
     .performance-table tbody td {
-      padding: 8px 6px;
+      padding: 8px 10px;
       font-size: 11px;
     }
   }
@@ -290,6 +378,32 @@ const styles = `
 const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = true }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Get sort state from URL (null = no active sort, use default)
+  const sortField = searchParams.get('op_sort_by') || null;
+  const sortOrder = searchParams.get('op_sort_order') || 'desc';
+
+  // Handle sort
+  const handleSort = useCallback((field) => {
+    const params = new URLSearchParams(searchParams);
+
+    if (sortField === field) {
+      if (sortOrder === 'desc') {
+        params.set('op_sort_by', field);
+        params.set('op_sort_order', 'asc');
+      } else {
+        // Third click - reset
+        params.delete('op_sort_by');
+        params.delete('op_sort_order');
+      }
+    } else {
+      params.set('op_sort_by', field);
+      params.set('op_sort_order', 'desc');
+    }
+
+    setSearchParams(params);
+  }, [searchParams, setSearchParams, sortField, sortOrder]);
 
   // Check if column is visible
   const isColumnVisible = (columnKey) => !hiddenColumns.includes(columnKey);
@@ -303,6 +417,9 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = true }) =
   // State for loaded objection instances
   const [categoryInstances, setCategoryInstances] = useState({});
   const [loadingCategories, setLoadingCategories] = useState(new Set());
+
+  // State for how many instances to show per category
+  const [displayedCounts, setDisplayedCounts] = useState({});
 
   // Get score color
   const getScoreColor = (score) => {
@@ -361,10 +478,60 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = true }) =
     return grouped;
   }, [data?.data]);
 
-  // Sort operators by total objections
+  // Sort operators
   const sortedOperators = useMemo(() => {
-    return Object.values(groupedByOperator).sort((a, b) => b.total_objections - a.total_objections);
-  }, [groupedByOperator]);
+    const operators = Object.values(groupedByOperator);
+
+    // Determine actual sort field (use total_objections as default when no active sort)
+    const actualSortField = sortField || 'total_objections';
+    const actualSortOrder = sortField ? sortOrder : 'desc';
+
+    return operators.sort((a, b) => {
+      let aVal, bVal;
+
+      switch (actualSortField) {
+        case 'operator_name':
+          aVal = a.operator_name || '';
+          bVal = b.operator_name || '';
+          break;
+        case 'total_objections':
+          aVal = a.total_objections;
+          bVal = b.total_objections;
+          break;
+        case 'avg_handling_score':
+          aVal = a.avg_handling_score;
+          bVal = b.avg_handling_score;
+          break;
+        case 'avg_success_rate':
+          aVal = a.avg_success_rate;
+          bVal = b.avg_success_rate;
+          break;
+        case 'avg_ignored_rate':
+          aVal = a.avg_ignored_rate;
+          bVal = b.avg_ignored_rate;
+          break;
+        case 'avg_clarifying_questions':
+          aVal = a.avg_clarifying_questions;
+          bVal = b.avg_clarifying_questions;
+          break;
+        default:
+          aVal = a.total_objections;
+          bVal = b.total_objections;
+      }
+
+      if (aVal === null || aVal === undefined) return 1;
+      if (bVal === null || bVal === undefined) return -1;
+
+      let comparison = 0;
+      if (typeof aVal === 'number' && typeof bVal === 'number') {
+        comparison = aVal - bVal;
+      } else {
+        comparison = String(aVal).localeCompare(String(bVal));
+      }
+
+      return actualSortOrder === 'asc' ? comparison : -comparison;
+    });
+  }, [groupedByOperator, sortField, sortOrder]);
 
   // Effect to handle allExpanded prop changes
   useEffect(() => {
@@ -408,11 +575,13 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = true }) =
 
       if (!categoryInstances[key]) {
         setLoadingCategories(prev => new Set(prev).add(key));
+        // Initialize displayed count to 10
+        setDisplayedCounts(prev => ({ ...prev, [key]: 10 }));
         try {
           const response = await getObjectionInstances({
             operator_name: operatorName,
             category: categoryName,
-            limit: 20
+            limit: 50
           });
           setCategoryInstances(prev => ({
             ...prev,
@@ -431,9 +600,20 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = true }) =
             return next;
           });
         }
+      } else {
+        // Reset display count when reopening
+        setDisplayedCounts(prev => ({ ...prev, [key]: 10 }));
       }
     }
   }, [expandedCategories, categoryInstances]);
+
+  // Show more instances
+  const showMoreInstances = useCallback((key, total) => {
+    setDisplayedCounts(prev => {
+      const current = prev[key] || 10;
+      return { ...prev, [key]: Math.min(current + 10, total, 50) };
+    });
+  }, []);
 
   // Navigate to call
   const goToCall = useCallback((dealId) => {
@@ -455,13 +635,134 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = true }) =
         <table className="performance-table">
           <thead>
             <tr>
-              {isColumnVisible('operator_name') && <th style={{ width: '200px' }}>{t('objections.operator', 'Operator')}</th>}
+              {isColumnVisible('operator_name') && (
+                <th
+                  style={{ width: '200px' }}
+                  className={`sortable ${sortField === 'operator_name' ? 'sorted' : ''}`}
+                  onClick={() => handleSort('operator_name')}
+                >
+                  <div className="th-content">
+                    <span>{t('objections.operator', 'Operator')}</span>
+                    <span className="sort-indicator">
+                      {sortField === 'operator_name' ? (
+                        <IconifyIcon
+                          icon={sortOrder === 'asc' ? 'solar:alt-arrow-up-bold' : 'solar:alt-arrow-down-bold'}
+                          width={14}
+                          style={{ color: '#BEFF1D' }}
+                        />
+                      ) : (
+                        <IconifyIcon icon="solar:sort-vertical-linear" width={14} style={{ opacity: 0.3 }} />
+                      )}
+                    </span>
+                  </div>
+                </th>
+              )}
               {isColumnVisible('category_name') && <th>{t('objections.category', 'Kategoriya')}</th>}
-              {isColumnVisible('objection_count') && <th>{t('objections.count', 'E\'tirozlar')}</th>}
-              {isColumnVisible('avg_handling_score') && <th>{t('objections.avgScore', 'O\'rt. sifat')}</th>}
-              {isColumnVisible('success_rate') && <th>{t('objections.successRate', '% hal qildi')}</th>}
-              {isColumnVisible('ignored_rate') && <th>{t('objections.ignoredRate', '% e\'tiborsiz')}</th>}
-              {isColumnVisible('avg_clarifying_questions') && <th>{t('objections.clarifyingQuestions', 'O\'rt. savollar')}</th>}
+              {isColumnVisible('objection_count') && (
+                <th
+                  className={`sortable ${sortField === 'total_objections' ? 'sorted' : ''}`}
+                  onClick={() => handleSort('total_objections')}
+                >
+                  <div className="th-content">
+                    <span>{t('objections.count', "E'tirozlar")}</span>
+                    <span className="sort-indicator">
+                      {sortField === 'total_objections' ? (
+                        <IconifyIcon
+                          icon={sortOrder === 'asc' ? 'solar:alt-arrow-up-bold' : 'solar:alt-arrow-down-bold'}
+                          width={14}
+                          style={{ color: '#BEFF1D' }}
+                        />
+                      ) : (
+                        <IconifyIcon icon="solar:sort-vertical-linear" width={14} style={{ opacity: 0.3 }} />
+                      )}
+                    </span>
+                  </div>
+                </th>
+              )}
+              {isColumnVisible('avg_handling_score') && (
+                <th
+                  className={`sortable ${sortField === 'avg_handling_score' ? 'sorted' : ''}`}
+                  onClick={() => handleSort('avg_handling_score')}
+                >
+                  <div className="th-content">
+                    <span>{t('objections.avgScore', "O'rt. sifat")}</span>
+                    <span className="sort-indicator">
+                      {sortField === 'avg_handling_score' ? (
+                        <IconifyIcon
+                          icon={sortOrder === 'asc' ? 'solar:alt-arrow-up-bold' : 'solar:alt-arrow-down-bold'}
+                          width={14}
+                          style={{ color: '#BEFF1D' }}
+                        />
+                      ) : (
+                        <IconifyIcon icon="solar:sort-vertical-linear" width={14} style={{ opacity: 0.3 }} />
+                      )}
+                    </span>
+                  </div>
+                </th>
+              )}
+              {isColumnVisible('success_rate') && (
+                <th
+                  className={`sortable ${sortField === 'avg_success_rate' ? 'sorted' : ''}`}
+                  onClick={() => handleSort('avg_success_rate')}
+                >
+                  <div className="th-content">
+                    <span>{t('objections.successRate', '% hal qildi')}</span>
+                    <span className="sort-indicator">
+                      {sortField === 'avg_success_rate' ? (
+                        <IconifyIcon
+                          icon={sortOrder === 'asc' ? 'solar:alt-arrow-up-bold' : 'solar:alt-arrow-down-bold'}
+                          width={14}
+                          style={{ color: '#BEFF1D' }}
+                        />
+                      ) : (
+                        <IconifyIcon icon="solar:sort-vertical-linear" width={14} style={{ opacity: 0.3 }} />
+                      )}
+                    </span>
+                  </div>
+                </th>
+              )}
+              {isColumnVisible('ignored_rate') && (
+                <th
+                  className={`sortable ${sortField === 'avg_ignored_rate' ? 'sorted' : ''}`}
+                  onClick={() => handleSort('avg_ignored_rate')}
+                >
+                  <div className="th-content">
+                    <span>{t('objections.ignoredRate', "% e'tiborsiz")}</span>
+                    <span className="sort-indicator">
+                      {sortField === 'avg_ignored_rate' ? (
+                        <IconifyIcon
+                          icon={sortOrder === 'asc' ? 'solar:alt-arrow-up-bold' : 'solar:alt-arrow-down-bold'}
+                          width={14}
+                          style={{ color: '#BEFF1D' }}
+                        />
+                      ) : (
+                        <IconifyIcon icon="solar:sort-vertical-linear" width={14} style={{ opacity: 0.3 }} />
+                      )}
+                    </span>
+                  </div>
+                </th>
+              )}
+              {isColumnVisible('avg_clarifying_questions') && (
+                <th
+                  className={`sortable ${sortField === 'avg_clarifying_questions' ? 'sorted' : ''}`}
+                  onClick={() => handleSort('avg_clarifying_questions')}
+                >
+                  <div className="th-content">
+                    <span>{t('objections.clarifyingQuestions', "O'rt. savollar")}</span>
+                    <span className="sort-indicator">
+                      {sortField === 'avg_clarifying_questions' ? (
+                        <IconifyIcon
+                          icon={sortOrder === 'asc' ? 'solar:alt-arrow-up-bold' : 'solar:alt-arrow-down-bold'}
+                          width={14}
+                          style={{ color: '#BEFF1D' }}
+                        />
+                      ) : (
+                        <IconifyIcon icon="solar:sort-vertical-linear" width={14} style={{ opacity: 0.3 }} />
+                      )}
+                    </span>
+                  </div>
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -678,6 +979,9 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = true }) =
                         {/* Detail rows (shown when category is expanded) - table format */}
                         {isExpanded && (() => {
                           const visibleColCount = ['operator_name', 'category_name', 'objection_count', 'avg_handling_score', 'success_rate', 'ignored_rate', 'avg_clarifying_questions'].filter(isColumnVisible).length;
+                          const displayCount = displayedCounts[categoryKey] || 10;
+                          const totalCount = instances.length;
+                          const hasMore = displayCount < totalCount && displayCount < 50;
 
                           if (isLoading) {
                             return (
@@ -702,84 +1006,126 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = true }) =
                             );
                           }
 
-                          return instances.slice(0, 5).map((instance, idx) => (
-                            <tr key={instance.id || idx} className="detail-row">
-                              {isColumnVisible('operator_name') && <td></td>}
-                              {isColumnVisible('category_name') && (
-                                <td style={{ paddingLeft: '32px', maxWidth: '300px' }}>
-                                  <span style={{
-                                    color: '#c4c7cf',
-                                    fontSize: '13px',
-                                    display: 'block',
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
-                                    whiteSpace: 'nowrap'
-                                  }}>
-                                    {instance.objection_text?.substring(0, 60)}{instance.objection_text?.length > 60 ? '...' : ''}
-                                  </span>
-                                </td>
-                              )}
-                              {isColumnVisible('objection_count') && (
-                                <td>
-                                  {instance.call_id ? (
-                                    <span
-                                      className="call-link"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        goToCall(instance.call_id);
-                                      }}
-                                    >
-                                      #{instance.call_id}
-                                    </span>
-                                  ) : '—'}
-                                </td>
-                              )}
-                              {isColumnVisible('avg_handling_score') && (
-                                <td>
-                                  <div className="score-cell">
-                                    <div className="score-bar">
-                                      <div
-                                        className="score-bar-fill"
-                                        style={{
-                                          width: `${instance.handling_score}%`,
-                                          backgroundColor: getScoreColor(instance.handling_score)
+                          return (
+                            <>
+                              {instances.slice(0, displayCount).map((instance, idx) => (
+                                <tr key={instance.id || idx} className="detail-row">
+                                  {isColumnVisible('operator_name') && <td></td>}
+                                  {isColumnVisible('category_name') && (
+                                    <td style={{ paddingLeft: '32px', maxWidth: '300px' }}>
+                                      <span style={{
+                                        color: '#c4c7cf',
+                                        fontSize: '13px',
+                                        display: 'block',
+                                        overflow: 'hidden',
+                                        textOverflow: 'ellipsis',
+                                        whiteSpace: 'nowrap'
+                                      }}>
+                                        {instance.objection_text?.substring(0, 60)}{instance.objection_text?.length > 60 ? '...' : ''}
+                                      </span>
+                                    </td>
+                                  )}
+                                  {isColumnVisible('objection_count') && (
+                                    <td>
+                                      {instance.call_id ? (
+                                        <span
+                                          className="call-link"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            goToCall(instance.call_id);
+                                          }}
+                                        >
+                                          #{instance.call_id}
+                                        </span>
+                                      ) : '—'}
+                                    </td>
+                                  )}
+                                  {isColumnVisible('avg_handling_score') && (
+                                    <td>
+                                      <div className="score-cell">
+                                        <div className="score-bar">
+                                          <div
+                                            className="score-bar-fill"
+                                            style={{
+                                              width: `${instance.handling_score}%`,
+                                              backgroundColor: getScoreColor(instance.handling_score)
+                                            }}
+                                          />
+                                        </div>
+                                        <span style={{ color: getScoreColor(instance.handling_score), fontWeight: 600 }}>
+                                          {instance.handling_score}
+                                        </span>
+                                      </div>
+                                    </td>
+                                  )}
+                                  {isColumnVisible('success_rate') && (
+                                    <td>
+                                      {instance.was_resolved ? (
+                                        <span className="percentage-badge" style={{ backgroundColor: 'rgba(16, 185, 129, 0.2)', color: '#10b981' }}>
+                                          ✓
+                                        </span>
+                                      ) : '—'}
+                                    </td>
+                                  )}
+                                  {isColumnVisible('ignored_rate') && (
+                                    <td>
+                                      {instance.was_ignored ? (
+                                        <span className="percentage-badge" style={{ backgroundColor: 'rgba(239, 68, 68, 0.2)', color: '#ef4444' }}>
+                                          ✗
+                                        </span>
+                                      ) : '—'}
+                                    </td>
+                                  )}
+                                  {isColumnVisible('avg_clarifying_questions') && (
+                                    <td>
+                                      <div className="questions-cell">
+                                        <IconifyIcon icon="solar:chat-line-outline" width={16} />
+                                        <span>{instance.clarifying_questions}</span>
+                                      </div>
+                                    </td>
+                                  )}
+                                </tr>
+                              ))}
+                              {/* Show more button */}
+                              {hasMore && (
+                                <tr className="detail-row">
+                                  {isColumnVisible('operator_name') && <td></td>}
+                                  <td colSpan={visibleColCount - (isColumnVisible('operator_name') ? 1 : 0)}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', paddingLeft: '16px' }}>
+                                      <button
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          showMoreInstances(categoryKey, totalCount);
                                         }}
-                                      />
+                                        style={{
+                                          background: 'rgba(99, 102, 241, 0.2)',
+                                          border: '1px solid rgba(99, 102, 241, 0.3)',
+                                          borderRadius: '8px',
+                                          padding: '6px 12px',
+                                          color: '#6366f1',
+                                          fontSize: '12px',
+                                          fontWeight: 600,
+                                          cursor: 'pointer',
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          gap: '6px',
+                                          transition: 'all 0.2s ease'
+                                        }}
+                                        onMouseOver={(e) => e.target.style.background = 'rgba(99, 102, 241, 0.3)'}
+                                        onMouseOut={(e) => e.target.style.background = 'rgba(99, 102, 241, 0.2)'}
+                                      >
+                                        <IconifyIcon icon="solar:add-circle-outline" width={14} />
+                                        {t('common.showMore', "Ko'proq ko'rsatish")} (+10)
+                                      </button>
+                                      <span style={{ color: '#787B84', fontSize: '12px' }}>
+                                        {displayCount} / {totalCount}
+                                      </span>
                                     </div>
-                                    <span style={{ color: getScoreColor(instance.handling_score), fontWeight: 600 }}>
-                                      {instance.handling_score}
-                                    </span>
-                                  </div>
-                                </td>
+                                  </td>
+                                </tr>
                               )}
-                              {isColumnVisible('success_rate') && (
-                                <td>
-                                  {instance.was_resolved ? (
-                                    <span className="percentage-badge" style={{ backgroundColor: 'rgba(16, 185, 129, 0.2)', color: '#10b981' }}>
-                                      ✓
-                                    </span>
-                                  ) : '—'}
-                                </td>
-                              )}
-                              {isColumnVisible('ignored_rate') && (
-                                <td>
-                                  {instance.was_ignored ? (
-                                    <span className="percentage-badge" style={{ backgroundColor: 'rgba(239, 68, 68, 0.2)', color: '#ef4444' }}>
-                                      ✗
-                                    </span>
-                                  ) : '—'}
-                                </td>
-                              )}
-                              {isColumnVisible('avg_clarifying_questions') && (
-                                <td>
-                                  <div className="questions-cell">
-                                    <IconifyIcon icon="solar:chat-line-outline" width={16} />
-                                    <span>{instance.clarifying_questions}</span>
-                                  </div>
-                                </td>
-                              )}
-                            </tr>
-                          ));
+                            </>
+                          );
                         })()}
                       </React.Fragment>
                     );

@@ -305,7 +305,8 @@
     "read": "O'qish",
     "copied": "Nusxalandi!",
     "shareLink": "Havolani ulashish",
-    "linkCopied": "Havola nusxalandi!"
+    "linkCopied": "Havola nusxalandi!",
+    "showMore": "Ko'proq ko'rsatish"
   },
   "breadcrumb": {
     "home": "Bosh sahifa",
