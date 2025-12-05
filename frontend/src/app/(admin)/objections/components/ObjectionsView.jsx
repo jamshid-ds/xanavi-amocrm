@@ -6,7 +6,8 @@ import {
   getObjectionMatrix,
   getObjectionsByOperator,
   getObjectionStats,
-  getObjectionOperators
+  getObjectionOperators,
+  getObjectionCategories
 } from '@/services/api';
 import CategoryMatrix from './CategoryMatrix';
 import OperatorPerformance from './OperatorPerformance';
@@ -211,37 +212,26 @@ const ObjectionsView = () => {
   const [operators, setOperators] = useState([]);
   const [categories, setCategories] = useState([]);
 
-  // Fetch operators and categories for filter
+  // Fetch operators and categories for filter - independent from main data
   useEffect(() => {
     const fetchFilterData = async () => {
       try {
-        const opsData = await getObjectionOperators();
+        // Fetch both in parallel
+        const [opsData, catsData] = await Promise.all([
+          getObjectionOperators(),
+          getObjectionCategories()
+        ]);
         setOperators(opsData || []);
+        // Categories API returns array of category objects with 'name' field
+        if (catsData && Array.isArray(catsData)) {
+          setCategories(catsData.map(c => c.name || c));
+        }
       } catch (error) {
-        console.error('Error fetching operators:', error);
+        console.error('Error fetching filter data:', error);
       }
     };
     fetchFilterData();
   }, []);
-
-  // Update categories from matrix data or operator data
-  useEffect(() => {
-    if (matrixData?.categories) {
-      setCategories(matrixData.categories.map(c => c.category_name));
-    }
-  }, [matrixData]);
-
-  // Also get categories from operator data (for when on operators tab)
-  useEffect(() => {
-    if (operatorData?.categories && operatorData.categories.length > 0) {
-      setCategories(prev => {
-        if (prev.length === 0) {
-          return operatorData.categories;
-        }
-        return prev;
-      });
-    }
-  }, [operatorData]);
 
 
   // Convert time filter to API format

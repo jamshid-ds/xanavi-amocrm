@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo, memo } from 'react';
 import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { Grid } from 'gridjs-react';
 import { h, html } from 'gridjs';
@@ -13,6 +13,26 @@ import CallCard from './CallCard';
 import { formatNumber, formatNumberAbbreviated } from '@/utils/numberFormat';
 import { getColumnTitle } from '@/utils/columnTranslation';
 import useGlobalTimeFilter from '@/hooks/useGlobalTimeFilter';
+
+// Memoized Grid component to prevent re-renders when parent state changes
+const MemoizedGrid = memo(({ gridKey, columns, data, gridRef }) => (
+  <Grid
+    key={gridKey}
+    ref={gridRef}
+    columns={columns}
+    data={data}
+    pagination={false}
+    search={false}
+    sort={false}
+    fixedHeader={false}
+    className={{ table: 'table table-hover' }}
+  />
+), (prevProps, nextProps) => {
+  // Only re-render if these specific props change
+  return prevProps.gridKey === nextProps.gridKey &&
+         prevProps.columns === nextProps.columns &&
+         prevProps.data === nextProps.data;
+});
 
 // Custom CSS for pagination buttons and sticky columns
 const paginationStyles = `
@@ -249,6 +269,7 @@ const CallsTable = () => {
   const transcriptionMessagesRef = useRef({});
   const showContentModalRef = useRef(showContentModal); // Ref to track modal state for popstate
   const wavesurferRef = useRef(wavesurfer); // Ref to track wavesurfer for popstate
+  const callsRef = useRef(calls); // Ref to access calls without triggering re-renders
 
   // Read filters from URL
   const searchQuery = searchParams.get('search') || '';
@@ -261,6 +282,8 @@ const CallsTable = () => {
   const sortBy = searchParams.get('sort_by');
   const sortOrder = searchParams.get('sort_order');
   const sharedDealId = searchParams.get('deal_id') ? parseInt(searchParams.get('deal_id')) : null;
+  const askQuestion = searchParams.get('ask') || null; // Auto-send to AI chat
+  const objectionCategory = searchParams.get('objection_category') || null; // Filter by objection category
 
   // Helper function to get date range from time filter
   const getDateRangeFromFilter = (filterKey) => {
@@ -330,20 +353,18 @@ const CallsTable = () => {
 
   // Handle row click to show transcription chat
   const handleRowClick = useCallback((call) => {
-    // Format contact based on source type
     const contactDisplay = call.source_type === 'instagram'
       ? (call.phone_number ? `@${call.phone_number}` : 'N/A')
       : (call.phone_number || 'N/A');
 
     setModalContent({
       title: `${t('calls.transcription')} - ${contactDisplay}`,
-      contact: contactDisplay,  // Store contact separately for Recording title
+      contact: contactDisplay,
       content: call.transcription || t('calls.noTranscription'),
       isChat: true,
-      callId: call.id,  // Store call ID for audio
-      sourceType: call.source_type  // Store source type to check if audio exists
+      callId: call.id,
+      sourceType: call.source_type
     });
-    // Reset AI chat when opening new call
     setAiChatMessages([]);
     setAiChatInput('');
     setShowContentModal(true);
@@ -365,12 +386,13 @@ const CallsTable = () => {
     setTimeout(() => setShowShareTooltip(false), 2000);
   }, [modalContent.callId]);
 
-  // Send message to AI chat
-  const sendAiChatMessage = useCallback(async () => {
-    if (!aiChatInput.trim() || aiChatLoading || !modalContent.callId) return;
+  // Send message to AI chat (optionally with a pre-set message for auto-send)
+  const sendAiChatMessage = useCallback(async (autoMessage = null) => {
+    const messageToSend = autoMessage || aiChatInput.trim();
+    if (!messageToSend || aiChatLoading || !modalContent.callId) return;
 
-    const userMessage = aiChatInput.trim();
-    setAiChatInput('');
+    const userMessage = messageToSend;
+    if (!autoMessage) setAiChatInput('');
     setAiChatLoading(true);
 
     // Add user message to chat
@@ -426,6 +448,22 @@ const CallsTable = () => {
       aiChatContainerRef.current.scrollTop = aiChatContainerRef.current.scrollHeight;
     }
   }, [aiChatMessages]);
+
+  // Auto-send question to AI chat when modal opens with ?ask= parameter (from objections page)
+  const askQuestionProcessed = useRef(false);
+  useEffect(() => {
+    // Only process once
+    if (askQuestionProcessed.current) return;
+    if (!showContentModal || !modalContent.callId || !askQuestion || aiChatLoading) return;
+
+    askQuestionProcessed.current = true;
+
+    // Small delay to ensure modal is fully rendered
+    const timer = setTimeout(() => {
+      sendAiChatMessage(askQuestion);
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [showContentModal, modalContent.callId, askQuestion, aiChatLoading, sendAiChatMessage]);
 
   useEffect(() => {
     fetchColumns();
@@ -632,6 +670,11 @@ const CallsTable = () => {
         params.sort_order = sortOrder || 'desc';
       }
 
+      // Add objection category filter (from dashboard drill-down)
+      if (objectionCategory) {
+        params.objection_category = objectionCategory;
+      }
+
       console.log('📊 Fetching calls with params:', params);
       console.log('   columnFiltersParam:', columnFiltersParam);
       const data = await getCalls(params);
@@ -648,7 +691,7 @@ const CallsTable = () => {
     } finally {
       setLoadingCalls(false);
     }
-  }, [currentPage, searchQuery, operatorId, timeFilter, dateRange, sourceTypesParam, columnFiltersParam, sortBy, sortOrder]);
+  }, [currentPage, searchQuery, operatorId, timeFilter, dateRange, sourceTypesParam, columnFiltersParam, sortBy, sortOrder, objectionCategory]);
 
   // Fetch calls when filters change
   useEffect(() => {
@@ -685,6 +728,10 @@ const CallsTable = () => {
     wavesurferRef.current = wavesurfer;
   }, [wavesurfer]);
 
+  useEffect(() => {
+    callsRef.current = calls;
+  }, [calls]);
+
   // Handle browser back/forward navigation directly via popstate
   useEffect(() => {
     const handlePopState = () => {
@@ -718,62 +765,52 @@ const CallsTable = () => {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []); // No dependencies - refs handle the latest values
 
-  // Sync modal with URL - open when deal_id exists
+  // Open modal from URL on initial page load (for shared links)
+  // This runs ONCE when sharedDealId is present on page load
+  const initialUrlProcessed = useRef(false);
   useEffect(() => {
-    // If deal_id removed from URL (e.g., browser back), close modal
-    if (!sharedDealId && showContentModal) {
-      closeModalAndCleanup();
-      return;
-    }
+    // Only process URL once on initial load
+    if (initialUrlProcessed.current) return;
+    if (!sharedDealId) return;
 
-    // If deal_id in URL but modal not open (or different deal), open it
-    if (sharedDealId && (!showContentModal || modalContent.callId !== sharedDealId)) {
-      const openSharedDeal = async () => {
-        // First check if deal is in current loaded calls
-        let call = calls.find(c => c.id === sharedDealId);
+    initialUrlProcessed.current = true;
 
-        // If not found in current list, fetch from API
-        if (!call) {
-          try {
-            call = await getCall(sharedDealId);
-            // Store fetched call for modal to use (since it's not in calls array)
-            setSharedCall(call);
-          } catch (error) {
-            console.error('Error fetching shared deal:', error);
-            // Remove invalid deal_id from URL
-            const newParams = new URLSearchParams(searchParams);
-            newParams.delete('deal_id');
-            setSearchParams(newParams, { replace: true });
-            return;
-          }
-        } else {
-          // Clear sharedCall if found in calls array
-          setSharedCall(null);
+    const openSharedDeal = async () => {
+      // First check if deal is in current loaded calls
+      let call = callsRef.current.find(c => c.id === sharedDealId);
+
+      // If not found in current list, fetch from API
+      if (!call) {
+        try {
+          call = await getCall(sharedDealId);
+          setSharedCall(call);
+        } catch (error) {
+          console.error('Error fetching shared deal:', error);
+          return;
         }
+      }
 
-        if (call) {
-          // Open modal with this call
-          const contactDisplay = call.source_type === 'instagram'
-            ? (call.phone_number ? `@${call.phone_number}` : 'N/A')
-            : (call.phone_number || 'N/A');
+      if (call) {
+        const contactDisplay = call.source_type === 'instagram'
+          ? (call.phone_number ? `@${call.phone_number}` : 'N/A')
+          : (call.phone_number || 'N/A');
 
-          setModalContent({
-            title: `${t('calls.transcription')} - ${contactDisplay}`,
-            contact: contactDisplay,
-            content: call.transcription || t('calls.noTranscription'),
-            isChat: true,
-            callId: call.id,
-            sourceType: call.source_type
-          });
-          setAiChatMessages([]);
-          setAiChatInput('');
-          setShowContentModal(true);
-        }
-      };
+        setModalContent({
+          title: `${t('calls.transcription')} - ${contactDisplay}`,
+          contact: contactDisplay,
+          content: call.transcription || t('calls.noTranscription'),
+          isChat: true,
+          callId: call.id,
+          sourceType: call.source_type
+        });
+        setAiChatMessages([]);
+        setAiChatInput('');
+        setShowContentModal(true);
+      }
+    };
 
-      openSharedDeal();
-    }
-  }, [sharedDealId, showContentModal, modalContent.callId, calls, searchParams, setSearchParams, t, closeModalAndCleanup]);
+    openSharedDeal();
+  }, [sharedDealId, t]);
 
   // Handle page change
   const handlePageChange = useCallback((newPage) => {
@@ -1456,6 +1493,22 @@ const CallsTable = () => {
     let blobUrl = null;  // Track blob URL for cleanup
 
     const initWavesurfer = async () => {
+      // IMPORTANT: Destroy any existing wavesurfer before creating new one
+      // Use ref to get latest instance (avoids stale closure issues)
+      const existingWs = wavesurferRef.current;
+      if (existingWs) {
+        try {
+          if (existingWs.isPlaying()) {
+            existingWs.pause();
+          }
+          existingWs.destroy();
+          setWavesurfer(null);
+          wavesurferRef.current = null;
+        } catch (error) {
+          console.error('Error destroying previous wavesurfer:', error);
+        }
+      }
+
       setAudioLoading(true);
 
       try {
@@ -1672,7 +1725,7 @@ const CallsTable = () => {
     }
   }, [wavesurfer]);
 
-  // Handle modal close - stop audio, cleanup, and go back to /calls
+  // Handle modal close - stop audio and cleanup
   const handleModalClose = useCallback(() => {
     // Stop and destroy wavesurfer
     if (wavesurfer) {
@@ -1684,11 +1737,24 @@ const CallsTable = () => {
       } catch (error) {
         console.error('Error cleaning up wavesurfer:', error);
       }
+      setWavesurfer(null);
+      setIsPlaying(false);
+      setDuration(0);
     }
 
-    // Full page navigation to /calls - ensures clean state
-    window.location.href = '/calls';
-  }, [wavesurfer]);
+    // Close modal and cleanup state
+    setShowContentModal(false);
+    setModalContent({ title: '', content: '', callId: null });
+    setSharedCall(null);
+    setAiChatMessages([]);
+    setAiChatInput('');
+
+    // Remove deal_id and ask from URL
+    const newParams = new URLSearchParams(searchParams);
+    newParams.delete('deal_id');
+    newParams.delete('ask');
+    setSearchParams(newParams, { replace: true });
+  }, [wavesurfer, searchParams, setSearchParams]);
 
   // Handle spacebar for play/pause
   useEffect(() => {
@@ -2694,18 +2760,11 @@ const CallsTable = () => {
             ) : (
               /* Desktop Table View */
               <div style={{ marginBottom: '0', paddingBottom: '0' }}>
-                <Grid
-                  key={`${i18n.language}-${columns.length}`}
-                  ref={gridRef}
+                <MemoizedGrid
+                  gridKey={`${i18n.language}-${columns.length}`}
+                  gridRef={gridRef}
                   columns={gridColumns}
                   data={gridData}
-                  pagination={false}
-                  search={false}
-                  sort={false}
-                  fixedHeader={false}
-                  className={{
-                    table: 'table table-hover'
-                  }}
                 />
               </div>
             )}

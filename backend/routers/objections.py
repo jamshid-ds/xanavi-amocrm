@@ -375,15 +375,16 @@ async def get_objections_by_operator(
 
     # Support multiple categories (comma-separated) or single category
     # Note: Filter by category_id using subquery to match oc.name (what frontend sends)
+    # Using UPPER() for case-insensitive matching
     if categories:
-        cats = [cat.strip() for cat in categories.split(',') if cat.strip()]
+        cats = [cat.strip().upper() for cat in categories.split(',') if cat.strip()]
         if cats:
             placeholders = ','.join(['?' for _ in cats])
-            where_clauses.append(f"oi.category_id IN (SELECT id FROM objection_categories WHERE user_id = ? AND name IN ({placeholders}))")
+            where_clauses.append(f"oi.category_id IN (SELECT id FROM objection_categories WHERE user_id = ? AND UPPER(name) IN ({placeholders}))")
             params.append(user['id'])
             params.extend(cats)
     elif category:
-        where_clauses.append("oi.category_id IN (SELECT id FROM objection_categories WHERE user_id = ? AND name = ?)")
+        where_clauses.append("oi.category_id IN (SELECT id FROM objection_categories WHERE user_id = ? AND UPPER(name) = UPPER(?))")
         params.append(user['id'])
         params.append(category)
 
@@ -474,13 +475,29 @@ async def get_objections_by_operator(
         except Exception as e:
             print(f"Error parsing column_filters: {e}")
 
+    # Get ALL categories for filter options (not just filtered ones)
+    # Need a new connection since previous cursor might be in use
+    conn2 = sqlite3.connect(DB_PATH)
+    cursor2 = conn2.cursor()
+    cursor2.execute("""
+        SELECT DISTINCT oc.name
+        FROM objection_categories oc
+        JOIN objection_instances oi ON oi.category_id = oc.id AND oi.user_id = oc.user_id
+        WHERE oc.user_id = ?
+        ORDER BY oc.name
+    """, (user['id'],))
+    all_categories = [row[0] for row in cursor2.fetchall()]
+    conn2.close()
+
+    conn.close()
+
     # Convert to response model
     data = [OperatorPerformanceRow(**item) for item in data]
 
     return OperatorPerformanceResponse(
         data=data,
         operators=sorted(list(operators)),
-        categories=sorted(list(categories_set))
+        categories=all_categories  # Return ALL categories for filter dropdown
     )
 
 

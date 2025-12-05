@@ -615,9 +615,13 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = true }) =
     });
   }, []);
 
-  // Navigate to call
-  const goToCall = useCallback((dealId) => {
-    navigate(`/calls?deal_id=${dealId}`);
+  // Navigate to call with optional AI question
+  const goToCall = useCallback((dealId, askQuestion = null) => {
+    let url = `/calls?deal_id=${dealId}`;
+    if (askQuestion) {
+      url += `&ask=${encodeURIComponent(askQuestion)}`;
+    }
+    navigate(url);
   }, [navigate]);
 
   if (!data || !data.data || data.data.length === 0) {
@@ -1032,7 +1036,7 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = true }) =
                                           className="call-link"
                                           onClick={(e) => {
                                             e.stopPropagation();
-                                            goToCall(instance.call_id);
+                                            goToCall(instance.call_id, instance.objection_text);
                                           }}
                                         >
                                           #{instance.call_id}

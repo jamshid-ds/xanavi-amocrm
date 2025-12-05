@@ -1640,6 +1640,7 @@ async def get_calls(
     column_filters: Optional[str] = None,
     sort_by: Optional[str] = None,
     sort_order: Optional[str] = "desc",
+    objection_category: Optional[str] = None,
     current_user: dict = Depends(get_current_user)
 ):
     """
@@ -1723,6 +1724,17 @@ async def get_calls(
                 # Combine with OR
                 if source_conditions:
                     where_clauses.append(f"({' OR '.join(source_conditions)})")
+
+        # Objection category filter - find calls that have objections in the specified category
+        if objection_category is not None and objection_category.strip():
+            where_clauses.append("""
+                id IN (
+                    SELECT DISTINCT oi.call_id
+                    FROM objection_instances oi
+                    WHERE oi.user_id = ? AND UPPER(oi.objection_group) = UPPER(?)
+                )
+            """)
+            params.extend([user_id, objection_category.strip()])
 
         # Column filters
         if column_filters is not None and column_filters.strip():

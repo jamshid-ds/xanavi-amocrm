@@ -34,7 +34,7 @@ const ObjectionsColumnsDropdown = ({
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Define columns based on active tab - memoized to prevent recreation
+  // Define columns based on active tab - memoized to prevent infinite loops
   const columns = useMemo(() => {
     if (activeTab === 'categories') {
       return [
@@ -380,8 +380,15 @@ const ObjectionsColumnsDropdown = ({
   const renderFilterSubmenu = () => {
     if (!activeSubmenu) return null;
 
-    const { column } = activeSubmenu;
+    // Get fresh column data from current columns (not stale from activeSubmenu)
+    const { columnKey } = activeSubmenu;
+    const column = columns.find(c => c.key === columnKey) || activeSubmenu.column;
     const position = getSubmenuPosition();
+
+    // Calculate maxHeight properly for mobile vs desktop
+    const submenuMaxHeight = isMobile
+      ? `${window.innerHeight - 260 - 100}px`  // 260px from top, 100px from bottom
+      : `${Math.min(600, window.innerHeight - position.top - 20)}px`;
 
     return (
       <div
@@ -390,12 +397,13 @@ const ObjectionsColumnsDropdown = ({
         style={{
           position: 'fixed',
           top: isMobile ? '260px' : `${position.top}px`,
-          left: isMobile ? undefined : `${position.left}px`,
+          left: isMobile ? '16px' : `${position.left}px`,
+          right: isMobile ? '16px' : undefined,
           zIndex: 1052,
-          minWidth: '320px',
-          maxWidth: '380px',
-          maxHeight: `${Math.min(600, window.innerHeight - position.top - 20)}px`,
-          overflowY: 'auto',
+          minWidth: isMobile ? undefined : '320px',
+          maxWidth: isMobile ? undefined : '380px',
+          maxHeight: submenuMaxHeight,
+          overflow: 'hidden',
           boxShadow: '0 8px 24px rgba(0,0,0,0.4)',
           display: 'flex',
           flexDirection: 'column'
@@ -403,7 +411,7 @@ const ObjectionsColumnsDropdown = ({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div style={{ padding: '16px', borderBottom: '1px solid rgba(255,255,255,0.08)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ padding: '16px', borderBottom: '1px solid rgba(255,255,255,0.08)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
           <div>
             <div style={{ fontSize: 'var(--font-size-lg)', fontWeight: '600', color: 'var(--bs-body-color)', marginBottom: '4px' }}>
               {column.label}
@@ -434,7 +442,7 @@ const ObjectionsColumnsDropdown = ({
         </div>
 
         {/* Filter Content */}
-        <div style={{ padding: '16px', flex: 1, overflowY: 'auto' }}>
+        <div style={{ padding: '16px', flex: 1, minHeight: 0, overflowY: 'auto' }}>
           {/* Number Filter */}
           {column.type === 'number' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -497,9 +505,15 @@ const ObjectionsColumnsDropdown = ({
           )}
 
           {/* List Filter */}
-          {column.type === 'list' && column.options && (
+          {column.type === 'list' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {column.options.map((option, index) => {
+              {(!column.options || column.options.length === 0) && (
+                <div style={{ color: 'rgba(255,255,255,0.5)', padding: '12px', textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
+                  <IconifyIcon icon="solar:refresh-outline" width={16} className="spin" />
+                  {t('common.loading', 'Yuklanmoqda...')}
+                </div>
+              )}
+              {column.options && column.options.length > 0 && column.options.map((option, index) => {
                 const optionValue = typeof option === 'object' ? option.value : option;
                 const optionLabel = typeof option === 'object' ? option.label : option;
                 const isSelected = submenuListSelection.includes(optionValue);

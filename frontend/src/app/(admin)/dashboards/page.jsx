@@ -19,6 +19,7 @@ import { getColumnTitle } from "@/utils/columnTranslation";
 import useGlobalTimeFilter from "@/hooks/useGlobalTimeFilter";
 
 import NewStatCard from "./components/NewStatCard"; // Путь к вашему новому компоненту
+import ObjectionsTreeMap from "./components/ObjectionsTreeMap";
 
 // Импортируйте иконки, которые вам нужны
 // Убедитесь, что пути 'src/assets/icons/...' верные
@@ -2890,6 +2891,9 @@ const DashboardPage = () => {
             paddindTop: "0px",
           }}
         >
+          {/* Objections TreeMap Section */}
+          <ObjectionsTreeMap timeFilter={timeFilter} dateRange={dateRange} />
+
           {isMobile ? (
             // MOBILE LAYOUT
             <>
