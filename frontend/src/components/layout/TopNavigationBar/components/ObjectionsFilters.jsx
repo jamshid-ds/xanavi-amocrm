@@ -4,7 +4,7 @@ import { Form } from 'react-bootstrap';
 import { useTranslation } from 'react-i18next';
 import TimeFilterDropdown from '@/app/(admin)/calls/components/TimeFilterDropdown';
 import ObjectionsColumnsDropdown from '@/app/(admin)/objections/components/ObjectionsColumnsDropdown';
-import { getObjectionOperators } from '@/services/api';
+import { getObjectionOperators, getObjectionCategories } from '@/services/api';
 import SearchIcon from '@/components/icons/SearchIcon';
 import CalendarIcon from '@/components/icons/CalendarIcon';
 import './TimeFilterButton.css';
@@ -37,14 +37,20 @@ const ObjectionsFilters = () => {
 
   const isMobile = windowWidth <= 576;
 
-  // Fetch operators for filter (mobile)
+  // Fetch operators and categories for filter (mobile)
   useEffect(() => {
     const fetchFilterData = async () => {
       try {
-        const opsData = await getObjectionOperators();
+        // Fetch both operators and categories in parallel
+        const [opsData, catsData] = await Promise.all([
+          getObjectionOperators(),
+          getObjectionCategories()
+        ]);
         setOperators(opsData || []);
-        // Categories come from matrix data, need separate fetch
-        // For now categories will be empty on mobile header filter
+        // Categories API returns array of category objects with 'name' field
+        if (catsData && Array.isArray(catsData)) {
+          setCategories(catsData.map(c => c.name || c));
+        }
       } catch (error) {
         console.error('Error fetching filter data:', error);
       }
