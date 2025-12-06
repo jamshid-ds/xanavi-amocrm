@@ -32,11 +32,9 @@ const Spinners = lazy(() => import('@/app/(admin)/base-ui/spinners/page'));
 const Toasts = lazy(() => import('@/app/(admin)/base-ui/toasts/page'));
 const Tooltips = lazy(() => import('@/app/(admin)/base-ui/tooltips/page'));
 
-// Charts and Maps Routes
+// Charts Routes
 
 const Apex = lazy(() => import('@/app/(admin)/apex-chart/page'));
-const GoogleMaps = lazy(() => import('@/app/(admin)/maps/google/page'));
-const VectorMaps = lazy(() => import('@/app/(admin)/maps/vector/page'));
 
 // Forms Routes
 const Basic = lazy(() => import('@/app/(admin)/forms/basic/page'));
@@ -206,14 +204,6 @@ const chartsMapsRoutes = [{
   path: '/apex-chart',
   name: 'Apex charts',
   element: <Apex />
-}, {
-  name: 'google',
-  path: '/maps/google',
-  element: <GoogleMaps />
-}, {
-  name: 'vectore',
-  path: '/maps/vector',
-  element: <VectorMaps />
 }, {
   name: '404 Error',
   path: '/pages-404-alt',
