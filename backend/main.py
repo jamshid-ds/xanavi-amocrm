@@ -2066,6 +2066,7 @@ async def get_calls(
             order_cases = " ".join([f"WHEN {call_id} THEN {i}" for i, call_id in enumerate(call_ids)])
             order_by_clause = f"ORDER BY CASE calls.id {order_cases} END"
         elif sort_by:
+            print(f"🔄 Sorting by: {sort_by} ({sort_order})")
             # Map frontend column names to database columns
             column_mapping = {
                 'id': 'calls.id',
@@ -2078,8 +2079,8 @@ async def get_calls(
                 'created_at': 'calls.call_created_at'
             }
 
-            # Validate sort_order
-            sort_dir = "DESC" if sort_order.lower() == "desc" else "ASC"
+            # Validate sort_order (handle None or empty string)
+            sort_dir = "DESC" if (sort_order or "desc").lower() == "desc" else "ASC"
 
             # Check if it's a static column
             if sort_by in column_mapping:
@@ -2165,7 +2166,21 @@ async def get_calls(
             LIMIT ? OFFSET ?
         """
 
-        cursor.execute(query, params + [limit, offset])
+        try:
+            cursor.execute(query, params + [limit, offset])
+        except Exception as e:
+            print(f"❌ SQL Error in get_calls: {e}")
+            print(f"   Query: {query}")
+            print(f"   Params: {params + [limit, offset]}")
+            print(f"   sort_by: {sort_by}, sort_order: {sort_order}")
+            # Fall back to simple query without sorting
+            fallback_query = f"""
+                SELECT calls.* {from_clause}
+                {where_clause}
+                ORDER BY calls.call_created_at DESC
+                LIMIT ? OFFSET ?
+            """
+            cursor.execute(fallback_query, params + [limit, offset])
 
         calls = cursor.fetchall()
         result = []
