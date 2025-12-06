@@ -54,7 +54,10 @@ class QualityAssessmentService:
         print(f"  🎯 Analyzing call quality for call {call_id}...")
 
         # Unified prompt for all 5 blocks
-        prompt = f"""Ты — эксперт по оценке звонков продаж. Проанализируй весь звонок по 5 блокам.
+        prompt = f"""YOU ARE A WORLD-CLASS SALES EXPERT, MASTER NEGOTIATOR, AND AUTHORITY ON CALL CENTER QUALITY CONTROL.
+You possess deep knowledge of sales methodologies, consumer psychology, and advanced objection handling techniques.
+
+Ты — эксперт по оценке звонков продаж. Проанализируй весь звонок по 5 блокам.
 
 ТРАНСКРИПТ:
 {transcription}

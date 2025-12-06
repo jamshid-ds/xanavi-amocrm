@@ -30,7 +30,10 @@ OBJECTION_CATEGORIES = [
     "FIT"         # Mahsulot/xizmat mos kelmaydi
 ]
 
-ANALYSIS_PROMPT = """Quyidagi qo'ng'iroq yozuvini tahlil qilib, mijoz tomonidan aytilgan barcha E'TIROZLARNI aniqlang.
+ANALYSIS_PROMPT = """YOU ARE A WORLD-CLASS SALES EXPERT, MASTER NEGOTIATOR, AND AUTHORITY ON CALL CENTER QUALITY CONTROL.
+You possess deep knowledge of sales methodologies, consumer psychology, and advanced objection handling techniques.
+
+Quyidagi qo'ng'iroq yozuvini tahlil qilib, mijoz tomonidan aytilgan barcha E'TIROZLARNI aniqlang.
 
 E'tiroz kategoriyalari:
 - PRICE: Narx bilan bog'liq (qimmat, arzonroq bor, byudjet yetmaydi)
@@ -43,32 +46,35 @@ E'tiroz kategoriyalari:
 - FIT: Mos kelmaydi (menga kerak emas, boshqa narsa kerak)
 
 Har bir e'tiroz uchun quyidagilarni aniqlang:
-1. objection_text: Mijozning aniq so'zlari
+1. objection_text: Mijozning aniq so'zlari (2-5 so'z, qisqa)
 2. objection_group: Kategoriya (yuqoridagilardan biri)
-3. handling_score: Operator qanchalik yaxshi javob berdi (0-100)
-4. was_handled: Operator javob berdimi (true/false)
-5. was_resolved: Mijoz qoniqtirildimi (true/false)
-6. was_ignored: Operator e'tiborsiz qoldirdimi (true/false)
-7. clarifying_questions: Operator nechta aniqlashtiruvchi savol berdi (0-5)
+3. handling_score: Operator qanchalik yaxshi javob berdi (0-100), NATIJAGA qarab baholang
+4. was_resolved: Mijoz qoniqtirildimi va oldinga yurildimi (true/false)
+5. clarifying_questions: Operator nechta aniqlashtiruvchi savol berdi (0-5)
 
-MUHIM: Faqat JSON formatida javob bering, boshqa hech narsa yozmang!
+BAHOLASH MEZONLARI (NATIJAGA QARAB):
+90-100: Ajoyib - Mijoz to'liq ishontirildi, muammo hal qilindi
+70-89: Yaxshi - Asosli argumentlar, mijoz qisman ishontirildi
+50-69: O'rtacha - Javob berildi lekin asosiy muammo hal qilinmadi
+30-49: Zaif - Minimal javob, mijoz norozilik bildirdi
+0-29: Yomon - E'tiborsiz qoldirildi yoki vaziyatni yomonlashtirdi
+
+MUHIM: Faqat JSON formatida javob bering!
 
 Javob formati:
-{
+{{
   "objections": [
-    {
-      "objection_text": "...",
+    {{
+      "objection_text": "Narx juda qimmat",
       "objection_group": "PRICE",
-      "handling_score": 75,
-      "was_handled": true,
-      "was_resolved": true,
-      "was_ignored": false,
+      "handling_score": 65,
+      "was_resolved": false,
       "clarifying_questions": 2
-    }
+    }}
   ]
-}
+}}
 
-Agar e'tiroz topilmasa: {"objections": []}
+Agar e'tiroz topilmasa: {{"objections": []}}
 
 QONG'IROQ YOZUVI:
 {transcription}
@@ -130,9 +136,7 @@ class ObjectionAnalyzer:
                         "objection_text": str(obj.get("objection_text", ""))[:500],
                         "objection_group": obj.get("objection_group"),
                         "handling_score": min(100, max(0, int(obj.get("handling_score", 50)))),
-                        "was_handled": bool(obj.get("was_handled", False)),
                         "was_resolved": bool(obj.get("was_resolved", False)),
-                        "was_ignored": bool(obj.get("was_ignored", False)),
                         "clarifying_questions": min(10, max(0, int(obj.get("clarifying_questions", 0))))
                     })
 
@@ -179,8 +183,8 @@ class ObjectionAnalyzer:
                 cursor.execute("""
                     INSERT INTO objection_instances
                     (user_id, call_id, category_id, operator_name, objection_text, objection_group,
-                     was_handled, handling_score, was_resolved, was_ignored, clarifying_questions)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     handling_score, was_resolved, clarifying_questions)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, (
                     user_id,
                     call_id,
@@ -188,10 +192,8 @@ class ObjectionAnalyzer:
                     operator_name,
                     obj["objection_text"],
                     obj["objection_group"],
-                    1 if obj["was_handled"] else 0,
                     obj["handling_score"],
                     1 if obj["was_resolved"] else 0,
-                    1 if obj["was_ignored"] else 0,
                     obj["clarifying_questions"]
                 ))
                 saved += 1

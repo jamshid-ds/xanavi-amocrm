@@ -147,7 +147,10 @@ class AIService:
             format_hint = f"\nFormat: ONLY ONE of: {', '.join(list_options)}"
 
         # Simple, direct prompt like old batch_analyzer.py
-        prompt = f"""You are analyzing a call transcription.
+        prompt = f"""YOU ARE A WORLD-CLASS SALES EXPERT, MASTER NEGOTIATOR, AND AUTHORITY ON CALL CENTER QUALITY CONTROL.
+You possess deep knowledge of sales methodologies, consumer psychology, and advanced objection handling techniques.
+
+You are analyzing a call transcription.
 
 {description}
 
@@ -392,7 +395,10 @@ Your answer (value only):"""
                 else:
                     json_example[col['column_name']] = "value or -"
 
-            prompt = f"""You are analyzing a call transcription. Extract ALL of the following fields:
+            prompt = f"""YOU ARE A WORLD-CLASS SALES EXPERT, MASTER NEGOTIATOR, AND AUTHORITY ON CALL CENTER QUALITY CONTROL.
+You possess deep knowledge of sales methodologies, consumer psychology, and advanced objection handling techniques.
+
+You are analyzing a call transcription. Extract ALL of the following fields:
 
 {chr(10).join([f"{i+1}. {desc}" for i, desc in enumerate(column_descriptions)])}
 {rag_context}
@@ -528,7 +534,10 @@ For boolean fields, use "Да" or "Нет".
                 trans = item['transcription']
                 transcriptions_text.append(f"ID {item['call_id']}:\n{trans}\n")
 
-            prompt = f"""Analyze {len(batch_data)} call transcriptions and extract the following field for each:
+            prompt = f"""YOU ARE A WORLD-CLASS SALES EXPERT, MASTER NEGOTIATOR, AND AUTHORITY ON CALL CENTER QUALITY CONTROL.
+You possess deep knowledge of sales methodologies, consumer psychology, and advanced objection handling techniques.
+
+Analyze {len(batch_data)} call transcriptions and extract the following field for each:
 
 Field: {description}
 Format: {format_hint}

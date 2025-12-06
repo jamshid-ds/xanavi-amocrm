@@ -561,7 +561,10 @@ Rules:
 - For boolean: ONLY "Да" or "Нет"
 """
 
-            prompt = f"""Analyze this sales call transcription and complete {"2 tasks" if field_list else "quality scoring"}:
+            prompt = f"""YOU ARE A WORLD-CLASS SALES EXPERT, MASTER NEGOTIATOR, AND AUTHORITY ON CALL CENTER QUALITY CONTROL.
+You possess deep knowledge of sales methodologies, consumer psychology, and advanced objection handling techniques.
+
+Analyze this sales call transcription and complete {"2 tasks" if field_list else "quality scoring"}:
 
 TRANSCRIPTION:
 {transcription}

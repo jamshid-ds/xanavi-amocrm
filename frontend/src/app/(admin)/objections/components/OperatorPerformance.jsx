@@ -453,7 +453,6 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = true }) =
           total_objections: 0,
           total_score_sum: 0,
           total_success_sum: 0,
-          total_ignored_sum: 0,
           total_questions_sum: 0
         };
       }
@@ -461,7 +460,6 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = true }) =
       grouped[row.operator_name].total_objections += row.objection_count;
       grouped[row.operator_name].total_score_sum += row.avg_handling_score * row.objection_count;
       grouped[row.operator_name].total_success_sum += row.success_rate * row.objection_count;
-      grouped[row.operator_name].total_ignored_sum += row.ignored_rate * row.objection_count;
       grouped[row.operator_name].total_questions_sum += row.avg_clarifying_questions * row.objection_count;
     });
 
@@ -470,7 +468,6 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = true }) =
       if (op.total_objections > 0) {
         op.avg_handling_score = Math.round(op.total_score_sum / op.total_objections * 10) / 10;
         op.avg_success_rate = Math.round(op.total_success_sum / op.total_objections * 10) / 10;
-        op.avg_ignored_rate = Math.round(op.total_ignored_sum / op.total_objections * 10) / 10;
         op.avg_clarifying_questions = Math.round(op.total_questions_sum / op.total_objections * 10) / 10;
       }
     });
@@ -505,10 +502,6 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = true }) =
         case 'avg_success_rate':
           aVal = a.avg_success_rate;
           bVal = b.avg_success_rate;
-          break;
-        case 'avg_ignored_rate':
-          aVal = a.avg_ignored_rate;
-          bVal = b.avg_ignored_rate;
           break;
         case 'avg_clarifying_questions':
           aVal = a.avg_clarifying_questions;
@@ -725,27 +718,6 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = true }) =
                   </div>
                 </th>
               )}
-              {isColumnVisible('ignored_rate') && (
-                <th
-                  className={`sortable ${sortField === 'avg_ignored_rate' ? 'sorted' : ''}`}
-                  onClick={() => handleSort('avg_ignored_rate')}
-                >
-                  <div className="th-content">
-                    <span>{t('objections.ignoredRate', "% e'tiborsiz")}</span>
-                    <span className="sort-indicator">
-                      {sortField === 'avg_ignored_rate' ? (
-                        <IconifyIcon
-                          icon={sortOrder === 'asc' ? 'solar:alt-arrow-up-bold' : 'solar:alt-arrow-down-bold'}
-                          width={14}
-                          style={{ color: '#BEFF1D' }}
-                        />
-                      ) : (
-                        <IconifyIcon icon="solar:sort-vertical-linear" width={14} style={{ opacity: 0.3 }} />
-                      )}
-                    </span>
-                  </div>
-                </th>
-              )}
               {isColumnVisible('avg_clarifying_questions') && (
                 <th
                   className={`sortable ${sortField === 'avg_clarifying_questions' ? 'sorted' : ''}`}
@@ -836,19 +808,6 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = true }) =
                             }}
                           >
                             {operator.avg_success_rate}%
-                          </span>
-                        </td>
-                      )}
-                      {isColumnVisible('ignored_rate') && (
-                        <td>
-                          <span
-                            className="percentage-badge"
-                            style={{
-                              backgroundColor: operator.avg_ignored_rate > 20 ? 'rgba(239, 68, 68, 0.2)' : 'rgba(120, 123, 132, 0.2)',
-                              color: operator.avg_ignored_rate > 20 ? '#ef4444' : '#787B84'
-                            }}
-                          >
-                            {operator.avg_ignored_rate}%
                           </span>
                         </td>
                       )}
@@ -957,19 +916,6 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = true }) =
                               </span>
                             </td>
                           )}
-                          {isColumnVisible('ignored_rate') && (
-                            <td>
-                              <span
-                                className="percentage-badge"
-                                style={{
-                                  backgroundColor: row.ignored_rate > 20 ? 'rgba(239, 68, 68, 0.2)' : 'rgba(120, 123, 132, 0.2)',
-                                  color: row.ignored_rate > 20 ? '#ef4444' : '#787B84'
-                                }}
-                              >
-                                {row.ignored_rate}%
-                              </span>
-                            </td>
-                          )}
                           {isColumnVisible('avg_clarifying_questions') && (
                             <td>
                               <div className="questions-cell">
@@ -982,7 +928,7 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = true }) =
 
                         {/* Detail rows (shown when category is expanded) - table format */}
                         {isExpanded && (() => {
-                          const visibleColCount = ['operator_name', 'category_name', 'objection_count', 'avg_handling_score', 'success_rate', 'ignored_rate', 'avg_clarifying_questions'].filter(isColumnVisible).length;
+                          const visibleColCount = ['operator_name', 'category_name', 'objection_count', 'avg_handling_score', 'success_rate', 'avg_clarifying_questions'].filter(isColumnVisible).length;
                           const displayCount = displayedCounts[categoryKey] || 10;
                           const totalCount = instances.length;
                           const hasMore = displayCount < totalCount && displayCount < 50;
@@ -1067,15 +1013,6 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = true }) =
                                       {instance.was_resolved ? (
                                         <span className="percentage-badge" style={{ backgroundColor: 'rgba(16, 185, 129, 0.2)', color: '#10b981' }}>
                                           ✓
-                                        </span>
-                                      ) : '—'}
-                                    </td>
-                                  )}
-                                  {isColumnVisible('ignored_rate') && (
-                                    <td>
-                                      {instance.was_ignored ? (
-                                        <span className="percentage-badge" style={{ backgroundColor: 'rgba(239, 68, 68, 0.2)', color: '#ef4444' }}>
-                                          ✗
                                         </span>
                                       ) : '—'}
                                     </td>

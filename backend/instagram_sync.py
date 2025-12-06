@@ -692,7 +692,10 @@ Reply with ONLY one character:
             field_list.append(f"{field_desc}{format_hint}")
 
         # Clear prompt with extraction instructions
-        prompt = f"""Проанализируй Instagram переписку и извлеки данные:
+        prompt = f"""YOU ARE A WORLD-CLASS SALES EXPERT, MASTER NEGOTIATOR, AND AUTHORITY ON CALL CENTER QUALITY CONTROL.
+You possess deep knowledge of sales methodologies, consumer psychology, and advanced objection handling techniques.
+
+Проанализируй Instagram переписку и извлеки данные:
 
 ЧАТ:
 {transcript}
@@ -1231,7 +1234,10 @@ Reply with ONLY one character:
 
             field_list.append(f"{field_desc}{format_hint}")
 
-        prompt = f"""Проанализируй Instagram переписку и извлеки данные:
+        prompt = f"""YOU ARE A WORLD-CLASS SALES EXPERT, MASTER NEGOTIATOR, AND AUTHORITY ON CALL CENTER QUALITY CONTROL.
+You possess deep knowledge of sales methodologies, consumer psychology, and advanced objection handling techniques.
+
+Проанализируй Instagram переписку и извлеки данные:
 
 ЧАТ:
 {transcript}

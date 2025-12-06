@@ -389,14 +389,14 @@ const ObjectionsView = () => {
       link.download = `objections_matrix_${Date.now()}.csv`;
       link.click();
     } else if (activeTab === 'operators' && operatorData?.data) {
-      const headers = ['Operator', 'Kategoriya', "E'tirozlar", "O'rt. sifat", '% hal qildi', '% e\'tiborsiz'];
+      const headers = ['Operator', 'Kategoriya', "E'tirozlar", "O'rt. sifat", '% hal qildi', "O'rt. savollar"];
       const rows = operatorData.data.map(row => [
         row.operator_name,
         row.category_name,
         row.objection_count,
         row.avg_handling_score,
         row.success_rate,
-        row.ignored_rate
+        row.avg_clarifying_questions
       ]);
 
       const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
@@ -709,10 +709,6 @@ const ObjectionsView = () => {
           <div className="stat-card">
             <div className="stat-card-value" style={{ color: '#10b981' }}>{stats.overall_success_rate || 0}%</div>
             <div className="stat-card-label">{t('objections.successRate', 'Muvaffaqiyatli hal qilish')}</div>
-          </div>
-          <div className="stat-card">
-            <div className="stat-card-value" style={{ color: '#ef4444' }}>{stats.overall_ignored_rate || 0}%</div>
-            <div className="stat-card-label">{t('objections.ignoredRate', 'E\'tiborsiz qoldirilgan')}</div>
           </div>
         </div>
 

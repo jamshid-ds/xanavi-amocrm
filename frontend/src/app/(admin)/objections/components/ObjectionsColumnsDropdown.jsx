@@ -53,7 +53,6 @@ const ObjectionsColumnsDropdown = ({
         { key: 'objection_count', label: t('objections.count', 'Soni'), type: 'number', filterable: true },
         { key: 'avg_handling_score', label: t('objections.avgScore', "O'rt. ball"), type: 'number', filterable: true },
         { key: 'success_rate', label: t('objections.successRate', 'Muvaffaqiyat %'), type: 'number', filterable: true },
-        { key: 'ignored_rate', label: t('objections.ignoredRate', "E'tiborsiz %"), type: 'number', filterable: true },
         { key: 'avg_clarifying_questions', label: t('objections.clarifyingQuestions', "O'rt. savollar"), type: 'number', filterable: true }
       ];
     }
