@@ -2549,36 +2549,40 @@ async def get_columns(current_user: dict = Depends(get_current_user)):
         result.append(response_time_column)
 
         # Add objection_success_rate as virtual column (computed from objection_instances)
-        cursor.execute("""
-            SELECT COUNT(DISTINCT call_id) FROM objection_instances
-            WHERE user_id = ?
-        """, (user_id,))
-        objection_calls_count = cursor.fetchone()[0]
+        # Only add if not already in result (could be added via migration)
+        existing_column_names = [col.column_name for col in result]
 
-        objection_success_rate_column = ColumnResponse(
-            id=0,  # System column identifier
-            column_name='objection_success_rate',
-            title='Success Rate',
-            title_en='Success Rate',
-            title_ru='Успешность',
-            title_uz='Muvaffaqiyat %',
-            description='Percentage of objections successfully resolved in this call',
-            data_type='number',
-            number_format='percentage',
-            is_active=True,
-            user_id=user_id,
-            analyzed_calls=objection_calls_count,
-            actual_values=None,
-            list_options=None,
-            icon='solar:check-circle-outline',
-            color='#22c55e',
-            summary_en='Objection handling success rate',
-            summary_ru='Процент успешно обработанных возражений',
-            summary_uz='Etirozlarni hal qilish muvaffaqiyati',
-            is_system=True,
-            created_at='2025-12-06T00:00:00'
-        )
-        result.append(objection_success_rate_column)
+        if 'objection_success_rate' not in existing_column_names:
+            cursor.execute("""
+                SELECT COUNT(DISTINCT call_id) FROM objection_instances
+                WHERE user_id = ?
+            """, (user_id,))
+            objection_calls_count = cursor.fetchone()[0]
+
+            objection_success_rate_column = ColumnResponse(
+                id=0,  # System column identifier
+                column_name='objection_success_rate',
+                title='Success Rate',
+                title_en='Success Rate',
+                title_ru='Успешность',
+                title_uz='Muvaffaqiyat %',
+                description='Percentage of objections successfully resolved in this call',
+                data_type='number',
+                number_format='percentage',
+                is_active=True,
+                user_id=user_id,
+                analyzed_calls=objection_calls_count,
+                actual_values=None,
+                list_options=None,
+                icon='solar:check-circle-outline',
+                color='#22c55e',
+                summary_en='Objection handling success rate',
+                summary_ru='Процент успешно обработанных возражений',
+                summary_uz='Etirozlarni hal qilish muvaffaqiyati',
+                is_system=True,
+                created_at='2025-12-06T00:00:00'
+            )
+            result.append(objection_success_rate_column)
 
         # Sort columns: fixed order for system columns, then custom columns by created_at
         # Order: source_type → response_time → total_score → quality scores → objection_success_rate → custom
