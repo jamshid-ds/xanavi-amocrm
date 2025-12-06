@@ -1810,6 +1810,84 @@ async def get_calls(
                         where_clauses.append("(response_time IS NOT NULL AND response_time = ?)")
                         params.append(int(response_time_filter))
 
+                # Special handling for computed columns (objection_success_rate, objection_count)
+                # These are computed from objection_instances, not stored in dynamic_column_values
+                if 'objection_success_rate' in filters_dict and filters_dict['objection_success_rate']:
+                    filter_value = filters_dict['objection_success_rate']
+                    # Support range format: "50-100" or "50-" or "-100"
+                    if '-' in str(filter_value):
+                        parts = str(filter_value).split('-')
+                        min_val = parts[0].strip() if parts[0].strip() else None
+                        max_val = parts[1].strip() if len(parts) > 1 and parts[1].strip() else None
+
+                        conditions = []
+                        if min_val:
+                            conditions.append(f"ROUND(AVG(CASE WHEN oi.was_resolved = 1 THEN 100.0 ELSE 0 END), 0) >= {float(min_val)}")
+                        if max_val:
+                            conditions.append(f"ROUND(AVG(CASE WHEN oi.was_resolved = 1 THEN 100.0 ELSE 0 END), 0) <= {float(max_val)}")
+
+                        if conditions:
+                            where_clauses.append(f"""
+                                id IN (
+                                    SELECT oi.call_id
+                                    FROM objection_instances oi
+                                    WHERE oi.user_id = {user_id}
+                                    GROUP BY oi.call_id
+                                    HAVING {' AND '.join(conditions)}
+                                )
+                            """)
+                    else:
+                        # Exact match
+                        where_clauses.append(f"""
+                            id IN (
+                                SELECT oi.call_id
+                                FROM objection_instances oi
+                                WHERE oi.user_id = {user_id}
+                                GROUP BY oi.call_id
+                                HAVING ROUND(AVG(CASE WHEN oi.was_resolved = 1 THEN 100.0 ELSE 0 END), 0) = {float(filter_value)}
+                            )
+                        """)
+                    # Remove from filters_dict so it's not processed again
+                    del filters_dict['objection_success_rate']
+
+                if 'objection_count' in filters_dict and filters_dict['objection_count']:
+                    filter_value = filters_dict['objection_count']
+                    # Support range format
+                    if '-' in str(filter_value):
+                        parts = str(filter_value).split('-')
+                        min_val = parts[0].strip() if parts[0].strip() else None
+                        max_val = parts[1].strip() if len(parts) > 1 and parts[1].strip() else None
+
+                        conditions = []
+                        if min_val:
+                            conditions.append(f"COUNT(*) >= {int(min_val)}")
+                        if max_val:
+                            conditions.append(f"COUNT(*) <= {int(max_val)}")
+
+                        if conditions:
+                            where_clauses.append(f"""
+                                id IN (
+                                    SELECT oi.call_id
+                                    FROM objection_instances oi
+                                    WHERE oi.user_id = {user_id}
+                                    GROUP BY oi.call_id
+                                    HAVING {' AND '.join(conditions)}
+                                )
+                            """)
+                    else:
+                        # Exact match
+                        where_clauses.append(f"""
+                            id IN (
+                                SELECT oi.call_id
+                                FROM objection_instances oi
+                                WHERE oi.user_id = {user_id}
+                                GROUP BY oi.call_id
+                                HAVING COUNT(*) = {int(filter_value)}
+                            )
+                        """)
+                    # Remove from filters_dict so it's not processed again
+                    del filters_dict['objection_count']
+
                 # Dynamic column filters - need to join with dynamic_column_values table
                 # Get all dynamic column names for this user
                 cursor.execute("SELECT id, column_name, data_type FROM dynamic_columns WHERE is_active = 1 AND user_id = ?", (user_id,))
@@ -2007,6 +2085,21 @@ async def get_calls(
             if sort_by in column_mapping:
                 db_column = column_mapping[sort_by]
                 order_by_clause = f"ORDER BY {db_column} {sort_dir} NULLS LAST, calls.call_created_at DESC"
+            # Special handling for computed columns (not stored in dynamic_column_values)
+            elif sort_by.lower() == 'objection_success_rate':
+                # Computed from objection_instances table
+                order_by_clause = f"""ORDER BY (
+                    SELECT ROUND(AVG(CASE WHEN oi.was_resolved = 1 THEN 100.0 ELSE 0 END), 0)
+                    FROM objection_instances oi
+                    WHERE oi.call_id = calls.id AND oi.user_id = {user_id}
+                ) {sort_dir} NULLS LAST, calls.call_created_at DESC"""
+            elif sort_by.lower() == 'objection_count':
+                # Computed from objection_instances table
+                order_by_clause = f"""ORDER BY (
+                    SELECT COUNT(*)
+                    FROM objection_instances oi
+                    WHERE oi.call_id = calls.id AND oi.user_id = {user_id}
+                ) {sort_dir} NULLS LAST, calls.call_created_at DESC"""
             else:
                 # It might be a dynamic column - check if it exists
                 cursor.execute("SELECT id, data_type FROM dynamic_columns WHERE LOWER(column_name) = LOWER(?) AND user_id = ?", (sort_by, user_id))
@@ -2076,6 +2169,8 @@ async def get_calls(
 
         calls = cursor.fetchall()
         result = []
+        dynamic_values_by_call = {}
+        objection_stats_by_call = {}
 
         # OPTIMIZATION: Fix N+1 query problem
         # Fetch all dynamic values for all calls in ONE query instead of N queries
@@ -2098,6 +2193,30 @@ async def get_calls(
                 if call_id not in dynamic_values_by_call:
                     dynamic_values_by_call[call_id] = {}
                 dynamic_values_by_call[call_id][column_name] = value
+
+            # Fetch objection stats for all calls in ONE query
+            try:
+                cursor.execute(f"""
+                    SELECT
+                        call_id,
+                        COUNT(*) as total_objections,
+                        ROUND(AVG(handling_score), 0) as avg_handling_score,
+                        ROUND(AVG(CASE WHEN was_resolved = 1 THEN 100.0 ELSE 0 END), 0) as success_rate
+                    FROM objection_instances
+                    WHERE call_id IN ({placeholders}) AND user_id = ?
+                    GROUP BY call_id
+                """, call_ids + [user_id])
+
+                for row in cursor.fetchall():
+                    call_id, total, avg_score, success_rate = row
+                    objection_stats_by_call[call_id] = {
+                        'total_objections': total,
+                        'avg_handling_score': int(avg_score) if avg_score else 0,
+                        'success_rate': int(success_rate) if success_rate else 0
+                    }
+                print(f"📊 Found objection stats for {len(objection_stats_by_call)} calls")
+            except Exception as e:
+                print(f"⚠️ Error fetching objection stats: {e}")
 
         for call in calls:
             call_dict = dict(call)
@@ -2129,6 +2248,12 @@ async def get_calls(
                         dynamic_columns['source_type'] = f"{source_type}|{call_dict['call_direction']}"
                     else:
                         dynamic_columns['source_type'] = source_type
+
+            # Add objection stats if available
+            obj_stats = objection_stats_by_call.get(call_dict['id'])
+            if obj_stats:
+                dynamic_columns['objection_count'] = str(obj_stats['total_objections'])
+                dynamic_columns['objection_success_rate'] = str(obj_stats['success_rate'])
 
             # operator_name is already in call_dict from database
             result.append(CallResponse(
@@ -2423,8 +2548,40 @@ async def get_columns(current_user: dict = Depends(get_current_user)):
         )
         result.append(response_time_column)
 
+        # Add objection_success_rate as virtual column (computed from objection_instances)
+        cursor.execute("""
+            SELECT COUNT(DISTINCT call_id) FROM objection_instances
+            WHERE user_id = ?
+        """, (user_id,))
+        objection_calls_count = cursor.fetchone()[0]
+
+        objection_success_rate_column = ColumnResponse(
+            id=0,  # System column identifier
+            column_name='objection_success_rate',
+            title='Success Rate',
+            title_en='Success Rate',
+            title_ru='Успешность',
+            title_uz='Muvaffaqiyat %',
+            description='Percentage of objections successfully resolved in this call',
+            data_type='number',
+            number_format='percentage',
+            is_active=True,
+            user_id=user_id,
+            analyzed_calls=objection_calls_count,
+            actual_values=None,
+            list_options=None,
+            icon='solar:check-circle-outline',
+            color='#22c55e',
+            summary_en='Objection handling success rate',
+            summary_ru='Процент успешно обработанных возражений',
+            summary_uz='Etirozlarni hal qilish muvaffaqiyati',
+            is_system=True,
+            created_at='2025-12-06T00:00:00'
+        )
+        result.append(objection_success_rate_column)
+
         # Sort columns: fixed order for system columns, then custom columns by created_at
-        # Order: source_type → response_time → total_score → quality scores → custom
+        # Order: source_type → response_time → total_score → quality scores → objection_success_rate → custom
         fixed_order = [
             'source_type',
             'response_time',
@@ -2433,7 +2590,8 @@ async def get_columns(current_user: dict = Depends(get_current_user)):
             'discovery_score',
             'presentation_score',
             'objection_score',
-            'closing_score'
+            'closing_score',
+            'objection_success_rate'
         ]
 
         def sort_key(col):
@@ -4920,8 +5078,32 @@ async def transcription_chat(
 
         smart_fields_str = "\n".join(smart_fields_context) if smart_fields_context else "No smart fields configured"
 
+        # Build objection context section if coming from objections page
+        objection_context_str = ""
+        if request.objection_context:
+            ctx = request.objection_context
+            resolved_text = "Ha" if ctx.resolved else "Yoq" if ctx.resolved is not None else "Nomalum"
+            category_text = ctx.category or "Nomalum"
+            score_text = f"{ctx.score}%" if ctx.score is not None else "Nomalum"
+            objection_context_str = f"""
+
+=== ETIROZ KONTEKSTI ===
+Foydalanuvchi objections sahifasidan keldi va quyidagi etiroz haqida soramoqda:
+- Etiroz kategoriyasi: {category_text}
+- Ishlov berish balli: {score_text}
+- Hal qilindimi: {resolved_text}
+
+Bu etirozni tahlil qilishda quyidagilarga etibor ber:
+1. Operator etirozga qanday javob berdi?
+2. Qanday texnikalar ishlatildi?
+3. Nima yaxshi qilindi va nimani yaxshilash mumkin?
+4. Aniq maslahatlar va tavsiyalar ber."""
+
         # Build system prompt
-        system_prompt = f"""You are an AI assistant helping analyze a {'phone call' if source_type == 'call' else 'Instagram chat'} conversation.
+        system_prompt = f"""YOU ARE A WORLD-CLASS SALES EXPERT, MASTER NEGOTIATOR, AND AUTHORITY ON CALL CENTER QUALITY CONTROL.
+You possess deep knowledge of sales methodologies, consumer psychology, and advanced objection handling techniques.
+
+You are an AI assistant helping analyze a {'phone call' if source_type == 'call' else 'Instagram chat'} conversation.
 
 === CONVERSATION METADATA ===
 - Operator: {operator_name}
@@ -4930,7 +5112,7 @@ async def transcription_chat(
 - Type: {source_type} ({call_direction})
 
 === EXTRACTED SMART FIELDS ===
-{smart_fields_str}
+{smart_fields_str}{objection_context_str}
 
 === FULL TRANSCRIPTION ===
 {transcription}
@@ -4946,7 +5128,9 @@ Answer user questions about this conversation. When referencing specific parts o
 - Keep responses concise but informative
 - Use [MM:SS] timestamps when referencing specific moments
 - If the user asks about something not in the conversation, say so clearly
-- Respond in the same language the user uses (Russian, Uzbek, or English)"""
+- Respond in the same language the user uses (Russian, Uzbek, or English)
+
+WORLD CLASS ANALYZER SIFATIDA JAVOB BER VA MASLAHAT BER."""
 
         # Build conversation history for Gemini
         contents = []
