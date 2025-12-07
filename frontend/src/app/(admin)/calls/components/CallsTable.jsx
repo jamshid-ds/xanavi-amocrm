@@ -284,6 +284,16 @@ const CallsTable = () => {
   const sharedDealId = searchParams.get('deal_id') ? parseInt(searchParams.get('deal_id')) : null;
   const askQuestion = searchParams.get('ask') || null; // Auto-send to AI chat
   const objectionCategory = searchParams.get('objection_category') || null; // Filter by objection category
+  const objectionContextParam = searchParams.get('objection_context'); // Context from objections page
+  const objectionContext = useMemo(() => {
+    if (!objectionContextParam) return null;
+    try {
+      return JSON.parse(decodeURIComponent(objectionContextParam));
+    } catch (e) {
+      console.error('Failed to parse objection_context:', e);
+      return null;
+    }
+  }, [objectionContextParam]);
 
   // Helper function to get date range from time filter
   const getDateRangeFromFilter = (filterKey) => {
@@ -418,7 +428,8 @@ const CallsTable = () => {
         },
         body: JSON.stringify({
           message: userMessage,
-          history: aiChatMessages
+          history: aiChatMessages,
+          objection_context: objectionContext
         })
       });
 
@@ -440,7 +451,7 @@ const CallsTable = () => {
     } finally {
       setAiChatLoading(false);
     }
-  }, [aiChatInput, aiChatLoading, modalContent.callId, aiChatMessages]);
+  }, [aiChatInput, aiChatLoading, modalContent.callId, aiChatMessages, objectionContext]);
 
   // Scroll AI chat to bottom when new messages arrive
   useEffect(() => {
@@ -451,17 +462,28 @@ const CallsTable = () => {
 
   // Auto-send question to AI chat when modal opens with ?ask= parameter (from objections page)
   const askQuestionProcessed = useRef(false);
+  const lastAskQuestion = useRef(null);
+
+  // Reset askQuestionProcessed when askQuestion changes (new navigation from objections)
   useEffect(() => {
-    // Only process once
+    if (askQuestion !== lastAskQuestion.current) {
+      askQuestionProcessed.current = false;
+      lastAskQuestion.current = askQuestion;
+    }
+  }, [askQuestion]);
+
+  useEffect(() => {
+    // Only process once per askQuestion
     if (askQuestionProcessed.current) return;
-    if (!showContentModal || !modalContent.callId || !askQuestion || aiChatLoading) return;
+    if (!showContentModal || !modalContent.callId || !askQuestion) return;
+    if (aiChatLoading) return;
 
     askQuestionProcessed.current = true;
 
     // Small delay to ensure modal is fully rendered
     const timer = setTimeout(() => {
       sendAiChatMessage(askQuestion);
-    }, 500);
+    }, 800);
     return () => clearTimeout(timer);
   }, [showContentModal, modalContent.callId, askQuestion, aiChatLoading, sendAiChatMessage]);
 
@@ -766,10 +788,20 @@ const CallsTable = () => {
   }, []); // No dependencies - refs handle the latest values
 
   // Open modal from URL on initial page load (for shared links)
-  // This runs ONCE when sharedDealId is present on page load
+  // This runs when sharedDealId changes (navigation from objections page)
   const initialUrlProcessed = useRef(false);
+  const lastSharedDealId = useRef(null);
+
+  // Reset initialUrlProcessed when sharedDealId changes (new navigation)
   useEffect(() => {
-    // Only process URL once on initial load
+    if (sharedDealId !== lastSharedDealId.current) {
+      initialUrlProcessed.current = false;
+      lastSharedDealId.current = sharedDealId;
+    }
+  }, [sharedDealId]);
+
+  useEffect(() => {
+    // Only process URL once per sharedDealId
     if (initialUrlProcessed.current) return;
     if (!sharedDealId) return;
 
@@ -1749,10 +1781,11 @@ const CallsTable = () => {
     setAiChatMessages([]);
     setAiChatInput('');
 
-    // Remove deal_id and ask from URL
+    // Remove deal_id, ask and objection_context from URL
     const newParams = new URLSearchParams(searchParams);
     newParams.delete('deal_id');
     newParams.delete('ask');
+    newParams.delete('objection_context');
     setSearchParams(newParams, { replace: true });
   }, [wavesurfer, searchParams, setSearchParams]);
 

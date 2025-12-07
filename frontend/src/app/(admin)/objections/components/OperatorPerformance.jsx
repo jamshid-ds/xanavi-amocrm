@@ -608,11 +608,19 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = true }) =
     });
   }, []);
 
-  // Navigate to call with optional AI question
-  const goToCall = useCallback((dealId, askQuestion = null) => {
+  // Navigate to call with optional AI question and objection context
+  const goToCall = useCallback((dealId, objectionContext = null) => {
     let url = `/calls?deal_id=${dealId}`;
-    if (askQuestion) {
-      url += `&ask=${encodeURIComponent(askQuestion)}`;
+    if (objectionContext) {
+      // Pass objection text as the question
+      url += `&ask=${encodeURIComponent(objectionContext.text)}`;
+      // Pass additional context for AI prompt
+      const context = {
+        category: objectionContext.category,
+        score: objectionContext.score,
+        resolved: objectionContext.resolved
+      };
+      url += `&objection_context=${encodeURIComponent(JSON.stringify(context))}`;
     }
     navigate(url);
   }, [navigate]);
@@ -982,7 +990,12 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = true }) =
                                           className="call-link"
                                           onClick={(e) => {
                                             e.stopPropagation();
-                                            goToCall(instance.call_id, instance.objection_text);
+                                            goToCall(instance.call_id, {
+                                              text: instance.objection_text,
+                                              category: row.category_name,
+                                              score: instance.handling_score,
+                                              resolved: instance.was_resolved
+                                            });
                                           }}
                                         >
                                           #{instance.call_id}

@@ -104,20 +104,32 @@ const ObjectionsTreeMap = ({ timeFilter, dateRange }) => {
 
     let chartData = [];
 
+    const getIconUrl = (iconName) => {
+      if (!iconName) return null;
+      const [prefix, name] = iconName.split(':');
+      return `https://api.iconify.design/${prefix}/${name}.svg?color=%23000000`;
+    };
+
     if (!selectedCategory && categoryData?.categories) {
+      const total = categoryData.categories.reduce((sum, cat) => sum + cat.total_count, 0);
       chartData = categoryData.categories.map(cat => ({
         name: getCategoryName(cat),
         value: cat.total_count,
         score: Math.round(cat.avg_handling_score),
-        categoryName: cat.category_name
+        percent: total > 0 ? Math.round(cat.total_count * 100 / total) : 0,
+        categoryName: cat.category_name,
+        iconUrl: getIconUrl(cat.icon || 'solar:chat-round-warning-outline')
       }));
     } else if (selectedCategory && operatorData?.data) {
+      const total = operatorData.data.reduce((sum, op) => sum + op.objection_count, 0);
       chartData = operatorData.data.map(op => ({
         name: op.operator_name,
         value: op.objection_count,
         score: Math.round(op.avg_handling_score),
+        percent: total > 0 ? Math.round(op.objection_count * 100 / total) : 0,
         operatorId: op.operator_id,
-        operatorName: op.operator_name
+        operatorName: op.operator_name,
+        iconUrl: null
       }));
     }
 
@@ -191,17 +203,19 @@ const ObjectionsTreeMap = ({ timeFilter, dateRange }) => {
 
     series.rectangles.template.set("cursorOverStyle", "pointer");
 
-    // Semi-transparent labels like in original example
+    // Semi-transparent labels with percentage
     series.labels.template.setAll({
-      fontSize: 24,
+      fontSize: 20,
       fontWeight: "700",
       fontFamily: "Inter, system-ui, sans-serif",
       fill: am5.color(0x000000),
-      fillOpacity: 0.15,
-      text: "{category}",
+      fillOpacity: 0.2,
+      text: "{category}\n{percent}%",
+      textAlign: "center",
       oversizedBehavior: "hide",
-      minScale: 0.5
+      minScale: 0.4
     });
+
 
     // Set data
     series.data.setAll([{
@@ -209,6 +223,30 @@ const ObjectionsTreeMap = ({ timeFilter, dateRange }) => {
       children: chartData
     }]);
     series.set("selectedDataItem", series.dataItems[0]);
+
+    // Add icons after chart renders
+    setTimeout(() => {
+      series.nodes.each((node) => {
+        const dataItem = node.dataItem;
+        const ctx = dataItem?.dataContext;
+
+        if (!ctx?.iconUrl || dataItem?.get("depth") !== 1) return;
+
+        const icon = am5.Picture.new(root, {
+          src: ctx.iconUrl,
+          width: 55,
+          height: 55,
+          x: am5.percent(50),
+          y: am5.percent(50),
+          centerX: am5.percent(50),
+          centerY: am5.percent(50),
+          opacity: 0.08
+        });
+
+        // Add icon and move to back (behind label)
+        node.children.unshift(icon);
+      });
+    }, 500);
 
     return () => {
       rootRef.current?.dispose();

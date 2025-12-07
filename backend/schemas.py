@@ -439,10 +439,17 @@ class TranscriptionChatMessage(BaseModel):
     role: str  # "user" or "assistant"
     content: str
 
+class ObjectionContext(BaseModel):
+    """Context about an objection from the objections page"""
+    category: Optional[str] = None  # Objection category (e.g., "Time", "Price")
+    score: Optional[int] = None  # Handling score (0-100)
+    resolved: Optional[bool] = None  # Whether objection was resolved
+
 class TranscriptionChatRequest(BaseModel):
     """Request for transcription chat"""
     message: str = Field(..., min_length=1, max_length=2000)
     history: Optional[List[TranscriptionChatMessage]] = []  # Previous messages in conversation
+    objection_context: Optional[ObjectionContext] = None  # Context from objections page
 
 class TranscriptionChatResponse(BaseModel):
     """Response from transcription chat AI"""

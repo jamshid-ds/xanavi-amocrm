@@ -2054,9 +2054,6 @@ async def get_calls(
         cursor.execute(count_query, params)
         total = cursor.fetchone()[0]
 
-        # P1.2: Removed verbose logging on every /api/calls request
-        # print(f"📈 Total matching calls: {total}")
-
         # Build ORDER BY clause based on sort parameters
         order_by_clause = ""
         from_clause = "FROM calls"
@@ -2066,7 +2063,6 @@ async def get_calls(
             order_cases = " ".join([f"WHEN {call_id} THEN {i}" for i, call_id in enumerate(call_ids)])
             order_by_clause = f"ORDER BY CASE calls.id {order_cases} END"
         elif sort_by:
-            print(f"🔄 Sorting by: {sort_by} ({sort_order})")
             # Map frontend column names to database columns
             column_mapping = {
                 'id': 'calls.id',
@@ -2223,13 +2219,12 @@ async def get_calls(
                 """, call_ids + [user_id])
 
                 for row in cursor.fetchall():
-                    call_id, total, avg_score, success_rate = row
+                    call_id, total_objections, avg_score, success_rate = row
                     objection_stats_by_call[call_id] = {
-                        'total_objections': total,
+                        'total_objections': total_objections,
                         'avg_handling_score': int(avg_score) if avg_score else 0,
                         'success_rate': int(success_rate) if success_rate else 0
                     }
-                print(f"📊 Found objection stats for {len(objection_stats_by_call)} calls")
             except Exception as e:
                 print(f"⚠️ Error fetching objection stats: {e}")
 

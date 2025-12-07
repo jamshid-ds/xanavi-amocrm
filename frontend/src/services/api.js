@@ -141,12 +141,13 @@ export const assignDocumentsToColumn = async (columnId, documentIds) => {
 
 // Objections
 export const getObjectionCategories = async () => {
-  const response = await httpClient.get('/objections/categories');
+  const response = await httpClient.get('/objections/categories', { params: { _: new Date().getTime() } });
   return response.data;
 };
 
 export const getObjectionMatrix = async (params = {}) => {
-  const response = await httpClient.get('/objections/matrix', { params });
+  const newParams = { ...params, _: new Date().getTime() };
+  const response = await httpClient.get('/objections/matrix', { params: newParams });
   return response.data;
 };
 
