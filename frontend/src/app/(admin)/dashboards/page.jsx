@@ -2971,84 +2971,36 @@ const DashboardPage = () => {
               )}
             </>
           ) : (
-            // DESKTOP LAYOUT
-            <>
-              {/* Number Columns - First Row(s) */}
-              {filteredStats?.number_columns &&
-                filteredStats.number_columns.length > 0 && (
-                  <div
-                    style={{
-                      display: "flex",
-                      flexWrap: "wrap",
-                      gap: `${33.301 * scale}px`, // 33.301px
-                      paddingBottom: `${33.301 * scale}px`, // 20px
-                    }}
-                  >
-                    {filteredStats.number_columns.map(renderNumberColumn)}
-                  </div>
-                )}
+            // DESKTOP LAYOUT - Semantic Grid (all cards in one grid, auto-flow fills gaps)
+            <div className="dashboard-grid">
+              {/* Number Columns */}
+              {filteredStats?.number_columns?.map((col) => (
+                <div key={col.column_name} className="dashboard-card dashboard-card--number">
+                  {renderNumberColumn(col)}
+                </div>
+              ))}
 
-              {/* Text/List/Boolean Columns - Dynamic Layout (only show non-empty columns) */}
-              {(filteredStats?.text_columns?.length > 0 ||
-                filteredStats?.list_columns?.length > 0 ||
-                filteredStats?.boolean_columns?.length > 0) && (
-                  <div
-                    style={{
-                      display: "flex",
-                      gap: `${33.301 * scale}px`,
-                      alignItems: "flex-start",
-                    }}
-                  >
-                    {/* Text Columns - only render if has items */}
-                    {filteredStats?.text_columns?.length > 0 && (
-                      <div
-                        style={{
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: `${33.301 * scale}px`,
-                          flex: "0 0 auto",
-                          minWidth: `${680.136 * scale}px`,
-                          maxWidth: `${680.136 * scale}px`,
-                        }}
-                      >
-                        {filteredStats.text_columns.map(renderTextColumn)}
-                      </div>
-                    )}
+              {/* Boolean Columns */}
+              {filteredStats?.boolean_columns?.map((col) => (
+                <div key={col.column_name} className="dashboard-card dashboard-card--boolean">
+                  {renderBooleanColumn(col)}
+                </div>
+              ))}
 
-                    {/* List Columns - only render if has items */}
-                    {filteredStats?.list_columns?.length > 0 && (
-                      <div
-                        style={{
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: `${33.301 * scale}px`,
-                          flex: "0 0 auto",
-                          minWidth: `${680.136 * scale}px`,
-                          maxWidth: `${680.136 * scale}px`,
-                        }}
-                      >
-                        {filteredStats.list_columns.map(renderListColumn)}
-                      </div>
-                    )}
+              {/* List Columns (Bar Charts) */}
+              {filteredStats?.list_columns?.map((col) => (
+                <div key={col.column_name} className="dashboard-card dashboard-card--chart">
+                  {renderListColumn(col)}
+                </div>
+              ))}
 
-                    {/* Boolean Columns - only render if has items */}
-                    {filteredStats?.boolean_columns?.length > 0 && (
-                      <div
-                        style={{
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: `${33.301 * scale}px`,
-                          flex: "0 0 auto",
-                          minWidth: `${680.136 * scale}px`,
-                          maxWidth: `${680.136 * scale}px`,
-                        }}
-                      >
-                        {filteredStats.boolean_columns.map(renderBooleanColumn)}
-                      </div>
-                    )}
-                  </div>
-                )}
-            </>
+              {/* Text Columns (Pie Charts) */}
+              {filteredStats?.text_columns?.map((col) => (
+                <div key={col.column_name} className="dashboard-card dashboard-card--chart">
+                  {renderTextColumn(col)}
+                </div>
+              ))}
+            </div>
           )}
 
         </CardBody>

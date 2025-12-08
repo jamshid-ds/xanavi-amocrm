@@ -1,3 +1,63 @@
+/* Dashboard Semantic Grid Layout */
+
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-auto-flow: dense;
+  gap: 16px;
+  width: 100%;
+}
+
+/* All cards fill their grid cell */
+.dashboard-card {
+  width: 100%;
+}
+
+/* Force all card content to fill container */
+.dashboard-card > div,
+.dashboard-card > div > div {
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+/* Number cards - compact height */
+.dashboard-card--number > div {
+  height: auto !important;
+  min-height: 150px !important;
+}
+
+/* Boolean cards - medium height */
+.dashboard-card--boolean > div {
+  height: auto !important;
+  min-height: 100px !important;
+}
+
+/* Chart cards (list/text) - maintain aspect ratio */
+.dashboard-card--chart > div {
+  height: auto !important;
+  min-height: 160px !important;
+}
+
+/* Responsive breakpoints */
+@media (max-width: 1200px) {
+  .dashboard-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (max-width: 900px) {
+  .dashboard-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .dashboard-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Dashboard Mobile Responsive Styles */
 
 @media (max-width: 576px) {
