@@ -126,7 +126,11 @@
     "aiInputPlaceholder": "Suhbat haqida so'rang...",
     "values": "Ma'lumotlar",
     "callDetails": "Qo'ng'iroq ma'lumotlari",
-    "parameters": "parametr"
+    "parameters": "parametr",
+    "analyzeCall": "Tahlil",
+    "analyzingCall": "Tahlil qilinmoqda...",
+    "insights": "ta insight",
+    "noAnalysis": "Tahlil yo'q"
   },
   "columns": {
     "title": "Aqlli ustunlar (AI)",

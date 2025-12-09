@@ -125,7 +125,11 @@
     "aiInputPlaceholder": "Спросите о разговоре...",
     "values": "Данные",
     "callDetails": "Детали звонка",
-    "parameters": "параметр"
+    "parameters": "параметр",
+    "analyzeCall": "Анализ",
+    "analyzingCall": "Анализируем...",
+    "insights": "инсайтов",
+    "noAnalysis": "Нет анализа"
   },
   "columns": {
     "title": "Умные поля (ИИ)",

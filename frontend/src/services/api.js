@@ -45,6 +45,11 @@ export const exportCalls = async (params = {}) => {
   return response.data;
 };
 
+export const analyzeCallMessages = async (callId) => {
+  const response = await httpClient.post(`/calls/${callId}/analyze-messages`);
+  return response.data;
+};
+
 // Columns
 export const getColumns = async () => {
   const response = await httpClient.get('/columns');

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
@@ -373,9 +373,14 @@ const styles = `
       font-size: 11px;
     }
   }
+
+  @keyframes spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
 `;
 
-const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = true }) => {
+const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = false }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -408,8 +413,6 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = true }) =
   // Check if column is visible
   const isColumnVisible = (columnKey) => !hiddenColumns.includes(columnKey);
 
-  // State for collapsed operators (default: expanded)
-  const [collapsedOperators, setCollapsedOperators] = useState(new Set());
 
   // State for expanded categories (default: collapsed)
   const [expandedCategories, setExpandedCategories] = useState(new Set());
@@ -420,6 +423,71 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = true }) =
 
   // State for how many instances to show per category
   const [displayedCounts, setDisplayedCounts] = useState({});
+
+  // State for global instances (when sorting is active)
+  const [allInstancesLoaded, setAllInstancesLoaded] = useState(false);
+  const [loadingAllInstances, setLoadingAllInstances] = useState(false);
+  const [globalDisplayCount, setGlobalDisplayCount] = useState(20);
+
+  // Track previous allExpanded state to prevent unnecessary fetches
+  const prevAllExpandedRef = React.useRef(allExpanded);
+
+  // Handle allExpanded prop - expand/collapse all categories
+  React.useEffect(() => {
+    if (!data?.data) return;
+
+    // Only run when allExpanded actually changes
+    if (prevAllExpandedRef.current === allExpanded) return;
+    prevAllExpandedRef.current = allExpanded;
+
+    if (allExpanded) {
+      // Expand all categories
+      const allKeys = new Set();
+      data.data.forEach(row => {
+        const key = `${row.operator_name}:${row.category_name}`;
+        allKeys.add(key);
+      });
+      setExpandedCategories(allKeys);
+
+      // Load all instances in parallel (similar to sorting logic)
+      const loadAllInstances = async () => {
+        const keysToLoad = data.data
+          .map(row => ({
+            key: `${row.operator_name}:${row.category_name}`,
+            operator_name: row.operator_name,
+            category_name: row.category_name
+          }))
+          .filter(({ key }) => !categoryInstances[key]);
+
+        if (keysToLoad.length === 0) return;
+
+        try {
+          const promises = keysToLoad.map(({ key, operator_name, category_name }) =>
+            getObjectionInstances({
+              operator_name,
+              category: category_name,
+              limit: 50
+            }).then(response => ({ key, data: response.data || [] }))
+          );
+
+          const results = await Promise.all(promises);
+          const newInstances = {};
+          results.forEach(({ key, data }) => {
+            newInstances[key] = data;
+          });
+
+          setCategoryInstances(prev => ({ ...prev, ...newInstances }));
+        } catch (error) {
+          console.error('Error loading all instances:', error);
+        }
+      };
+
+      loadAllInstances();
+    } else {
+      // Collapse all
+      setExpandedCategories(new Set());
+    }
+  }, [allExpanded, data?.data]);
 
   // Get score color
   const getScoreColor = (score) => {
@@ -475,42 +543,59 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = true }) =
     return grouped;
   }, [data?.data]);
 
-  // Sort operators
-  const sortedOperators = useMemo(() => {
+  // Check if sort is active (user clicked a column header)
+  const isSortActive = !!sortField;
+
+  // For DEFAULT view (no sort): group by operator, sort by total_objections
+  const groupedRows = useMemo(() => {
+    if (!data?.data || isSortActive) return [];
+
+    // Group categories by operator
     const operators = Object.values(groupedByOperator);
 
-    // Determine actual sort field (use total_objections as default when no active sort)
-    const actualSortField = sortField || 'total_objections';
-    const actualSortOrder = sortField ? sortOrder : 'desc';
+    // Sort operators by total_objections desc
+    operators.sort((a, b) => b.total_objections - a.total_objections);
 
-    return operators.sort((a, b) => {
-      let aVal, bVal;
+    // Flatten with operator shown on first category
+    const rows = [];
+    operators.forEach(op => {
+      // Sort categories within operator by objection_count desc
+      const sortedCategories = [...op.categories].sort((a, b) => b.objection_count - a.objection_count);
 
-      switch (actualSortField) {
-        case 'operator_name':
-          aVal = a.operator_name || '';
-          bVal = b.operator_name || '';
-          break;
-        case 'total_objections':
-          aVal = a.total_objections;
-          bVal = b.total_objections;
-          break;
-        case 'avg_handling_score':
-          aVal = a.avg_handling_score;
-          bVal = b.avg_handling_score;
-          break;
-        case 'avg_success_rate':
-          aVal = a.avg_success_rate;
-          bVal = b.avg_success_rate;
-          break;
-        case 'avg_clarifying_questions':
-          aVal = a.avg_clarifying_questions;
-          bVal = b.avg_clarifying_questions;
-          break;
-        default:
-          aVal = a.total_objections;
-          bVal = b.total_objections;
-      }
+      sortedCategories.forEach((cat, idx) => {
+        rows.push({
+          ...cat,
+          showOperator: idx === 0
+        });
+      });
+    });
+
+    return rows;
+  }, [data?.data, groupedByOperator, isSortActive]);
+
+  // For SORTED view: flatten and sort globally
+  const sortedFlatRows = useMemo(() => {
+    if (!data?.data || !isSortActive) return [];
+
+    // Map sort field to category data field
+    const categoryFieldMap = {
+      'operator_name': 'operator_name',
+      'category_name': 'category_name',
+      'total_objections': 'objection_count',
+      'avg_handling_score': 'avg_handling_score',
+      'avg_success_rate': 'success_rate',
+      'avg_clarifying_questions': 'avg_clarifying_questions'
+    };
+
+    const categoryField = categoryFieldMap[sortField] || 'objection_count';
+
+    // Create flat list
+    const flatRows = [...data.data];
+
+    // Sort globally by selected field
+    flatRows.sort((a, b) => {
+      let aVal = a[categoryField];
+      let bVal = b[categoryField];
 
       if (aVal === null || aVal === undefined) return 1;
       if (bVal === null || bVal === undefined) return -1;
@@ -522,34 +607,122 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = true }) =
         comparison = String(aVal).localeCompare(String(bVal));
       }
 
-      return actualSortOrder === 'asc' ? comparison : -comparison;
+      return sortOrder === 'asc' ? comparison : -comparison;
     });
-  }, [groupedByOperator, sortField, sortOrder]);
 
-  // Effect to handle allExpanded prop changes
-  useEffect(() => {
-    if (allExpanded) {
-      // Expand all - clear collapsed set
-      setCollapsedOperators(new Set());
-    } else {
-      // Collapse all - add all operator names to collapsed set
-      const allOperatorNames = Object.keys(groupedByOperator);
-      setCollapsedOperators(new Set(allOperatorNames));
-    }
-  }, [allExpanded, groupedByOperator]);
+    // Mark rows where operator changes from previous row
+    let prevOperator = null;
+    return flatRows.map(row => {
+      const showOperator = row.operator_name !== prevOperator;
+      prevOperator = row.operator_name;
+      return {
+        ...row,
+        showOperator
+      };
+    });
+  }, [data?.data, sortField, sortOrder, isSortActive]);
 
-  // Toggle operator collapse
-  const toggleOperator = useCallback((operatorName) => {
-    setCollapsedOperators(prev => {
-      const next = new Set(prev);
-      if (next.has(operatorName)) {
-        next.delete(operatorName);
-      } else {
-        next.add(operatorName);
+  // Use appropriate rows based on sort state
+  const displayRows = isSortActive ? sortedFlatRows : groupedRows;
+
+  // Fetch ALL instances when sorting becomes active
+  React.useEffect(() => {
+    if (!isSortActive || !data?.data || allInstancesLoaded || loadingAllInstances) return;
+
+    const fetchAllInstances = async () => {
+      setLoadingAllInstances(true);
+      try {
+        // Fetch instances for all categories in parallel
+        const fetchPromises = data.data.map(row => {
+          const key = `${row.operator_name}:${row.category_name}`;
+          if (categoryInstances[key]) return Promise.resolve({ key, data: categoryInstances[key] });
+
+          return getObjectionInstances({
+            operator_name: row.operator_name,
+            category: row.category_name,
+            limit: 100
+          }).then(response => ({ key, data: response.data || [], row }));
+        });
+
+        const results = await Promise.all(fetchPromises);
+
+        // Update categoryInstances with all fetched data
+        const newInstances = {};
+        results.forEach(result => {
+          if (result.data) {
+            newInstances[result.key] = result.data;
+          }
+        });
+
+        setCategoryInstances(prev => ({ ...prev, ...newInstances }));
+        setAllInstancesLoaded(true);
+      } catch (error) {
+        console.error('Error loading all instances:', error);
+      } finally {
+        setLoadingAllInstances(false);
       }
-      return next;
+    };
+
+    fetchAllInstances();
+  }, [isSortActive, data?.data, allInstancesLoaded, loadingAllInstances]);
+
+  // Reset allInstancesLoaded when sorting is cleared
+  React.useEffect(() => {
+    if (!isSortActive) {
+      setAllInstancesLoaded(false);
+      setGlobalDisplayCount(20);
+    }
+  }, [isSortActive]);
+
+  // Create globally sorted instances list
+  const globalSortedInstances = useMemo(() => {
+    if (!isSortActive || !allInstancesLoaded) return [];
+
+    // Combine all instances with their category/operator info
+    const allInstances = [];
+    data?.data?.forEach(row => {
+      const key = `${row.operator_name}:${row.category_name}`;
+      const instances = categoryInstances[key] || [];
+      instances.forEach(instance => {
+        allInstances.push({
+          ...instance,
+          operator_name: row.operator_name,
+          category_name: row.category_name,
+          category_name_localized: row.category_name_localized,
+          color: row.color
+        });
+      });
     });
-  }, []);
+
+    // Sort globally by the current sort field
+    const instanceFieldMap = {
+      'avg_handling_score': 'handling_score',
+      'avg_success_rate': 'was_resolved',
+      'avg_clarifying_questions': 'clarifying_questions',
+      'total_objections': 'handling_score',
+      'operator_name': 'operator_name',
+      'category_name': 'category_name'
+    };
+    const sortFieldKey = instanceFieldMap[sortField] || 'handling_score';
+
+    allInstances.sort((a, b) => {
+      let aVal = a[sortFieldKey];
+      let bVal = b[sortFieldKey];
+
+      // Handle boolean (was_resolved)
+      if (typeof aVal === 'boolean') aVal = aVal ? 1 : 0;
+      if (typeof bVal === 'boolean') bVal = bVal ? 1 : 0;
+
+      if (aVal === null || aVal === undefined) return 1;
+      if (bVal === null || bVal === undefined) return -1;
+
+      const comparison = typeof aVal === 'number' ? aVal - bVal : String(aVal).localeCompare(String(bVal));
+      return sortOrder === 'asc' ? comparison : -comparison;
+    });
+
+    return allInstances;
+  }, [isSortActive, allInstancesLoaded, data?.data, categoryInstances, sortField, sortOrder]);
+
 
   // Toggle category expand and load instances
   const toggleCategory = useCallback(async (operatorName, categoryName) => {
@@ -662,7 +835,27 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = true }) =
                   </div>
                 </th>
               )}
-              {isColumnVisible('category_name') && <th>{t('objections.category', 'Kategoriya')}</th>}
+              {isColumnVisible('category_name') && (
+                <th
+                  className={`sortable ${sortField === 'category_name' ? 'sorted' : ''}`}
+                  onClick={() => handleSort('category_name')}
+                >
+                  <div className="th-content">
+                    <span>{t('objections.category', 'Kategoriya')}</span>
+                    <span className="sort-indicator">
+                      {sortField === 'category_name' ? (
+                        <IconifyIcon
+                          icon={sortOrder === 'asc' ? 'solar:alt-arrow-up-bold' : 'solar:alt-arrow-down-bold'}
+                          width={14}
+                          style={{ color: '#BEFF1D' }}
+                        />
+                      ) : (
+                        <IconifyIcon icon="solar:sort-vertical-linear" width={14} style={{ opacity: 0.3 }} />
+                      )}
+                    </span>
+                  </div>
+                </th>
+              )}
               {isColumnVisible('objection_count') && (
                 <th
                   className={`sortable ${sortField === 'total_objections' ? 'sorted' : ''}`}
@@ -750,42 +943,72 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = true }) =
             </tr>
           </thead>
           <tbody>
-            {sortedOperators.map((operator) => {
-              const isCollapsed = collapsedOperators.has(operator.operator_name);
+            {/* GLOBAL SORTED VIEW - when sorting is active */}
+            {isSortActive && allInstancesLoaded && globalSortedInstances.length > 0 && (
+              <>
+                {globalSortedInstances.slice(0, globalDisplayCount).map((instance, idx) => {
+                  const prevInstance = idx > 0 ? globalSortedInstances[idx - 1] : null;
+                  const showOperator = !prevInstance || prevInstance.operator_name !== instance.operator_name;
 
-              return (
-                <React.Fragment key={operator.operator_name}>
-                  {/* Operator row - shows aggregated stats when collapsed */}
-                  {isCollapsed && (
-                    <tr
-                      className="operator-row collapsed"
-                      onClick={() => toggleOperator(operator.operator_name)}
-                    >
+                  return (
+                    <tr key={`${instance.id || idx}-global`} className="detail-row">
                       {isColumnVisible('operator_name') && (
                         <td>
-                          <div className="operator-cell">
-                            <IconifyIcon
-                              icon="solar:alt-arrow-right-outline"
-                              width={16}
-                              className="chevron"
-                            />
-                            <div className="operator-avatar">
-                              {getInitials(operator.operator_name)}
+                          {showOperator ? (
+                            <div className="operator-cell">
+                              <div className="operator-avatar">
+                                {getInitials(instance.operator_name)}
+                              </div>
+                              <span>{instance.operator_name}</span>
                             </div>
-                            <span>{operator.operator_name}</span>
-                          </div>
+                          ) : null}
                         </td>
                       )}
                       {isColumnVisible('category_name') && (
                         <td>
-                          <span style={{ color: '#787B84' }}>
-                            {operator.categories.length} {t('objections.categories', 'kategoriya')}
-                          </span>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                            <div
+                              className="category-badge"
+                              style={{
+                                backgroundColor: `${instance.color || '#6366f1'}20`,
+                                color: instance.color || '#6366f1',
+                                fontSize: '11px',
+                                padding: '2px 8px'
+                              }}
+                            >
+                              {instance.category_name_localized || instance.category_name}
+                            </div>
+                            <span style={{
+                              color: '#c4c7cf',
+                              fontSize: '13px',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                              maxWidth: '280px'
+                            }}>
+                              {instance.objection_text?.substring(0, 50)}{instance.objection_text?.length > 50 ? '...' : ''}
+                            </span>
+                          </div>
                         </td>
                       )}
                       {isColumnVisible('objection_count') && (
                         <td>
-                          <span className="count-cell">{operator.total_objections}</span>
+                          {instance.call_id ? (
+                            <span
+                              className="call-link"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                goToCall(instance.call_id, {
+                                  text: instance.objection_text,
+                                  category: instance.category_name,
+                                  score: instance.handling_score,
+                                  resolved: instance.was_resolved
+                                });
+                              }}
+                            >
+                              #{instance.call_id}
+                            </span>
+                          ) : '—'}
                         </td>
                       )}
                       {isColumnVisible('avg_handling_score') && (
@@ -795,295 +1018,337 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = true }) =
                               <div
                                 className="score-bar-fill"
                                 style={{
-                                  width: `${operator.avg_handling_score}%`,
-                                  backgroundColor: getScoreColor(operator.avg_handling_score)
+                                  width: `${instance.handling_score}%`,
+                                  backgroundColor: getScoreColor(instance.handling_score)
                                 }}
                               />
                             </div>
-                            <span style={{ color: getScoreColor(operator.avg_handling_score), fontWeight: 600 }}>
-                              {operator.avg_handling_score}
+                            <span style={{ color: getScoreColor(instance.handling_score), fontWeight: 600 }}>
+                              {instance.handling_score}
                             </span>
                           </div>
                         </td>
                       )}
                       {isColumnVisible('success_rate') && (
                         <td>
-                          <span
-                            className="percentage-badge"
-                            style={{
-                              backgroundColor: `${getScoreColor(operator.avg_success_rate)}20`,
-                              color: getScoreColor(operator.avg_success_rate)
-                            }}
-                          >
-                            {operator.avg_success_rate}%
-                          </span>
+                          {instance.was_resolved ? (
+                            <span className="percentage-badge" style={{ backgroundColor: 'rgba(16, 185, 129, 0.2)', color: '#10b981' }}>
+                              ✓
+                            </span>
+                          ) : '—'}
                         </td>
                       )}
                       {isColumnVisible('avg_clarifying_questions') && (
                         <td>
                           <div className="questions-cell">
                             <IconifyIcon icon="solar:chat-line-outline" width={16} />
-                            <span>{operator.avg_clarifying_questions}</span>
+                            <span>{instance.clarifying_questions}</span>
                           </div>
                         </td>
                       )}
                     </tr>
-                  )}
+                  );
+                })}
+                {/* Show more button for global view */}
+                {globalDisplayCount < globalSortedInstances.length && (
+                  <tr className="detail-row">
+                    <td colSpan={6}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', padding: '12px' }}>
+                        <button
+                          onClick={() => setGlobalDisplayCount(prev => Math.min(prev + 20, globalSortedInstances.length))}
+                          style={{
+                            background: 'rgba(99, 102, 241, 0.2)',
+                            border: '1px solid rgba(99, 102, 241, 0.3)',
+                            borderRadius: '8px',
+                            padding: '8px 16px',
+                            color: '#6366f1',
+                            fontSize: '13px',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '6px'
+                          }}
+                        >
+                          <IconifyIcon icon="solar:add-circle-outline" width={16} />
+                          {t('common.showMore', "Ko'proq ko'rsatish")} (+20)
+                        </button>
+                        <span style={{ color: '#787B84', fontSize: '13px' }}>
+                          {globalDisplayCount} / {globalSortedInstances.length}
+                        </span>
+                      </div>
+                    </td>
+                  </tr>
+                )}
+              </>
+            )}
 
-                  {/* Category rows (shown when operator is expanded) */}
-                  {!isCollapsed && operator.categories.map((row, catIndex) => {
-                    const categoryKey = `${operator.operator_name}:${row.category_name}`;
-                    const isExpanded = expandedCategories.has(categoryKey);
-                    const isLoading = loadingCategories.has(categoryKey);
-                    const instances = categoryInstances[categoryKey] || [];
-                    const isFirstCategory = catIndex === 0;
+            {/* Loading indicator for global instances */}
+            {isSortActive && loadingAllInstances && (
+              <tr>
+                <td colSpan={6} style={{ textAlign: 'center', padding: '40px' }}>
+                  <IconifyIcon icon="solar:refresh-outline" width={24} className="me-2" style={{ animation: 'spin 1s linear infinite' }} />
+                  {t('common.loading', 'Yuklanmoqda...')}
+                </td>
+              </tr>
+            )}
+
+            {/* GROUPED VIEW - when sorting is NOT active */}
+            {!isSortActive && displayRows.map((row) => {
+              const categoryKey = `${row.operator_name}:${row.category_name}`;
+              const isExpanded = expandedCategories.has(categoryKey);
+              const isLoading = loadingCategories.has(categoryKey);
+              const instances = categoryInstances[categoryKey] || [];
+
+              return (
+                <React.Fragment key={categoryKey}>
+                  <tr
+                    className="category-row"
+                    onClick={() => toggleCategory(row.operator_name, row.category_name)}
+                  >
+                    {/* Operator cell - shown when operator changes from previous row */}
+                    {isColumnVisible('operator_name') && (
+                      <td>
+                        {row.showOperator ? (
+                          <div className="operator-cell">
+                            <div className="operator-avatar">
+                              {getInitials(row.operator_name)}
+                            </div>
+                            <span>{row.operator_name}</span>
+                          </div>
+                        ) : null}
+                      </td>
+                    )}
+                    {isColumnVisible('category_name') && (
+                      <td>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <IconifyIcon
+                            icon="solar:alt-arrow-right-outline"
+                            width={14}
+                            className={`chevron ${isExpanded ? 'expanded' : ''}`}
+                          />
+                          <div
+                            className="category-badge"
+                            style={{
+                              backgroundColor: `${row.color || '#6366f1'}20`,
+                              color: row.color || '#6366f1'
+                            }}
+                          >
+                            {row.category_name_localized || row.category_name}
+                          </div>
+                        </div>
+                      </td>
+                    )}
+                    {isColumnVisible('objection_count') && (
+                      <td>
+                        <span className="count-cell">{row.objection_count}</span>
+                      </td>
+                    )}
+                    {isColumnVisible('avg_handling_score') && (
+                      <td>
+                        <div className="score-cell">
+                          <div className="score-bar">
+                            <div
+                              className="score-bar-fill"
+                              style={{
+                                width: `${row.avg_handling_score}%`,
+                                backgroundColor: getScoreColor(row.avg_handling_score)
+                              }}
+                            />
+                          </div>
+                          <span style={{ color: getScoreColor(row.avg_handling_score), fontWeight: 600 }}>
+                            {row.avg_handling_score}
+                          </span>
+                        </div>
+                      </td>
+                    )}
+                    {isColumnVisible('success_rate') && (
+                      <td>
+                        <span
+                          className="percentage-badge"
+                          style={{
+                            backgroundColor: `${getScoreColor(row.success_rate)}20`,
+                            color: getScoreColor(row.success_rate)
+                          }}
+                        >
+                          {row.success_rate}%
+                        </span>
+                      </td>
+                    )}
+                    {isColumnVisible('avg_clarifying_questions') && (
+                      <td>
+                        <div className="questions-cell">
+                          <IconifyIcon icon="solar:chat-line-outline" width={16} />
+                          <span>{row.avg_clarifying_questions}</span>
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+
+                  {/* Detail rows (shown when category is expanded) */}
+                  {isExpanded && (() => {
+                    const visibleColCount = ['operator_name', 'category_name', 'objection_count', 'avg_handling_score', 'success_rate', 'avg_clarifying_questions'].filter(isColumnVisible).length;
+                    const displayCount = displayedCounts[categoryKey] || 10;
+
+                    // Sort instances by current sort field
+                    const instanceFieldMap = {
+                      'avg_handling_score': 'handling_score',
+                      'avg_success_rate': 'was_resolved',
+                      'avg_clarifying_questions': 'clarifying_questions'
+                    };
+                    const instanceSortField = instanceFieldMap[sortField] || 'handling_score';
+                    const sortedInstances = [...instances].sort((a, b) => {
+                      let aVal = a[instanceSortField];
+                      let bVal = b[instanceSortField];
+                      if (aVal === null || aVal === undefined) return 1;
+                      if (bVal === null || bVal === undefined) return -1;
+                      const comparison = typeof aVal === 'number' ? aVal - bVal : String(aVal).localeCompare(String(bVal));
+                      return sortOrder === 'asc' ? comparison : -comparison;
+                    });
+
+                    const totalCount = sortedInstances.length;
+                    const hasMore = displayCount < totalCount && displayCount < 50;
+
+                    if (isLoading) {
+                      return (
+                        <tr className="loading-row">
+                          {isColumnVisible('operator_name') && <td></td>}
+                          <td colSpan={visibleColCount - (isColumnVisible('operator_name') ? 1 : 0)}>
+                            <IconifyIcon icon="solar:refresh-outline" width={16} className="me-2" />
+                            {t('common.loading', 'Yuklanmoqda...')}
+                          </td>
+                        </tr>
+                      );
+                    }
+
+                    if (sortedInstances.length === 0) {
+                      return (
+                        <tr className="no-data-row">
+                          {isColumnVisible('operator_name') && <td></td>}
+                          <td colSpan={visibleColCount - (isColumnVisible('operator_name') ? 1 : 0)}>
+                            {t('objections.noInstances', 'E\'tirozlar topilmadi')}
+                          </td>
+                        </tr>
+                      );
+                    }
 
                     return (
-                      <React.Fragment key={categoryKey}>
-                        <tr
-                          className="category-row"
-                          onClick={() => toggleCategory(operator.operator_name, row.category_name)}
-                        >
-                          {/* Operator cell - only on first category, empty on others */}
-                          {isColumnVisible('operator_name') && (
-                            <td
-                              style={{ cursor: 'pointer' }}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                toggleOperator(operator.operator_name);
-                              }}
-                            >
-                              {isFirstCategory ? (
-                                <div className="operator-cell">
-                                  <IconifyIcon
-                                    icon="solar:alt-arrow-right-outline"
-                                    width={16}
-                                    className="chevron expanded"
-                                  />
-                                  <div className="operator-avatar">
-                                    {getInitials(operator.operator_name)}
-                                  </div>
-                                  <span>{operator.operator_name}</span>
-                                </div>
-                              ) : null}
-                            </td>
-                          )}
-                          {isColumnVisible('category_name') && (
-                            <td>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                <IconifyIcon
-                                  icon="solar:alt-arrow-right-outline"
-                                  width={14}
-                                  className={`chevron ${isExpanded ? 'expanded' : ''}`}
-                                />
-                                <div
-                                  className="category-badge"
-                                  style={{
-                                    backgroundColor: `${row.color || '#6366f1'}20`,
-                                    color: row.color || '#6366f1'
-                                  }}
-                                >
-                                  {row.category_name_localized || row.category_name}
-                                </div>
-                              </div>
-                            </td>
-                          )}
-                          {isColumnVisible('objection_count') && (
-                            <td>
-                              <span className="count-cell">{row.objection_count}</span>
-                            </td>
-                          )}
-                          {isColumnVisible('avg_handling_score') && (
-                            <td>
-                              <div className="score-cell">
-                                <div className="score-bar">
-                                  <div
-                                    className="score-bar-fill"
-                                    style={{
-                                      width: `${row.avg_handling_score}%`,
-                                      backgroundColor: getScoreColor(row.avg_handling_score)
+                      <>
+                        {sortedInstances.slice(0, displayCount).map((instance, idx) => (
+                          <tr key={instance.id || idx} className="detail-row">
+                            {isColumnVisible('operator_name') && <td></td>}
+                            {isColumnVisible('category_name') && (
+                              <td style={{ paddingLeft: '32px', maxWidth: '300px' }}>
+                                <span style={{
+                                  color: '#c4c7cf',
+                                  fontSize: '13px',
+                                  display: 'block',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap'
+                                }}>
+                                  {instance.objection_text?.substring(0, 60)}{instance.objection_text?.length > 60 ? '...' : ''}
+                                </span>
+                              </td>
+                            )}
+                            {isColumnVisible('objection_count') && (
+                              <td>
+                                {instance.call_id ? (
+                                  <span
+                                    className="call-link"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      goToCall(instance.call_id, {
+                                        text: instance.objection_text,
+                                        category: row.category_name,
+                                        score: instance.handling_score,
+                                        resolved: instance.was_resolved
+                                      });
                                     }}
-                                  />
+                                  >
+                                    #{instance.call_id}
+                                  </span>
+                                ) : '—'}
+                              </td>
+                            )}
+                            {isColumnVisible('avg_handling_score') && (
+                              <td>
+                                <div className="score-cell">
+                                  <div className="score-bar">
+                                    <div
+                                      className="score-bar-fill"
+                                      style={{
+                                        width: `${instance.handling_score}%`,
+                                        backgroundColor: getScoreColor(instance.handling_score)
+                                      }}
+                                    />
+                                  </div>
+                                  <span style={{ color: getScoreColor(instance.handling_score), fontWeight: 600 }}>
+                                    {instance.handling_score}
+                                  </span>
                                 </div>
-                                <span style={{ color: getScoreColor(row.avg_handling_score), fontWeight: 600 }}>
-                                  {row.avg_handling_score}
+                              </td>
+                            )}
+                            {isColumnVisible('success_rate') && (
+                              <td>
+                                {instance.was_resolved ? (
+                                  <span className="percentage-badge" style={{ backgroundColor: 'rgba(16, 185, 129, 0.2)', color: '#10b981' }}>
+                                    ✓
+                                  </span>
+                                ) : '—'}
+                              </td>
+                            )}
+                            {isColumnVisible('avg_clarifying_questions') && (
+                              <td>
+                                <div className="questions-cell">
+                                  <IconifyIcon icon="solar:chat-line-outline" width={16} />
+                                  <span>{instance.clarifying_questions}</span>
+                                </div>
+                              </td>
+                            )}
+                          </tr>
+                        ))}
+                        {/* Show more button */}
+                        {hasMore && (
+                          <tr className="detail-row">
+                            {isColumnVisible('operator_name') && <td></td>}
+                            <td colSpan={visibleColCount - (isColumnVisible('operator_name') ? 1 : 0)}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', paddingLeft: '16px' }}>
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    showMoreInstances(categoryKey, totalCount);
+                                  }}
+                                  style={{
+                                    background: 'rgba(99, 102, 241, 0.2)',
+                                    border: '1px solid rgba(99, 102, 241, 0.3)',
+                                    borderRadius: '8px',
+                                    padding: '6px 12px',
+                                    color: '#6366f1',
+                                    fontSize: '12px',
+                                    fontWeight: 600,
+                                    cursor: 'pointer',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '6px',
+                                    transition: 'all 0.2s ease'
+                                  }}
+                                  onMouseOver={(e) => e.target.style.background = 'rgba(99, 102, 241, 0.3)'}
+                                  onMouseOut={(e) => e.target.style.background = 'rgba(99, 102, 241, 0.2)'}
+                                >
+                                  <IconifyIcon icon="solar:add-circle-outline" width={14} />
+                                  {t('common.showMore', "Ko'proq ko'rsatish")} (+10)
+                                </button>
+                                <span style={{ color: '#787B84', fontSize: '12px' }}>
+                                  {displayCount} / {totalCount}
                                 </span>
                               </div>
                             </td>
-                          )}
-                          {isColumnVisible('success_rate') && (
-                            <td>
-                              <span
-                                className="percentage-badge"
-                                style={{
-                                  backgroundColor: `${getScoreColor(row.success_rate)}20`,
-                                  color: getScoreColor(row.success_rate)
-                                }}
-                              >
-                                {row.success_rate}%
-                              </span>
-                            </td>
-                          )}
-                          {isColumnVisible('avg_clarifying_questions') && (
-                            <td>
-                              <div className="questions-cell">
-                                <IconifyIcon icon="solar:chat-line-outline" width={16} />
-                                <span>{row.avg_clarifying_questions}</span>
-                              </div>
-                            </td>
-                          )}
-                        </tr>
-
-                        {/* Detail rows (shown when category is expanded) - table format */}
-                        {isExpanded && (() => {
-                          const visibleColCount = ['operator_name', 'category_name', 'objection_count', 'avg_handling_score', 'success_rate', 'avg_clarifying_questions'].filter(isColumnVisible).length;
-                          const displayCount = displayedCounts[categoryKey] || 10;
-                          const totalCount = instances.length;
-                          const hasMore = displayCount < totalCount && displayCount < 50;
-
-                          if (isLoading) {
-                            return (
-                              <tr className="loading-row">
-                                {isColumnVisible('operator_name') && <td></td>}
-                                <td colSpan={visibleColCount - (isColumnVisible('operator_name') ? 1 : 0)}>
-                                  <IconifyIcon icon="solar:refresh-outline" width={16} className="me-2" />
-                                  {t('common.loading', 'Yuklanmoqda...')}
-                                </td>
-                              </tr>
-                            );
-                          }
-
-                          if (instances.length === 0) {
-                            return (
-                              <tr className="no-data-row">
-                                {isColumnVisible('operator_name') && <td></td>}
-                                <td colSpan={visibleColCount - (isColumnVisible('operator_name') ? 1 : 0)}>
-                                  {t('objections.noInstances', 'E\'tirozlar topilmadi')}
-                                </td>
-                              </tr>
-                            );
-                          }
-
-                          return (
-                            <>
-                              {instances.slice(0, displayCount).map((instance, idx) => (
-                                <tr key={instance.id || idx} className="detail-row">
-                                  {isColumnVisible('operator_name') && <td></td>}
-                                  {isColumnVisible('category_name') && (
-                                    <td style={{ paddingLeft: '32px', maxWidth: '300px' }}>
-                                      <span style={{
-                                        color: '#c4c7cf',
-                                        fontSize: '13px',
-                                        display: 'block',
-                                        overflow: 'hidden',
-                                        textOverflow: 'ellipsis',
-                                        whiteSpace: 'nowrap'
-                                      }}>
-                                        {instance.objection_text?.substring(0, 60)}{instance.objection_text?.length > 60 ? '...' : ''}
-                                      </span>
-                                    </td>
-                                  )}
-                                  {isColumnVisible('objection_count') && (
-                                    <td>
-                                      {instance.call_id ? (
-                                        <span
-                                          className="call-link"
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            goToCall(instance.call_id, {
-                                              text: instance.objection_text,
-                                              category: row.category_name,
-                                              score: instance.handling_score,
-                                              resolved: instance.was_resolved
-                                            });
-                                          }}
-                                        >
-                                          #{instance.call_id}
-                                        </span>
-                                      ) : '—'}
-                                    </td>
-                                  )}
-                                  {isColumnVisible('avg_handling_score') && (
-                                    <td>
-                                      <div className="score-cell">
-                                        <div className="score-bar">
-                                          <div
-                                            className="score-bar-fill"
-                                            style={{
-                                              width: `${instance.handling_score}%`,
-                                              backgroundColor: getScoreColor(instance.handling_score)
-                                            }}
-                                          />
-                                        </div>
-                                        <span style={{ color: getScoreColor(instance.handling_score), fontWeight: 600 }}>
-                                          {instance.handling_score}
-                                        </span>
-                                      </div>
-                                    </td>
-                                  )}
-                                  {isColumnVisible('success_rate') && (
-                                    <td>
-                                      {instance.was_resolved ? (
-                                        <span className="percentage-badge" style={{ backgroundColor: 'rgba(16, 185, 129, 0.2)', color: '#10b981' }}>
-                                          ✓
-                                        </span>
-                                      ) : '—'}
-                                    </td>
-                                  )}
-                                  {isColumnVisible('avg_clarifying_questions') && (
-                                    <td>
-                                      <div className="questions-cell">
-                                        <IconifyIcon icon="solar:chat-line-outline" width={16} />
-                                        <span>{instance.clarifying_questions}</span>
-                                      </div>
-                                    </td>
-                                  )}
-                                </tr>
-                              ))}
-                              {/* Show more button */}
-                              {hasMore && (
-                                <tr className="detail-row">
-                                  {isColumnVisible('operator_name') && <td></td>}
-                                  <td colSpan={visibleColCount - (isColumnVisible('operator_name') ? 1 : 0)}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', paddingLeft: '16px' }}>
-                                      <button
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          showMoreInstances(categoryKey, totalCount);
-                                        }}
-                                        style={{
-                                          background: 'rgba(99, 102, 241, 0.2)',
-                                          border: '1px solid rgba(99, 102, 241, 0.3)',
-                                          borderRadius: '8px',
-                                          padding: '6px 12px',
-                                          color: '#6366f1',
-                                          fontSize: '12px',
-                                          fontWeight: 600,
-                                          cursor: 'pointer',
-                                          display: 'flex',
-                                          alignItems: 'center',
-                                          gap: '6px',
-                                          transition: 'all 0.2s ease'
-                                        }}
-                                        onMouseOver={(e) => e.target.style.background = 'rgba(99, 102, 241, 0.3)'}
-                                        onMouseOut={(e) => e.target.style.background = 'rgba(99, 102, 241, 0.2)'}
-                                      >
-                                        <IconifyIcon icon="solar:add-circle-outline" width={14} />
-                                        {t('common.showMore', "Ko'proq ko'rsatish")} (+10)
-                                      </button>
-                                      <span style={{ color: '#787B84', fontSize: '12px' }}>
-                                        {displayCount} / {totalCount}
-                                      </span>
-                                    </div>
-                                  </td>
-                                </tr>
-                              )}
-                            </>
-                          );
-                        })()}
-                      </React.Fragment>
+                          </tr>
+                        )}
+                      </>
                     );
-                  })}
+                  })()}
                 </React.Fragment>
               );
             })}
@@ -1103,7 +1368,7 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = true }) =
           color: '#787B84'
         }}>
           <span>
-            {t('objections.operators', 'Operatorlar')}: <strong style={{ color: '#fff' }}>{sortedOperators.length}</strong>
+            {t('objections.operators', 'Operatorlar')}: <strong style={{ color: '#fff' }}>{Object.keys(groupedByOperator).length}</strong>
           </span>
           <span>
             {t('objections.categories', 'Kategoriyalar')}: <strong style={{ color: '#fff' }}>{data.categories?.length || 0}</strong>

@@ -126,7 +126,11 @@
     "aiInputPlaceholder": "Ask about this conversation...",
     "values": "Values",
     "callDetails": "Call Details",
-    "parameters": "parameters"
+    "parameters": "parameters",
+    "analyzeCall": "Analyze",
+    "analyzingCall": "Analyzing...",
+    "insights": "insights",
+    "noAnalysis": "No analysis"
   },
   "columns": {
     "title": "Smart Fields (AI)",

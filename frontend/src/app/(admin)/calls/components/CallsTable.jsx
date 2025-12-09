@@ -3,7 +3,7 @@ import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { Grid } from 'gridjs-react';
 import { h, html } from 'gridjs';
 import { Card, CardBody, CardHeader, Badge, Button, Modal, Row, Col, Tooltip as BSTooltip, OverlayTrigger } from 'react-bootstrap';
-import { getCalls, getCall, getColumns, exportCalls, getOperators } from '@/services/api';
+import { getCalls, getCall, getColumns, exportCalls, getOperators, analyzeCallMessages } from '@/services/api';
 import { useTranslation } from 'react-i18next';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import WaveSurfer from 'wavesurfer.js';
@@ -255,7 +255,14 @@ const CallsTable = () => {
   const [aiChatLoading, setAiChatLoading] = useState(false);
   const aiChatContainerRef = useRef(null);
 
-  // Mobile modal tab state: 'values' | 'transcription' | 'assistant'
+  // Message Analysis state (per-message analysis for Analyze column)
+  const [messageAnalysis, setMessageAnalysis] = useState(null); // {message_analyses: [], objection_matches: []}
+  const [messageAnalysisLoading, setMessageAnalysisLoading] = useState(false);
+  const [expandedAnalyses, setExpandedAnalyses] = useState({}); // {messageIndex: true/false}
+  const analyzeColumnRef = useRef(null);
+  const dialogColumnRef = useRef(null);
+
+  // Mobile modal tab state: 'values' | 'analyze' | 'transcription' | 'assistant'
   const [activeModalTab, setActiveModalTab] = useState('transcription');
 
   // Mobile view detection
@@ -386,6 +393,65 @@ const CallsTable = () => {
       return newParams;
     });
   }, [t, setSearchParams]);
+
+  // Fetch message analysis when modal opens
+  const fetchMessageAnalysis = useCallback(async (callId) => {
+    if (!callId) return;
+
+    setMessageAnalysisLoading(true);
+    setMessageAnalysis(null);
+    setExpandedAnalyses({});
+
+    try {
+      const result = await analyzeCallMessages(callId);
+      setMessageAnalysis(result);
+    } catch (error) {
+      console.error('Message analysis error:', error);
+      setMessageAnalysis({ message_analyses: [], objection_matches: [], error: error.message });
+    } finally {
+      setMessageAnalysisLoading(false);
+    }
+  }, []);
+
+  // Auto-fetch message analysis when modal opens
+  useEffect(() => {
+    if (showContentModal && modalContent.callId) {
+      fetchMessageAnalysis(modalContent.callId);
+    }
+  }, [showContentModal, modalContent.callId, fetchMessageAnalysis]);
+
+  // Get analysis for a specific message index
+  const getAnalysisForMessage = useCallback((messageIndex) => {
+    if (!messageAnalysis?.message_analyses) return null;
+    return messageAnalysis.message_analyses.find(a => a.message_index === messageIndex);
+  }, [messageAnalysis]);
+
+  // Get objection match for a specific message index
+  const getObjectionMatchForMessage = useCallback((messageIndex) => {
+    if (!messageAnalysis?.objection_matches) return null;
+    return messageAnalysis.objection_matches.find(m => m.message_index === messageIndex);
+  }, [messageAnalysis]);
+
+  // Toggle expanded state for analysis
+  const toggleAnalysisExpanded = useCallback((messageIndex) => {
+    setExpandedAnalyses(prev => ({
+      ...prev,
+      [messageIndex]: !prev[messageIndex]
+    }));
+  }, []);
+
+  // Sync scroll between analyze and dialog columns
+  const handleAnalyzeScroll = useCallback((e) => {
+    if (dialogColumnRef.current) {
+      dialogColumnRef.current.scrollTop = e.target.scrollTop;
+    }
+  }, []);
+
+  const handleDialogScroll = useCallback((e) => {
+    if (analyzeColumnRef.current) {
+      analyzeColumnRef.current.scrollTop = e.target.scrollTop;
+    }
+  }, []);
 
   // Copy share link to clipboard
   const copyShareLink = useCallback(() => {
@@ -2852,7 +2918,7 @@ const CallsTable = () => {
       />
 
       {/* Transcription Chat Modal */}
-      <Modal show={showContentModal} onHide={handleModalClose} size="xl" centered contentClassName="rounded-modal">
+      <Modal show={showContentModal} onHide={handleModalClose} size="xl" centered contentClassName="rounded-modal" dialogClassName="wide-modal">
         <Modal.Body style={{
           maxHeight: isMobile ? 'calc(100dvh - 60px)' : '85vh',
           overflowY: isMobile ? 'auto' : 'hidden',
@@ -3286,14 +3352,14 @@ const CallsTable = () => {
             </div>
           )}
 
-          {/* Three Column Layout: Column Values (Left) + Transcription (Middle) + AI Chat (Right) */}
+          {/* Four Column Layout: Column Values (Left) + Analyze (Analysis) + Dialog (Transcription) + AI Chat (Right) */}
           <Row style={{
             flex: isMobile ? 1 : 'none',
             height: isMobile ? '100%' : (modalContent.callId && modalContent.sourceType !== 'instagram' ? 'calc(85vh - 220px)' : 'calc(85vh - 120px)'),
             minHeight: 0
           }}>
             {/* Left Column - Column Values */}
-            <Col md={3} style={{
+            <Col md={2} style={{
               overflowY: 'auto',
               padding: isMobile ? '0' : undefined,
               paddingRight: isMobile ? '0' : '12px',
@@ -3498,13 +3564,225 @@ const CallsTable = () => {
               })()}
             </Col>
 
-            {/* Middle Column - Transcription */}
-            <Col md={5} style={{
+            {/* Analyze Column - Per-message analysis */}
+            <Col md={3} style={{
+              overflowY: 'auto',
+              paddingLeft: isMobile ? '0' : '12px',
+              paddingRight: isMobile ? '0' : '12px',
+              borderRight: isMobile ? 'none' : '1px solid rgba(255, 255, 255, 0.1)',
+              height: '100%',
+              display: isMobile && activeModalTab !== 'analyze' ? 'none' : 'block'
+            }}
+            ref={analyzeColumnRef}
+            onScroll={handleAnalyzeScroll}
+            >
+              <div style={{
+                background: 'rgba(30, 41, 59, 0.3)',
+                border: '1px solid rgba(255, 255, 255, 0.1)',
+                borderRadius: '12px',
+                padding: '16px',
+                minHeight: '100px'
+              }}>
+                {/* Header */}
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  marginBottom: '12px',
+                  paddingBottom: '12px',
+                  borderBottom: '1px solid rgba(255, 255, 255, 0.1)'
+                }}>
+                  <div style={{
+                    width: '32px',
+                    height: '32px',
+                    borderRadius: '8px',
+                    background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center'
+                  }}>
+                    <IconifyIcon icon="solar:chart-2-outline" width={18} height={18} style={{ color: 'white' }} />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 'var(--font-size-base)', fontWeight: 'var(--font-weight-medium)', color: 'var(--bs-body-color)' }}>
+                      {t('calls.analyzeCall') || 'Analyze'}
+                    </div>
+                    <div style={{ fontSize: 'var(--font-size-xs)', color: 'rgba(255, 255, 255, 0.5)' }}>
+                      {messageAnalysisLoading ? (t('common.loading') || 'Loading...') :
+                       messageAnalysis?.message_analyses?.length ? `${messageAnalysis.message_analyses.length} ${t('calls.insights') || 'insights'}` :
+                       t('calls.noAnalysis') || 'No analysis'}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Loading state */}
+                {messageAnalysisLoading && (
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '40px 0' }}>
+                    <div className="spinner-border spinner-border-sm" role="status" style={{ color: '#f59e0b' }}>
+                      <span className="visually-hidden">{t('common.loading')}</span>
+                    </div>
+                    <span style={{ marginLeft: '8px', color: 'rgba(255, 255, 255, 0.6)', fontSize: 'var(--font-size-sm)' }}>
+                      {t('calls.analyzingCall') || 'Analyzing...'}
+                    </span>
+                  </div>
+                )}
+
+                {/* Analysis items - synced with messages */}
+                {!messageAnalysisLoading && modalContent.isChat && parseTranscription(modalContent.content).map((message, index) => {
+                  const analysis = getAnalysisForMessage(index);
+                  const objectionMatch = getObjectionMatchForMessage(index);
+                  const isExpanded = expandedAnalyses[index];
+                  const hasContent = analysis?.analyses?.length > 0 || objectionMatch;
+
+                  return (
+                    <div
+                      key={index}
+                      style={{
+                        minHeight: '60px',
+                        marginBottom: '4px',
+                        padding: '4px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '4px'
+                      }}
+                    >
+                      {/* Objection match badge */}
+                      {objectionMatch && (
+                        <div style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          padding: '6px 10px',
+                          background: 'rgba(239, 68, 68, 0.2)',
+                          border: '1px solid rgba(239, 68, 68, 0.4)',
+                          borderRadius: '8px',
+                          fontSize: 'var(--font-size-xs)'
+                        }}>
+                          <IconifyIcon icon="solar:danger-triangle-outline" width={14} height={14} style={{ color: '#ef4444' }} />
+                          <span style={{ color: '#fca5a5', fontWeight: '500' }}>
+                            {objectionMatch.category}
+                          </span>
+                          {objectionMatch.handling_score !== null && (
+                            <span style={{ color: 'rgba(255, 255, 255, 0.6)', marginLeft: 'auto' }}>
+                              {objectionMatch.handling_score}%
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Analysis items */}
+                      {analysis?.analyses?.map((item, itemIdx) => {
+                        const bgColors = {
+                          objection: 'rgba(239, 68, 68, 0.15)',
+                          incorrect: 'rgba(239, 68, 68, 0.15)',
+                          correct: 'rgba(34, 197, 94, 0.15)',
+                          recommendation: 'rgba(251, 191, 36, 0.15)',
+                          insight: 'rgba(59, 130, 246, 0.15)',
+                          question: 'rgba(139, 92, 246, 0.15)'
+                        };
+                        const borderColors = {
+                          objection: 'rgba(239, 68, 68, 0.3)',
+                          incorrect: 'rgba(239, 68, 68, 0.3)',
+                          correct: 'rgba(34, 197, 94, 0.3)',
+                          recommendation: 'rgba(251, 191, 36, 0.3)',
+                          insight: 'rgba(59, 130, 246, 0.3)',
+                          question: 'rgba(139, 92, 246, 0.3)'
+                        };
+                        const textColors = {
+                          objection: '#fca5a5',
+                          incorrect: '#fca5a5',
+                          correct: '#86efac',
+                          recommendation: '#fcd34d',
+                          insight: '#93c5fd',
+                          question: '#c4b5fd'
+                        };
+                        const icons = {
+                          objection: 'solar:danger-circle-outline',
+                          incorrect: 'solar:close-circle-outline',
+                          correct: 'solar:check-circle-outline',
+                          recommendation: 'solar:lightbulb-outline',
+                          insight: 'solar:info-circle-outline',
+                          question: 'solar:question-circle-outline'
+                        };
+
+                        const shouldTruncate = !isExpanded && item.text.length > 80;
+                        const displayText = shouldTruncate ? item.text.substring(0, 80) + '...' : item.text;
+
+                        return (
+                          <div
+                            key={itemIdx}
+                            onClick={() => item.text.length > 80 && toggleAnalysisExpanded(index)}
+                            style={{
+                              padding: '8px 10px',
+                              background: bgColors[item.type] || bgColors.insight,
+                              border: `1px solid ${borderColors[item.type] || borderColors.insight}`,
+                              borderRadius: '8px',
+                              cursor: item.text.length > 80 ? 'pointer' : 'default',
+                              transition: 'all 0.2s'
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
+                              <IconifyIcon
+                                icon={icons[item.type] || icons.insight}
+                                width={14}
+                                height={14}
+                                style={{ color: textColors[item.type] || textColors.insight, marginTop: '2px', flexShrink: 0 }}
+                              />
+                              <span style={{
+                                color: textColors[item.type] || textColors.insight,
+                                fontSize: 'var(--font-size-xs)',
+                                lineHeight: '1.4'
+                              }}>
+                                {displayText}
+                              </span>
+                            </div>
+                            {item.category && (
+                              <div style={{
+                                marginTop: '4px',
+                                marginLeft: '20px',
+                                fontSize: 'var(--font-size-xs)',
+                                color: 'rgba(255, 255, 255, 0.5)'
+                              }}>
+                                {item.category}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+
+                      {/* Empty placeholder for alignment */}
+                      {!hasContent && (
+                        <div style={{ height: '100%', minHeight: '50px' }} />
+                      )}
+                    </div>
+                  );
+                })}
+
+                {/* Error state */}
+                {!messageAnalysisLoading && messageAnalysis?.error && (
+                  <div style={{
+                    padding: '12px',
+                    background: 'rgba(239, 68, 68, 0.1)',
+                    borderRadius: '8px',
+                    color: '#fca5a5',
+                    fontSize: 'var(--font-size-sm)'
+                  }}>
+                    {messageAnalysis.error}
+                  </div>
+                )}
+              </div>
+            </Col>
+
+            {/* Dialog Column - Transcription */}
+            <Col md={4} style={{
               overflowY: 'auto',
               paddingLeft: isMobile ? '0' : '12px',
               height: '100%',
               display: isMobile && activeModalTab !== 'transcription' ? 'none' : 'block'
-            }}>
+            }}
+            ref={dialogColumnRef}
+            onScroll={handleDialogScroll}
+            >
               {modalContent.isChat ? (
             <div className="transcription-container" style={{
               background: 'rgba(30, 41, 59, 0.3)',
@@ -3636,7 +3914,7 @@ const CallsTable = () => {
             </Col>
 
             {/* Right Column - AI Chat */}
-            <Col md={4} style={{
+            <Col md={3} style={{
               display: isMobile && activeModalTab !== 'assistant' ? 'none' : 'flex',
               flexDirection: 'column',
               padding: isMobile ? '0' : undefined,
@@ -3953,7 +4231,22 @@ const CallsTable = () => {
           border-radius: 20px !important;
           overflow: hidden;
         }
+        .wide-modal {
+          max-width: 95vw !important;
+          width: 95vw !important;
+        }
+        @media (max-width: 1400px) {
+          .wide-modal {
+            max-width: 98vw !important;
+            width: 98vw !important;
+          }
+        }
         @media (max-width: 576px) {
+          .wide-modal {
+            max-width: 100vw !important;
+            width: 100vw !important;
+            margin: 0 !important;
+          }
           .rounded-modal {
             max-height: calc(100dvh - 40px) !important;
             margin: 20px 10px !important;

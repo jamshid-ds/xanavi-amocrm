@@ -13,6 +13,7 @@ import tempfile
 import requests
 import asyncio
 import threading
+import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
@@ -5208,6 +5209,199 @@ WORLD CLASS ANALYZER SIFATIDA JAVOB BER VA MASLAHAT BER."""
         raise
     except Exception as e:
         print(f"❌ Transcription chat error: {e}")
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ============================================================================
+# MESSAGE ANALYSIS ENDPOINT (Per-message analysis for transcription modal)
+# ============================================================================
+
+MESSAGE_ANALYSIS_PROMPT = """Qo'ng'iroqni tahlil qil. Faqat MUHIM xabarlar uchun qisqa analiz ber.
+
+Turlar: obj (e'tiroz), cor (to'g'ri), inc (xato), rec (tavsiya), ins (insight)
+Kategoriya (faqat obj uchun): PRICE, TIME, QUALITY, TRUST
+
+TRANSCRIPTION:
+{transcription}
+
+JSON array qaytaring (maksimum 10-15 ta element):
+[
+  {{"i": 3, "t": "obj", "m": "Narx qimmat deyapti", "c": "PRICE"}},
+  {{"i": 5, "t": "cor", "m": "Yaxshi javob berdi"}},
+  {{"i": 7, "t": "rec", "m": "Ko'proq savol berish kerak edi"}}
+]
+
+i=xabar indeksi, t=tur, m=qisqa matn (30-50 belgi), c=kategoriya (ixtiyoriy)
+Oddiy xabarlar (salom, ha, yo'q) uchun analiz KERAK EMAS.
+"""
+
+
+@app.post("/api/calls/{call_id}/analyze-messages")
+async def analyze_call_messages(
+    call_id: int,
+    current_user: dict = Depends(get_current_user)
+):
+    """
+    Analyze each message in a call transcription.
+    Returns per-message analysis with objections, insights, correct/incorrect actions, recommendations.
+    Also matches with existing objections in DB.
+    """
+    from backend.schemas import MessageAnalysisResponse, MessageAnalysis, MessageAnalysisItem, ObjectionMatch
+
+    user_id = current_user['id']
+
+    try:
+        with get_db() as conn:
+            cursor = conn.cursor()
+
+            # Get call data with transcription
+            cursor.execute("""
+                SELECT id, transcription
+                FROM calls
+                WHERE id = ? AND user_id = ?
+            """, (call_id, user_id))
+            call = cursor.fetchone()
+
+            if not call:
+                raise HTTPException(status_code=404, detail="Call not found")
+
+            transcription = call[1]
+            if not transcription:
+                raise HTTPException(status_code=400, detail="No transcription available")
+
+            # Get existing objections for this call (if table exists)
+            existing_objections = []
+            objections_str = "Mavjud e'tirozlar yo'q"
+            try:
+                cursor.execute("""
+                    SELECT id, objection_text, objection_group, handling_score, was_resolved
+                    FROM call_objections
+                    WHERE call_id = ?
+                """, (call_id,))
+                existing_objections = cursor.fetchall()
+
+                if existing_objections:
+                    objections_list = []
+                    for obj in existing_objections:
+                        objections_list.append(f"ID:{obj[0]}, Text:'{obj[1]}', Category:{obj[2]}, Score:{obj[3]}, Resolved:{obj[4]}")
+                    objections_str = "\n".join(objections_list)
+            except Exception as e:
+                # Table might not exist, continue without objections
+                print(f"⚠️ Could not fetch objections: {e}")
+
+        # Build prompt
+        print(f"📝 Transcription length: {len(transcription)} chars")
+        print(f"📝 First 200 chars: {transcription[:200]}")
+        prompt = MESSAGE_ANALYSIS_PROMPT.format(
+            transcription=transcription
+        )
+        print(f"📝 Prompt length: {len(prompt)} chars")
+
+        # Call Gemini 2.5 Flash
+        gemini_api_key = os.getenv("GEMINI_API_KEY")
+        if not gemini_api_key:
+            raise HTTPException(status_code=500, detail="Gemini API key not configured")
+
+        client = genai.Client(api_key=gemini_api_key)
+
+        response = await asyncio.to_thread(
+            client.models.generate_content,
+            model="gemini-2.5-flash",
+            contents=prompt,
+            config=genai_types.GenerateContentConfig(
+                temperature=0.3,
+                response_mime_type="application/json"
+            )
+        )
+
+        print(f"🔍 Response object: {response}")
+        print(f"🔍 Response.text: {response.text[:1000] if response.text else 'EMPTY'}")
+        response_text = response.text.strip() if response.text else "[]"
+
+        # Clean JSON from markdown
+        if "```json" in response_text:
+            response_text = response_text.split("```json")[1].split("```")[0].strip()
+        elif "```" in response_text:
+            response_text = response_text.split("```")[1].split("```")[0].strip()
+
+        # Parse simple format and transform to full format
+        # Simple format: [{"i": 3, "t": "obj", "m": "text", "c": "PRICE"}, ...]
+        # Full format: message_analyses with MessageAnalysis objects
+        type_map = {"obj": "objection", "cor": "correct", "inc": "incorrect", "rec": "recommendation", "ins": "insight"}
+
+        message_analyses = []
+        objection_matches = []
+
+        try:
+            print(f"🔍 Raw response: {response_text[:500]}")
+            simple_result = json.loads(response_text)
+
+            # Agar dict bo'lsa, ichidan array olish
+            if isinstance(simple_result, dict):
+                simple_result = simple_result.get("analyses", simple_result.get("items", []))
+
+            print(f"✅ Parsed JSON: {len(simple_result)} items, type: {type(simple_result)}")
+
+            # Group by message index
+            by_index = {}
+            for item in simple_result:
+                idx = item.get("i", 0)
+                if idx not in by_index:
+                    by_index[idx] = []
+                by_index[idx].append(item)
+
+            # Build full format
+            for idx, items in by_index.items():
+                analyses_items = []
+                for item in items:
+                    full_type = type_map.get(item.get("t", "ins"), "insight")
+                    analyses_items.append(MessageAnalysisItem(
+                        type=full_type,
+                        text=item.get("m", ""),
+                        category=item.get("c"),
+                        severity="medium"
+                    ))
+
+                message_analyses.append(MessageAnalysis(
+                    message_index=idx,
+                    speaker="client",  # Will be determined by frontend
+                    timestamp=None,
+                    analyses=analyses_items
+                ))
+
+        except json.JSONDecodeError as e:
+            print(f"⚠️ JSON parse error: {e}")
+            print(f"Response text: {response_text[:500]}")
+
+        # Track tokens
+        usage = response.usage_metadata
+        input_tokens = usage.prompt_token_count or 0
+        output_tokens = usage.candidates_token_count or 0
+        total_tokens = input_tokens + output_tokens
+
+        # Calculate cost (Flash pricing)
+        INPUT_PRICE_FLASH = 0.15  # $0.15 per 1M input
+        OUTPUT_PRICE_FLASH = 0.60  # $0.60 per 1M output
+        UZS_RATE = 12800
+
+        cost_uzs = int(((input_tokens / 1_000_000) * INPUT_PRICE_FLASH +
+                       (output_tokens / 1_000_000) * OUTPUT_PRICE_FLASH) * UZS_RATE)
+
+        print(f"📊 Message analysis for call {call_id}: {len(message_analyses)} messages, {total_tokens} tokens, {cost_uzs} so'm")
+
+        return MessageAnalysisResponse(
+            message_analyses=message_analyses,
+            objection_matches=objection_matches,
+            tokens_used=total_tokens,
+            cost_uzs=cost_uzs
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"❌ Message analysis error: {e}")
         import traceback
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))

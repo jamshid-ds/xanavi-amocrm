@@ -21,10 +21,9 @@
   box-sizing: border-box !important;
 }
 
-/* Number cards - compact height */
+/* Number cards - proper height for title + subtitle + value */
 .dashboard-card--number > div {
-  height: auto !important;
-  min-height: 150px !important;
+  min-height: 210px !important;
 }
 
 /* Boolean cards - medium height */
@@ -33,10 +32,14 @@
   min-height: 100px !important;
 }
 
-/* Chart cards (list/text) - maintain aspect ratio */
+/* Chart cards (list/text) - span 2 columns and maintain aspect ratio */
+.dashboard-card--chart {
+  grid-column: span 2;
+}
+
 .dashboard-card--chart > div {
   height: auto !important;
-  min-height: 160px !important;
+  min-height: 200px !important;
 }
 
 /* Responsive breakpoints */
@@ -50,11 +53,21 @@
   .dashboard-grid {
     grid-template-columns: repeat(2, 1fr);
   }
+
+  /* Chart cards span full width on medium screens */
+  .dashboard-card--chart {
+    grid-column: span 2;
+  }
 }
 
 @media (max-width: 600px) {
   .dashboard-grid {
     grid-template-columns: 1fr;
+  }
+
+  /* Chart cards span 1 column on mobile */
+  .dashboard-card--chart {
+    grid-column: span 1;
   }
 }
 

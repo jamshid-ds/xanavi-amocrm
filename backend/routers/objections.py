@@ -97,7 +97,16 @@ class CategoryMatrixRow(BaseModel):
     success_rate: float = 0
     avg_duration_sec: float = 0
     repeat_rate: float = 0  # % that occurred multiple times in same call
+
+    # Localized fields
+    description: Optional[str] = None
+    description_uz: Optional[str] = None
+    description_ru: Optional[str] = None
+    description_en: Optional[str] = None
     recommendation: Optional[str] = None
+    recommendation_uz: Optional[str] = None
+    recommendation_ru: Optional[str] = None
+    recommendation_en: Optional[str] = None
 
 
 class OperatorPerformanceRow(BaseModel):
@@ -278,7 +287,14 @@ async def get_category_matrix(
             oc.name_en as category_name_en,
             oc.color,
             oc.icon,
+            oc.description,
+            oc.description_uz,
+            oc.description_ru,
+            oc.description_en,
             oc.recommendation,
+            oc.recommendation_uz,
+            oc.recommendation_ru,
+            oc.recommendation_en,
             oc.example_phrases,
             COUNT(oi.id) as total_count,
             ROUND(COUNT(oi.id) * 100.0 / NULLIF(?, 0), 1) as percentage_of_all,

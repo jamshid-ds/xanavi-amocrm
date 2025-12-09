@@ -42,7 +42,7 @@ const DashboardPage = () => {
   const [selectedColumns, setSelectedColumns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showColumnsDropdown, setShowColumnsDropdown] = useState(false);
-  const scale = 0.5;
+  const scale = 0.7;
 
   // Number metrics state: which metric to show (min, max, avg, std)
   // Load from localStorage on mount
@@ -157,7 +157,7 @@ const DashboardPage = () => {
       stats.number_columns.forEach((col) => {
         // Only set default if not already in saved metrics
         if (!numberMetrics[col.column_name]) {
-          initialMetrics[col.column_name] = "min"; // Default to 'min'
+          initialMetrics[col.column_name] = "avg"; // Default to 'avg'
         }
       });
       if (Object.keys(initialMetrics).length > 0) {
@@ -375,7 +375,7 @@ const DashboardPage = () => {
     // Number columns (export selected metric only)
     stats.number_columns?.forEach((col) => {
       if (selectedColumns.includes(col.column_name)) {
-        const currentMetric = numberMetrics[col.column_name] || "min";
+        const currentMetric = numberMetrics[col.column_name] || "avg";
         const metricData = getMetricData(col, currentMetric);
         rows.push(
           [
@@ -655,7 +655,7 @@ const DashboardPage = () => {
     const maxScore = qualityColumnsMaxScores[col.column_name];
     const isQualityColumn = !!maxScore;
 
-    const currentMetric = numberMetrics[col.column_name] || "min";
+    const currentMetric = numberMetrics[col.column_name] || "avg";
     const metricData = getMetricData(col, currentMetric);
 
     let mainValue;
@@ -851,7 +851,7 @@ const DashboardPage = () => {
   //   const isQualityColumn = !!maxScore;
 
   //   // Regular number column rendering
-  //   const currentMetric = numberMetrics[col.column_name] || "min";
+  //   const currentMetric = numberMetrics[col.column_name] || "avg";
   //   const metricData = getMetricData(col, currentMetric);
   //   const isDropdownOpen = showMetricDropdown === col.column_name;
 
@@ -1122,7 +1122,7 @@ const DashboardPage = () => {
 
   const renderBooleanColumn = (col) => {
     // ❗️ 1. Коэффициент масштабирования
-    const scale = 0.5; // 0.5 = 50% размера
+    const scale = 0.7; // 0.5 = 50% размера
 
     const yesVal = col.yes_percentage;
     const noVal = col.no_percentage;
@@ -1521,7 +1521,7 @@ const DashboardPage = () => {
 
   const renderTextColumn = (col) => {
     // ❗️ 1. Коэффициент масштабирования
-    const scale = 0.5; // 0.5 = 50% размера
+    const scale = 0.7; // 0.5 = 50% размера
 
     // Color palette for text column values
     const colors = [
@@ -1833,7 +1833,7 @@ const DashboardPage = () => {
 
   // const renderListColumn = (col) => {
   //   // ❗️ 1. Коэффициент масштабирования
-  //   const scale = 0.5; // 0.5 = 50% размера
+  //   const scale = 0.7; // 0.5 = 50% размера
 
   //   // Цвета из старого компонента renderListColumn
   //   const colors = [
@@ -2121,7 +2121,7 @@ const DashboardPage = () => {
 
   const renderListColumn = (col) => {
     // ❗️ 1. Коэффициент масштабирования
-    const scale = 0.5; // 0.5 = 50% размера
+    const scale = 0.7; // 0.5 = 50% размера
 
     // ❗️❗️ ИЗМЕНЕНИЕ 1: Новая высота области бара (166px - 10%)
     const topClearance = 30; // 30px (до scale) для тултипа
@@ -3020,7 +3020,7 @@ const DashboardPage = () => {
       {dropdown.position &&
         (() => {
           const columnName = dropdown.columnName;
-          const currentMetric = numberMetrics[columnName] || "min";
+          const currentMetric = numberMetrics[columnName] || "avg";
           const metrics = [
             { key: "min", label: t("dashboard.minimum") },
             { key: "max", label: t("dashboard.maximum") },

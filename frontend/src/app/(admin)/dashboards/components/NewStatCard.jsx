@@ -83,7 +83,7 @@ const NewStatCard = ({
     onCornerIconClick,
 }) => {
     const isTotalScore = cardType === "total_score";
-    const scale = 0.5;
+    const scale = 0.7;
 
     const trendValue = parseFloat(trend) || 0;
     const isPositive = trendValue >= 0;

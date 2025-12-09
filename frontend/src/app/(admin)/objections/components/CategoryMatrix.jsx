@@ -7,6 +7,15 @@ import DataTable from '@/components/ui/DataTable';
 const CategoryMatrix = ({ data, hiddenColumns = [] }) => {
   const { t, i18n } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [expandedRows, setExpandedRows] = useState({});
+
+  // Toggle row expansion
+  const toggleRowExpand = useCallback((categoryId) => {
+    setExpandedRows(prev => ({
+      ...prev,
+      [categoryId]: !prev[categoryId]
+    }));
+  }, []);
 
   // Get sort state from URL (null = no active sort, use default)
   const sortField = searchParams.get('cat_sort_by') || null;
@@ -32,6 +41,14 @@ const CategoryMatrix = ({ data, hiddenColumns = [] }) => {
     if (lang.startsWith('en') && cat.category_name_en) return cat.category_name_en;
     if (cat.category_name_uz) return cat.category_name_uz;
     return cat.category_name;
+  }, [i18n.language]);
+
+  // Get localized description
+  const getLocalizedDescription = useCallback((cat) => {
+    const lang = i18n.language || 'uz';
+    if (lang.startsWith('ru') && cat.description_ru) return cat.description_ru;
+    if (lang.startsWith('en') && cat.description_en) return cat.description_en;
+    return cat.description_uz || cat.description || '';
   }, [i18n.language]);
 
   // Get score color
@@ -79,28 +96,43 @@ const CategoryMatrix = ({ data, hiddenColumns = [] }) => {
       key: 'category_name',
       label: t('objections.category', 'Kategoriya'),
       sortable: true,
-      render: (_, cat) => (
-        <div className="cell-icon-text">
-          <div
-            className="cell-icon"
-            style={{ backgroundColor: `${cat.color}20` }}
-          >
-            <IconifyIcon
-              icon={cat.icon || 'solar:chat-round-warning-outline'}
-              width={20}
-              style={{ color: cat.color }}
-            />
+      render: (_, cat) => {
+        const isExpanded = expandedRows[cat.category_id];
+        const description = getLocalizedDescription(cat);
+        return (
+          <div className="cell-icon-text" style={{ cursor: 'pointer' }} onClick={() => toggleRowExpand(cat.category_id)}>
+            <span className={`expand-icon ${isExpanded ? 'expanded' : ''}`}>
+              <IconifyIcon
+                icon={isExpanded ? 'solar:alt-arrow-down-bold' : 'solar:alt-arrow-right-bold'}
+                width={14}
+                style={{ color: isExpanded ? '#BEFF1D' : '#787B84' }}
+              />
+            </span>
+            <div
+              className="cell-icon"
+              style={{ backgroundColor: `${cat.color}20` }}
+            >
+              <IconifyIcon
+                icon={cat.icon || 'solar:chat-round-warning-outline'}
+                width={20}
+                style={{ color: cat.color }}
+              />
+            </div>
+            <div className="cell-text-group">
+              <span className="cell-text-primary">{getCategoryName(cat)}</span>
+              {description && (
+                <span
+                  className="cell-text-secondary"
+                  title={description}
+                  style={isExpanded ? { whiteSpace: 'normal', maxWidth: 'none' } : {}}
+                >
+                  {isExpanded ? description : (description.length > 40 ? description.slice(0, 40) + '...' : description)}
+                </span>
+              )}
+            </div>
           </div>
-          <div className="cell-text-group">
-            <span className="cell-text-primary">{getCategoryName(cat)}</span>
-            {cat.example_phrase && (
-              <span className="cell-text-secondary" title={cat.example_phrase}>
-                "{cat.example_phrase}"
-              </span>
-            )}
-          </div>
-        </div>
-      )
+        );
+      }
     },
     {
       key: 'total_count',
@@ -164,25 +196,7 @@ const CategoryMatrix = ({ data, hiddenColumns = [] }) => {
         </div>
       )
     },
-    {
-      key: 'recommendation',
-      label: t('objections.recommendation', 'Tavsiya'),
-      sortable: false,
-      render: (value) => value ? (
-        <div
-          style={{
-            color: '#787B84',
-            maxWidth: '250px',
-            fontSize: '12px',
-            lineHeight: 1.4
-          }}
-          title={value}
-        >
-          {value.length > 50 ? value.slice(0, 50) + '...' : value}
-        </div>
-      ) : null
-    }
-  ], [t, getCategoryName]);
+  ], [t, getCategoryName, getLocalizedDescription, expandedRows, toggleRowExpand]);
 
   // Summary content
   const summary = data && (

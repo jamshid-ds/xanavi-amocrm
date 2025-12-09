@@ -456,3 +456,41 @@ class TranscriptionChatResponse(BaseModel):
     response: str  # AI response with [HH:MM] timestamp links
     tokens_used: Optional[int] = None
     cost_uzs: Optional[int] = None
+
+
+# ============================================================================
+# MESSAGE ANALYSIS (Per-message analysis for transcription modal)
+# ============================================================================
+
+class MessageAnalysisItem(BaseModel):
+    """Single analysis item for a message"""
+    type: str  # "objection", "correct", "incorrect", "recommendation", "insight"
+    text: str  # Analysis text
+    category: Optional[str] = None  # For objections: PRICE, TIME, etc.
+    severity: Optional[str] = None  # "high", "medium", "low"
+
+
+class MessageAnalysis(BaseModel):
+    """Analysis for a single message in transcription"""
+    message_index: int  # Index of the message in transcription
+    speaker: str  # "client" or "operator"
+    timestamp: Optional[str] = None  # Message timestamp if available
+    analyses: List[MessageAnalysisItem] = []  # List of analysis items
+
+
+class ObjectionMatch(BaseModel):
+    """Match between message and existing objection in DB"""
+    message_index: int
+    objection_id: int
+    category: str
+    objection_text: str
+    handling_score: Optional[int] = None
+    was_resolved: Optional[bool] = None
+
+
+class MessageAnalysisResponse(BaseModel):
+    """Response from message analysis endpoint"""
+    message_analyses: List[MessageAnalysis] = []
+    objection_matches: List[ObjectionMatch] = []  # Matches with existing objections
+    tokens_used: Optional[int] = None
+    cost_uzs: Optional[int] = None
