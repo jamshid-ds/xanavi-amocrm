@@ -129,7 +129,11 @@
     "analyzeCall": "Анализ",
     "analyzingCall": "Анализируем...",
     "insights": "инсайтов",
-    "noAnalysis": "Нет анализа"
+    "noAnalysis": "Нет анализа",
+    "timelineCorrect": "Хорошо",
+    "timelineObjection": "Возражение",
+    "timelineIncorrect": "Ошибка",
+    "timelineRecommendation": "Рекомендация"
   },
   "columns": {
     "title": "Умные поля (ИИ)",

@@ -13,7 +13,7 @@ const ObjectionsColumnsDropdown = ({
   anchorEl,
   activeTab, // 'categories' or 'operators'
   operators = [], // [{value, label}] for filtering
-  categories = [], // string[] for filtering
+  categories = [], // category objects with name, name_ru, name_uz, name_en
   onApplyFilter,
   // URL-based filters passed from parent
   selectedOperators = [],
@@ -21,7 +21,23 @@ const ObjectionsColumnsDropdown = ({
   selectedNumberFilters = {}, // { columnKey: { min, max } }
   hiddenColumns = [] // array of hidden column keys
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+
+  // Get localized category name based on current language
+  const getCategoryLabel = (cat) => {
+    if (typeof cat === 'string') return cat;
+    const lang = i18n.language;
+    if (lang === 'ru' && cat.name_ru) return cat.name_ru;
+    if (lang === 'uz' && cat.name_uz) return cat.name_uz;
+    if (lang === 'en' && cat.name_en) return cat.name_en;
+    return cat.name_ru || cat.name_uz || cat.name_en || cat.name;
+  };
+
+  // Get category value (raw name for URL)
+  const getCategoryValue = (cat) => {
+    if (typeof cat === 'string') return cat;
+    return cat.name;
+  };
   const dropdownRef = useRef(null);
   const submenuRef = useRef(null);
 
@@ -49,14 +65,14 @@ const ObjectionsColumnsDropdown = ({
     } else {
       return [
         { key: 'operator_name', label: t('objections.operator', 'Operator'), type: 'text', filterable: false },
-        { key: 'category_name', label: t('objections.category', 'Kategoriya'), type: 'list', filterable: true, options: categories.map(c => ({ value: c, label: c })) },
+        { key: 'category_name', label: t('objections.category', 'Kategoriya'), type: 'list', filterable: true, options: categories.map(c => ({ value: getCategoryValue(c), label: getCategoryLabel(c) })) },
         { key: 'objection_count', label: t('objections.count', 'Soni'), type: 'number', filterable: true },
         { key: 'avg_handling_score', label: t('objections.avgScore', "O'rt. ball"), type: 'number', filterable: true },
         { key: 'success_rate', label: t('objections.successRate', 'Muvaffaqiyat %'), type: 'number', filterable: true },
         { key: 'avg_clarifying_questions', label: t('objections.clarifyingQuestions', "O'rt. savollar"), type: 'number', filterable: true }
       ];
     }
-  }, [activeTab, operators, categories, t]);
+  }, [activeTab, operators, categories, t, i18n.language]);
 
   // Temp state for filters (before apply)
   const [tempFilters, setTempFilters] = useState({

@@ -5218,23 +5218,49 @@ WORLD CLASS ANALYZER SIFATIDA JAVOB BER VA MASLAHAT BER."""
 # MESSAGE ANALYSIS ENDPOINT (Per-message analysis for transcription modal)
 # ============================================================================
 
-MESSAGE_ANALYSIS_PROMPT = """Qo'ng'iroqni tahlil qil. Faqat MUHIM xabarlar uchun qisqa analiz ber.
+MESSAGE_ANALYSIS_PROMPT = """Sen SOTUV EKSPERTI sifatida ushbu qo'ng'iroqning ENG MUHIM momentlarini tahlil qil.
 
-Turlar: obj (e'tiroz), cor (to'g'ri), inc (xato), rec (tavsiya), ins (insight)
-Kategoriya (faqat obj uchun): PRICE, TIME, QUALITY, TRUST
+QOIDALAR:
+- FAQAT juda muhim momentlar (MAKSIMUM 5-8 ta butun qo'ng'iroq uchun!)
+- Oddiy suhbatlar (salom, ha, yo'q, rahmat, telefon raqam) - TAHLIL QILMA
+- Har bir tahlil qimmatli va foydali bo'lishi SHART
+
+TAHLIL TURLARI:
+
+1. E'TIROZ (obj) - FAQAT aniq mijoz qarshiligi:
+   - "qimmat", "vaqtim yo'q", "o'ylab ko'raman", "kerak emas"
+   - Kategoriyalar: PRICE, TIME, QUALITY, TRUST
+
+2. XATO (inc) - Operator ANIQ xato qildi:
+   - Mijoz savoliga javob bermadi
+   - Mijozni bo'ldi, tinglamadi
+   - Noto'g'ri ma'lumot berdi
+
+3. YAXSHI (cor) - Operator AJOYIB ish qildi:
+   - E'tirozni professional bartaraf qildi
+   - Mijozni ishontirdi
+   - Savdo yopishga olib keldi
+
+4. TAVSIYA (rec) - Aniq coaching:
+   - Nima qilish kerak edi
+   - Konkret texnika taklifi
 
 TRANSCRIPTION:
 {transcription}
 
-JSON array qaytaring (maksimum 10-15 ta element):
+JAVOB FORMATI:
 [
-  {{"i": 3, "t": "obj", "m": "Narx qimmat deyapti", "c": "PRICE"}},
-  {{"i": 5, "t": "cor", "m": "Yaxshi javob berdi"}},
-  {{"i": 7, "t": "rec", "m": "Ko'proq savol berish kerak edi"}}
+  {{"i": 5, "t": "obj", "b": "Narx e'tirozi", "d": "Mijoz 'qimmat' dedi. Operator narxni asoslashi, qiymatni ko'rsatishi yoki chegirma taklif qilishi kerak edi.", "c": "PRICE"}},
+  {{"i": 12, "t": "inc", "b": "Savolga javob bermadi", "d": "Mijoz kafolat so'radi, operator javob bermadi. Bu ishonchni pasaytiradi."}}
 ]
 
-i=xabar indeksi, t=tur, m=qisqa matn (30-50 belgi), c=kategoriya (ixtiyoriy)
-Oddiy xabarlar (salom, ha, yo'q) uchun analiz KERAK EMAS.
+MUHIM:
+- "i" = xabar indeksi (0 dan boshlanadi)
+- "b" = qisqa sarlavha (20-40 belgi)
+- "d" = tushuntirish (100-200 belgi)
+- "c" = kategoriya (faqat obj uchun)
+- MAKSIMUM 5-8 ta tahlil! Ortiq emas!
+- Bo'sh yoki mazmunli bo'lmagan javob qaytarma
 """
 
 
@@ -5293,32 +5319,57 @@ async def analyze_call_messages(
 
         # Build prompt
         print(f"📝 Transcription length: {len(transcription)} chars")
-        print(f"📝 First 200 chars: {transcription[:200]}")
         prompt = MESSAGE_ANALYSIS_PROMPT.format(
             transcription=transcription
         )
-        print(f"📝 Prompt length: {len(prompt)} chars")
 
-        # Call Gemini 2.5 Flash
+        # Call Gemini 2.5 Flash with RETRY LOGIC (like ai_service.py)
         gemini_api_key = os.getenv("GEMINI_API_KEY")
         if not gemini_api_key:
             raise HTTPException(status_code=500, detail="Gemini API key not configured")
 
         client = genai.Client(api_key=gemini_api_key)
 
-        response = await asyncio.to_thread(
-            client.models.generate_content,
-            model="gemini-2.5-flash",
-            contents=prompt,
-            config=genai_types.GenerateContentConfig(
-                temperature=0.3,
-                response_mime_type="application/json"
-            )
-        )
+        # Retry logic for API failures
+        max_retries = 3
+        response = None
+        last_error = None
 
-        print(f"🔍 Response object: {response}")
-        print(f"🔍 Response.text: {response.text[:1000] if response.text else 'EMPTY'}")
-        response_text = response.text.strip() if response.text else "[]"
+        for attempt in range(max_retries):
+            try:
+                response = await asyncio.to_thread(
+                    client.models.generate_content,
+                    model="gemini-2.5-flash",
+                    contents=prompt,
+                    config=genai_types.GenerateContentConfig(
+                        temperature=0.1,
+                        response_mime_type="application/json",
+                        thinking_config=genai_types.ThinkingConfig(thinking_budget=300)
+                    )
+                )
+                if response and response.text:
+                    break  # Success
+            except Exception as e:
+                last_error = e
+                error_msg = str(e).lower()
+                is_retryable = any(keyword in error_msg for keyword in [
+                    'rate', 'quota', 'timeout', '429', '503', '500', 'temporarily', 'resource'
+                ])
+
+                if is_retryable and attempt < max_retries - 1:
+                    wait_time = (attempt + 1) * 2  # 2s, 4s, 6s
+                    print(f"⚠️ Retryable error (attempt {attempt + 1}/{max_retries}): {e}")
+                    print(f"⚠️ Waiting {wait_time}s before retry...")
+                    await asyncio.sleep(wait_time)
+                    continue
+                else:
+                    print(f"❌ Final error after {attempt + 1} attempts: {e}")
+                    raise HTTPException(status_code=500, detail=f"AI analysis failed: {str(e)}")
+
+        if not response or not response.text:
+            raise HTTPException(status_code=500, detail="AI returned empty response")
+
+        response_text = response.text.strip()
 
         # Clean JSON from markdown
         if "```json" in response_text:
@@ -5357,9 +5408,20 @@ async def analyze_call_messages(
                 analyses_items = []
                 for item in items:
                     full_type = type_map.get(item.get("t", "ins"), "insight")
+                    # Support both old format (m) and new format (b, d)
+                    badge = item.get("b", "")
+                    detail = item.get("d", "")
+                    old_text = item.get("m", "")
+
+                    # If new format, use badge + detail; otherwise fall back to old format
+                    if badge or detail:
+                        text = f"{badge}|||{detail}" if badge and detail else badge or detail
+                    else:
+                        text = old_text
+
                     analyses_items.append(MessageAnalysisItem(
                         type=full_type,
-                        text=item.get("m", ""),
+                        text=text,
                         category=item.get("c"),
                         severity="medium"
                     ))

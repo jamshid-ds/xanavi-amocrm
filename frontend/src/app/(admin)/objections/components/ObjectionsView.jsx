@@ -222,9 +222,12 @@ const ObjectionsView = () => {
           getObjectionCategories()
         ]);
         setOperators(opsData || []);
-        // Categories API returns array of category objects with 'name' field
+        // Categories API returns array of category objects with localized names
+        // Filter out archived categories (contain "_archived_")
         if (catsData && Array.isArray(catsData)) {
-          setCategories(catsData.map(c => c.name || c));
+          const activeCategories = catsData
+            .filter(c => !(c.name || c).includes('_archived_'));
+          setCategories(activeCategories);
         }
       } catch (error) {
         console.error('Error fetching filter data:', error);

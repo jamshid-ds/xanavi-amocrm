@@ -130,7 +130,11 @@
     "analyzeCall": "Tahlil",
     "analyzingCall": "Tahlil qilinmoqda...",
     "insights": "ta insight",
-    "noAnalysis": "Tahlil yo'q"
+    "noAnalysis": "Tahlil yo'q",
+    "timelineCorrect": "Yaxshi",
+    "timelineObjection": "E'tiroz",
+    "timelineIncorrect": "Xato",
+    "timelineRecommendation": "Tavsiya"
   },
   "columns": {
     "title": "Aqlli ustunlar (AI)",

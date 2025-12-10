@@ -29,6 +29,7 @@ import presentationIcon from "../../../assets/icons/presentation.svg"; // При
 import discoveryIcon from "../../../assets/icons/maximize_arrow.svg"; // Пример
 import openingIcon from "../../../assets/icons/open_arrow.svg"; // Пример
 import objectionIcon from "../../../assets/icons/complains.svg"; // Пример
+import successIcon from "../../../assets/icons/maximize_arrow_1.svg"; // Success rate icon
 import './responsive.css'; // Mobile responsive styles
 
 const DashboardPage = () => {
@@ -569,6 +570,7 @@ const DashboardPage = () => {
     discovery_score: discoveryIcon,
     opening_score: openingIcon,
     objection_score: objectionIcon,
+    objection_success_rate: successIcon,
   };
 
   const specialScoreColumns = [

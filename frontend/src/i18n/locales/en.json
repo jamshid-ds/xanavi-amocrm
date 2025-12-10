@@ -130,7 +130,11 @@
     "analyzeCall": "Analyze",
     "analyzingCall": "Analyzing...",
     "insights": "insights",
-    "noAnalysis": "No analysis"
+    "noAnalysis": "No analysis",
+    "timelineCorrect": "Good",
+    "timelineObjection": "Objection",
+    "timelineIncorrect": "Mistake",
+    "timelineRecommendation": "Recommendation"
   },
   "columns": {
     "title": "Smart Fields (AI)",

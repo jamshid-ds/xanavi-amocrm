@@ -259,6 +259,7 @@ const CallsTable = () => {
   const [messageAnalysis, setMessageAnalysis] = useState(null); // {message_analyses: [], objection_matches: []}
   const [messageAnalysisLoading, setMessageAnalysisLoading] = useState(false);
   const [expandedAnalyses, setExpandedAnalyses] = useState({}); // {messageIndex: true/false}
+  const [messageHeights, setMessageHeights] = useState({}); // {index: height} for sync
   const analyzeColumnRef = useRef(null);
   const dialogColumnRef = useRef(null);
 
@@ -419,6 +420,23 @@ const CallsTable = () => {
       fetchMessageAnalysis(modalContent.callId);
     }
   }, [showContentModal, modalContent.callId, fetchMessageAnalysis]);
+
+  // Calculate message heights for sync after Dialog renders
+  useEffect(() => {
+    if (showContentModal && modalContent.content) {
+      const timer = setTimeout(() => {
+        const heights = {};
+        Object.keys(transcriptionMessagesRef.current).forEach(idx => {
+          const el = transcriptionMessagesRef.current[idx];
+          if (el) heights[idx] = el.offsetHeight;
+        });
+        if (Object.keys(heights).length > 0) {
+          setMessageHeights(heights);
+        }
+      }, 150);
+      return () => clearTimeout(timer);
+    }
+  }, [showContentModal, modalContent.content]);
 
   // Get analysis for a specific message index
   const getAnalysisForMessage = useCallback((messageIndex) => {
@@ -2920,7 +2938,7 @@ const CallsTable = () => {
       {/* Transcription Chat Modal */}
       <Modal show={showContentModal} onHide={handleModalClose} size="xl" centered contentClassName="rounded-modal" dialogClassName="wide-modal">
         <Modal.Body style={{
-          maxHeight: isMobile ? 'calc(100dvh - 60px)' : '85vh',
+          maxHeight: isMobile ? 'calc(100dvh - 60px)' : '92vh',
           overflowY: isMobile ? 'auto' : 'hidden',
           padding: isMobile ? '16px' : '20px',
           paddingBottom: isMobile ? 'calc(120px + env(safe-area-inset-bottom, 0px))' : '20px',
@@ -3349,13 +3367,154 @@ const CallsTable = () => {
               >
                 0:00
               </div>
+
+              {/* Analysis Timeline - Visual map of insights */}
+              {messageAnalysis?.message_analyses?.length > 0 && wavesurfer && (
+                <div style={{
+                  marginTop: '12px',
+                  padding: '8px 16px',
+                  background: 'rgba(30, 41, 59, 0.4)',
+                  borderRadius: '10px',
+                  position: 'relative'
+                }}>
+                  {/* Timeline bar */}
+                  <div style={{
+                    height: '4px',
+                    background: 'rgba(255, 255, 255, 0.1)',
+                    borderRadius: '2px',
+                    position: 'relative'
+                  }}>
+                    {/* Analysis markers */}
+                    {messageAnalysis.message_analyses.map((item, idx) => {
+                      // Get timestamp for this message
+                      const messages = parseTranscription(modalContent.content);
+                      const msg = messages[item.message_index];
+                      if (!msg?.timestamp) return null;
+
+                      const seconds = parseTimestampToSeconds(msg.timestamp);
+                      const duration = wavesurfer.getDuration() || 1;
+                      const position = Math.min((seconds / duration) * 100, 100);
+
+                      // Colors by type
+                      const markerColors = {
+                        objection: { bg: '#ef4444', glow: 'rgba(239, 68, 68, 0.5)' },
+                        incorrect: { bg: '#ef4444', glow: 'rgba(239, 68, 68, 0.5)' },
+                        correct: { bg: '#22c55e', glow: 'rgba(34, 197, 94, 0.5)' },
+                        recommendation: { bg: '#f59e0b', glow: 'rgba(245, 158, 11, 0.5)' },
+                        insight: { bg: '#3b82f6', glow: 'rgba(59, 130, 246, 0.5)' }
+                      };
+                      const icons = {
+                        objection: 'solar:danger-circle-bold',
+                        incorrect: 'solar:close-circle-bold',
+                        correct: 'solar:check-circle-bold',
+                        recommendation: 'solar:lightbulb-bolt-bold',
+                        insight: 'solar:info-circle-bold'
+                      };
+
+                      const firstAnalysis = item.analyses?.[0];
+                      if (!firstAnalysis) return null;
+
+                      const color = markerColors[firstAnalysis.type] || markerColors.insight;
+                      const icon = icons[firstAnalysis.type] || icons.insight;
+
+                      // Parse badge from text
+                      const hasSeparator = firstAnalysis.text.includes('|||');
+                      const badge = hasSeparator ? firstAnalysis.text.split('|||')[0] : firstAnalysis.text;
+
+                      return (
+                        <div
+                          key={idx}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            e.preventDefault();
+
+                            const messageEl = transcriptionMessagesRef.current[item.message_index];
+                            const container = dialogColumnRef.current;
+                            if (!messageEl || !container) return;
+
+                            // Highlight the message
+                            setHighlightedMessageIndex(item.message_index);
+
+                            // Calculate offset from message to scroll container
+                            let offset = 0;
+                            let el = messageEl;
+                            while (el && el !== container) {
+                              offset += el.offsetTop;
+                              el = el.offsetParent;
+                            }
+
+                            // Scroll to center the message
+                            const targetScroll = offset - (container.clientHeight / 2) + (messageEl.offsetHeight / 2);
+                            container.scrollTop = Math.max(0, targetScroll);
+
+                            // Remove highlight after 2 seconds
+                            setTimeout(() => setHighlightedMessageIndex(null), 2000);
+                          }}
+                          title={badge}
+                          style={{
+                            position: 'absolute',
+                            left: `${position}%`,
+                            top: '50%',
+                            transform: 'translate(-50%, -50%)',
+                            cursor: 'pointer',
+                            zIndex: 10,
+                            transition: 'transform 0.2s'
+                          }}
+                          onMouseEnter={(e) => e.currentTarget.style.transform = 'translate(-50%, -50%) scale(1.3)'}
+                          onMouseLeave={(e) => e.currentTarget.style.transform = 'translate(-50%, -50%) scale(1)'}
+                        >
+                          <div style={{
+                            width: '20px',
+                            height: '20px',
+                            borderRadius: '50%',
+                            background: color.bg,
+                            boxShadow: `0 0 8px ${color.glow}`,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center'
+                          }}>
+                            <IconifyIcon icon={icon} width={12} height={12} style={{ color: 'white' }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Legend */}
+                  <div style={{
+                    display: 'flex',
+                    gap: '12px',
+                    marginTop: '8px',
+                    justifyContent: 'center',
+                    flexWrap: 'wrap'
+                  }}>
+                    {[
+                      { type: 'correct', label: t('calls.timelineCorrect'), color: '#22c55e' },
+                      { type: 'objection', label: t('calls.timelineObjection'), color: '#ef4444' },
+                      { type: 'incorrect', label: t('calls.timelineIncorrect'), color: '#ef4444' },
+                      { type: 'recommendation', label: t('calls.timelineRecommendation'), color: '#f59e0b' }
+                    ].map(item => {
+                      const hasType = messageAnalysis.message_analyses.some(m =>
+                        m.analyses?.some(a => a.type === item.type || (item.type === 'objection' && a.type === 'incorrect'))
+                      );
+                      if (!hasType) return null;
+                      return (
+                        <div key={item.type} style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                          <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: item.color }} />
+                          <span style={{ fontSize: 'var(--font-size-xs)', color: 'rgba(255,255,255,0.6)' }}>{item.label}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
           {/* Four Column Layout: Column Values (Left) + Analyze (Analysis) + Dialog (Transcription) + AI Chat (Right) */}
           <Row style={{
             flex: isMobile ? 1 : 'none',
-            height: isMobile ? '100%' : (modalContent.callId && modalContent.sourceType !== 'instagram' ? 'calc(85vh - 220px)' : 'calc(85vh - 120px)'),
+            height: isMobile ? '100%' : (modalContent.callId && modalContent.sourceType !== 'instagram' ? 'calc(92vh - 280px)' : 'calc(92vh - 120px)'),
             minHeight: 0
           }}>
             {/* Left Column - Column Values */}
@@ -3633,12 +3792,14 @@ const CallsTable = () => {
                   const objectionMatch = getObjectionMatchForMessage(index);
                   const isExpanded = expandedAnalyses[index];
                   const hasContent = analysis?.analyses?.length > 0 || objectionMatch;
+                  // Use calculated height from Dialog column
+                  const height = messageHeights[index] || messageHeights[String(index)] || 60;
 
                   return (
                     <div
                       key={index}
                       style={{
-                        minHeight: '60px',
+                        minHeight: `${height}px`,
                         marginBottom: '4px',
                         padding: '4px',
                         display: 'flex',
@@ -3670,81 +3831,71 @@ const CallsTable = () => {
                         </div>
                       )}
 
-                      {/* Analysis items */}
+                      {/* Analysis items - Badge + Collapse format */}
                       {analysis?.analyses?.map((item, itemIdx) => {
-                        const bgColors = {
-                          objection: 'rgba(239, 68, 68, 0.15)',
-                          incorrect: 'rgba(239, 68, 68, 0.15)',
-                          correct: 'rgba(34, 197, 94, 0.15)',
-                          recommendation: 'rgba(251, 191, 36, 0.15)',
-                          insight: 'rgba(59, 130, 246, 0.15)',
-                          question: 'rgba(139, 92, 246, 0.15)'
-                        };
-                        const borderColors = {
-                          objection: 'rgba(239, 68, 68, 0.3)',
-                          incorrect: 'rgba(239, 68, 68, 0.3)',
-                          correct: 'rgba(34, 197, 94, 0.3)',
-                          recommendation: 'rgba(251, 191, 36, 0.3)',
-                          insight: 'rgba(59, 130, 246, 0.3)',
-                          question: 'rgba(139, 92, 246, 0.3)'
-                        };
-                        const textColors = {
-                          objection: '#fca5a5',
-                          incorrect: '#fca5a5',
-                          correct: '#86efac',
-                          recommendation: '#fcd34d',
-                          insight: '#93c5fd',
-                          question: '#c4b5fd'
+                        const colors = {
+                          objection: { bg: 'rgba(239, 68, 68, 0.15)', border: 'rgba(239, 68, 68, 0.4)', text: '#fca5a5' },
+                          incorrect: { bg: 'rgba(239, 68, 68, 0.15)', border: 'rgba(239, 68, 68, 0.4)', text: '#fca5a5' },
+                          correct: { bg: 'rgba(34, 197, 94, 0.15)', border: 'rgba(34, 197, 94, 0.4)', text: '#86efac' },
+                          recommendation: { bg: 'rgba(251, 191, 36, 0.15)', border: 'rgba(251, 191, 36, 0.4)', text: '#fcd34d' },
+                          insight: { bg: 'rgba(59, 130, 246, 0.15)', border: 'rgba(59, 130, 246, 0.4)', text: '#93c5fd' }
                         };
                         const icons = {
                           objection: 'solar:danger-circle-outline',
                           incorrect: 'solar:close-circle-outline',
                           correct: 'solar:check-circle-outline',
                           recommendation: 'solar:lightbulb-outline',
-                          insight: 'solar:info-circle-outline',
-                          question: 'solar:question-circle-outline'
+                          insight: 'solar:info-circle-outline'
                         };
 
-                        const shouldTruncate = !isExpanded && item.text.length > 80;
-                        const displayText = shouldTruncate ? item.text.substring(0, 80) + '...' : item.text;
+                        const c = colors[item.type] || colors.insight;
+                        const icon = icons[item.type] || icons.insight;
+
+                        // Parse badge|||detail format
+                        const hasSeparator = item.text.includes('|||');
+                        const [badge, detail] = hasSeparator ? item.text.split('|||') : [item.text, null];
+                        const hasDetail = detail && detail.trim().length > 0;
+                        const isItemExpanded = expandedAnalyses[`${index}-${itemIdx}`];
 
                         return (
                           <div
                             key={itemIdx}
-                            onClick={() => item.text.length > 80 && toggleAnalysisExpanded(index)}
                             style={{
-                              padding: '8px 10px',
-                              background: bgColors[item.type] || bgColors.insight,
-                              border: `1px solid ${borderColors[item.type] || borderColors.insight}`,
-                              borderRadius: '8px',
-                              cursor: item.text.length > 80 ? 'pointer' : 'default',
-                              transition: 'all 0.2s'
+                              background: c.bg,
+                              border: `1px solid ${c.border}`,
+                              borderRadius: '10px',
+                              overflow: 'hidden'
                             }}
                           >
-                            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
-                              <IconifyIcon
-                                icon={icons[item.type] || icons.insight}
-                                width={14}
-                                height={14}
-                                style={{ color: textColors[item.type] || textColors.insight, marginTop: '2px', flexShrink: 0 }}
-                              />
-                              <span style={{
-                                color: textColors[item.type] || textColors.insight,
-                                fontSize: 'var(--font-size-xs)',
-                                lineHeight: '1.4'
-                              }}>
-                                {displayText}
-                              </span>
+                            {/* Badge header */}
+                            <div
+                              onClick={() => hasDetail && toggleAnalysisExpanded(`${index}-${itemIdx}`)}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '8px',
+                                padding: '8px 12px',
+                                cursor: hasDetail ? 'pointer' : 'default'
+                              }}
+                            >
+                              <IconifyIcon icon={icon} width={16} height={16} style={{ color: c.text, flexShrink: 0 }} />
+                              <span style={{ color: c.text, fontSize: 'var(--font-size-sm)', fontWeight: '500', flex: 1 }}>{badge}</span>
+                              {hasDetail && (
+                                <IconifyIcon
+                                  icon={isItemExpanded ? 'solar:alt-arrow-up-linear' : 'solar:alt-arrow-down-linear'}
+                                  width={14} height={14}
+                                  style={{ color: 'rgba(255,255,255,0.5)', flexShrink: 0 }}
+                                />
+                              )}
                             </div>
-                            {item.category && (
-                              <div style={{
-                                marginTop: '4px',
-                                marginLeft: '20px',
-                                fontSize: 'var(--font-size-xs)',
-                                color: 'rgba(255, 255, 255, 0.5)'
-                              }}>
-                                {item.category}
+                            {/* Expandable detail */}
+                            {hasDetail && isItemExpanded && (
+                              <div style={{ padding: '10px 12px', borderTop: `1px solid ${c.border}`, background: 'rgba(0,0,0,0.2)' }}>
+                                <p style={{ margin: 0, color: 'rgba(255,255,255,0.85)', fontSize: 'var(--font-size-xs)', lineHeight: '1.5' }}>{detail}</p>
                               </div>
+                            )}
+                            {item.category && (
+                              <div style={{ padding: '4px 12px 8px', fontSize: 'var(--font-size-xs)', color: 'rgba(255,255,255,0.5)' }}>#{item.category}</div>
                             )}
                           </div>
                         );
@@ -3775,14 +3926,18 @@ const CallsTable = () => {
 
             {/* Dialog Column - Transcription */}
             <Col md={4} style={{
-              overflowY: 'auto',
               paddingLeft: isMobile ? '0' : '12px',
               height: '100%',
               display: isMobile && activeModalTab !== 'transcription' ? 'none' : 'block'
-            }}
-            ref={dialogColumnRef}
-            onScroll={handleDialogScroll}
-            >
+            }}>
+              <div
+                ref={dialogColumnRef}
+                onScroll={handleDialogScroll}
+                style={{
+                  overflowY: 'auto',
+                  height: '100%'
+                }}
+              >
               {modalContent.isChat ? (
             <div className="transcription-container" style={{
               background: 'rgba(30, 41, 59, 0.3)',
@@ -3795,19 +3950,33 @@ const CallsTable = () => {
               {parseTranscription(modalContent.content).map((message, index) => {
                 const isPlaying = currentPlayingMessageIndex === index;
                 const isHighlighted = highlightedMessageIndex === index;
+                const analysis = getAnalysisForMessage(index);
+                const hasAnalysis = analysis?.analyses?.length > 0;
+
+                // Analysis background colors
+                const analysisColors = {
+                  objection: { bg: 'rgba(239, 68, 68, 0.08)', border: 'rgba(239, 68, 68, 0.25)' },
+                  incorrect: { bg: 'rgba(239, 68, 68, 0.08)', border: 'rgba(239, 68, 68, 0.25)' },
+                  correct: { bg: 'rgba(34, 197, 94, 0.08)', border: 'rgba(34, 197, 94, 0.25)' },
+                  recommendation: { bg: 'rgba(251, 191, 36, 0.08)', border: 'rgba(251, 191, 36, 0.25)' },
+                  insight: { bg: 'rgba(59, 130, 246, 0.08)', border: 'rgba(59, 130, 246, 0.25)' }
+                };
+                const primaryType = hasAnalysis ? analysis.analyses[0]?.type : null;
+                const analysisStyle = primaryType ? analysisColors[primaryType] : null;
 
                 // Determine background and border based on state
                 let background = 'transparent';
                 let border = '1px solid transparent';
 
                 if (isHighlighted) {
-                  // Highlighted from column click (yellow/amber)
                   background = 'rgba(251, 191, 36, 0.2)';
                   border = '1px solid rgba(251, 191, 36, 0.5)';
                 } else if (isPlaying) {
-                  // Currently playing (blue)
                   background = 'rgba(59, 130, 246, 0.15)';
                   border = '1px solid rgba(59, 130, 246, 0.3)';
+                } else if (analysisStyle) {
+                  background = analysisStyle.bg;
+                  border = `1px solid ${analysisStyle.border}`;
                 }
 
                 return (
@@ -3827,14 +3996,14 @@ const CallsTable = () => {
                       border: border
                     }}
                     onMouseEnter={(e) => {
-                      if (message.timestamp && wavesurfer && !isPlaying && !isHighlighted) {
+                      if (message.timestamp && wavesurfer && !isPlaying && !isHighlighted && !analysisStyle) {
                         e.currentTarget.style.background = 'rgba(255, 255, 255, 0.05)';
                       }
                     }}
                     onMouseLeave={(e) => {
                       if (!isPlaying && !isHighlighted) {
-                        e.currentTarget.style.background = 'transparent';
-                        e.currentTarget.style.borderColor = 'transparent';
+                        e.currentTarget.style.background = analysisStyle ? analysisStyle.bg : 'transparent';
+                        e.currentTarget.style.borderColor = analysisStyle ? analysisStyle.border : 'transparent';
                       }
                     }}
                   >
@@ -3911,6 +4080,7 @@ const CallsTable = () => {
                   {modalContent.content}
                 </div>
               )}
+              </div>
             </Col>
 
             {/* Right Column - AI Chat */}
@@ -4232,13 +4402,13 @@ const CallsTable = () => {
           overflow: hidden;
         }
         .wide-modal {
-          max-width: 95vw !important;
-          width: 95vw !important;
+          max-width: 85vw !important;
+          width: 85vw !important;
         }
         @media (max-width: 1400px) {
           .wide-modal {
-            max-width: 98vw !important;
-            width: 98vw !important;
+            max-width: 92vw !important;
+            width: 92vw !important;
           }
         }
         @media (max-width: 576px) {
