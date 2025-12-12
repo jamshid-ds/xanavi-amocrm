@@ -18,6 +18,8 @@ from dotenv import load_dotenv
 from backend.database import get_db
 from backend.ai_service import get_ai_service
 from backend.quality_assessment import get_quality_service
+from backend.rules_matcher import get_rules_matcher, AnalysisConfig
+from backend.usage_logger import get_usage_logger
 
 load_dotenv()
 
@@ -861,10 +863,12 @@ JSON format:
     async def process_new_call(self, call_data: Dict, call_num: int = 0, total_calls: int = 0, model: str = "gemini-2.5-flash") -> bool:
         """
         Process single new call:
-        1. Download audio
-        2. Transcribe + Extract columns + Quality assessment in ONE request (OPTIMIZED!)
-        3. Save to database (transcription + column values + quality + token_count)
-        4. Sync to AmoCRM
+        1. Check analysis rules (what analysis types to run)
+        2. Download audio
+        3. Transcribe + Extract columns + Quality assessment based on rules
+        4. Save to database (transcription + column values + quality + token_count)
+        5. Log usage for billing
+        6. Sync to AmoCRM
 
         Args:
             call_data: Call data from AmoCRM
@@ -888,38 +892,65 @@ JSON format:
         # Log every call in minimal test mode
         print(f"📞 [{call_id}] Processing: phone={call_data['phone']}, created={created_at_str}")
 
-        # 1. Download audio (ASYNC for parallel processing!)
+        # 1. Check analysis rules - determine what analysis to run
+        rules_matcher = get_rules_matcher(self.user_id)
+        analysis_config = rules_matcher.match_call(call_data)
+
+        if not analysis_config.should_analyze:
+            print(f"  ⏭️  Skipping - no matching rules or all analysis disabled")
+            return True  # Successfully skipped (not an error)
+
+        # Log matched rules
+        if analysis_config.matched_rules:
+            print(f"  📋 Matched rules: {analysis_config.matched_rules}")
+        print(f"  🎯 Analysis: trans={analysis_config.enable_transcription}, quality={analysis_config.enable_quality_assessment}, objections={analysis_config.enable_objection_analysis}")
+
+        # 2. Download audio (ASYNC for parallel processing!)
         audio_path = await self.amocrm.download_audio(call_data['audio_url'])
         if not audio_path:
             if call_num % 20 == 0:  # Log errors occasionally
                 print(f"  ❌ Failed to download audio for call {call_num}")
             return False
 
+        # Initialize usage logger for billing
+        usage_logger = get_usage_logger(self.user_id)
+
         try:
-            # 2. Transcribe + Extract + Quality in ONE request (SUPER OPTIMIZED!)
-            # Get column count to show in logs
-            with get_db() as conn:
-                cursor = conn.cursor()
-                cursor.execute("""
-                    SELECT COUNT(*) FROM dynamic_columns WHERE is_active = 1 AND user_id = ?
-                """, (self.user_id,))
-                column_count = cursor.fetchone()[0]
+            transcription = ""
+            column_values = {}
+            token_count = None
+            quality_assessment = None
 
-            # MINIMAL TEST: Log every call
-            print(f"  🎤 Call {call_num}/{total_calls}: Transcribing + extracting {column_count} columns + quality...")
+            # 3. Run transcription + extraction based on rules
+            if analysis_config.enable_transcription:
+                # Get column count to show in logs
+                with get_db() as conn:
+                    cursor = conn.cursor()
+                    cursor.execute("""
+                        SELECT COUNT(*) FROM dynamic_columns WHERE is_active = 1 AND user_id = ?
+                    """, (self.user_id,))
+                    column_count = cursor.fetchone()[0]
 
-            transcription, column_values, token_count, quality_assessment = await self.transcribe_and_extract_audio(
-                audio_path,
-                call_data['audio_url'],
-                model
-            )
+                # Log what we're doing
+                analysis_parts = ["transcription"]
+                if analysis_config.enable_quality_assessment:
+                    analysis_parts.append("quality")
+                print(f"  🎤 Call {call_num}/{total_calls}: {' + '.join(analysis_parts)} + extracting {column_count} columns...")
 
-            if not transcription:
-                print(f"  ⚠️  No transcription, saving without it")
-                transcription = ""
-                token_count = None
-                column_values = {}
-                quality_assessment = None
+                transcription, column_values, token_count, quality_assessment = await self.transcribe_and_extract_audio(
+                    audio_path,
+                    call_data['audio_url'],
+                    model
+                )
+
+                if not transcription:
+                    print(f"  ⚠️  No transcription, saving without it")
+                    transcription = ""
+                    token_count = None
+                    column_values = {}
+                    quality_assessment = None
+            else:
+                print(f"  ⏭️  Transcription disabled by rules")
 
             # 3. Save to database
             with get_db() as conn:
@@ -1006,8 +1037,13 @@ JSON format:
                     conn.commit()
                     print(f"  ✅ Saved {len(column_values)} column values")
 
-                # Save quality assessment (already extracted in same request!)
-                if quality_assessment and call_id:
+                # Log transcription usage for billing (if transcription was done)
+                if analysis_config.enable_transcription and transcription_str and call_id:
+                    duration = call_data.get('duration', 0)
+                    usage_logger.log_transcription(call_id, duration, call_data.get('audio_url'), token_count)
+
+                # Save quality assessment (if enabled by rules and extracted)
+                if analysis_config.enable_quality_assessment and quality_assessment and call_id:
                     try:
                         from backend.quality_assessment import get_quality_service
                         quality_service = get_quality_service()
@@ -1020,11 +1056,16 @@ JSON format:
                         closing_score = quality_assessment.get("closing", {}).get("score", 0)
                         total_score = opening_score + discovery_score + presentation_score + objection_score + closing_score
                         print(f"  ✅ Saved quality assessment (score: {total_score}/100)")
+
+                        # Log usage for billing
+                        usage_logger.log_quality_assessment(call_id, total_score)
                     except Exception as e:
                         print(f"  ⚠️  Failed to save quality assessment: {e}")
+                elif not analysis_config.enable_quality_assessment:
+                    print(f"  ⏭️  Quality assessment disabled by rules")
 
-                # Analyze for objections (async in background)
-                if transcription and call_id:
+                # Analyze for objections (if enabled by rules)
+                if analysis_config.enable_objection_analysis and transcription and call_id:
                     try:
                         from backend.objection_analyzer import get_objection_analyzer
                         analyzer = get_objection_analyzer()
@@ -1038,8 +1079,16 @@ JSON format:
                             )
                             if objection_count > 0:
                                 print(f"  ✅ Found {objection_count} objections")
+
+                            # Log usage for billing
+                            usage_logger.log_objection_analysis(call_id, objection_count)
                     except Exception as e:
                         print(f"  ⚠️  Objection analysis failed: {e}")
+                elif not analysis_config.enable_objection_analysis:
+                    print(f"  ⏭️  Objection analysis disabled by rules")
+
+                # Update rule stats
+                rules_matcher.update_rule_stats(analysis_config.matched_rules, analyzed=True)
 
             # 4. Sync to AmoCRM
             if transcription and column_values:
@@ -1560,11 +1609,12 @@ JSON format:
         user = cursor.fetchone()
         conn.close()
 
-        # Allowed usernames for initial sync
-        allowed_usernames = ['jns', 'ithouse']
+        # Skip disallowed usernames for initial sync (from .env)
+        disallowed = os.getenv("DISALLOWED_USERNAMES", "").split(",")
+        disallowed = [u.strip() for u in disallowed if u.strip()]
 
-        if user and user[0] not in allowed_usernames:
-            print(f"\n⏭️  Initial sync SKIPPED for '{user[0]}' (only {allowed_usernames} enabled)")
+        if user and user[0] in disallowed:
+            print(f"\n⏭️  Initial sync SKIPPED for '{user[0]}' (in DISALLOWED_USERNAMES)")
             return
 
         print(f"\n{'='*60}")
@@ -1593,7 +1643,7 @@ JSON format:
 
             # TRUE PARALLEL with concurrency limit
             # Production: 50 concurrent for optimal performance
-            MAX_CONCURRENT = 50  # Process 50 calls at the same time
+            MAX_CONCURRENT = 5  # Process 5 calls at the same time (avoid rate limit)
 
             # Get column count for display
             with get_db() as conn:
@@ -1738,9 +1788,11 @@ async def run_multi_user_updater():
                     user_id = user['id']
                     username = user['username']
 
-                    # ONLY process auto-updates for 'ithouse' account
-                    if username != 'ithouse':
-                        print(f"⏭️  Skipping auto-update for '{username}' (only 'ithouse' enabled)")
+                    # Skip disallowed usernames (from .env)
+                    disallowed = os.getenv("DISALLOWED_USERNAMES", "").split(",")
+                    disallowed = [u.strip() for u in disallowed if u.strip()]
+                    if username in disallowed:
+                        print(f"⏭️  Skipping auto-update for '{username}' (in DISALLOWED_USERNAMES)")
                         continue
 
 

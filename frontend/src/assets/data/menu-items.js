@@ -43,6 +43,18 @@ export const MENU_ITEMS = [
     icon: 'custom:objections',
     url: '/objections'
   },
+  {
+    key: 'rules',
+    label: 'menu.rules',
+    icon: 'solar:filter-linear',
+    url: '/rules'
+  },
+  {
+    key: 'billing',
+    label: 'menu.billing',
+    icon: 'solar:wallet-money-linear',
+    url: '/billing'
+  },
 
   // OTHER Section
   {

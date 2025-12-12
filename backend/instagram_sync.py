@@ -200,10 +200,10 @@ class InstagramSyncService:
                         self.user_id
                     ))
                 else:
-                    # Insert new with user_id
+                    # Insert new with user_id (OR REPLACE if exists)
                     # Store last_message_timestamp (actual message timestamp) for comparison
                     cursor.execute("""
-                        INSERT INTO instagram_chats
+                        INSERT OR REPLACE INTO instagram_chats
                         (lead_id, chat_id, contact_id, contact_name, last_message_at, user_id)
                         VALUES (?, ?, ?, ?, ?, ?)
                     """, (

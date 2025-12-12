@@ -66,10 +66,12 @@ app.add_middleware(
 )
 
 # P2.1: Include routers (modular structure)
-from backend.routers import auth, documents, objections
+from backend.routers import auth, documents, objections, rules, billing
 app.include_router(auth.router)
 app.include_router(documents.router)
 app.include_router(objections.router)
+app.include_router(rules.router)
+app.include_router(billing.router)
 
 # Thread pool for blocking operations
 executor = ThreadPoolExecutor(max_workers=10)
@@ -106,9 +108,11 @@ async def run_instagram_sync_job():
             user_id = user['id']
             username = user['username']
 
-            # ONLY process Instagram sync for 'ithouse' account
-            if username != 'ithouse':
-                print(f"⏭️  Skipping Instagram sync for '{username}' (only 'ithouse' enabled)")
+            # Skip disallowed usernames (from .env)
+            disallowed = os.getenv("DISALLOWED_USERNAMES", "").split(",")
+            disallowed = [u.strip() for u in disallowed if u.strip()]
+            if username in disallowed:
+                print(f"⏭️  Skipping Instagram sync for '{username}' (in DISALLOWED_USERNAMES)")
                 continue
 
             try:

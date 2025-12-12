@@ -176,4 +176,99 @@ export const getObjectionStats = async (params = {}) => {
   return response.data;
 };
 
+// ============================================================================
+// Analysis Rules
+// ============================================================================
+
+export const getRulesStats = async () => {
+  const response = await httpClient.get('/rules/stats');
+  return response.data;
+};
+
+export const getRules = async () => {
+  const response = await httpClient.get('/rules');
+  return response.data;
+};
+
+export const createRule = async (data) => {
+  const response = await httpClient.post('/rules', data);
+  return response.data;
+};
+
+export const updateRule = async (id, data) => {
+  const response = await httpClient.patch(`/rules/${id}`, data);
+  return response.data;
+};
+
+export const deleteRule = async (id) => {
+  const response = await httpClient.delete(`/rules/${id}`);
+  return response.data;
+};
+
+export const toggleRule = async (id) => {
+  const response = await httpClient.post(`/rules/${id}/toggle`);
+  return response.data;
+};
+
+export const previewRule = async (id) => {
+  const response = await httpClient.get(`/rules/${id}/preview`);
+  return response.data;
+};
+
+export const getRuleOperators = async () => {
+  const response = await httpClient.get('/rules/operators/list');
+  return response.data;
+};
+
+// ============================================================================
+// Billing & Usage
+// ============================================================================
+
+export const getBillingOverview = async (year = null, month = null) => {
+  const params = {};
+  if (year) params.year = year;
+  if (month) params.month = month;
+  const response = await httpClient.get('/billing/overview', { params });
+  return response.data;
+};
+
+export const getBillingByFeature = async (year = null, month = null) => {
+  const params = {};
+  if (year) params.year = year;
+  if (month) params.month = month;
+  const response = await httpClient.get('/billing/by-feature', { params });
+  return response.data;
+};
+
+export const getBillingByOperator = async (year = null, month = null) => {
+  const params = {};
+  if (year) params.year = year;
+  if (month) params.month = month;
+  const response = await httpClient.get('/billing/by-operator', { params });
+  return response.data;
+};
+
+export const getDailyCosts = async (year = null, month = null) => {
+  const params = {};
+  if (year) params.year = year;
+  if (month) params.month = month;
+  const response = await httpClient.get('/billing/daily-costs', { params });
+  return response.data;
+};
+
+export const getInvoices = async (limit = 12) => {
+  const response = await httpClient.get('/billing/invoices', { params: { limit } });
+  return response.data;
+};
+
+export const getCostForecast = async (samplingRate = 100) => {
+  const response = await httpClient.get('/billing/forecast', { params: { sampling_rate: samplingRate } });
+  return response.data;
+};
+
+export const getPricing = async () => {
+  const response = await httpClient.get('/billing/pricing');
+  return response.data;
+};
+
 export default httpClient;
