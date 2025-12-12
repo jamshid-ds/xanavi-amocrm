@@ -10,6 +10,7 @@ const CallsEvaluation = lazy(() => import('@/app/(admin)/calls-evaluation/page')
 const Objections = lazy(() => import('@/app/(admin)/objections/page'));
 const Rules = lazy(() => import('@/app/(admin)/rules/page'));
 const Billing = lazy(() => import('@/app/(admin)/billing/page'));
+const Chat = lazy(() => import('@/app/(admin)/chat/page'));
 
 // Base UI Routes
 const Accordions = lazy(() => import('@/app/(admin)/base-ui/accordion/page'));
@@ -111,6 +112,10 @@ const generalRoutes = [{
   path: '/billing',
   name: 'Billing',
   element: <Billing />
+}, {
+  path: '/chat',
+  name: 'Chat',
+  element: <Chat />
 }];
 export const authRoutes = [{
   name: 'Sign In',

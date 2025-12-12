@@ -55,6 +55,12 @@ export const MENU_ITEMS = [
     icon: 'solar:wallet-money-linear',
     url: '/billing'
   },
+  {
+    key: 'chat',
+    label: 'menu.chat',
+    icon: 'solar:chat-round-dots-linear',
+    url: '/chat'
+  },
 
   // OTHER Section
   {
