@@ -500,6 +500,26 @@ const styles = `
 const DIFY_API_URL = import.meta.env.VITE_DIFY_API_URL || 'http://localhost/v1';
 const DIFY_API_KEY = import.meta.env.VITE_DIFY_API_KEY || 'app-qmzvbAWc6Sy5qIkYyvMrGEPx';
 
+// Simple markdown renderer
+const renderMarkdown = (text) => {
+  if (!text) return '';
+
+  // Convert markdown to HTML
+  let html = text
+    // Bold: **text** or __text__
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/__(.+?)__/g, '<strong>$1</strong>')
+    // Italic: *text* or _text_
+    .replace(/\*(.+?)\*/g, '<em>$1</em>')
+    .replace(/_(.+?)_/g, '<em>$1</em>')
+    // Line breaks
+    .replace(/\n/g, '<br/>')
+    // Lists: * item
+    .replace(/^\* (.+)$/gm, '• $1');
+
+  return html;
+};
+
 const Chat = () => {
   const { t } = useTranslation();
   const [messages, setMessages] = useState([]);
@@ -669,9 +689,10 @@ const Chat = () => {
                           style={{ color: message.role === 'bot' ? '#BEFF1D' : '#787B84' }}
                         />
                       </div>
-                      <div className={`chat-message ${message.role}`}>
-                        {message.content}
-                      </div>
+                      <div
+                        className={`chat-message ${message.role}`}
+                        dangerouslySetInnerHTML={{ __html: renderMarkdown(message.content) }}
+                      />
                     </div>
                   ))}
                   {isLoading && (
