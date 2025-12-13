@@ -319,13 +319,6 @@
     "linkCopied": "Link copied!",
     "showMore": "Show more"
   },
-  "breadcrumb": {
-    "home": "Home",
-    "menu": "Menu",
-    "dashboard": "Dashboard",
-    "columns": "Smart Fields",
-    "documents": "Documents"
-  },
   "documents": {
     "title": "Documents",
     "subtitle": "RAG Knowledge Base",
@@ -451,13 +444,25 @@
     }
   },
   "chat": {
-    "title": "AI Analyst",
+    "title": "AI Chat",
+    "headerTitle": "Xanavi AI",
+    "status": "Ready",
+    "welcomeTitle": "Xanavi AI Assistant",
+    "welcomeSubtitle": "Artificial intelligence specially created for call center and sales department. How can I help you?",
+    "placeholder": "Type a message...",
+    "clearChat": "Clear",
+    "errorMessage": "An error occurred. Please try again.",
+    "noResponse": "Sorry, couldn't get a response.",
+    "suggestions": {
+      "callStats": "What are today's call statistics?",
+      "bestOperator": "Who is the best operator?",
+      "howCanHelp": "How can you help me?"
+    },
     "howCanIHelp": "How can I help you?",
     "user": "You",
     "assistant": "AI Assistant",
     "welcome": "Hello! I'm an AI analytics assistant.\n\nI can help with:\n• Operator statistics\n• Call analysis\n• Performance comparison\n\nAsk a question:",
     "viewInDashboard": "View in Dashboard",
-    "placeholder": "Enter your question...",
     "send": "Send",
     "typing": "Typing..."
   },
@@ -594,8 +599,13 @@
     "noInvoices": "No invoices yet"
   },
   "breadcrumb": {
+    "home": "Home",
+    "menu": "Menu",
     "dashboard": "Dashboard",
+    "columns": "Smart Columns",
+    "documents": "Documents",
     "rules": "Analysis Rules",
-    "billing": "Billing & Usage"
+    "billing": "Billing & Usage",
+    "chat": "AI Chat"
   }
 }

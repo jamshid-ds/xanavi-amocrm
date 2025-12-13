@@ -1,201 +1,498 @@
 import { useState, useRef, useEffect } from 'react';
-import { Col, Row, Card, Form, Button, Spinner } from 'react-bootstrap';
+import { Col, Row } from 'react-bootstrap';
 import { Link } from 'react-router-dom';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import { useTranslation } from 'react-i18next';
 
 const styles = `
+  .chat-page {
+    position: relative;
+    min-height: calc(100vh - 140px);
+  }
+
   .chat-container {
     height: calc(100vh - 200px);
     min-height: 500px;
     display: flex;
     flex-direction: column;
-    background: linear-gradient(135deg, rgba(26, 31, 44, 0.65) 0%, rgba(26, 31, 44, 0.53) 100%);
-    backdrop-filter: blur(7.5px);
-    border-radius: 24px;
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: linear-gradient(145deg, rgba(26, 31, 44, 0.8) 0%, rgba(20, 24, 35, 0.9) 100%);
+    backdrop-filter: blur(20px);
+    border-radius: 28px;
+    border: 1px solid rgba(255, 255, 255, 0.06);
     overflow: hidden;
+    box-shadow:
+      0 0 0 1px rgba(190, 255, 29, 0.03),
+      0 20px 50px -10px rgba(0, 0, 0, 0.5),
+      0 0 100px -20px rgba(190, 255, 29, 0.1);
+    position: relative;
   }
 
+  .chat-container::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 200px;
+    background: radial-gradient(ellipse at 50% 0%, rgba(190, 255, 29, 0.08) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  /* Header */
   .chat-header {
-    padding: 20px 24px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 20px 28px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
     display: flex;
     align-items: center;
-    gap: 12px;
+    justify-content: space-between;
+    position: relative;
+    z-index: 1;
+  }
+
+  .chat-header-left {
+    display: flex;
+    align-items: center;
+    gap: 16px;
   }
 
   .chat-header-avatar {
-    width: 48px;
-    height: 48px;
+    width: 52px;
+    height: 52px;
     border-radius: 16px;
-    background: linear-gradient(135deg, #BEFF1D 0%, #8BC34A 100%);
+    background: linear-gradient(135deg, #BEFF1D 0%, #7ed321 100%);
     display: flex;
     align-items: center;
     justify-content: center;
+    position: relative;
+    box-shadow: 0 4px 20px rgba(190, 255, 29, 0.3);
+  }
+
+  .chat-header-avatar::before {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    border-radius: 18px;
+    background: linear-gradient(135deg, rgba(190, 255, 29, 0.5) 0%, transparent 50%);
+    z-index: -1;
+    animation: pulse-glow 3s ease-in-out infinite;
+  }
+
+  @keyframes pulse-glow {
+    0%, 100% { opacity: 0.5; transform: scale(1); }
+    50% { opacity: 0.8; transform: scale(1.05); }
   }
 
   .chat-header-info h5 {
     margin: 0;
     font-weight: 600;
+    font-size: 17px;
+    background: linear-gradient(135deg, #fff 0%, #b8b8b8 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
   }
 
-  .chat-header-info span {
-    color: #787B84;
+  .chat-header-status {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     font-size: 13px;
+    color: #787B84;
   }
 
+  .status-dot {
+    width: 8px;
+    height: 8px;
+    background: #22c55e;
+    border-radius: 50%;
+    box-shadow: 0 0 8px #22c55e;
+    animation: status-pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes status-pulse {
+    0%, 100% { box-shadow: 0 0 8px #22c55e; }
+    50% { box-shadow: 0 0 16px #22c55e, 0 0 24px rgba(34, 197, 94, 0.3); }
+  }
+
+  .chat-header-actions {
+    display: flex;
+    gap: 8px;
+  }
+
+  .header-action-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    color: #787B84;
+  }
+
+  .header-action-btn:hover {
+    background: rgba(190, 255, 29, 0.1);
+    border-color: rgba(190, 255, 29, 0.3);
+    color: #BEFF1D;
+  }
+
+  /* Messages Area */
   .chat-messages {
     flex: 1;
     overflow-y: auto;
-    padding: 24px;
+    padding: 28px;
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 20px;
+    position: relative;
+    z-index: 1;
+  }
+
+  .chat-messages::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .chat-messages::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .chat-messages::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 3px;
+  }
+
+  .chat-messages::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.2);
+  }
+
+  /* Message Bubbles */
+  .message-wrapper {
+    display: flex;
+    gap: 12px;
+    animation: message-in 0.3s ease-out;
+  }
+
+  .message-wrapper.user {
+    flex-direction: row-reverse;
+  }
+
+  @keyframes message-in {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .message-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 12px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .message-avatar.bot {
+    background: linear-gradient(135deg, rgba(190, 255, 29, 0.2) 0%, rgba(190, 255, 29, 0.05) 100%);
+    border: 1px solid rgba(190, 255, 29, 0.2);
+  }
+
+  .message-avatar.user {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.05) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.1);
   }
 
   .chat-message {
-    max-width: 80%;
+    max-width: 75%;
     padding: 14px 18px;
-    border-radius: 16px;
+    border-radius: 18px;
     font-size: 14px;
-    line-height: 1.5;
+    line-height: 1.6;
+    position: relative;
   }
 
   .chat-message.user {
-    align-self: flex-end;
-    background: #BEFF1D;
+    background: linear-gradient(135deg, #BEFF1D 0%, #a8e619 100%);
     color: #1A1F2C;
-    border-bottom-right-radius: 4px;
+    border-bottom-right-radius: 6px;
+    font-weight: 500;
+    box-shadow: 0 4px 15px rgba(190, 255, 29, 0.2);
   }
 
   .chat-message.bot {
-    align-self: flex-start;
-    background: rgba(255, 255, 255, 0.08);
-    color: #fff;
-    border-bottom-left-radius: 4px;
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.05) 100%);
+    color: #E8E8E8;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom-left-radius: 6px;
+    backdrop-filter: blur(10px);
   }
 
-  .chat-message.bot .typing {
+  /* Typing Indicator */
+  .typing-indicator {
     display: flex;
-    gap: 4px;
+    gap: 5px;
+    padding: 8px 4px;
   }
 
-  .chat-message.bot .typing span {
+  .typing-indicator span {
     width: 8px;
     height: 8px;
-    background: #787B84;
+    background: linear-gradient(135deg, #BEFF1D 0%, #7ed321 100%);
     border-radius: 50%;
-    animation: typing 1.4s infinite;
+    animation: typing-bounce 1.4s infinite ease-in-out;
   }
 
-  .chat-message.bot .typing span:nth-child(2) {
-    animation-delay: 0.2s;
+  .typing-indicator span:nth-child(1) { animation-delay: 0s; }
+  .typing-indicator span:nth-child(2) { animation-delay: 0.15s; }
+  .typing-indicator span:nth-child(3) { animation-delay: 0.3s; }
+
+  @keyframes typing-bounce {
+    0%, 60%, 100% {
+      transform: translateY(0);
+      opacity: 0.4;
+    }
+    30% {
+      transform: translateY(-8px);
+      opacity: 1;
+    }
   }
 
-  .chat-message.bot .typing span:nth-child(3) {
-    animation-delay: 0.4s;
+  /* Empty State / Welcome */
+  .welcome-container {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 40px;
+    position: relative;
+    z-index: 1;
   }
 
-  @keyframes typing {
-    0%, 60%, 100% { transform: translateY(0); }
-    30% { transform: translateY(-4px); }
+  .welcome-icon {
+    width: 100px;
+    height: 100px;
+    border-radius: 28px;
+    background: linear-gradient(145deg, rgba(190, 255, 29, 0.15) 0%, rgba(190, 255, 29, 0.05) 100%);
+    border: 1px solid rgba(190, 255, 29, 0.2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 24px;
+    position: relative;
+    animation: float 4s ease-in-out infinite;
   }
 
+  .welcome-icon::before {
+    content: '';
+    position: absolute;
+    inset: -10px;
+    border-radius: 34px;
+    background: radial-gradient(circle, rgba(190, 255, 29, 0.1) 0%, transparent 70%);
+    animation: pulse-ring 3s ease-in-out infinite;
+  }
+
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-8px); }
+  }
+
+  @keyframes pulse-ring {
+    0%, 100% { transform: scale(1); opacity: 0.5; }
+    50% { transform: scale(1.1); opacity: 0.8; }
+  }
+
+  .welcome-title {
+    font-size: 26px;
+    font-weight: 700;
+    margin-bottom: 12px;
+    background: linear-gradient(135deg, #fff 0%, #BEFF1D 50%, #fff 100%);
+    background-size: 200% auto;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    animation: gradient-shift 4s ease-in-out infinite;
+  }
+
+  @keyframes gradient-shift {
+    0%, 100% { background-position: 0% center; }
+    50% { background-position: 100% center; }
+  }
+
+  .welcome-subtitle {
+    color: #787B84;
+    font-size: 15px;
+    text-align: center;
+    max-width: 380px;
+    line-height: 1.6;
+    margin-bottom: 32px;
+  }
+
+  /* Suggestion Chips */
+  .suggestions-container {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    max-width: 400px;
+  }
+
+  .suggestion-chip {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 18px;
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.02) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 14px;
+    color: #E8E8E8;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.25s ease;
+  }
+
+  .suggestion-chip:hover {
+    background: linear-gradient(135deg, rgba(190, 255, 29, 0.12) 0%, rgba(190, 255, 29, 0.05) 100%);
+    border-color: rgba(190, 255, 29, 0.3);
+    transform: translateX(6px);
+    box-shadow: 0 4px 20px rgba(190, 255, 29, 0.1);
+  }
+
+  .suggestion-chip:hover .suggestion-icon {
+    background: rgba(190, 255, 29, 0.2);
+    color: #BEFF1D;
+  }
+
+  .suggestion-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.06);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #787B84;
+    transition: all 0.25s ease;
+  }
+
+  /* Input Area */
   .chat-input-area {
-    padding: 20px 24px;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 20px 28px 24px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
     display: flex;
     gap: 12px;
+    position: relative;
+    z-index: 1;
+    background: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.2) 100%);
+  }
+
+  .chat-input-wrapper {
+    flex: 1;
+    position: relative;
   }
 
   .chat-input {
-    flex: 1;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    width: 100%;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 16px;
-    padding: 14px 20px;
+    padding: 16px 20px;
     color: #fff;
     font-size: 14px;
     outline: none;
-    transition: all 0.2s;
+    transition: all 0.25s ease;
   }
 
   .chat-input:focus {
-    border-color: #BEFF1D;
-    background: rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(190, 255, 29, 0.4);
+    box-shadow:
+      0 0 0 3px rgba(190, 255, 29, 0.1),
+      0 4px 20px rgba(190, 255, 29, 0.05);
   }
 
   .chat-input::placeholder {
-    color: #787B84;
+    color: #5a5d66;
   }
 
   .chat-send-btn {
-    width: 52px;
-    height: 52px;
+    width: 54px;
+    height: 54px;
     border-radius: 16px;
-    background: #BEFF1D;
+    background: linear-gradient(135deg, #BEFF1D 0%, #9ed919 100%);
     border: none;
     display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    transition: all 0.2s;
+    transition: all 0.25s ease;
+    box-shadow: 0 4px 15px rgba(190, 255, 29, 0.25);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .chat-send-btn::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(255,255,255,0.2) 0%, transparent 50%);
+    opacity: 0;
+    transition: opacity 0.25s;
   }
 
   .chat-send-btn:hover {
-    background: #a8e619;
-    transform: scale(1.05);
+    transform: translateY(-2px) scale(1.02);
+    box-shadow: 0 8px 25px rgba(190, 255, 29, 0.35);
+  }
+
+  .chat-send-btn:hover::before {
+    opacity: 1;
+  }
+
+  .chat-send-btn:active {
+    transform: translateY(0) scale(0.98);
   }
 
   .chat-send-btn:disabled {
-    background: #787B84;
+    background: linear-gradient(135deg, #4a4d55 0%, #3a3d45 100%);
+    box-shadow: none;
     cursor: not-allowed;
     transform: none;
   }
 
-  .empty-chat {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    color: #787B84;
-    gap: 16px;
+  .chat-send-btn:disabled::before {
+    display: none;
   }
 
-  .empty-chat-icon {
-    width: 80px;
-    height: 80px;
-    border-radius: 24px;
-    background: rgba(190, 255, 29, 0.1);
-    display: flex;
-    align-items: center;
-    justify-content: center;
+  /* Decorative Elements */
+  .chat-decoration {
+    position: absolute;
+    width: 300px;
+    height: 300px;
+    border-radius: 50%;
+    filter: blur(80px);
+    pointer-events: none;
+    opacity: 0.3;
   }
 
-  .suggestion-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    justify-content: center;
-    margin-top: 16px;
+  .decoration-1 {
+    bottom: -100px;
+    right: -100px;
+    background: rgba(190, 255, 29, 0.15);
   }
 
-  .suggestion-chip {
-    padding: 10px 16px;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 20px;
-    color: #fff;
-    font-size: 13px;
-    cursor: pointer;
-    transition: all 0.2s;
-  }
-
-  .suggestion-chip:hover {
-    background: rgba(190, 255, 29, 0.1);
-    border-color: #BEFF1D;
+  .decoration-2 {
+    top: -50px;
+    left: -100px;
+    background: rgba(126, 211, 33, 0.1);
   }
 `;
 
@@ -208,6 +505,7 @@ const Chat = () => {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [conversationId, setConversationId] = useState(null);
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
 
@@ -228,66 +526,42 @@ const Chat = () => {
     setIsLoading(true);
 
     try {
-      // For demo - simulate bot response
-      // Replace with actual Dify API call when API key is set
-      if (!DIFY_API_KEY) {
-        // Demo mode
-        await new Promise(resolve => setTimeout(resolve, 1500));
-        const botMessage = {
-          role: 'bot',
-          content: getDemoResponse(text)
-        };
-        setMessages(prev => [...prev, botMessage]);
-      } else {
-        // Real Dify API call
-        const response = await fetch(`${DIFY_API_URL}/chat-messages`, {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${DIFY_API_KEY}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            inputs: {},
-            query: text,
-            response_mode: 'blocking',
-            user: 'user-' + Date.now()
-          })
-        });
+      const response = await fetch(`${DIFY_API_URL}/chat-messages`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${DIFY_API_KEY}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          inputs: {},
+          query: text,
+          response_mode: 'blocking',
+          user: 'user-default',
+          conversation_id: conversationId || undefined
+        })
+      });
 
-        const data = await response.json();
-        const botMessage = {
-          role: 'bot',
-          content: data.answer || 'Kechirasiz, javob ololmadim.'
-        };
-        setMessages(prev => [...prev, botMessage]);
+      const data = await response.json();
+
+      if (data.conversation_id && !conversationId) {
+        setConversationId(data.conversation_id);
       }
+
+      const botMessage = {
+        role: 'bot',
+        content: data.answer || t('chat.noResponse')
+      };
+      setMessages(prev => [...prev, botMessage]);
     } catch (error) {
       console.error('Chat error:', error);
       setMessages(prev => [...prev, {
         role: 'bot',
-        content: 'Xatolik yuz berdi. Iltimos qayta urinib ko\'ring.'
+        content: t('chat.errorMessage')
       }]);
     } finally {
       setIsLoading(false);
       inputRef.current?.focus();
     }
-  };
-
-  const getDemoResponse = (query) => {
-    const q = query.toLowerCase();
-    if (q.includes('salom') || q.includes('hello') || q.includes('hi')) {
-      return 'Salom! Men Xanavi AI assistantiman. Sizga qanday yordam bera olaman?';
-    }
-    if (q.includes('call') || q.includes('qo\'ng\'iroq')) {
-      return 'Call\'lar bo\'yicha statistikani Dashboard sahifasida ko\'rishingiz mumkin. Bugun jami 127 ta call qayd etilgan.';
-    }
-    if (q.includes('operator')) {
-      return 'Operators sahifasida barcha operatorlar ro\'yxati va ularning ko\'rsatkichlari mavjud.';
-    }
-    if (q.includes('narx') || q.includes('price')) {
-      return 'Narxlar haqida ma\'lumot olish uchun Billing sahifasiga o\'ting.';
-    }
-    return 'Rahmat savolingiz uchun! Men hozircha demo rejimda ishlayman. Dify API ulanganda to\'liq javob bera olaman.';
   };
 
   const handleKeyPress = (e) => {
@@ -297,118 +571,153 @@ const Chat = () => {
     }
   };
 
+  const clearChat = () => {
+    setMessages([]);
+    setConversationId(null);
+  };
+
   const suggestions = [
-    'Bugungi call statistikasi',
-    'Eng yaxshi operator kim?',
-    'Qanday yordam bera olasiz?'
+    { icon: 'solar:chart-2-linear', text: t('chat.suggestions.callStats') },
+    { icon: 'solar:user-check-linear', text: t('chat.suggestions.bestOperator') },
+    { icon: 'solar:question-circle-linear', text: t('chat.suggestions.howCanHelp') },
   ];
 
   return (
     <>
       <style>{styles}</style>
 
-      <Row>
-        <Col xs={12}>
-          <div className="page-title-box">
-            <div>
-              <ol className="breadcrumb mb-0">
-                <li className="breadcrumb-item">
-                  <Link to="/dashboards">{t('breadcrumb.dashboard')}</Link>
-                </li>
-                <div className="mx-1" style={{ height: 24 }}>
-                  <IconifyIcon icon="bx:chevron-right" height={16} width={16} />
-                </div>
-                <li className="breadcrumb-item active">{t('breadcrumb.chat', 'AI Chat')}</li>
-              </ol>
-            </div>
-          </div>
-        </Col>
-      </Row>
-
-      <Row>
-        <Col lg={8} className="mx-auto">
-          <div className="chat-container">
-            {/* Header */}
-            <div className="chat-header">
-              <div className="chat-header-avatar">
-                <IconifyIcon icon="solar:bot-linear" height={28} style={{ color: '#1A1F2C' }} />
-              </div>
-              <div className="chat-header-info">
-                <h5>Xanavi Assistant</h5>
-                <span>
-                  <span style={{ color: '#22c55e', marginRight: 6 }}>●</span>
-                  Online
-                </span>
-              </div>
-            </div>
-
-            {/* Messages */}
-            <div className="chat-messages">
-              {messages.length === 0 ? (
-                <div className="empty-chat">
-                  <div className="empty-chat-icon">
-                    <IconifyIcon icon="solar:chat-round-dots-linear" height={40} style={{ color: '#BEFF1D' }} />
+      <div className="chat-page">
+        <Row>
+          <Col xs={12}>
+            <div className="page-title-box">
+              <div>
+                <ol className="breadcrumb mb-0">
+                  <li className="breadcrumb-item">
+                    <Link to="/dashboards">{t('breadcrumb.dashboard')}</Link>
+                  </li>
+                  <div className="mx-1" style={{ height: 24 }}>
+                    <IconifyIcon icon="bx:chevron-right" height={16} width={16} />
                   </div>
-                  <h5>Xanavi AI Assistant</h5>
-                  <p style={{ textAlign: 'center', maxWidth: 400 }}>
-                    Men sizga CRM tizimi, call'lar va operatorlar haqida ma'lumot berishim mumkin.
+                  <li className="breadcrumb-item active">{t('breadcrumb.chat', 'AI Chat')}</li>
+                </ol>
+              </div>
+            </div>
+          </Col>
+        </Row>
+
+        <Row>
+          <Col lg={9} xl={8} className="mx-auto">
+            <div className="chat-container">
+              {/* Decorative Elements */}
+              <div className="chat-decoration decoration-1"></div>
+              <div className="chat-decoration decoration-2"></div>
+
+              {/* Header */}
+              <div className="chat-header">
+                <div className="chat-header-left">
+                  <div className="chat-header-avatar">
+                    <IconifyIcon icon="solar:atom-bold" height={26} style={{ color: '#1A1F2C' }} />
+                  </div>
+                  <div className="chat-header-info">
+                    <h5>{t('chat.headerTitle')}</h5>
+                    <div className="chat-header-status">
+                      <span className="status-dot"></span>
+                      <span>{t('chat.status')}</span>
+                    </div>
+                  </div>
+                </div>
+                <div className="chat-header-actions">
+                  <div className="header-action-btn" onClick={clearChat} title={t('chat.clearChat')}>
+                    <IconifyIcon icon="solar:refresh-linear" height={18} />
+                  </div>
+                </div>
+              </div>
+
+              {/* Messages or Welcome */}
+              {messages.length === 0 ? (
+                <div className="welcome-container">
+                  <div className="welcome-icon">
+                    <IconifyIcon icon="solar:magic-stick-3-bold" height={44} style={{ color: '#BEFF1D' }} />
+                  </div>
+                  <h2 className="welcome-title">{t('chat.welcomeTitle')}</h2>
+                  <p className="welcome-subtitle">
+                    {t('chat.welcomeSubtitle')}
                   </p>
-                  <div className="suggestion-chips">
+                  <div className="suggestions-container">
                     {suggestions.map((suggestion, index) => (
                       <div
                         key={index}
                         className="suggestion-chip"
-                        onClick={() => sendMessage(suggestion)}
+                        onClick={() => sendMessage(suggestion.text)}
                       >
-                        {suggestion}
+                        <div className="suggestion-icon">
+                          <IconifyIcon icon={suggestion.icon} height={18} />
+                        </div>
+                        <span>{suggestion.text}</span>
                       </div>
                     ))}
                   </div>
                 </div>
               ) : (
-                <>
+                <div className="chat-messages">
                   {messages.map((message, index) => (
-                    <div key={index} className={`chat-message ${message.role}`}>
-                      {message.content}
+                    <div key={index} className={`message-wrapper ${message.role}`}>
+                      <div className={`message-avatar ${message.role}`}>
+                        <IconifyIcon
+                          icon={message.role === 'bot' ? 'solar:atom-bold' : 'solar:user-rounded-bold'}
+                          height={18}
+                          style={{ color: message.role === 'bot' ? '#BEFF1D' : '#787B84' }}
+                        />
+                      </div>
+                      <div className={`chat-message ${message.role}`}>
+                        {message.content}
+                      </div>
                     </div>
                   ))}
                   {isLoading && (
-                    <div className="chat-message bot">
-                      <div className="typing">
-                        <span></span>
-                        <span></span>
-                        <span></span>
+                    <div className="message-wrapper bot">
+                      <div className="message-avatar bot">
+                        <IconifyIcon icon="solar:atom-bold" height={18} style={{ color: '#BEFF1D' }} />
+                      </div>
+                      <div className="chat-message bot">
+                        <div className="typing-indicator">
+                          <span></span>
+                          <span></span>
+                          <span></span>
+                        </div>
                       </div>
                     </div>
                   )}
                   <div ref={messagesEndRef} />
-                </>
+                </div>
               )}
-            </div>
 
-            {/* Input */}
-            <div className="chat-input-area">
-              <input
-                ref={inputRef}
-                type="text"
-                className="chat-input"
-                placeholder="Xabar yozing..."
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyPress={handleKeyPress}
-                disabled={isLoading}
-              />
-              <button
-                className="chat-send-btn"
-                onClick={() => sendMessage(input)}
-                disabled={!input.trim() || isLoading}
-              >
-                <IconifyIcon icon="solar:plain-linear" height={24} style={{ color: '#1A1F2C' }} />
-              </button>
+              {/* Input Area */}
+              <div className="chat-input-area">
+                <div className="chat-input-wrapper">
+                  <input
+                    ref={inputRef}
+                    type="text"
+                    className="chat-input"
+                    placeholder={t('chat.placeholder')}
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    onKeyPress={handleKeyPress}
+                    disabled={isLoading}
+                  />
+                </div>
+                <button
+                  className="chat-send-btn"
+                  onClick={() => sendMessage(input)}
+                  disabled={!input.trim() || isLoading}
+                >
+                  <IconifyIcon icon="solar:arrow-up-bold" height={22} style={{ color: '#1A1F2C' }} />
+                </button>
+              </div>
             </div>
-          </div>
-        </Col>
-      </Row>
+          </Col>
+        </Row>
+      </div>
     </>
   );
 };

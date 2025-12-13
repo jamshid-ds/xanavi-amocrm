@@ -319,13 +319,6 @@
     "linkCopied": "Havola nusxalandi!",
     "showMore": "Ko'proq ko'rsatish"
   },
-  "breadcrumb": {
-    "home": "Bosh sahifa",
-    "menu": "Menyu",
-    "dashboard": "Boshqaruv paneli",
-    "columns": "Aqlli ustunlar",
-    "documents": "Hujjatlar"
-  },
   "documents": {
     "title": "Hujjatlar",
     "subtitle": "RAG Bilimlar Bazasi",
@@ -451,13 +444,25 @@
     }
   },
   "chat": {
-    "title": "AI Tahlilchi",
+    "title": "AI Chat",
+    "headerTitle": "Xanavi AI",
+    "status": "Tayyor",
+    "welcomeTitle": "Xanavi AI Assistant",
+    "welcomeSubtitle": "Call center va savdo bo'limi uchun maxsus yaratilgan sun'iy intellekt. Sizga qanday yordam bera olaman?",
+    "placeholder": "Xabar yozing...",
+    "clearChat": "Tozalash",
+    "errorMessage": "Xatolik yuz berdi. Iltimos qayta urinib ko'ring.",
+    "noResponse": "Kechirasiz, javob ololmadim.",
+    "suggestions": {
+      "callStats": "Bugungi call statistikasi qanday?",
+      "bestOperator": "Eng yaxshi operator kim?",
+      "howCanHelp": "Qanday yordam bera olasiz?"
+    },
     "howCanIHelp": "Sizga qanday yordam bera olaman?",
     "user": "Siz",
     "assistant": "AI Yordamchi",
     "welcome": "Salom! Men AI tahlil yordamchisiman.\n\nYordam bera olaman:\n• Operatorlar statistikasi\n• Qo'ng'iroqlarni tahlil qilish\n• Ko'rsatkichlarni solishtirish\n\nSavol bering:",
     "viewInDashboard": "Dashboardda ko'rish",
-    "placeholder": "Savolingizni kiriting...",
     "send": "Yuborish",
     "typing": "Yozmoqda..."
   },
@@ -594,8 +599,13 @@
     "noInvoices": "Hisob-fakturalar hali yo'q"
   },
   "breadcrumb": {
+    "home": "Bosh sahifa",
+    "menu": "Menyu",
     "dashboard": "Boshqaruv paneli",
+    "columns": "Aqlli ustunlar",
+    "documents": "Hujjatlar",
     "rules": "Tahlil qoidalari",
-    "billing": "Hisob-kitob"
+    "billing": "Hisob-kitob",
+    "chat": "AI Chat"
   }
 }
