@@ -13,7 +13,7 @@ import os
 
 router = APIRouter(prefix="/api/dify", tags=["Dify AI"])
 
-DB_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "main.db")
+DB_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "main.db")
 
 # Simple API key for Dify (you can change this)
 DIFY_API_KEY = os.getenv("DIFY_API_KEY", "dify-xanavi-secret-key-2024")
