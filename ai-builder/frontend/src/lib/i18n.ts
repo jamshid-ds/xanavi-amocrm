@@ -1,0 +1,459 @@
+// Internationalization (i18n) system
+
+export type Language = 'uz' | 'en';
+
+export const translations = {
+  uz: {
+    // Header
+    appName: 'AI Bot Builder',
+    appSubtitle: 'Xanavi Platform',
+    logout: 'Chiqish',
+
+    // Main page
+    myBots: 'Botlarim',
+    myBotsDesc: 'AI botlaringizni yarating va boshqaring',
+    searchBots: 'Botlarni qidirish...',
+    newBot: 'Yangi Bot',
+    createFirstBot: 'Birinchi botingizni yarating',
+    createFirstBotDesc: 'AI botlar yaratish uchun "Yangi Bot" tugmasini bosing',
+
+    // Bot card
+    draft: 'Qoralama',
+    published: 'Nashr qilingan',
+    archived: 'Arxivlangan',
+    version: 'Versiya',
+    edit: 'Tahrirlash',
+    duplicate: 'Nusxalash',
+    delete: 'O\'chirish',
+    publish: 'Nashr qilish',
+
+    // Create bot modal
+    createBot: 'Bot yaratish',
+    botName: 'Bot nomi',
+    botNamePlaceholder: 'Masalan: Savdo yordamchisi',
+    botDescription: 'Tavsif (ixtiyoriy)',
+    botDescriptionPlaceholder: 'Bot haqida qisqacha...',
+    cancel: 'Bekor qilish',
+    create: 'Yaratish',
+
+    // Flow editor
+    backToBots: 'Botlarga qaytish',
+    save: 'Saqlash',
+    saving: 'Saqlanmoqda...',
+    saved: 'Saqlandi',
+    test: 'Test',
+    nodeLibrary: 'Nodelar kutubxonasi',
+
+    // Node categories
+    categoryAI: 'AI',
+    categoryFlow: 'Oqim',
+    categoryData: 'Ma\'lumot',
+    categoryInteraction: 'Interaksiya',
+
+    // Node types
+    nodeStart: 'Boshlash',
+    nodeStartDesc: 'Oqim boshlanishi',
+    nodeLLM: 'LLM Generation',
+    nodeLLMDesc: 'AI matn generatsiyasi',
+    nodeRouter: 'Semantic Router',
+    nodeRouterDesc: 'Intent klassifikatsiya',
+    nodeKnowledge: 'Bilimlar bazasi',
+    nodeKnowledgeDesc: 'RAG kontekst olish',
+    nodeAPI: 'API Action',
+    nodeAPIDesc: 'Tashqi API chaqiruv',
+    nodeUserInput: 'Foydalanuvchi kirishi',
+    nodeUserInputDesc: 'Ma\'lumot yig\'ish',
+    nodeLogic: 'Mantiq / Shart',
+    nodeLogicDesc: 'IF/ELSE tarmoqlanish',
+    nodeExtractor: 'Structured Extractor',
+    nodeExtractorDesc: 'Matndan JSON ajratish',
+    nodeHuman: 'Inson yordami',
+    nodeHumanDesc: 'Operatorga o\'tkazish',
+    nodeResponse: 'Javob',
+    nodeResponseDesc: 'Foydalanuvchiga xabar',
+
+    // Node config
+    nodeConfig: 'Node sozlamalari',
+    nodeName: 'Nomi',
+    deleteNode: 'Nodeni o\'chirish',
+    deleteNodeConfirm: 'Bu nodeni o\'chirmoqchimisiz?',
+
+    // LLM config
+    provider: 'Provider',
+    model: 'Model',
+    temperature: 'Temperatura',
+    temperatureHint: 'Yuqori = kreativ, past = aniq',
+    maxTokens: 'Maksimal tokenlar',
+    systemPrompt: 'System Prompt',
+    systemPromptHint: 'AI ga berilgan ko\'rsatmalar',
+    outputVariable: 'Chiqish o\'zgaruvchisi',
+    outputVariableHint: 'Natija saqlanadigan o\'zgaruvchi',
+    enableTools: 'Tools (Function Calling)',
+    enableToolsHint: 'AI real ma\'lumot olish uchun',
+
+    // Tools
+    toolStats: 'Statistika',
+    toolStatsDesc: 'Umumiy statistika olish',
+    toolOperators: 'Operatorlar',
+    toolOperatorsDesc: 'Operatorlar reytingi',
+    toolQuality: 'Sifat',
+    toolQualityDesc: 'Sifat baholash',
+    toolObjections: 'E\'tirozlar',
+    toolObjectionsDesc: 'E\'tirozlar statistikasi',
+    toolSearch: 'Qidiruv',
+    toolSearchDesc: 'Ma\'lumotlarni qidirish',
+
+    // Router config
+    routes: 'Yo\'nalishlar',
+    routeName: 'Yo\'nalish nomi',
+    routeDescription: 'Klassifikatsiya uchun tavsif',
+    addRoute: 'Yo\'nalish qo\'shish',
+    fallback: 'Fallback',
+
+    // Logic config
+    logic: 'Mantiq',
+    logicAnd: 'VA (hammasi mos kelishi kerak)',
+    logicOr: 'YOKI (bittasi mos kelsa bas)',
+    conditions: 'Shartlar',
+    variable: 'O\'zgaruvchi',
+    operator: 'Operator',
+    value: 'Qiymat',
+    addCondition: 'Shart qo\'shish',
+    opEquals: 'Teng',
+    opNotEquals: 'Teng emas',
+    opContains: 'O\'z ichiga oladi',
+    opGreater: 'Katta',
+    opLess: 'Kichik',
+    opRegex: 'Regex',
+
+    // Input config
+    inputType: 'Kiritish turi',
+    inputTypeText: 'Matn',
+    inputTypeNumber: 'Raqam',
+    inputTypeEmail: 'Email',
+    inputTypePhone: 'Telefon',
+    inputTypeSelect: 'Tanlash',
+    prompt: 'Savol',
+    promptHint: 'Foydalanuvchiga ko\'rsatiladigan savol',
+    saveToVariable: 'O\'zgaruvchiga saqlash',
+    timeout: 'Kutish vaqti (soniya)',
+
+    // Response config
+    message: 'Xabar',
+    messageHint: '{{o\'zgaruvchi}} ishlatish mumkin',
+    markdown: 'Markdown',
+    markdownHint: 'Formatlangan matn',
+
+    // Human config
+    reason: 'Sabab',
+    reasonHint: 'Nima uchun inson yordami kerak',
+    systemMessage: 'Tizim xabari',
+    systemMessageHint: 'Foydalanuvchiga ko\'rsatiladigan xabar',
+    notifyAdmin: 'Adminni xabardor qilish',
+    notifyAdminHint: 'Yangi so\'rov haqida bildirishnoma',
+
+    // API config
+    method: 'Metod',
+    url: 'URL',
+    urlHint: 'API endpoint manzili',
+    body: 'Body (JSON)',
+    bodyHint: '{{o\'zgaruvchi}} ishlatish mumkin',
+
+    // Knowledge config
+    knowledgeBase: 'Bilimlar bazasi',
+    selectKB: 'Bazani tanlang...',
+    topK: 'Top K',
+    topKHint: 'Qancha hujjat qaytarilsin',
+    threshold: 'Chegara',
+    thresholdHint: 'Minimal o\'xshashlik darajasi',
+
+    // Extractor config
+    inputVariable: 'Kirish o\'zgaruvchisi',
+    schema: 'Schema (JSON)',
+    schemaHint: 'Chiqarish uchun maydonlar strukturasi',
+
+    // Start config
+    trigger: 'Trigger turi',
+    triggerMessage: 'Xabar kelganda',
+    triggerWebhook: 'Webhook',
+    triggerScheduled: 'Rejali',
+
+    // Test panel
+    testBot: 'Botni test qilish',
+    typeMessage: 'Xabar yozing...',
+    send: 'Yuborish',
+
+    // Errors
+    errorLoadingBots: 'Botlarni yuklashda xatolik',
+    errorCreatingBot: 'Bot yaratishda xatolik',
+    errorSavingFlow: 'Flowni saqlashda xatolik',
+    errorUnknown: 'Noma\'lum xatolik',
+
+    // Login
+    login: 'Kirish',
+    username: 'Foydalanuvchi nomi',
+    password: 'Parol',
+    loginButton: 'Kirish',
+    loginError: 'Login yoki parol xato',
+
+    // Editor page
+    back: 'Orqaga',
+    active: 'Faol',
+    unsaved: 'Saqlanmagan',
+    loading: 'Yuklanmoqda...',
+    publishConfirm: 'Bu botni nashr qilmoqchimisiz?',
+    testChat: 'Test Chat',
+    testBotDesc: 'Botni sinab ko\'ring',
+    sendMessage: 'Xabar yuboring',
+    toTestBot: 'Botingizni sinab ko\'rish uchun',
+    typing: 'Yozmoqda...',
+    clear: 'Tozalash',
+    close: 'Yopish',
+
+    // Node library
+    nodes: 'Nodlar',
+    dragAndDrop: 'Sudrab tashlang',
+    searchNodes: 'Nodlarni qidirish...',
+    nothingFound: 'Hech narsa topilmadi',
+    dragToCanvas: 'Nodlarni canvasga sudrab tashlang',
+    dropNodesHint: 'Nodlarni chap paneldan sudrab tashlang',
+    orConnectNodes: 'yoki mavjud nodlarni bog\'lang',
+
+    // Node config
+    name: 'Nomi',
+    remove: 'O\'chirish',
+  },
+
+  en: {
+    // Header
+    appName: 'AI Bot Builder',
+    appSubtitle: 'Xanavi Platform',
+    logout: 'Logout',
+
+    // Main page
+    myBots: 'My Bots',
+    myBotsDesc: 'Create and manage your AI bots',
+    searchBots: 'Search bots...',
+    newBot: 'New Bot',
+    createFirstBot: 'Create your first bot',
+    createFirstBotDesc: 'Click "New Bot" button to create AI bots',
+
+    // Bot card
+    draft: 'Draft',
+    published: 'Published',
+    archived: 'Archived',
+    version: 'Version',
+    edit: 'Edit',
+    duplicate: 'Duplicate',
+    delete: 'Delete',
+    publish: 'Publish',
+
+    // Create bot modal
+    createBot: 'Create Bot',
+    botName: 'Bot name',
+    botNamePlaceholder: 'E.g.: Sales assistant',
+    botDescription: 'Description (optional)',
+    botDescriptionPlaceholder: 'Brief about the bot...',
+    cancel: 'Cancel',
+    create: 'Create',
+
+    // Flow editor
+    backToBots: 'Back to Bots',
+    save: 'Save',
+    saving: 'Saving...',
+    saved: 'Saved',
+    test: 'Test',
+    nodeLibrary: 'Node Library',
+
+    // Node categories
+    categoryAI: 'AI',
+    categoryFlow: 'Flow',
+    categoryData: 'Data',
+    categoryInteraction: 'Interaction',
+
+    // Node types
+    nodeStart: 'Start',
+    nodeStartDesc: 'Flow entry point',
+    nodeLLM: 'LLM Generation',
+    nodeLLMDesc: 'AI text generation',
+    nodeRouter: 'Semantic Router',
+    nodeRouterDesc: 'Intent classification',
+    nodeKnowledge: 'Knowledge Base',
+    nodeKnowledgeDesc: 'RAG context retrieval',
+    nodeAPI: 'API Action',
+    nodeAPIDesc: 'External API call',
+    nodeUserInput: 'User Input',
+    nodeUserInputDesc: 'Collect user data',
+    nodeLogic: 'Logic / Condition',
+    nodeLogicDesc: 'IF/ELSE branching',
+    nodeExtractor: 'Structured Extractor',
+    nodeExtractorDesc: 'Extract JSON from text',
+    nodeHuman: 'Human Takeover',
+    nodeHumanDesc: 'Escalate to agent',
+    nodeResponse: 'Response',
+    nodeResponseDesc: 'Send message to user',
+
+    // Node config
+    nodeConfig: 'Node Settings',
+    nodeName: 'Name',
+    deleteNode: 'Delete Node',
+    deleteNodeConfirm: 'Are you sure you want to delete this node?',
+
+    // LLM config
+    provider: 'Provider',
+    model: 'Model',
+    temperature: 'Temperature',
+    temperatureHint: 'Higher = creative, lower = precise',
+    maxTokens: 'Max Tokens',
+    systemPrompt: 'System Prompt',
+    systemPromptHint: 'Instructions for the AI',
+    outputVariable: 'Output Variable',
+    outputVariableHint: 'Variable to store the result',
+    enableTools: 'Tools (Function Calling)',
+    enableToolsHint: 'Enable AI to fetch real data',
+
+    // Tools
+    toolStats: 'Statistics',
+    toolStatsDesc: 'Get general statistics',
+    toolOperators: 'Operators',
+    toolOperatorsDesc: 'Operator rankings',
+    toolQuality: 'Quality',
+    toolQualityDesc: 'Quality assessment',
+    toolObjections: 'Objections',
+    toolObjectionsDesc: 'Objection statistics',
+    toolSearch: 'Search',
+    toolSearchDesc: 'Search data',
+
+    // Router config
+    routes: 'Routes',
+    routeName: 'Route name',
+    routeDescription: 'Description for classification',
+    addRoute: 'Add Route',
+    fallback: 'Fallback',
+
+    // Logic config
+    logic: 'Logic',
+    logicAnd: 'AND (all must match)',
+    logicOr: 'OR (any match is enough)',
+    conditions: 'Conditions',
+    variable: 'Variable',
+    operator: 'Operator',
+    value: 'Value',
+    addCondition: 'Add Condition',
+    opEquals: 'Equals',
+    opNotEquals: 'Not equals',
+    opContains: 'Contains',
+    opGreater: 'Greater than',
+    opLess: 'Less than',
+    opRegex: 'Regex',
+
+    // Input config
+    inputType: 'Input Type',
+    inputTypeText: 'Text',
+    inputTypeNumber: 'Number',
+    inputTypeEmail: 'Email',
+    inputTypePhone: 'Phone',
+    inputTypeSelect: 'Select',
+    prompt: 'Prompt',
+    promptHint: 'Question shown to user',
+    saveToVariable: 'Save to Variable',
+    timeout: 'Timeout (seconds)',
+
+    // Response config
+    message: 'Message',
+    messageHint: 'Use {{variable}} for dynamic content',
+    markdown: 'Markdown',
+    markdownHint: 'Formatted text',
+
+    // Human config
+    reason: 'Reason',
+    reasonHint: 'Why human help is needed',
+    systemMessage: 'System Message',
+    systemMessageHint: 'Message shown to user',
+    notifyAdmin: 'Notify Admin',
+    notifyAdminHint: 'Send notification about new request',
+
+    // API config
+    method: 'Method',
+    url: 'URL',
+    urlHint: 'API endpoint address',
+    body: 'Body (JSON)',
+    bodyHint: 'Use {{variable}} for dynamic content',
+
+    // Knowledge config
+    knowledgeBase: 'Knowledge Base',
+    selectKB: 'Select a base...',
+    topK: 'Top K',
+    topKHint: 'Number of documents to retrieve',
+    threshold: 'Threshold',
+    thresholdHint: 'Minimum similarity score',
+
+    // Extractor config
+    inputVariable: 'Input Variable',
+    schema: 'Schema (JSON)',
+    schemaHint: 'Structure of fields to extract',
+
+    // Start config
+    trigger: 'Trigger Type',
+    triggerMessage: 'On message',
+    triggerWebhook: 'Webhook',
+    triggerScheduled: 'Scheduled',
+
+    // Test panel
+    testBot: 'Test Bot',
+    typeMessage: 'Type a message...',
+    send: 'Send',
+
+    // Errors
+    errorLoadingBots: 'Error loading bots',
+    errorCreatingBot: 'Error creating bot',
+    errorSavingFlow: 'Error saving flow',
+    errorUnknown: 'Unknown error',
+
+    // Login
+    login: 'Login',
+    username: 'Username',
+    password: 'Password',
+    loginButton: 'Login',
+    loginError: 'Invalid username or password',
+
+    // Editor page
+    back: 'Back',
+    active: 'Active',
+    unsaved: 'Unsaved',
+    loading: 'Loading...',
+    publishConfirm: 'Do you want to publish this bot?',
+    testChat: 'Test Chat',
+    testBotDesc: 'Test your bot',
+    sendMessage: 'Send a message',
+    toTestBot: 'to test your bot',
+    typing: 'Typing...',
+    clear: 'Clear',
+    close: 'Close',
+
+    // Node library
+    nodes: 'Nodes',
+    dragAndDrop: 'Drag and drop',
+    searchNodes: 'Search nodes...',
+    nothingFound: 'Nothing found',
+    dragToCanvas: 'Drag nodes to canvas',
+    dropNodesHint: 'Drag nodes from left panel',
+    orConnectNodes: 'or connect existing nodes',
+
+    // Node config
+    name: 'Name',
+    remove: 'Remove',
+  }
+} as const;
+
+export type TranslationKey = keyof typeof translations.uz;
+
+// Get translation function
+export function getTranslation(lang: Language, key: TranslationKey): string {
+  return translations[lang][key] || key;
+}
+
+// Create a hook-friendly translation function
+export function createT(lang: Language) {
+  return (key: TranslationKey) => getTranslation(lang, key);
+}

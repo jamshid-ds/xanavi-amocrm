@@ -211,7 +211,7 @@ export const DEFAULT_FLOW = {
     {
       id: 'start_default',
       type: 'start',
-      position: { x: 100, y: 200 },
+      position: { x: 100, y: 250 },
       data: {
         label: 'Start',
         trigger: 'message'
@@ -220,7 +220,7 @@ export const DEFAULT_FLOW = {
     {
       id: 'llm_agent',
       type: 'llm',
-      position: { x: 400, y: 200 },
+      position: { x: 450, y: 250 },
       data: {
         label: 'Xanavi Agent',
         provider: 'gemini',
@@ -245,7 +245,7 @@ Har doim tool chaqirib, real ma'lumot ber. O'zbek tilida javob ber.`,
     {
       id: 'response_default',
       type: 'response',
-      position: { x: 700, y: 200 },
+      position: { x: 850, y: 250 },
       data: {
         label: 'Javob',
         message: '{{agent_response}}',

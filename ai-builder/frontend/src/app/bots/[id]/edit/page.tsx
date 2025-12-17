@@ -8,11 +8,13 @@ import {
 } from 'lucide-react';
 import { FlowEditorWithProvider } from '@/components/flow/FlowEditor';
 import { useFlowStore } from '@/lib/store';
+import { useLanguage, LanguageToggle } from '@/lib/LanguageContext';
 import api from '@/lib/api';
 
 export default function BotEditPage() {
   const params = useParams();
   const router = useRouter();
+  const { t } = useLanguage();
   const botId = params.id as string;
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -85,7 +87,7 @@ export default function BotEditPage() {
   };
 
   const publishBot = async () => {
-    if (!confirm('Bu botni nashr qilmoqchimisiz?')) return;
+    if (!confirm(t('publishConfirm'))) return;
     try {
       await saveFlow();
       const updated = await api.publishBot(botId);
@@ -127,7 +129,7 @@ export default function BotEditPage() {
           <Zap className="w-8 h-8 text-black" />
         </div>
         <div className="spinner spinner-lg" />
-        <p className="text-muted">Yuklanmoqda...</p>
+        <p className="text-muted">{t('loading')}</p>
       </div>
     );
   }
@@ -148,7 +150,7 @@ export default function BotEditPage() {
           <button
             onClick={() => router.push('/')}
             className="icon-btn"
-            title="Orqaga"
+            title={t('back')}
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
@@ -165,19 +167,19 @@ export default function BotEditPage() {
               <Sparkles className="w-5 h-5 text-white" />
             </div>
             <div>
-              <h1 className="font-semibold text-base">{bot?.name || 'Yuklanmoqda...'}</h1>
+              <h1 className="font-semibold text-base">{bot?.name || t('loading')}</h1>
               <div className="flex items-center gap-2">
                 <span className={`badge ${bot?.status === 'published' ? 'badge-published' : 'badge-draft'}`}>
-                  {bot?.status === 'published' ? 'Faol' : 'Qoralama'}
+                  {bot?.status === 'published' ? t('active') : t('draft')}
                 </span>
                 {isDirty && (
                   <span className="text-xs font-medium" style={{ color: 'var(--warning)' }}>
-                    • Saqlanmagan
+                    • {t('unsaved')}
                   </span>
                 )}
                 {saveSuccess && (
                   <span className="text-xs font-medium animate-fade-in" style={{ color: 'var(--success)' }}>
-                    ✓ Saqlandi
+                    ✓ {t('saved')}
                   </span>
                 )}
               </div>
@@ -192,7 +194,7 @@ export default function BotEditPage() {
             className={`btn ${showTestChat ? 'btn-primary' : 'btn-secondary'}`}
           >
             <MessageSquare className="w-4 h-4" />
-            <span className="hidden sm:inline">Test</span>
+            <span className="hidden sm:inline">{t('test')}</span>
           </button>
 
           <div className="w-px h-8 mx-1" style={{ background: 'var(--border)' }} />
@@ -207,7 +209,7 @@ export default function BotEditPage() {
             ) : (
               <Save className="w-4 h-4" />
             )}
-            <span className="hidden sm:inline">Saqlash</span>
+            <span className="hidden sm:inline">{t('save')}</span>
           </button>
 
           <button
@@ -215,8 +217,11 @@ export default function BotEditPage() {
             className="btn btn-primary"
           >
             <Rocket className="w-4 h-4" />
-            <span className="hidden sm:inline">Nashr qilish</span>
+            <span className="hidden sm:inline">{t('publish')}</span>
           </button>
+
+          <div className="w-px h-8 mx-1" style={{ background: 'var(--border)' }} />
+          <LanguageToggle />
         </div>
       </header>
 
@@ -249,8 +254,8 @@ export default function BotEditPage() {
                   <Bot className="w-5 h-5" style={{ color: 'var(--primary)' }} />
                 </div>
                 <div>
-                  <h3 className="font-semibold">Test Chat</h3>
-                  <p className="text-xs text-muted">Botni sinab ko'ring</p>
+                  <h3 className="font-semibold">{t('testChat')}</h3>
+                  <p className="text-xs text-muted">{t('testBotDesc')}</p>
                 </div>
               </div>
               <div className="flex items-center gap-1">
@@ -258,7 +263,7 @@ export default function BotEditPage() {
                   <button
                     onClick={clearChat}
                     className="icon-btn"
-                    title="Tozalash"
+                    title={t('clear')}
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -266,7 +271,7 @@ export default function BotEditPage() {
                 <button
                   onClick={() => setShowTestChat(false)}
                   className="icon-btn"
-                  title="Yopish"
+                  title={t('close')}
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -283,8 +288,8 @@ export default function BotEditPage() {
                   >
                     <MessageSquare className="w-8 h-8 text-muted" />
                   </div>
-                  <p className="text-muted mb-1">Xabar yuboring</p>
-                  <p className="text-xs text-muted">Botingizni sinab ko'rish uchun</p>
+                  <p className="text-muted mb-1">{t('sendMessage')}</p>
+                  <p className="text-xs text-muted">{t('toTestBot')}</p>
                 </div>
               ) : (
                 testMessages.map((msg, idx) => (
@@ -319,7 +324,7 @@ export default function BotEditPage() {
                   >
                     <div className="flex items-center gap-2">
                       <div className="spinner" />
-                      <span className="text-sm text-muted">Yozmoqda...</span>
+                      <span className="text-sm text-muted">{t('typing')}</span>
                     </div>
                   </div>
                 </div>
@@ -335,7 +340,7 @@ export default function BotEditPage() {
                   value={testMessage}
                   onChange={(e) => setTestMessage(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && testBot()}
-                  placeholder="Xabar yozing..."
+                  placeholder={t('typeMessage')}
                   disabled={testing}
                   className="flex-1"
                   style={{ borderRadius: '12px' }}

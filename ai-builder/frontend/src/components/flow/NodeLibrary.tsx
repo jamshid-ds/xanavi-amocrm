@@ -2,6 +2,7 @@
 
 import { memo, useState } from 'react';
 import { NODE_LIBRARY, NodeLibraryItem, NodeType } from '@/lib/types';
+import { useLanguage } from '@/lib/LanguageContext';
 import {
   Play, Sparkles, GitBranch, Database, Globe,
   MessageSquare, GitMerge, FileJson, UserCog, Send,
@@ -25,17 +26,19 @@ interface NodeLibraryProps {
   onDragStart: (event: React.DragEvent, nodeType: NodeType) => void;
 }
 
-const categories = [
-  { id: 'ai', label: 'AI & Generatsiya', icon: Sparkles },
-  { id: 'flow', label: 'Mantiq & Oqim', icon: GitMerge },
-  { id: 'data', label: "Ma'lumot & API", icon: Database },
-  { id: 'interaction', label: "O'zaro aloqa", icon: MessageSquare }
-];
-
 function NodeLibrary({ onDragStart }: NodeLibraryProps) {
+  const { t } = useLanguage();
   const [search, setSearch] = useState('');
+
+  const categories = [
+    { id: 'ai', label: t('categoryAI'), icon: Sparkles },
+    { id: 'flow', label: t('categoryFlow'), icon: GitMerge },
+    { id: 'data', label: t('categoryData'), icon: Database },
+    { id: 'interaction', label: t('categoryInteraction'), icon: MessageSquare }
+  ];
+
   const [expandedCategories, setExpandedCategories] = useState<string[]>(
-    categories.map(c => c.id)
+    ['ai', 'flow', 'data', 'interaction']
   );
 
   const toggleCategory = (id: string) => {
@@ -69,15 +72,15 @@ function NodeLibrary({ onDragStart }: NodeLibraryProps) {
             <Layers className="w-4 h-4" style={{ color: 'var(--primary)' }} />
           </div>
           <div>
-            <h3 className="font-semibold text-sm">Nodlar</h3>
-            <p className="text-xs text-muted">Sudrab tashlang</p>
+            <h3 className="font-semibold text-sm">{t('nodes')}</h3>
+            <p className="text-xs text-muted">{t('dragAndDrop')}</p>
           </div>
         </div>
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
           <input
             type="text"
-            placeholder="Nodlarni qidirish..."
+            placeholder={t('searchNodes')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full text-sm pl-9"
@@ -94,7 +97,7 @@ function NodeLibrary({ onDragStart }: NodeLibraryProps) {
             {filteredNodes.length === 0 ? (
               <div className="text-center py-8">
                 <Search className="w-8 h-8 mx-auto mb-2 text-muted opacity-50" />
-                <p className="text-sm text-muted">Hech narsa topilmadi</p>
+                <p className="text-sm text-muted">{t('nothingFound')}</p>
               </div>
             ) : (
               filteredNodes.map((node) => (
@@ -158,7 +161,7 @@ function NodeLibrary({ onDragStart }: NodeLibraryProps) {
       {/* Footer hint */}
       <div className="p-3 border-t text-center" style={{ borderColor: 'var(--border)' }}>
         <p className="text-xs text-muted">
-          Nodlarni canvasga sudrab tashlang
+          {t('dragToCanvas')}
         </p>
       </div>
     </div>

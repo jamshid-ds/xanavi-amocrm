@@ -5,6 +5,7 @@ import { Node } from '@xyflow/react';
 import { X, Trash2, Settings, Tag, AlertTriangle, Plus } from 'lucide-react';
 import { NodeData, NodeType, LLMNodeData, RouterNodeData, KnowledgeNodeData, APINodeData, InputNodeData, LogicNodeData, ExtractorNodeData, HumanNodeData, ResponseNodeData, StartNodeData, NODE_LIBRARY } from '@/lib/types';
 import { useFlowStore } from '@/lib/store';
+import { useLanguage } from '@/lib/LanguageContext';
 import { v4 as uuid } from 'uuid';
 
 interface NodeConfigPanelProps {
@@ -14,13 +15,14 @@ interface NodeConfigPanelProps {
 
 function NodeConfigPanel({ node, onClose }: NodeConfigPanelProps) {
   const { updateNodeData, deleteNode } = useFlowStore();
+  const { t } = useLanguage();
 
   const handleUpdate = (data: Partial<NodeData>) => {
     updateNodeData(node.id, data);
   };
 
   const handleDelete = () => {
-    if (confirm("Bu nodeni o'chirmoqchimisiz?")) {
+    if (confirm(t('deleteNodeConfirm'))) {
       deleteNode(node.id);
       onClose();
     }
@@ -84,7 +86,7 @@ function NodeConfigPanel({ node, onClose }: NodeConfigPanelProps) {
             <p className="text-xs text-muted">{nodeInfo?.description || node.type}</p>
           </div>
         </div>
-        <button onClick={onClose} className="icon-btn" title="Yopish">
+        <button onClick={onClose} className="icon-btn" title={t('close')}>
           <X className="w-5 h-5" />
         </button>
       </div>
@@ -95,7 +97,7 @@ function NodeConfigPanel({ node, onClose }: NodeConfigPanelProps) {
         <div className="mb-5">
           <label className="flex items-center gap-2 text-sm font-medium mb-2">
             <Tag className="w-4 h-4 text-muted" />
-            Nomi
+            {t('name')}
           </label>
           <input
             type="text"
@@ -122,7 +124,7 @@ function NodeConfigPanel({ node, onClose }: NodeConfigPanelProps) {
           }}
         >
           <Trash2 className="w-4 h-4" />
-          Nodeni o'chirish
+          {t('deleteNode')}
         </button>
       </div>
     </div>

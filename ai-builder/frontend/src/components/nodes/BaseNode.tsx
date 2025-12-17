@@ -81,13 +81,16 @@ export function BaseNode({
 
       <div className="custom-node-header" style={{ borderLeftColor: color }}>
         <div
-          className="w-8 h-8 rounded-lg flex items-center justify-center"
-          style={{ background: `${color}20` }}
+          className="w-10 h-10 rounded-xl flex items-center justify-center transition-transform"
+          style={{
+            background: `linear-gradient(135deg, ${color}25 0%, ${color}10 100%)`,
+            boxShadow: `0 2px 8px ${color}20`
+          }}
         >
-          <Icon className="w-4 h-4" style={{ color }} />
+          <Icon className="w-5 h-5" style={{ color }} />
         </div>
-        <div>
-          <div className="custom-node-label">{label}</div>
+        <div className="flex-1 min-w-0">
+          <div className="custom-node-label truncate">{label}</div>
           <div className="custom-node-type">{nodeLabels[type]}</div>
         </div>
       </div>

@@ -15,11 +15,13 @@ import '@xyflow/react/dist/style.css';
 import { nodeTypes } from '@/components/nodes';
 import { useFlowStore } from '@/lib/store';
 import { NodeType } from '@/lib/types';
+import { useLanguage } from '@/lib/LanguageContext';
 import NodeLibrary from './NodeLibrary';
 import NodeConfigPanel from './NodeConfigPanel';
 
 export default function FlowEditor() {
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
+  const { t } = useLanguage();
   const {
     nodes,
     edges,
@@ -145,8 +147,8 @@ export default function FlowEditor() {
             className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-center pointer-events-none"
             style={{ marginLeft: '40px' }}
           >
-            <p className="text-muted text-sm mb-1">Nodlarni chap paneldan sudrab tashlang</p>
-            <p className="text-muted text-xs">yoki mavjud nodlarni bog'lang</p>
+            <p className="text-muted text-sm mb-1">{t('dropNodesHint')}</p>
+            <p className="text-muted text-xs">{t('orConnectNodes')}</p>
           </div>
         )}
       </div>

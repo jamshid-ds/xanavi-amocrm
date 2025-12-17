@@ -4,13 +4,15 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Bot, Plus, MoreVertical, Copy, Trash2, Edit3, Search,
-  Sparkles, LogOut, ChevronRight, Zap
+  Sparkles, LogOut, ChevronRight, Zap, Globe
 } from 'lucide-react';
 import api from '@/lib/api';
 import { Bot as BotType } from '@/lib/types';
+import { useLanguage, LanguageToggle } from '@/lib/LanguageContext';
 
 export default function Dashboard() {
   const router = useRouter();
+  const { t } = useLanguage();
   const [bots, setBots] = useState<BotType[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -64,7 +66,7 @@ export default function Dashboard() {
   };
 
   const deleteBot = async (id: string) => {
-    if (!confirm('Bu botni o\'chirmoqchimisiz?')) return;
+    if (!confirm(t('deleteNodeConfirm'))) return;
     try {
       await api.deleteBot(id);
       setBots(bots.filter(b => b.id !== id));
@@ -93,6 +95,14 @@ export default function Dashboard() {
     bot.name.toLowerCase().includes(search.toLowerCase())
   );
 
+  const getStatusText = (status: string) => {
+    switch(status) {
+      case 'published': return t('published');
+      case 'archived': return t('archived');
+      default: return t('draft');
+    }
+  };
+
   return (
     <div className="min-h-screen" style={{ background: 'var(--background)' }}>
       {/* Header */}
@@ -100,20 +110,24 @@ export default function Dashboard() {
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-3">
             <div
-              className="w-10 h-10 rounded-xl flex items-center justify-center"
-              style={{ background: 'linear-gradient(135deg, var(--primary) 0%, #a0cc00 100%)' }}
+              className="w-11 h-11 rounded-2xl flex items-center justify-center shadow-lg"
+              style={{
+                background: 'linear-gradient(135deg, var(--primary) 0%, #a0cc00 100%)',
+                boxShadow: '0 4px 20px rgba(196, 255, 0, 0.3)'
+              }}
             >
-              <Zap className="w-5 h-5 text-black" />
+              <Zap className="w-6 h-6 text-black" />
             </div>
             <div>
-              <h1 className="text-lg font-bold tracking-tight">AI Bot Builder</h1>
-              <p className="text-xs text-muted">Xanavi Platform</p>
+              <h1 className="text-lg font-bold tracking-tight">{t('appName')}</h1>
+              <p className="text-xs text-muted">{t('appSubtitle')}</p>
             </div>
           </div>
         </div>
 
         <div className="flex items-center gap-3">
-          <button onClick={logout} className="icon-btn" title="Chiqish">
+          <LanguageToggle />
+          <button onClick={logout} className="icon-btn" title={t('logout')}>
             <LogOut className="w-5 h-5" />
           </button>
         </div>
@@ -124,12 +138,18 @@ export default function Dashboard() {
         {/* Top Section */}
         <div className="flex items-center justify-between mb-8">
           <div>
-            <h2 className="text-2xl font-bold mb-1">Botlarim</h2>
-            <p className="text-muted">AI botlaringizni yarating va boshqaring</p>
+            <h2 className="text-3xl font-bold mb-2">{t('myBots')}</h2>
+            <p className="text-muted">{t('myBotsDesc')}</p>
           </div>
-          <button onClick={() => setShowCreateModal(true)} className="btn btn-primary btn-lg">
-            <Plus className="w-5 h-5" />
-            Yangi Bot
+          <button
+            onClick={() => setShowCreateModal(true)}
+            className="btn btn-primary btn-lg group"
+            style={{
+              boxShadow: '0 4px 20px rgba(196, 255, 0, 0.25)'
+            }}
+          >
+            <Plus className="w-5 h-5 transition-transform group-hover:rotate-90" />
+            {t('newBot')}
           </button>
         </div>
 
@@ -138,10 +158,14 @@ export default function Dashboard() {
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted" />
           <input
             type="text"
-            placeholder="Botlarni qidirish..."
+            placeholder={t('searchBots')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full max-w-md pl-12"
+            style={{
+              background: 'var(--card)',
+              borderRadius: '14px'
+            }}
           />
         </div>
 
@@ -153,44 +177,77 @@ export default function Dashboard() {
         ) : filteredBots.length === 0 ? (
           /* Empty State */
           <div className="empty-state py-32">
-            <div className="empty-state-icon" style={{ background: 'var(--primary-dim)' }}>
-              <Bot className="w-10 h-10" style={{ color: 'var(--primary)' }} />
+            <div
+              className="w-24 h-24 rounded-3xl flex items-center justify-center mb-6 mx-auto"
+              style={{
+                background: 'linear-gradient(135deg, var(--primary-dim) 0%, rgba(196, 255, 0, 0.1) 100%)',
+                boxShadow: '0 8px 32px rgba(196, 255, 0, 0.1)'
+              }}
+            >
+              <Bot className="w-12 h-12" style={{ color: 'var(--primary)' }} />
             </div>
-            <h3 className="empty-state-title">Hali botlar yo'q</h3>
-            <p className="empty-state-desc">
-              Birinchi AI botingizni yarating va mijozlaringiz bilan muloqotni avtomatlashtiring
+            <h3 className="text-xl font-bold mb-2">{t('createFirstBot')}</h3>
+            <p className="text-muted mb-6 max-w-sm mx-auto">
+              {t('createFirstBotDesc')}
             </p>
-            <button onClick={() => setShowCreateModal(true)} className="btn btn-primary">
+            <button
+              onClick={() => setShowCreateModal(true)}
+              className="btn btn-primary"
+              style={{ boxShadow: '0 4px 20px rgba(196, 255, 0, 0.25)' }}
+            >
               <Plus className="w-5 h-5" />
-              Birinchi Botni Yaratish
+              {t('newBot')}
             </button>
           </div>
         ) : (
           /* Bot Grid */
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredBots.map((bot, index) => (
               <div
                 key={bot.id}
-                className="card card-clickable animate-fade-in"
-                style={{ animationDelay: `${index * 50}ms` }}
+                className="group relative rounded-2xl p-5 cursor-pointer transition-all duration-300 animate-fade-in"
+                style={{
+                  animationDelay: `${index * 50}ms`,
+                  background: 'var(--card)',
+                  border: '1px solid var(--border)',
+                }}
                 onClick={() => router.push(`/bots/${bot.id}/edit`)}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.borderColor = 'var(--primary)';
+                  e.currentTarget.style.boxShadow = '0 8px 32px rgba(196, 255, 0, 0.1)';
+                  e.currentTarget.style.transform = 'translateY(-2px)';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.borderColor = 'var(--border)';
+                  e.currentTarget.style.boxShadow = 'none';
+                  e.currentTarget.style.transform = 'translateY(0)';
+                }}
               >
                 <div className="flex items-start justify-between mb-4">
                   <div className="flex items-center gap-3">
                     <div
-                      className="w-12 h-12 rounded-xl flex items-center justify-center"
+                      className="w-14 h-14 rounded-2xl flex items-center justify-center transition-transform group-hover:scale-105"
                       style={{
                         background: bot.status === 'published'
                           ? 'linear-gradient(135deg, var(--success) 0%, #16a34a 100%)'
-                          : 'linear-gradient(135deg, var(--secondary) 0%, #4f46e5 100%)'
+                          : 'linear-gradient(135deg, var(--secondary) 0%, #4f46e5 100%)',
+                        boxShadow: bot.status === 'published'
+                          ? '0 4px 16px rgba(34, 197, 94, 0.3)'
+                          : '0 4px 16px rgba(99, 102, 241, 0.3)'
                       }}
                     >
-                      <Sparkles className="w-6 h-6 text-white" />
+                      <Sparkles className="w-7 h-7 text-white" />
                     </div>
                     <div>
-                      <h3 className="font-semibold text-base">{bot.name}</h3>
-                      <span className={`badge ${bot.status === 'published' ? 'badge-published' : 'badge-draft'}`}>
-                        {bot.status === 'published' ? 'Faol' : 'Qoralama'}
+                      <h3 className="font-semibold text-base mb-1">{bot.name}</h3>
+                      <span
+                        className="inline-flex items-center px-2.5 py-0.5 rounded-lg text-xs font-medium"
+                        style={{
+                          background: bot.status === 'published' ? 'var(--success-dim)' : 'var(--background)',
+                          color: bot.status === 'published' ? 'var(--success)' : 'var(--muted)'
+                        }}
+                      >
+                        {getStatusText(bot.status)}
                       </span>
                     </div>
                   </div>
@@ -201,42 +258,51 @@ export default function Dashboard() {
                         e.stopPropagation();
                         setMenuOpen(menuOpen === bot.id ? null : bot.id);
                       }}
-                      className="icon-btn"
+                      className="w-9 h-9 rounded-xl flex items-center justify-center transition-all hover:bg-[var(--background)]"
                     >
-                      <MoreVertical className="w-5 h-5" />
+                      <MoreVertical className="w-5 h-5 text-muted" />
                     </button>
 
                     {menuOpen === bot.id && (
-                      <div className="dropdown-menu">
+                      <div
+                        className="absolute right-0 top-full mt-2 w-44 rounded-xl overflow-hidden z-50 animate-scale-in"
+                        style={{
+                          background: 'var(--card)',
+                          border: '1px solid var(--border)',
+                          boxShadow: '0 8px 32px rgba(0, 0, 0, 0.3)'
+                        }}
+                      >
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
                             router.push(`/bots/${bot.id}/edit`);
                           }}
-                          className="dropdown-item"
+                          className="w-full flex items-center gap-3 px-4 py-3 text-sm transition-colors hover:bg-[var(--background)]"
                         >
-                          <Edit3 className="w-4 h-4" />
-                          Tahrirlash
+                          <Edit3 className="w-4 h-4 text-muted" />
+                          {t('edit')}
                         </button>
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
                             duplicateBot(bot.id);
                           }}
-                          className="dropdown-item"
+                          className="w-full flex items-center gap-3 px-4 py-3 text-sm transition-colors hover:bg-[var(--background)]"
                         >
-                          <Copy className="w-4 h-4" />
-                          Nusxalash
+                          <Copy className="w-4 h-4 text-muted" />
+                          {t('duplicate')}
                         </button>
+                        <div style={{ borderTop: '1px solid var(--border)' }} />
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
                             deleteBot(bot.id);
                           }}
-                          className="dropdown-item danger"
+                          className="w-full flex items-center gap-3 px-4 py-3 text-sm transition-colors hover:bg-[var(--danger-dim)]"
+                          style={{ color: 'var(--danger)' }}
                         >
                           <Trash2 className="w-4 h-4" />
-                          O'chirish
+                          {t('delete')}
                         </button>
                       </div>
                     )}
@@ -249,11 +315,14 @@ export default function Dashboard() {
                   </p>
                 )}
 
-                <div className="flex items-center justify-between pt-4" style={{ borderTop: '1px solid var(--border)' }}>
-                  <span className="text-xs text-muted">v{bot.version}</span>
+                <div
+                  className="flex items-center justify-between pt-4"
+                  style={{ borderTop: '1px solid var(--border)' }}
+                >
+                  <span className="text-xs text-muted font-medium">v{bot.version}</span>
                   <div className="flex items-center gap-1 text-xs text-muted">
-                    <span>{new Date(bot.updated_at).toLocaleDateString('uz-UZ')}</span>
-                    <ChevronRight className="w-4 h-4" />
+                    <span>{new Date(bot.updated_at).toLocaleDateString()}</span>
+                    <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
                   </div>
                 </div>
               </div>
@@ -264,40 +333,52 @@ export default function Dashboard() {
 
       {/* Create Modal */}
       {showCreateModal && (
-        <div className="modal-overlay" onClick={() => setShowCreateModal(false)}>
-          <div className="modal-content" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center gap-3 mb-6">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ background: 'rgba(0, 0, 0, 0.7)', backdropFilter: 'blur(4px)' }}
+          onClick={() => setShowCreateModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl p-6 animate-scale-in"
+            style={{ background: 'var(--card)', border: '1px solid var(--border)' }}
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-4 mb-6">
               <div
-                className="w-12 h-12 rounded-xl flex items-center justify-center"
-                style={{ background: 'var(--primary-dim)' }}
+                className="w-14 h-14 rounded-2xl flex items-center justify-center"
+                style={{
+                  background: 'linear-gradient(135deg, var(--primary-dim) 0%, rgba(196, 255, 0, 0.1) 100%)'
+                }}
               >
-                <Bot className="w-6 h-6" style={{ color: 'var(--primary)' }} />
+                <Bot className="w-7 h-7" style={{ color: 'var(--primary)' }} />
               </div>
               <div>
-                <h2 className="text-xl font-bold">Yangi Bot Yaratish</h2>
-                <p className="text-sm text-muted">AI botingizni sozlang</p>
+                <h2 className="text-xl font-bold">{t('createBot')}</h2>
+                <p className="text-sm text-muted">{t('myBotsDesc')}</p>
               </div>
             </div>
 
             <div className="space-y-4 mb-6">
               <div>
-                <label className="block text-sm font-medium mb-2">Bot nomi</label>
+                <label className="block text-sm font-medium mb-2">{t('botName')}</label>
                 <input
                   type="text"
-                  placeholder="Masalan: Savdo Assistenti"
+                  placeholder={t('botNamePlaceholder')}
                   value={newBotName}
                   onChange={(e) => setNewBotName(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && createBot()}
                   autoFocus
+                  style={{ borderRadius: '12px' }}
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium mb-2">Tavsif (ixtiyoriy)</label>
+                <label className="block text-sm font-medium mb-2">{t('botDescription')}</label>
                 <textarea
-                  placeholder="Bot nima qiladi?"
+                  placeholder={t('botDescriptionPlaceholder')}
                   value={newBotDesc}
                   onChange={(e) => setNewBotDesc(e.target.value)}
                   rows={3}
+                  style={{ borderRadius: '12px' }}
                 />
               </div>
             </div>
@@ -306,15 +387,17 @@ export default function Dashboard() {
               <button
                 onClick={() => setShowCreateModal(false)}
                 className="btn btn-secondary flex-1"
+                style={{ borderRadius: '12px' }}
               >
-                Bekor qilish
+                {t('cancel')}
               </button>
               <button
                 onClick={createBot}
                 disabled={!newBotName.trim() || creating}
                 className="btn btn-primary flex-1"
+                style={{ borderRadius: '12px' }}
               >
-                {creating ? <div className="spinner" /> : <>Yaratish</>}
+                {creating ? <div className="spinner" /> : t('create')}
               </button>
             </div>
           </div>
