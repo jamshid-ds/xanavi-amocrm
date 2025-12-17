@@ -55,6 +55,7 @@ export type NodeType =
 // Node data types
 export interface BaseNodeData {
   label: string;
+  [key: string]: unknown; // Index signature for ReactFlow compatibility
 }
 
 export interface StartNodeData extends BaseNodeData {
