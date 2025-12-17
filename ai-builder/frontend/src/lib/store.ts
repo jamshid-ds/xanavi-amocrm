@@ -113,7 +113,7 @@ const getDefaultNodeData = (type: NodeType): NodeData => {
         markdown: true
       };
     default:
-      return { label: 'Unknown' };
+      return { label: 'Unknown' } as NodeData;
   }
 };
 
