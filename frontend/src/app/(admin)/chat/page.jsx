@@ -1,8 +1,9 @@
 import { useState, useRef, useEffect } from 'react';
-import { Col, Row } from 'react-bootstrap';
+import { Col, Row, Modal, Form, Button } from 'react-bootstrap';
 import { Link } from 'react-router-dom';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import { useTranslation } from 'react-i18next';
+import httpClient from '@/helpers/httpClient';
 
 const styles = `
   .chat-page {
@@ -494,27 +495,106 @@ const styles = `
     left: -100px;
     background: rgba(126, 211, 33, 0.1);
   }
-`;
 
-// Dify API configuration
-const DIFY_API_URL = import.meta.env.VITE_DIFY_API_URL || 'http://localhost/v1';
-const DIFY_API_KEY = import.meta.env.VITE_DIFY_API_KEY || 'app-qmzvbAWc6Sy5qIkYyvMrGEPx';
+  /* Settings Modal Styles */
+  .settings-modal .modal-content {
+    background: linear-gradient(145deg, #1e2330 0%, #171b26 100%);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 20px;
+  }
+
+  .settings-modal .modal-header {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 20px 24px;
+  }
+
+  .settings-modal .modal-title {
+    color: #fff;
+    font-weight: 600;
+  }
+
+  .settings-modal .modal-body {
+    padding: 24px;
+  }
+
+  .settings-modal .form-label {
+    color: #a0a3ab;
+    font-size: 13px;
+    font-weight: 500;
+    margin-bottom: 8px;
+  }
+
+  .settings-modal .form-control,
+  .settings-modal .form-select {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 10px;
+    color: #fff;
+    padding: 12px 16px;
+  }
+
+  .settings-modal .form-control:focus,
+  .settings-modal .form-select:focus {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(190, 255, 29, 0.4);
+    box-shadow: 0 0 0 3px rgba(190, 255, 29, 0.1);
+    color: #fff;
+  }
+
+  .settings-modal .form-range {
+    accent-color: #BEFF1D;
+  }
+
+  .settings-modal .btn-close {
+    filter: invert(1);
+    opacity: 0.6;
+  }
+
+  .settings-modal .modal-footer {
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 16px 24px;
+  }
+
+  .tool-checkbox {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    background: rgba(255, 255, 255, 0.03);
+    border-radius: 8px;
+    margin-bottom: 8px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .tool-checkbox:hover {
+    background: rgba(190, 255, 29, 0.08);
+  }
+
+  .tool-checkbox input {
+    accent-color: #BEFF1D;
+    width: 18px;
+    height: 18px;
+  }
+
+  .tool-checkbox label {
+    color: #e0e0e0;
+    font-size: 14px;
+    cursor: pointer;
+    flex: 1;
+  }
+`;
 
 // Simple markdown renderer
 const renderMarkdown = (text) => {
   if (!text) return '';
 
-  // Convert markdown to HTML
   let html = text
-    // Bold: **text** or __text__
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/__(.+?)__/g, '<strong>$1</strong>')
-    // Italic: *text* or _text_
     .replace(/\*(.+?)\*/g, '<em>$1</em>')
     .replace(/_(.+?)_/g, '<em>$1</em>')
-    // Line breaks
     .replace(/\n/g, '<br/>')
-    // Lists: * item
     .replace(/^\* (.+)$/gm, '• $1');
 
   return html;
@@ -526,6 +606,10 @@ const Chat = () => {
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [conversationId, setConversationId] = useState(null);
+  const [showSettings, setShowSettings] = useState(false);
+  const [config, setConfig] = useState(null);
+  const [models, setModels] = useState({});
+  const [tools, setTools] = useState([]);
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
 
@@ -537,6 +621,49 @@ const Chat = () => {
     scrollToBottom();
   }, [messages]);
 
+  // Load config and models on mount
+  useEffect(() => {
+    loadConfig();
+    loadModels();
+    loadTools();
+  }, []);
+
+  const loadConfig = async () => {
+    try {
+      const response = await httpClient.get('/api/ai/config');
+      setConfig(response);
+    } catch (error) {
+      console.error('Failed to load config:', error);
+    }
+  };
+
+  const loadModels = async () => {
+    try {
+      const response = await httpClient.get('/api/ai/models');
+      setModels(response);
+    } catch (error) {
+      console.error('Failed to load models:', error);
+    }
+  };
+
+  const loadTools = async () => {
+    try {
+      const response = await httpClient.get('/api/ai/tools');
+      setTools(response);
+    } catch (error) {
+      console.error('Failed to load tools:', error);
+    }
+  };
+
+  const saveConfig = async () => {
+    try {
+      await httpClient.put('/api/ai/config', config);
+      setShowSettings(false);
+    } catch (error) {
+      console.error('Failed to save config:', error);
+    }
+  };
+
   const sendMessage = async (text) => {
     if (!text.trim() || isLoading) return;
 
@@ -546,30 +673,18 @@ const Chat = () => {
     setIsLoading(true);
 
     try {
-      const response = await fetch(`${DIFY_API_URL}/chat-messages`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${DIFY_API_KEY}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          inputs: {},
-          query: text,
-          response_mode: 'blocking',
-          user: 'user-default',
-          conversation_id: conversationId || undefined
-        })
+      const response = await httpClient.post('/api/ai/chat', {
+        message: text,
+        conversation_id: conversationId || undefined
       });
 
-      const data = await response.json();
-
-      if (data.conversation_id && !conversationId) {
-        setConversationId(data.conversation_id);
+      if (response.conversation_id && !conversationId) {
+        setConversationId(response.conversation_id);
       }
 
       const botMessage = {
         role: 'bot',
-        content: data.answer || t('chat.noResponse')
+        content: response.message || t('chat.noResponse')
       };
       setMessages(prev => [...prev, botMessage]);
     } catch (error) {
@@ -591,9 +706,32 @@ const Chat = () => {
     }
   };
 
-  const clearChat = () => {
+  const clearChat = async () => {
+    if (conversationId) {
+      try {
+        await httpClient.delete(`/api/ai/conversations/${conversationId}`);
+      } catch (error) {
+        console.error('Failed to delete conversation:', error);
+      }
+    }
     setMessages([]);
     setConversationId(null);
+  };
+
+  const toggleTool = (toolId) => {
+    if (!config) return;
+    const enabledTools = config.enabled_tools || [];
+    if (enabledTools.includes(toolId)) {
+      setConfig({
+        ...config,
+        enabled_tools: enabledTools.filter(id => id !== toolId)
+      });
+    } else {
+      setConfig({
+        ...config,
+        enabled_tools: [...enabledTools, toolId]
+      });
+    }
   };
 
   const suggestions = [
@@ -639,7 +777,7 @@ const Chat = () => {
                     <IconifyIcon icon="solar:atom-bold" height={26} style={{ color: '#1A1F2C' }} />
                   </div>
                   <div className="chat-header-info">
-                    <h5>{t('chat.headerTitle')}</h5>
+                    <h5>{config?.bot_name || t('chat.headerTitle')}</h5>
                     <div className="chat-header-status">
                       <span className="status-dot"></span>
                       <span>{t('chat.status')}</span>
@@ -647,6 +785,9 @@ const Chat = () => {
                   </div>
                 </div>
                 <div className="chat-header-actions">
+                  <div className="header-action-btn" onClick={() => setShowSettings(true)} title={t('chat.settings', 'Sozlamalar')}>
+                    <IconifyIcon icon="solar:settings-linear" height={18} />
+                  </div>
                   <div className="header-action-btn" onClick={clearChat} title={t('chat.clearChat')}>
                     <IconifyIcon icon="solar:refresh-linear" height={18} />
                   </div>
@@ -739,6 +880,122 @@ const Chat = () => {
           </Col>
         </Row>
       </div>
+
+      {/* Settings Modal */}
+      <Modal
+        show={showSettings}
+        onHide={() => setShowSettings(false)}
+        className="settings-modal"
+        centered
+        size="lg"
+      >
+        <Modal.Header closeButton>
+          <Modal.Title>
+            <IconifyIcon icon="solar:settings-bold" height={24} style={{ marginRight: 10, color: '#BEFF1D' }} />
+            {t('chat.settingsTitle', 'AI Sozlamalari')}
+          </Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          {config && (
+            <Row>
+              <Col md={6}>
+                <Form.Group className="mb-3">
+                  <Form.Label>{t('chat.botName', 'Bot nomi')}</Form.Label>
+                  <Form.Control
+                    type="text"
+                    value={config.bot_name || ''}
+                    onChange={(e) => setConfig({ ...config, bot_name: e.target.value })}
+                  />
+                </Form.Group>
+
+                <Form.Group className="mb-3">
+                  <Form.Label>{t('chat.provider', 'Provider')}</Form.Label>
+                  <Form.Select
+                    value={config.provider || 'gemini'}
+                    onChange={(e) => setConfig({ ...config, provider: e.target.value })}
+                  >
+                    <option value="gemini">Google Gemini</option>
+                    <option value="openai">OpenAI</option>
+                  </Form.Select>
+                </Form.Group>
+
+                <Form.Group className="mb-3">
+                  <Form.Label>{t('chat.model', 'Model')}</Form.Label>
+                  <Form.Select
+                    value={config.model || ''}
+                    onChange={(e) => setConfig({ ...config, model: e.target.value })}
+                  >
+                    {models[config.provider]?.map(model => (
+                      <option key={model.id} value={model.id}>
+                        {model.name} - {model.description}
+                      </option>
+                    ))}
+                  </Form.Select>
+                </Form.Group>
+
+                <Form.Group className="mb-3">
+                  <Form.Label>
+                    {t('chat.temperature', 'Temperature')}: {config.temperature}
+                  </Form.Label>
+                  <Form.Range
+                    min={0}
+                    max={1}
+                    step={0.1}
+                    value={config.temperature || 0.4}
+                    onChange={(e) => setConfig({ ...config, temperature: parseFloat(e.target.value) })}
+                  />
+                  <div className="d-flex justify-content-between" style={{ fontSize: 12, color: '#787B84' }}>
+                    <span>{t('chat.precise', 'Aniq')}</span>
+                    <span>{t('chat.creative', 'Ijodiy')}</span>
+                  </div>
+                </Form.Group>
+              </Col>
+
+              <Col md={6}>
+                <Form.Group className="mb-3">
+                  <Form.Label>{t('chat.enabledTools', 'Yoqilgan Tools')}</Form.Label>
+                  {tools.map(tool => (
+                    <div key={tool.id} className="tool-checkbox">
+                      <input
+                        type="checkbox"
+                        id={`tool-${tool.id}`}
+                        checked={(config.enabled_tools || []).includes(tool.id)}
+                        onChange={() => toggleTool(tool.id)}
+                      />
+                      <label htmlFor={`tool-${tool.id}`}>{tool.description}</label>
+                    </div>
+                  ))}
+                </Form.Group>
+              </Col>
+
+              <Col xs={12}>
+                <Form.Group className="mb-3">
+                  <Form.Label>{t('chat.systemPrompt', 'System Prompt')}</Form.Label>
+                  <Form.Control
+                    as="textarea"
+                    rows={5}
+                    value={config.system_prompt || ''}
+                    onChange={(e) => setConfig({ ...config, system_prompt: e.target.value })}
+                    placeholder={t('chat.systemPromptPlaceholder', 'AI ning xulq-atvorini belgilovchi ko\'rsatmalar...')}
+                  />
+                </Form.Group>
+              </Col>
+            </Row>
+          )}
+        </Modal.Body>
+        <Modal.Footer>
+          <Button variant="secondary" onClick={() => setShowSettings(false)}>
+            {t('common.cancel', 'Bekor qilish')}
+          </Button>
+          <Button
+            variant="primary"
+            onClick={saveConfig}
+            style={{ background: 'linear-gradient(135deg, #BEFF1D 0%, #9ed919 100%)', border: 'none', color: '#1A1F2C' }}
+          >
+            {t('common.save', 'Saqlash')}
+          </Button>
+        </Modal.Footer>
+      </Modal>
     </>
   );
 };

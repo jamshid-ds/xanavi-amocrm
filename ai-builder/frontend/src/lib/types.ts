@@ -1,0 +1,350 @@
+// Bot types
+export interface Bot {
+  id: string;
+  user_id: number;
+  name: string;
+  description?: string;
+  icon: string;
+  status: 'draft' | 'published' | 'archived';
+  version: string;
+  settings?: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+  published_at?: string;
+}
+
+// Flow types
+export interface FlowNode {
+  id: string;
+  type: NodeType;
+  position: { x: number; y: number };
+  data: NodeData;
+}
+
+export interface FlowEdge {
+  id: string;
+  source: string;
+  target: string;
+  sourceHandle?: string;
+  targetHandle?: string;
+  label?: string;
+}
+
+export interface BotFlow {
+  id: string;
+  bot_id: string;
+  name: string;
+  nodes: FlowNode[];
+  edges: FlowEdge[];
+  variables?: Record<string, unknown>;
+}
+
+// Node types
+export type NodeType =
+  | 'start'
+  | 'llm'
+  | 'router'
+  | 'knowledge'
+  | 'api'
+  | 'userInput'
+  | 'logic'
+  | 'extractor'
+  | 'human'
+  | 'response';
+
+// Node data types
+export interface BaseNodeData {
+  label: string;
+}
+
+export interface StartNodeData extends BaseNodeData {
+  trigger: 'message' | 'webhook' | 'scheduled';
+}
+
+export interface LLMNodeData extends BaseNodeData {
+  provider: 'gemini' | 'openai' | 'anthropic';
+  model: string;
+  temperature: number;
+  maxTokens: number;
+  systemPrompt: string;
+  outputVariable?: string;
+  enableTools?: boolean;
+  tools?: string[]; // ['stats', 'operators', 'quality', 'objections', 'search']
+}
+
+export interface RouterNodeData extends BaseNodeData {
+  routes: Array<{
+    id: string;
+    name: string;
+    description: string;
+  }>;
+  fallbackRoute?: string;
+}
+
+export interface KnowledgeNodeData extends BaseNodeData {
+  knowledgeBaseId?: string;
+  topK: number;
+  threshold: number;
+  outputVariable?: string;
+}
+
+export interface APINodeData extends BaseNodeData {
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  url: string;
+  headers?: Record<string, string>;
+  body?: string;
+  outputVariable?: string;
+}
+
+export interface InputNodeData extends BaseNodeData {
+  inputType: 'text' | 'number' | 'email' | 'phone' | 'select';
+  prompt: string;
+  options?: string[];
+  validation?: string;
+  saveToVariable: string;
+  timeout?: number;
+}
+
+export interface LogicNodeData extends BaseNodeData {
+  conditions: Array<{
+    id: string;
+    variable: string;
+    operator: 'equals' | 'not_equals' | 'contains' | 'greater' | 'less' | 'regex';
+    value: string;
+  }>;
+  logic: 'and' | 'or';
+}
+
+export interface ExtractorNodeData extends BaseNodeData {
+  schema: Record<string, {
+    type: 'string' | 'number' | 'boolean' | 'array';
+    description?: string;
+  }>;
+  inputVariable: string;
+  outputVariable: string;
+}
+
+export interface HumanNodeData extends BaseNodeData {
+  reason: string;
+  systemMessage: string;
+  notifyAdmin: boolean;
+  notifyChannel?: 'slack' | 'email' | 'telegram';
+}
+
+export interface ResponseNodeData extends BaseNodeData {
+  message: string;
+  markdown?: boolean;
+}
+
+export type NodeData =
+  | StartNodeData
+  | LLMNodeData
+  | RouterNodeData
+  | KnowledgeNodeData
+  | APINodeData
+  | InputNodeData
+  | LogicNodeData
+  | ExtractorNodeData
+  | HumanNodeData
+  | ResponseNodeData;
+
+// Knowledge Base types
+export interface KnowledgeBase {
+  id: string;
+  user_id: number;
+  name: string;
+  description?: string;
+  embedding_model: string;
+  chunk_size: number;
+  chunk_overlap: number;
+  document_count?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface KnowledgeDocument {
+  id: string;
+  kb_id: string;
+  filename: string;
+  file_type: string;
+  file_size: number;
+  chunk_count: number;
+  status: 'processing' | 'ready' | 'error';
+  created_at: string;
+}
+
+// Chat types
+export interface Conversation {
+  id: string;
+  bot_id: string;
+  session_id?: string;
+  user_id?: number;
+  variables?: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Message {
+  id: number;
+  conversation_id: string;
+  role: 'user' | 'assistant' | 'system' | 'tool';
+  content: string;
+  node_id?: string;
+  metadata?: Record<string, unknown>;
+  created_at: string;
+}
+
+// Node library item
+export interface NodeLibraryItem {
+  type: NodeType;
+  label: string;
+  description: string;
+  icon: string;
+  color: string;
+  category: 'ai' | 'flow' | 'data' | 'interaction';
+}
+
+// Default flow template for new bots
+export const DEFAULT_FLOW = {
+  nodes: [
+    {
+      id: 'start_default',
+      type: 'start',
+      position: { x: 100, y: 200 },
+      data: {
+        label: 'Start',
+        trigger: 'message'
+      }
+    },
+    {
+      id: 'llm_agent',
+      type: 'llm',
+      position: { x: 400, y: 200 },
+      data: {
+        label: 'Xanavi Agent',
+        provider: 'gemini',
+        model: 'gemini-2.5-flash',
+        temperature: 0.4,
+        maxTokens: 2048,
+        systemPrompt: `Sen Xanavi AI yordamchisisisan - call center uchun maxsus yaratilgan sun'iy intellekt.
+
+Foydalanuvchi savoliga javob berish uchun tool'lardan foydalaning:
+- Statistika → get_stats
+- Operatorlar → get_operators
+- Sifat → get_quality
+- E'tirozlar → get_objections
+- Qidirish → search_data
+
+Har doim tool chaqirib, real ma'lumot ber. O'zbek tilida javob ber.`,
+        outputVariable: 'agent_response',
+        enableTools: true,
+        tools: ['stats', 'operators', 'quality', 'objections', 'search']
+      }
+    },
+    {
+      id: 'response_default',
+      type: 'response',
+      position: { x: 700, y: 200 },
+      data: {
+        label: 'Javob',
+        message: '{{agent_response}}',
+        markdown: true
+      }
+    }
+  ],
+  edges: [
+    {
+      id: 'edge_start_llm',
+      source: 'start_default',
+      target: 'llm_agent'
+    },
+    {
+      id: 'edge_llm_response',
+      source: 'llm_agent',
+      target: 'response_default'
+    }
+  ]
+};
+
+export const NODE_LIBRARY: NodeLibraryItem[] = [
+  {
+    type: 'start',
+    label: 'Start',
+    description: 'Entry point of the flow',
+    icon: 'Play',
+    color: '#22c55e',
+    category: 'flow'
+  },
+  {
+    type: 'llm',
+    label: 'LLM Generation',
+    description: 'AI text generation',
+    icon: 'Sparkles',
+    color: '#6366f1',
+    category: 'ai'
+  },
+  {
+    type: 'router',
+    label: 'Semantic Router',
+    description: 'Intent classification',
+    icon: 'GitBranch',
+    color: '#f59e0b',
+    category: 'flow'
+  },
+  {
+    type: 'knowledge',
+    label: 'Knowledge Base',
+    description: 'RAG context retrieval',
+    icon: 'Database',
+    color: '#06b6d4',
+    category: 'data'
+  },
+  {
+    type: 'api',
+    label: 'API Action',
+    description: 'External API call',
+    icon: 'Globe',
+    color: '#8b5cf6',
+    category: 'data'
+  },
+  {
+    type: 'userInput',
+    label: 'User Input',
+    description: 'Collect user data',
+    icon: 'MessageSquare',
+    color: '#ec4899',
+    category: 'interaction'
+  },
+  {
+    type: 'logic',
+    label: 'Logic / Condition',
+    description: 'IF/ELSE branching',
+    icon: 'GitMerge',
+    color: '#f97316',
+    category: 'flow'
+  },
+  {
+    type: 'extractor',
+    label: 'Structured Extractor',
+    description: 'Extract JSON from text',
+    icon: 'FileJson',
+    color: '#14b8a6',
+    category: 'data'
+  },
+  {
+    type: 'human',
+    label: 'Human Takeover',
+    description: 'Escalate to human',
+    icon: 'UserCog',
+    color: '#ef4444',
+    category: 'interaction'
+  },
+  {
+    type: 'response',
+    label: 'Response',
+    description: 'Send message to user',
+    icon: 'Send',
+    color: '#22c55e',
+    category: 'interaction'
+  }
+];

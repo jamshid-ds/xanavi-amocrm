@@ -1,0 +1,197 @@
+import { Bot, BotFlow, KnowledgeBase, KnowledgeDocument, Conversation, Message } from './types';
+
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+
+class ApiClient {
+  private token: string | null = null;
+
+  setToken(token: string) {
+    this.token = token;
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('token', token);
+    }
+  }
+
+  getToken(): string | null {
+    if (this.token) return this.token;
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('token');
+    }
+    return null;
+  }
+
+  private async request<T>(
+    endpoint: string,
+    options: RequestInit = {}
+  ): Promise<T> {
+    const token = this.getToken();
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...(options.headers as Record<string, string>),
+    };
+
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+
+    const response = await fetch(`${API_BASE}${endpoint}`, {
+      ...options,
+      headers,
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: 'An error occurred' }));
+      throw new Error(error.detail || 'An error occurred');
+    }
+
+    return response.json();
+  }
+
+  // Auth
+  async login(username: string, password: string): Promise<{ token: string }> {
+    const result = await this.request<{ token: string }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    });
+    this.setToken(result.token);
+    return result;
+  }
+
+  // Bots
+  async getBots(): Promise<Bot[]> {
+    return this.request<Bot[]>('/api/bots');
+  }
+
+  async getBot(id: string): Promise<Bot> {
+    return this.request<Bot>(`/api/bots/${id}`);
+  }
+
+  async createBot(data: Partial<Bot>): Promise<Bot> {
+    return this.request<Bot>('/api/bots', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async updateBot(id: string, data: Partial<Bot>): Promise<Bot> {
+    return this.request<Bot>(`/api/bots/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deleteBot(id: string): Promise<void> {
+    return this.request<void>(`/api/bots/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
+  async publishBot(id: string): Promise<Bot> {
+    return this.request<Bot>(`/api/bots/${id}/publish`, {
+      method: 'POST',
+    });
+  }
+
+  async duplicateBot(id: string): Promise<Bot> {
+    return this.request<Bot>(`/api/bots/${id}/duplicate`, {
+      method: 'POST',
+    });
+  }
+
+  // Flows
+  async getFlow(botId: string): Promise<BotFlow> {
+    return this.request<BotFlow>(`/api/bots/${botId}/flow`);
+  }
+
+  async saveFlow(botId: string, flow: Partial<BotFlow>): Promise<BotFlow> {
+    return this.request<BotFlow>(`/api/bots/${botId}/flow`, {
+      method: 'PUT',
+      body: JSON.stringify(flow),
+    });
+  }
+
+  async validateFlow(botId: string): Promise<{ valid: boolean; errors: string[] }> {
+    return this.request<{ valid: boolean; errors: string[] }>(`/api/bots/${botId}/flow/validate`, {
+      method: 'POST',
+    });
+  }
+
+  // Knowledge Base
+  async getKnowledgeBases(): Promise<KnowledgeBase[]> {
+    return this.request<KnowledgeBase[]>('/api/knowledge');
+  }
+
+  async createKnowledgeBase(data: Partial<KnowledgeBase>): Promise<KnowledgeBase> {
+    return this.request<KnowledgeBase>('/api/knowledge', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deleteKnowledgeBase(id: string): Promise<void> {
+    return this.request<void>(`/api/knowledge/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
+  async uploadDocument(kbId: string, file: File): Promise<KnowledgeDocument> {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const token = this.getToken();
+    const response = await fetch(`${API_BASE}/api/knowledge/${kbId}/upload`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: formData,
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: 'Upload failed' }));
+      throw new Error(error.detail);
+    }
+
+    return response.json();
+  }
+
+  async getDocuments(kbId: string): Promise<KnowledgeDocument[]> {
+    return this.request<KnowledgeDocument[]>(`/api/knowledge/${kbId}/documents`);
+  }
+
+  async deleteDocument(kbId: string, docId: string): Promise<void> {
+    return this.request<void>(`/api/knowledge/${kbId}/documents/${docId}`, {
+      method: 'DELETE',
+    });
+  }
+
+  // Execution
+  async testBot(botId: string, message: string): Promise<{
+    response: string;
+    trace: Array<{ node_id: string; output: string; duration_ms: number }>;
+  }> {
+    return this.request(`/api/bots/${botId}/test`, {
+      method: 'POST',
+      body: JSON.stringify({ message }),
+    });
+  }
+
+  async chatWithBot(botId: string, message: string, conversationId?: string): Promise<{
+    response: string;
+    conversation_id: string;
+  }> {
+    return this.request(`/api/bots/${botId}/chat`, {
+      method: 'POST',
+      body: JSON.stringify({ message, conversation_id: conversationId }),
+    });
+  }
+
+  async getConversations(botId: string): Promise<Conversation[]> {
+    return this.request<Conversation[]>(`/api/bots/${botId}/conversations`);
+  }
+
+  async getMessages(conversationId: string): Promise<Message[]> {
+    return this.request<Message[]>(`/api/conversations/${conversationId}/messages`);
+  }
+}
+
+export const api = new ApiClient();
+export default api;

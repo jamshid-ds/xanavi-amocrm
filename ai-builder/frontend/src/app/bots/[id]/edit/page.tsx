@@ -1,0 +1,362 @@
+'use client';
+
+import { useEffect, useState, useRef } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import {
+  ArrowLeft, Save, Play, Rocket, MessageSquare, X,
+  Zap, Send, Trash2, Sparkles, Bot
+} from 'lucide-react';
+import { FlowEditorWithProvider } from '@/components/flow/FlowEditor';
+import { useFlowStore } from '@/lib/store';
+import api from '@/lib/api';
+
+export default function BotEditPage() {
+  const params = useParams();
+  const router = useRouter();
+  const botId = params.id as string;
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [saveSuccess, setSaveSuccess] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [showTestChat, setShowTestChat] = useState(false);
+  const [testMessage, setTestMessage] = useState('');
+  const [testMessages, setTestMessages] = useState<Array<{ role: string; content: string }>>([]);
+
+  const { bot, setBot, nodes, edges, setNodes, setEdges, isDirty, setDirty } = useFlowStore();
+
+  useEffect(() => {
+    loadBot();
+  }, [botId]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [testMessages]);
+
+  const loadBot = async () => {
+    try {
+      const [botData, flowData] = await Promise.all([
+        api.getBot(botId),
+        api.getFlow(botId).catch(() => null)
+      ]);
+
+      setBot(botData);
+
+      if (flowData) {
+        setNodes(flowData.nodes || []);
+        setEdges(flowData.edges || []);
+      } else {
+        setNodes([
+          {
+            id: 'start_1',
+            type: 'start',
+            position: { x: 100, y: 200 },
+            data: { label: 'Start', trigger: 'message' }
+          }
+        ]);
+        setEdges([]);
+      }
+
+      setDirty(false);
+    } catch (error) {
+      console.error('Failed to load bot:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const saveFlow = async () => {
+    setSaving(true);
+    try {
+      // Convert React Flow nodes/edges to plain objects for API
+      await api.saveFlow(botId, {
+        nodes: nodes as any,
+        edges: edges as any
+      });
+      setDirty(false);
+      setSaveSuccess(true);
+      setTimeout(() => setSaveSuccess(false), 2000);
+    } catch (error) {
+      console.error('Failed to save flow:', error);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const publishBot = async () => {
+    if (!confirm('Bu botni nashr qilmoqchimisiz?')) return;
+    try {
+      await saveFlow();
+      const updated = await api.publishBot(botId);
+      setBot(updated);
+    } catch (error) {
+      console.error('Failed to publish bot:', error);
+    }
+  };
+
+  const testBot = async () => {
+    if (!testMessage.trim()) return;
+
+    const userMsg = { role: 'user', content: testMessage };
+    setTestMessages([...testMessages, userMsg]);
+    setTestMessage('');
+    setTesting(true);
+
+    try {
+      const result = await api.testBot(botId, testMessage);
+      setTestMessages(prev => [...prev, { role: 'assistant', content: result.response }]);
+    } catch (error) {
+      setTestMessages(prev => [...prev, { role: 'assistant', content: 'Xatolik: Javob olishda muammo yuz berdi' }]);
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const clearChat = () => {
+    setTestMessages([]);
+  };
+
+  if (loading) {
+    return (
+      <div className="h-screen flex flex-col items-center justify-center gap-4" style={{ background: 'var(--background)' }}>
+        <div
+          className="w-16 h-16 rounded-2xl flex items-center justify-center animate-pulse"
+          style={{ background: 'linear-gradient(135deg, var(--primary) 0%, #a0cc00 100%)' }}
+        >
+          <Zap className="w-8 h-8 text-black" />
+        </div>
+        <div className="spinner spinner-lg" />
+        <p className="text-muted">Yuklanmoqda...</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-screen flex flex-col" style={{ background: 'var(--background)' }}>
+      {/* Header */}
+      <header
+        className="h-16 flex items-center justify-between px-4"
+        style={{
+          background: 'var(--card)',
+          borderBottom: '1px solid var(--border)',
+          boxShadow: '0 1px 3px rgba(0,0,0,0.1)'
+        }}
+      >
+        {/* Left side - Back + Bot info */}
+        <div className="flex items-center gap-4">
+          <button
+            onClick={() => router.push('/')}
+            className="icon-btn"
+            title="Orqaga"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+
+          <div className="flex items-center gap-3">
+            <div
+              className="w-10 h-10 rounded-xl flex items-center justify-center"
+              style={{
+                background: bot?.status === 'published'
+                  ? 'linear-gradient(135deg, var(--success) 0%, #16a34a 100%)'
+                  : 'linear-gradient(135deg, var(--secondary) 0%, #4f46e5 100%)'
+              }}
+            >
+              <Sparkles className="w-5 h-5 text-white" />
+            </div>
+            <div>
+              <h1 className="font-semibold text-base">{bot?.name || 'Yuklanmoqda...'}</h1>
+              <div className="flex items-center gap-2">
+                <span className={`badge ${bot?.status === 'published' ? 'badge-published' : 'badge-draft'}`}>
+                  {bot?.status === 'published' ? 'Faol' : 'Qoralama'}
+                </span>
+                {isDirty && (
+                  <span className="text-xs font-medium" style={{ color: 'var(--warning)' }}>
+                    • Saqlanmagan
+                  </span>
+                )}
+                {saveSuccess && (
+                  <span className="text-xs font-medium animate-fade-in" style={{ color: 'var(--success)' }}>
+                    ✓ Saqlandi
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Right side - Actions */}
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setShowTestChat(!showTestChat)}
+            className={`btn ${showTestChat ? 'btn-primary' : 'btn-secondary'}`}
+          >
+            <MessageSquare className="w-4 h-4" />
+            <span className="hidden sm:inline">Test</span>
+          </button>
+
+          <div className="w-px h-8 mx-1" style={{ background: 'var(--border)' }} />
+
+          <button
+            onClick={saveFlow}
+            disabled={saving || !isDirty}
+            className="btn btn-secondary"
+          >
+            {saving ? (
+              <div className="spinner" />
+            ) : (
+              <Save className="w-4 h-4" />
+            )}
+            <span className="hidden sm:inline">Saqlash</span>
+          </button>
+
+          <button
+            onClick={publishBot}
+            className="btn btn-primary"
+          >
+            <Rocket className="w-4 h-4" />
+            <span className="hidden sm:inline">Nashr qilish</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <div className="flex-1 flex overflow-hidden">
+        <div className="flex-1">
+          <FlowEditorWithProvider />
+        </div>
+
+        {/* Test Chat Panel */}
+        {showTestChat && (
+          <div
+            className="w-96 flex flex-col animate-slide-in-right"
+            style={{
+              background: 'var(--card)',
+              borderLeft: '1px solid var(--border)',
+              boxShadow: '-4px 0 16px rgba(0,0,0,0.1)'
+            }}
+          >
+            {/* Chat Header */}
+            <div
+              className="p-4 flex items-center justify-between"
+              style={{ borderBottom: '1px solid var(--border)' }}
+            >
+              <div className="flex items-center gap-3">
+                <div
+                  className="w-10 h-10 rounded-xl flex items-center justify-center"
+                  style={{ background: 'var(--primary-dim)' }}
+                >
+                  <Bot className="w-5 h-5" style={{ color: 'var(--primary)' }} />
+                </div>
+                <div>
+                  <h3 className="font-semibold">Test Chat</h3>
+                  <p className="text-xs text-muted">Botni sinab ko'ring</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-1">
+                {testMessages.length > 0 && (
+                  <button
+                    onClick={clearChat}
+                    className="icon-btn"
+                    title="Tozalash"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
+                <button
+                  onClick={() => setShowTestChat(false)}
+                  className="icon-btn"
+                  title="Yopish"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Chat Messages */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+              {testMessages.length === 0 ? (
+                <div className="flex flex-col items-center justify-center h-full text-center">
+                  <div
+                    className="w-16 h-16 rounded-2xl flex items-center justify-center mb-4"
+                    style={{ background: 'var(--background)' }}
+                  >
+                    <MessageSquare className="w-8 h-8 text-muted" />
+                  </div>
+                  <p className="text-muted mb-1">Xabar yuboring</p>
+                  <p className="text-xs text-muted">Botingizni sinab ko'rish uchun</p>
+                </div>
+              ) : (
+                testMessages.map((msg, idx) => (
+                  <div
+                    key={idx}
+                    className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                  >
+                    <div
+                      className={`max-w-[85%] p-3 rounded-2xl ${
+                        msg.role === 'user'
+                          ? 'rounded-br-md'
+                          : 'rounded-bl-md'
+                      }`}
+                      style={{
+                        background: msg.role === 'user'
+                          ? 'linear-gradient(135deg, var(--primary) 0%, #a0cc00 100%)'
+                          : 'var(--background)',
+                        color: msg.role === 'user' ? '#000' : 'inherit',
+                        boxShadow: '0 2px 8px rgba(0,0,0,0.1)'
+                      }}
+                    >
+                      <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
+                    </div>
+                  </div>
+                ))
+              )}
+              {testing && (
+                <div className="flex justify-start">
+                  <div
+                    className="p-4 rounded-2xl rounded-bl-md"
+                    style={{ background: 'var(--background)' }}
+                  >
+                    <div className="flex items-center gap-2">
+                      <div className="spinner" />
+                      <span className="text-sm text-muted">Yozmoqda...</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+              <div ref={messagesEndRef} />
+            </div>
+
+            {/* Chat Input */}
+            <div className="p-4" style={{ borderTop: '1px solid var(--border)' }}>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={testMessage}
+                  onChange={(e) => setTestMessage(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && testBot()}
+                  placeholder="Xabar yozing..."
+                  disabled={testing}
+                  className="flex-1"
+                  style={{ borderRadius: '12px' }}
+                />
+                <button
+                  onClick={testBot}
+                  disabled={testing || !testMessage.trim()}
+                  className="btn btn-primary"
+                  style={{
+                    borderRadius: '12px',
+                    padding: '0 16px',
+                    minWidth: '48px'
+                  }}
+                >
+                  <Send className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

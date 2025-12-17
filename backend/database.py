@@ -330,6 +330,201 @@ def init_database():
             ON column_documents(document_id)
         """)
 
+        # ============================================
+        # AI Chat System Tables
+        # ============================================
+
+        # AI.1: User AI configuration table
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS user_ai_config (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL UNIQUE,
+
+                -- Bot settings
+                bot_name TEXT DEFAULT 'Xanavi AI',
+                bot_avatar TEXT DEFAULT 'atom',
+
+                -- Model settings
+                provider TEXT DEFAULT 'gemini',
+                model TEXT DEFAULT 'gemini-2.5-flash',
+                temperature REAL DEFAULT 0.4,
+                max_tokens INTEGER DEFAULT 4096,
+
+                -- System prompt
+                system_prompt TEXT,
+
+                -- Enabled tools (JSON array)
+                enabled_tools TEXT DEFAULT '["stats", "operators", "quality", "objections", "search"]',
+
+                -- Metadata
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        """)
+
+        # AI.2: Chat conversations table
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS chat_conversations (
+                id TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                title TEXT,
+
+                -- Stats
+                message_count INTEGER DEFAULT 0,
+                total_tokens INTEGER DEFAULT 0,
+
+                -- Metadata
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        """)
+
+        # AI.3: Chat messages table
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS chat_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                conversation_id TEXT NOT NULL,
+
+                role TEXT NOT NULL,
+                content TEXT NOT NULL,
+
+                -- Tool call info
+                tool_name TEXT,
+                tool_input TEXT,
+                tool_output TEXT,
+
+                -- Token usage
+                tokens_input INTEGER,
+                tokens_output INTEGER,
+
+                -- Metadata
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+                FOREIGN KEY (conversation_id) REFERENCES chat_conversations(id) ON DELETE CASCADE
+            )
+        """)
+
+        # AI: Indexes
+        cursor.execute("""
+            CREATE INDEX IF NOT EXISTS idx_chat_conversations_user
+            ON chat_conversations(user_id)
+        """)
+
+        cursor.execute("""
+            CREATE INDEX IF NOT EXISTS idx_chat_messages_conversation
+            ON chat_messages(conversation_id)
+        """)
+
+        # ============================================
+        # AI Bot Builder Tables
+        # ============================================
+
+        # BOT.1: Bots table - Main bot configuration
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS bots (
+                id TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                description TEXT,
+                icon TEXT DEFAULT 'bot',
+                status TEXT DEFAULT 'draft',
+                version TEXT DEFAULT '1.0.0',
+                settings TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                published_at TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        """)
+
+        # BOT.2: Bot flows table - Visual flow data
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS bot_flows (
+                id TEXT PRIMARY KEY,
+                bot_id TEXT NOT NULL,
+                name TEXT DEFAULT 'Main Flow',
+                nodes TEXT,
+                edges TEXT,
+                variables TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (bot_id) REFERENCES bots(id) ON DELETE CASCADE
+            )
+        """)
+
+        # BOT.3: Knowledge bases for RAG
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS bot_knowledge_bases (
+                id TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                description TEXT,
+                embedding_model TEXT DEFAULT 'text-embedding-3-small',
+                chunk_size INTEGER DEFAULT 1000,
+                chunk_overlap INTEGER DEFAULT 200,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        """)
+
+        # BOT.4: Knowledge documents
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS bot_knowledge_documents (
+                id TEXT PRIMARY KEY,
+                kb_id TEXT NOT NULL,
+                filename TEXT NOT NULL,
+                file_type TEXT,
+                file_size INTEGER,
+                chunk_count INTEGER DEFAULT 0,
+                status TEXT DEFAULT 'processing',
+                error_message TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (kb_id) REFERENCES bot_knowledge_bases(id) ON DELETE CASCADE
+            )
+        """)
+
+        # BOT.5: Bot conversations
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS bot_conversations (
+                id TEXT PRIMARY KEY,
+                bot_id TEXT NOT NULL,
+                session_id TEXT,
+                user_id INTEGER,
+                variables TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (bot_id) REFERENCES bots(id) ON DELETE CASCADE
+            )
+        """)
+
+        # BOT.6: Bot messages
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS bot_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                conversation_id TEXT NOT NULL,
+                role TEXT NOT NULL,
+                content TEXT,
+                node_id TEXT,
+                metadata TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (conversation_id) REFERENCES bot_conversations(id) ON DELETE CASCADE
+            )
+        """)
+
+        # BOT: Indexes
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_bots_user ON bots(user_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_bots_status ON bots(status)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_bot_flows_bot ON bot_flows(bot_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_bot_kb_user ON bot_knowledge_bases(user_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_bot_docs_kb ON bot_knowledge_documents(kb_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_bot_convs_bot ON bot_conversations(bot_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_bot_msgs_conv ON bot_messages(conversation_id)")
+
         conn.commit()
         print("✅ Database initialized successfully")
 
