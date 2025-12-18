@@ -133,11 +133,11 @@ export default function Dashboard() {
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="max-w-6xl mx-auto px-6 py-8">
+      {/* Main Content - using design system spacing */}
+      <main className="max-w-6xl mx-auto" style={{ padding: 'var(--spacer-lg)' }}>
         {/* Top Section */}
-        <div className="mb-8">
-          <h2 className="text-2xl sm:text-3xl font-bold mb-1">{t('myBots')}</h2>
+        <div style={{ marginBottom: 'var(--spacer-lg)' }}>
+          <h2 className="text-2xl sm:text-3xl font-bold" style={{ marginBottom: '6px' }}>{t('myBots')}</h2>
           <p className="text-muted text-sm sm:text-base">{t('myBotsDesc')}</p>
         </div>
 
@@ -159,8 +159,8 @@ export default function Dashboard() {
           {t('newBot')}
         </button>
 
-        {/* Search */}
-        <div className="relative max-w-md" style={{ marginBottom: '32px' }}>
+        {/* Search - using design system spacing */}
+        <div className="relative max-w-md" style={{ marginBottom: 'var(--spacer-lg)' }}>
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted pointer-events-none" />
           <input
             type="text"
@@ -170,9 +170,9 @@ export default function Dashboard() {
             className="w-full"
             style={{
               background: 'var(--card)',
-              borderRadius: '14px',
+              borderRadius: 'var(--radius-xl)',
               paddingLeft: '48px',
-              fontSize: '15px',
+              fontSize: 'var(--font-size-lg)',
               height: '48px'
             }}
           />
@@ -214,35 +214,40 @@ export default function Dashboard() {
             </div>
           </div>
         ) : (
-          /* Bot Grid */
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          /* Bot Grid - using design system spacing */
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3" style={{ gap: 'var(--spacer)' }}>
             {filteredBots.map((bot, index) => (
               <div
                 key={bot.id}
-                className="group relative rounded-2xl p-5 cursor-pointer transition-all duration-300 animate-fade-in"
+                className="group relative cursor-pointer transition-all duration-300 animate-fade-in"
                 style={{
                   animationDelay: `${index * 50}ms`,
                   background: 'var(--card)',
                   border: '3px double var(--border)',
-                  boxShadow: '0 4px 20px rgba(0, 0, 0, 0.15)'
+                  borderRadius: 'var(--radius-xl)',
+                  padding: 'var(--spacer)',
+                  boxShadow: 'var(--shadow)'
                 }}
                 onClick={() => router.push(`/bots/${bot.id}/edit`)}
                 onMouseEnter={(e) => {
                   e.currentTarget.style.borderColor = 'var(--border-light)';
-                  e.currentTarget.style.boxShadow = '0 8px 32px rgba(0, 0, 0, 0.3)';
+                  e.currentTarget.style.boxShadow = 'var(--shadow-lg)';
                   e.currentTarget.style.background = 'var(--card-hover)';
                 }}
                 onMouseLeave={(e) => {
                   e.currentTarget.style.borderColor = 'var(--border)';
-                  e.currentTarget.style.boxShadow = '0 4px 20px rgba(0, 0, 0, 0.15)';
+                  e.currentTarget.style.boxShadow = 'var(--shadow)';
                   e.currentTarget.style.background = 'var(--card)';
                 }}
               >
-                <div className="flex items-start justify-between mb-4">
-                  <div className="flex items-center gap-3">
+                <div className="flex items-start justify-between" style={{ marginBottom: 'var(--spacer)' }}>
+                  <div className="flex items-center" style={{ gap: 'var(--spacer-sm)' }}>
                     <div
-                      className="w-14 h-14 rounded-2xl flex items-center justify-center transition-transform group-hover:scale-105"
+                      className="flex items-center justify-center transition-transform group-hover:scale-105"
                       style={{
+                        width: '56px',
+                        height: '56px',
+                        borderRadius: 'var(--radius-xl)',
                         background: bot.status === 'published'
                           ? 'linear-gradient(135deg, var(--success) 0%, #16a34a 100%)'
                           : 'linear-gradient(135deg, var(--secondary) 0%, #4f46e5 100%)',
@@ -280,11 +285,13 @@ export default function Dashboard() {
 
                     {menuOpen === bot.id && (
                       <div
-                        className="absolute right-0 top-full mt-2 w-48 rounded-xl overflow-hidden z-50 animate-scale-in p-2"
+                        className="absolute right-0 top-full mt-2 w-48 overflow-hidden z-50 animate-scale-in"
                         style={{
                           background: 'var(--background-secondary)',
                           border: '1px solid var(--border)',
-                          boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)',
+                          borderRadius: 'var(--radius-lg)',
+                          padding: '6px',
+                          boxShadow: 'var(--shadow-xl)',
                           backdropFilter: 'blur(12px)'
                         }}
                       >
@@ -293,8 +300,7 @@ export default function Dashboard() {
                             e.stopPropagation();
                             router.push(`/bots/${bot.id}/edit`);
                           }}
-                          className="w-full flex items-center gap-4 px-4 py-3 text-[15px] rounded-lg transition-colors hover:bg-[var(--card-hover)]"
-                          style={{ color: 'var(--text-secondary)' }}
+                          className="dropdown-item"
                         >
                           <Edit3 className="w-[18px] h-[18px]" />
                           {t('edit')}
@@ -304,20 +310,18 @@ export default function Dashboard() {
                             e.stopPropagation();
                             duplicateBot(bot.id);
                           }}
-                          className="w-full flex items-center gap-4 px-4 py-3 text-[15px] rounded-lg transition-colors hover:bg-[var(--card-hover)]"
-                          style={{ color: 'var(--text-secondary)' }}
+                          className="dropdown-item"
                         >
                           <Copy className="w-[18px] h-[18px]" />
                           {t('duplicate')}
                         </button>
-                        <div className="my-1.5" style={{ borderTop: '1px solid var(--border)' }} />
+                        <div className="divider" style={{ margin: '6px 0' }} />
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
                             deleteBot(bot.id);
                           }}
-                          className="w-full flex items-center gap-4 px-4 py-3 text-[15px] rounded-lg transition-colors hover:bg-[var(--danger-dim)]"
-                          style={{ color: 'var(--danger)' }}
+                          className="dropdown-item danger"
                         >
                           <Trash2 className="w-[18px] h-[18px]" />
                           {t('delete')}
@@ -328,14 +332,14 @@ export default function Dashboard() {
                 </div>
 
                 {bot.description && (
-                  <p className="text-sm text-muted mb-4 line-clamp-2">
+                  <p className="text-sm text-muted line-clamp-2" style={{ marginBottom: 'var(--spacer)' }}>
                     {bot.description}
                   </p>
                 )}
 
                 <div
-                  className="flex items-center justify-between pt-4"
-                  style={{ borderTop: '1px solid var(--border)' }}
+                  className="flex items-center justify-between"
+                  style={{ paddingTop: 'var(--spacer)', borderTop: '1px solid var(--border)' }}
                 >
                   <span className="text-xs text-muted font-medium">v{bot.version}</span>
                   <div className="flex items-center gap-1 text-xs text-muted">
@@ -352,24 +356,26 @@ export default function Dashboard() {
       {/* Create Modal */}
       {showCreateModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          style={{ background: 'rgba(0, 0, 0, 0.8)', backdropFilter: 'blur(8px)' }}
+          className="modal-overlay"
           onClick={() => setShowCreateModal(false)}
         >
           <div
-            className="w-full max-w-md rounded-2xl p-6 animate-scale-in"
+            className="modal-content animate-scale-in"
             style={{
               background: 'var(--background-secondary)',
               border: '3px double var(--border)',
-              boxShadow: '0 16px 64px rgba(0, 0, 0, 0.5)'
+              maxWidth: '480px'
             }}
             onClick={e => e.stopPropagation()}
           >
-            <div className="flex items-center gap-4 mb-6">
+            <div className="flex items-center" style={{ gap: 'var(--spacer)', marginBottom: 'var(--spacer-lg)' }}>
               <div
-                className="w-14 h-14 rounded-2xl flex items-center justify-center"
+                className="flex items-center justify-center"
                 style={{
-                  background: 'linear-gradient(135deg, var(--primary-dim) 0%, rgba(196, 255, 0, 0.1) 100%)'
+                  width: '56px',
+                  height: '56px',
+                  borderRadius: 'var(--radius-xl)',
+                  background: 'linear-gradient(135deg, var(--primary-dim) 0%, rgba(190, 255, 29, 0.1) 100%)'
                 }}
               >
                 <Bot className="w-7 h-7" style={{ color: 'var(--primary)' }} />
@@ -380,9 +386,9 @@ export default function Dashboard() {
               </div>
             </div>
 
-            <div className="space-y-4 mb-6">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacer)', marginBottom: 'var(--spacer-lg)' }}>
               <div>
-                <label className="block text-sm font-medium mb-2">{t('botName')}</label>
+                <label>{t('botName')}</label>
                 <input
                   type="text"
                   placeholder={t('botNamePlaceholder')}
@@ -390,26 +396,26 @@ export default function Dashboard() {
                   onChange={(e) => setNewBotName(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && createBot()}
                   autoFocus
-                  style={{ borderRadius: '12px' }}
+                  style={{ borderRadius: 'var(--radius-lg)' }}
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium mb-2">{t('botDescription')}</label>
+                <label>{t('botDescription')}</label>
                 <textarea
                   placeholder={t('botDescriptionPlaceholder')}
                   value={newBotDesc}
                   onChange={(e) => setNewBotDesc(e.target.value)}
                   rows={3}
-                  style={{ borderRadius: '12px' }}
+                  style={{ borderRadius: 'var(--radius-lg)' }}
                 />
               </div>
             </div>
 
-            <div className="flex gap-3">
+            <div className="flex" style={{ gap: 'var(--spacer-sm)' }}>
               <button
                 onClick={() => setShowCreateModal(false)}
                 className="btn btn-secondary flex-1"
-                style={{ borderRadius: '12px' }}
+                style={{ borderRadius: 'var(--radius-lg)' }}
               >
                 {t('cancel')}
               </button>
@@ -417,7 +423,7 @@ export default function Dashboard() {
                 onClick={createBot}
                 disabled={!newBotName.trim() || creating}
                 className="btn btn-primary flex-1"
-                style={{ borderRadius: '12px' }}
+                style={{ borderRadius: 'var(--radius-lg)' }}
               >
                 {creating ? <div className="spinner" /> : t('create')}
               </button>

@@ -91,7 +91,9 @@ export default function BotEditPage() {
     if (!isDirty || loading || !bot) return;
 
     const timer = setTimeout(() => {
-      saveFlow();
+      saveFlow().catch(err => {
+        console.error('Auto-save failed:', err);
+      });
     }, 2000); // 2 second debounce
 
     return () => clearTimeout(timer);

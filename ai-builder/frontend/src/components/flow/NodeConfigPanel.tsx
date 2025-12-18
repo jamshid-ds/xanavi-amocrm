@@ -165,7 +165,7 @@ function StartConfig({ data, onUpdate, t }: { data: StartNodeData; onUpdate: (d:
     <div className="space-y-4">
       <FormSection label={t('trigger')}>
         <select
-          value={data.trigger}
+          value={data.trigger ?? 'message'}
           onChange={(e) => onUpdate({ trigger: e.target.value as StartNodeData['trigger'] })}
           style={{ borderRadius: '10px' }}
         >
@@ -200,7 +200,7 @@ function LLMConfig({ data, onUpdate, t }: { data: LLMNodeData; onUpdate: (d: Par
     <div className="space-y-4">
       <FormSection label={t('provider')}>
         <select
-          value={data.provider}
+          value={data.provider ?? 'gemini'}
           onChange={(e) => onUpdate({ provider: e.target.value as LLMNodeData['provider'] })}
           style={{ borderRadius: '10px' }}
         >
@@ -212,11 +212,11 @@ function LLMConfig({ data, onUpdate, t }: { data: LLMNodeData; onUpdate: (d: Par
 
       <FormSection label={t('model')}>
         <select
-          value={data.model}
+          value={data.model ?? 'gemini-2.5-flash'}
           onChange={(e) => onUpdate({ model: e.target.value })}
           style={{ borderRadius: '10px' }}
         >
-          {data.provider === 'gemini' && (
+          {(data.provider ?? 'gemini') === 'gemini' && (
             <>
               <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
               <option value="gemini-2.5-pro">Gemini 2.5 Pro</option>
@@ -239,13 +239,13 @@ function LLMConfig({ data, onUpdate, t }: { data: LLMNodeData; onUpdate: (d: Par
         </select>
       </FormSection>
 
-      <FormSection label={`${t('temperature')}: ${data.temperature}`} hint={t('temperatureHint')}>
+      <FormSection label={`${t('temperature')}: ${data.temperature ?? 0.7}`} hint={t('temperatureHint')}>
         <input
           type="range"
           min="0"
           max="1"
           step="0.1"
-          value={data.temperature}
+          value={data.temperature ?? 0.7}
           onChange={(e) => onUpdate({ temperature: parseFloat(e.target.value) })}
           className="w-full"
         />
@@ -254,8 +254,8 @@ function LLMConfig({ data, onUpdate, t }: { data: LLMNodeData; onUpdate: (d: Par
       <FormSection label={t('maxTokens')}>
         <input
           type="number"
-          value={data.maxTokens}
-          onChange={(e) => onUpdate({ maxTokens: parseInt(e.target.value) })}
+          value={data.maxTokens ?? 2048}
+          onChange={(e) => onUpdate({ maxTokens: parseInt(e.target.value) || 2048 })}
           style={{ borderRadius: '10px' }}
         />
       </FormSection>
@@ -263,7 +263,7 @@ function LLMConfig({ data, onUpdate, t }: { data: LLMNodeData; onUpdate: (d: Par
       <FormSection label={t('systemPrompt')} hint={t('systemPromptHint')}>
         <textarea
           rows={6}
-          value={data.systemPrompt}
+          value={data.systemPrompt ?? ''}
           onChange={(e) => onUpdate({ systemPrompt: e.target.value })}
           style={{ borderRadius: '10px' }}
         />
@@ -423,7 +423,7 @@ function KnowledgeConfig({ data, onUpdate, t }: { data: KnowledgeNodeData; onUpd
     <div className="space-y-4">
       <FormSection label={t('knowledgeBase')}>
         <select
-          value={data.knowledgeBaseId || ''}
+          value={data.knowledgeBaseId ?? ''}
           onChange={(e) => onUpdate({ knowledgeBaseId: e.target.value })}
           style={{ borderRadius: '10px' }}
         >
@@ -431,24 +431,24 @@ function KnowledgeConfig({ data, onUpdate, t }: { data: KnowledgeNodeData; onUpd
         </select>
       </FormSection>
 
-      <FormSection label={`${t('topK')}: ${data.topK}`} hint={t('topKHint')}>
+      <FormSection label={`${t('topK')}: ${data.topK ?? 3}`} hint={t('topKHint')}>
         <input
           type="range"
           min="1"
           max="10"
-          value={data.topK}
+          value={data.topK ?? 3}
           onChange={(e) => onUpdate({ topK: parseInt(e.target.value) })}
           className="w-full"
         />
       </FormSection>
 
-      <FormSection label={`${t('threshold')}: ${data.threshold}`} hint={t('thresholdHint')}>
+      <FormSection label={`${t('threshold')}: ${data.threshold ?? 0.75}`} hint={t('thresholdHint')}>
         <input
           type="range"
           min="0"
           max="1"
           step="0.05"
-          value={data.threshold}
+          value={data.threshold ?? 0.75}
           onChange={(e) => onUpdate({ threshold: parseFloat(e.target.value) })}
           className="w-full"
         />
@@ -457,7 +457,7 @@ function KnowledgeConfig({ data, onUpdate, t }: { data: KnowledgeNodeData; onUpd
       <FormSection label={t('outputVariable')}>
         <input
           type="text"
-          value={data.outputVariable || ''}
+          value={data.outputVariable ?? ''}
           onChange={(e) => onUpdate({ outputVariable: e.target.value })}
           placeholder="context"
           style={{ borderRadius: '10px' }}
@@ -472,7 +472,7 @@ function APIConfig({ data, onUpdate, t }: { data: APINodeData; onUpdate: (d: Par
     <div className="space-y-4">
       <FormSection label={t('method')}>
         <select
-          value={data.method}
+          value={data.method ?? 'POST'}
           onChange={(e) => onUpdate({ method: e.target.value as APINodeData['method'] })}
           style={{ borderRadius: '10px' }}
         >
@@ -486,7 +486,7 @@ function APIConfig({ data, onUpdate, t }: { data: APINodeData; onUpdate: (d: Par
       <FormSection label={t('url')} hint={t('urlHint')}>
         <input
           type="text"
-          value={data.url}
+          value={data.url ?? ''}
           onChange={(e) => onUpdate({ url: e.target.value })}
           placeholder="https://api.example.com/endpoint"
           style={{ borderRadius: '10px' }}
@@ -496,7 +496,7 @@ function APIConfig({ data, onUpdate, t }: { data: APINodeData; onUpdate: (d: Par
       <FormSection label={t('body')} hint={t('bodyHint')}>
         <textarea
           rows={4}
-          value={data.body || ''}
+          value={data.body ?? ''}
           onChange={(e) => onUpdate({ body: e.target.value })}
           placeholder='{"key": "{{variable}}"}'
           style={{ borderRadius: '10px', fontFamily: 'monospace', fontSize: '12px' }}
@@ -506,7 +506,7 @@ function APIConfig({ data, onUpdate, t }: { data: APINodeData; onUpdate: (d: Par
       <FormSection label={t('outputVariable')}>
         <input
           type="text"
-          value={data.outputVariable || ''}
+          value={data.outputVariable ?? ''}
           onChange={(e) => onUpdate({ outputVariable: e.target.value })}
           placeholder="api_response"
           style={{ borderRadius: '10px' }}
@@ -521,7 +521,7 @@ function InputConfig({ data, onUpdate, t }: { data: InputNodeData; onUpdate: (d:
     <div className="space-y-4">
       <FormSection label={t('inputType')}>
         <select
-          value={data.inputType}
+          value={data.inputType ?? 'text'}
           onChange={(e) => onUpdate({ inputType: e.target.value as InputNodeData['inputType'] })}
           style={{ borderRadius: '10px' }}
         >
@@ -536,7 +536,7 @@ function InputConfig({ data, onUpdate, t }: { data: InputNodeData; onUpdate: (d:
       <FormSection label={t('prompt')} hint={t('promptHint')}>
         <textarea
           rows={3}
-          value={data.prompt}
+          value={data.prompt ?? ''}
           onChange={(e) => onUpdate({ prompt: e.target.value })}
           style={{ borderRadius: '10px' }}
         />
@@ -545,7 +545,7 @@ function InputConfig({ data, onUpdate, t }: { data: InputNodeData; onUpdate: (d:
       <FormSection label={t('saveToVariable')}>
         <input
           type="text"
-          value={data.saveToVariable}
+          value={data.saveToVariable ?? ''}
           onChange={(e) => onUpdate({ saveToVariable: e.target.value })}
           placeholder="user_input"
           style={{ borderRadius: '10px' }}
@@ -555,8 +555,8 @@ function InputConfig({ data, onUpdate, t }: { data: InputNodeData; onUpdate: (d:
       <FormSection label={t('timeout')}>
         <input
           type="number"
-          value={data.timeout || 30}
-          onChange={(e) => onUpdate({ timeout: parseInt(e.target.value) })}
+          value={data.timeout ?? 30}
+          onChange={(e) => onUpdate({ timeout: parseInt(e.target.value) || 30 })}
           style={{ borderRadius: '10px' }}
         />
       </FormSection>
@@ -572,14 +572,14 @@ function LogicConfig({ data, onUpdate, t }: { data: LogicNodeData; onUpdate: (d:
   };
 
   const removeCondition = (id: string) => {
-    onUpdate({ conditions: data.conditions.filter(c => c.id !== id) });
+    onUpdate({ conditions: (data.conditions || []).filter(c => c.id !== id) });
   };
 
   return (
     <div className="space-y-4">
       <FormSection label={t('logic')}>
         <select
-          value={data.logic}
+          value={data.logic ?? 'and'}
           onChange={(e) => onUpdate({ logic: e.target.value as LogicNodeData['logic'] })}
           style={{ borderRadius: '10px' }}
         >
@@ -673,7 +673,7 @@ function ExtractorConfig({ data, onUpdate, t }: { data: ExtractorNodeData; onUpd
       <FormSection label={t('inputVariable')}>
         <input
           type="text"
-          value={data.inputVariable}
+          value={data.inputVariable ?? ''}
           onChange={(e) => onUpdate({ inputVariable: e.target.value })}
           placeholder="llm_response"
           style={{ borderRadius: '10px' }}
@@ -683,7 +683,7 @@ function ExtractorConfig({ data, onUpdate, t }: { data: ExtractorNodeData; onUpd
       <FormSection label={t('schema')} hint={t('schemaHint')}>
         <textarea
           rows={6}
-          value={JSON.stringify(data.schema, null, 2)}
+          value={JSON.stringify(data.schema ?? {}, null, 2)}
           onChange={(e) => {
             try {
               onUpdate({ schema: JSON.parse(e.target.value) });
@@ -697,7 +697,7 @@ function ExtractorConfig({ data, onUpdate, t }: { data: ExtractorNodeData; onUpd
       <FormSection label={t('outputVariable')}>
         <input
           type="text"
-          value={data.outputVariable}
+          value={data.outputVariable ?? ''}
           onChange={(e) => onUpdate({ outputVariable: e.target.value })}
           placeholder="extracted_data"
           style={{ borderRadius: '10px' }}
@@ -713,7 +713,7 @@ function HumanConfig({ data, onUpdate, t }: { data: HumanNodeData; onUpdate: (d:
       <FormSection label={t('reason')} hint={t('reasonHint')}>
         <input
           type="text"
-          value={data.reason}
+          value={data.reason ?? ''}
           onChange={(e) => onUpdate({ reason: e.target.value })}
           style={{ borderRadius: '10px' }}
         />
@@ -722,7 +722,7 @@ function HumanConfig({ data, onUpdate, t }: { data: HumanNodeData; onUpdate: (d:
       <FormSection label={t('systemMessage')} hint={t('systemMessageHint')}>
         <textarea
           rows={3}
-          value={data.systemMessage}
+          value={data.systemMessage ?? ''}
           onChange={(e) => onUpdate({ systemMessage: e.target.value })}
           style={{ borderRadius: '10px' }}
         />
@@ -739,21 +739,21 @@ function HumanConfig({ data, onUpdate, t }: { data: HumanNodeData; onUpdate: (d:
         <label className="relative inline-flex items-center cursor-pointer">
           <input
             type="checkbox"
-            checked={data.notifyAdmin}
+            checked={data.notifyAdmin ?? true}
             onChange={(e) => onUpdate({ notifyAdmin: e.target.checked })}
             className="sr-only peer"
           />
           <div
             className="w-11 h-6 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:rounded-full after:h-5 after:w-5 after:transition-all"
             style={{
-              background: data.notifyAdmin ? 'var(--primary)' : 'var(--border)',
+              background: (data.notifyAdmin ?? true) ? 'var(--primary)' : 'var(--border)',
             }}
           >
             <div
               className="absolute top-[2px] rounded-full h-5 w-5 transition-all"
               style={{
                 background: 'white',
-                left: data.notifyAdmin ? '22px' : '2px'
+                left: (data.notifyAdmin ?? true) ? '22px' : '2px'
               }}
             />
           </div>
@@ -769,7 +769,7 @@ function ResponseConfig({ data, onUpdate, t }: { data: ResponseNodeData; onUpdat
       <FormSection label={t('message')} hint={t('messageHint')}>
         <textarea
           rows={6}
-          value={data.message}
+          value={data.message ?? ''}
           onChange={(e) => onUpdate({ message: e.target.value })}
           style={{ borderRadius: '10px' }}
         />
@@ -786,21 +786,21 @@ function ResponseConfig({ data, onUpdate, t }: { data: ResponseNodeData; onUpdat
         <label className="relative inline-flex items-center cursor-pointer">
           <input
             type="checkbox"
-            checked={data.markdown}
+            checked={data.markdown ?? true}
             onChange={(e) => onUpdate({ markdown: e.target.checked })}
             className="sr-only peer"
           />
           <div
             className="w-11 h-6 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:rounded-full after:h-5 after:w-5 after:transition-all"
             style={{
-              background: data.markdown ? 'var(--primary)' : 'var(--border)',
+              background: (data.markdown ?? true) ? 'var(--primary)' : 'var(--border)',
             }}
           >
             <div
               className="absolute top-[2px] rounded-full h-5 w-5 transition-all"
               style={{
                 background: 'white',
-                left: data.markdown ? '22px' : '2px'
+                left: (data.markdown ?? true) ? '22px' : '2px'
               }}
             />
           </div>
