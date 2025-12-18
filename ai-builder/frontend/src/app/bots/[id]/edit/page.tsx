@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import {
   ArrowLeft, Save, Play, Rocket, MessageSquare, X,
@@ -68,10 +68,10 @@ export default function BotEditPage() {
     }
   };
 
-  const saveFlow = async () => {
+  const saveFlow = useCallback(async () => {
+    if (saving) return;
     setSaving(true);
     try {
-      // Convert React Flow nodes/edges to plain objects for API
       await api.saveFlow(botId, {
         nodes: nodes as any,
         edges: edges as any
@@ -84,7 +84,31 @@ export default function BotEditPage() {
     } finally {
       setSaving(false);
     }
-  };
+  }, [botId, nodes, edges, saving, setDirty]);
+
+  // Auto-save when nodes or edges change (debounced)
+  useEffect(() => {
+    if (!isDirty || loading || !bot) return;
+
+    const timer = setTimeout(() => {
+      saveFlow();
+    }, 2000); // 2 second debounce
+
+    return () => clearTimeout(timer);
+  }, [nodes, edges, isDirty, loading, bot, saveFlow]);
+
+  // Warn before leaving with unsaved changes
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (isDirty) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [isDirty]);
 
   const publishBot = async () => {
     if (!confirm(t('publishConfirm'))) return;

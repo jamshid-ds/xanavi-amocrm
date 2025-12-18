@@ -13,6 +13,20 @@ interface NodeConfigPanelProps {
   onClose: () => void;
 }
 
+// Translation keys for node descriptions
+const nodeDescKeys: Record<NodeType, string> = {
+  start: 'nodeStartDesc',
+  llm: 'nodeLLMDesc',
+  router: 'nodeRouterDesc',
+  knowledge: 'nodeKnowledgeDesc',
+  api: 'nodeAPIDesc',
+  userInput: 'nodeUserInputDesc',
+  logic: 'nodeLogicDesc',
+  extractor: 'nodeExtractorDesc',
+  human: 'nodeHumanDesc',
+  response: 'nodeResponseDesc'
+};
+
 function NodeConfigPanel({ node, onClose }: NodeConfigPanelProps) {
   const { updateNodeData, deleteNode } = useFlowStore();
   const { t } = useLanguage();
@@ -29,6 +43,7 @@ function NodeConfigPanel({ node, onClose }: NodeConfigPanelProps) {
   };
 
   const nodeInfo = NODE_LIBRARY.find(n => n.type === node.type);
+  const nodeDesc = t(nodeDescKeys[node.type as NodeType] as any);
 
   const renderConfig = () => {
     switch (node.type as NodeType) {
@@ -83,7 +98,7 @@ function NodeConfigPanel({ node, onClose }: NodeConfigPanelProps) {
           </div>
           <div>
             <h3 className="font-semibold text-sm">{(node.data as NodeData).label}</h3>
-            <p className="text-xs text-muted">{nodeInfo?.description || node.type}</p>
+            <p className="text-xs text-muted">{nodeDesc}</p>
           </div>
         </div>
         <button onClick={onClose} className="icon-btn" title={t('close')}>
