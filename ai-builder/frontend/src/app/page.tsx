@@ -185,9 +185,12 @@ export default function Dashboard() {
           </div>
         ) : filteredBots.length === 0 ? (
           /* Empty State */
-          <div className="empty-state py-32">
+          <div
+            className="flex flex-col items-center justify-center text-center"
+            style={{ minHeight: 'calc(100vh - 300px)' }}
+          >
             <div
-              className="w-24 h-24 rounded-3xl flex items-center justify-center mb-6 mx-auto"
+              className="w-24 h-24 rounded-3xl flex items-center justify-center mb-6"
               style={{
                 background: 'linear-gradient(135deg, var(--primary-dim) 0%, rgba(196, 255, 0, 0.1) 100%)',
                 boxShadow: '0 8px 32px rgba(196, 255, 0, 0.1)'
@@ -196,7 +199,7 @@ export default function Dashboard() {
               <Bot className="w-12 h-12" style={{ color: 'var(--primary)' }} />
             </div>
             <h3 className="text-xl font-bold mb-2">{t('createFirstBot')}</h3>
-            <p className="text-muted mb-6 max-w-sm mx-auto">
+            <p className="text-muted mb-6 max-w-sm">
               {t('createFirstBotDesc')}
             </p>
             <button
