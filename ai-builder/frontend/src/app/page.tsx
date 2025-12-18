@@ -184,32 +184,34 @@ export default function Dashboard() {
             <div className="spinner spinner-lg" />
           </div>
         ) : filteredBots.length === 0 ? (
-          /* Empty State */
+          /* Empty State - centered on full screen */
           <div
-            className="flex flex-col items-center justify-center text-center"
-            style={{ minHeight: 'calc(100vh - 300px)' }}
+            className="fixed inset-0 flex items-center justify-center pointer-events-none"
+            style={{ zIndex: 10 }}
           >
-            <div
-              className="w-24 h-24 rounded-3xl flex items-center justify-center mb-6"
-              style={{
-                background: 'linear-gradient(135deg, var(--primary-dim) 0%, rgba(196, 255, 0, 0.1) 100%)',
-                boxShadow: '0 8px 32px rgba(196, 255, 0, 0.1)'
-              }}
-            >
-              <Bot className="w-12 h-12" style={{ color: 'var(--primary)' }} />
+            <div className="pointer-events-auto flex flex-col items-center text-center">
+              <div
+                className="w-24 h-24 rounded-3xl flex items-center justify-center mb-6"
+                style={{
+                  background: 'linear-gradient(135deg, var(--primary-dim) 0%, rgba(196, 255, 0, 0.1) 100%)',
+                  boxShadow: '0 8px 32px rgba(196, 255, 0, 0.1)'
+                }}
+              >
+                <Bot className="w-12 h-12" style={{ color: 'var(--primary)' }} />
+              </div>
+              <h3 className="text-xl font-bold mb-2">{t('createFirstBot')}</h3>
+              <p className="text-muted mb-6 max-w-sm">
+                {t('createFirstBotDesc')}
+              </p>
+              <button
+                onClick={() => setShowCreateModal(true)}
+                className="btn btn-primary"
+                style={{ boxShadow: '0 4px 20px rgba(196, 255, 0, 0.25)' }}
+              >
+                <Plus className="w-5 h-5" />
+                {t('newBot')}
+              </button>
             </div>
-            <h3 className="text-xl font-bold mb-2">{t('createFirstBot')}</h3>
-            <p className="text-muted mb-6 max-w-sm">
-              {t('createFirstBotDesc')}
-            </p>
-            <button
-              onClick={() => setShowCreateModal(true)}
-              className="btn btn-primary"
-              style={{ boxShadow: '0 4px 20px rgba(196, 255, 0, 0.25)' }}
-            >
-              <Plus className="w-5 h-5" />
-              {t('newBot')}
-            </button>
           </div>
         ) : (
           /* Bot Grid */
