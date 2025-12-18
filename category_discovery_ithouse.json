@@ -1,0 +1,146 @@
+{
+  "categories": [
+    {
+      "name": "To'lov va Moliyaviy Sharoitlar",
+      "description": "Kurs narxi, to'lov usullari, bo'lib-bo'lib to'lash imkoniyatlari, foizlar, chegirmalar va mijozning moliyaviy holati bilan bog'liq e'tirozlar.",
+      "objections": [
+        "Limit bermaydi Uzum",
+        "Bo'lib-bo'lib to'lash sharoiti",
+        "Qarzni yomon ko'raman",
+        "o'qish necha pul kursingiz?",
+        "Necha pul ekan bir oy uni?",
+        "oylik to'lovlari qanaqa",
+        "Bo'lib to'lash foizi ko'p",
+        "Oyiga necha pul edi? Sakkiz yuz mingmidi? ... Ellik ming ko'tarildimi? ... Yo'q, yaqinda edi, bir oymi bo'ldi. Bitta qiz bilan gaplashgandim.",
+        "Oyiga necha pul bo'ladi",
+        "pulni qaytarish kechikyapti",
+        "hozir sharoitim ko'tarmasa ekan",
+        "To'lovni oy oxirida qilaman",
+        "oyiga obshiy necha pul",
+        "Hozir to'lovga imkoniyat yo'q",
+        "Boshqa joy arzonroq",
+        "1 million qancha dedingiz?",
+        "Oylik to'lovi necha pul bo'ladi?",
+        "Necha pul bo'ladi?",
+        "O'ho, qimmat ekan",
+        "Oyiga necha puldan?",
+        "Oyiga to'lov tushmaydimi"
+      ]
+    },
+    {
+      "name": "Vaqt va Jadval Moslashuvi",
+      "description": "Dars vaqtlari, kunlari, kurs davomiyligi, mijozning shaxsiy yoki ish jadvali bilan bog'liq mos kelmasliklar.",
+      "objections": [
+        "Bugun 7 da ishim bor",
+        "Ishdan keyingi vaqt to'g'ri kelmaydi",
+        "kechki vaqtda darslar bormi",
+        "Maksimalniy qancha vaqt?",
+        "Sakkizga vaqtim bo'lmaydi",
+        "Hozir vaqtim yo'q",
+        "Bir oyda o'rgansam bo'ladimi?",
+        "Keyingi yilga.",
+        "Ish vaqti tugashiga to'g'ri keladi",
+        "vaqtlarini ko'rib ketamiz deyishdida",
+        "Ertalabga yo'qmi?",
+        "Yangi yildan keyin boshlash",
+        "Boshqa kurs bilan vaqtni solishtirish",
+        "ish vaqtidan keyin kerak",
+        "kechki taraf bo'lsa bo'lmas ekanman",
+        "Bu Abdurahmon umuman vaqti yo'q hozir",
+        "7:00 da men bora olmayman",
+        "bizga hozircha to'g'ri kelmas ekan",
+        "Juft kun emas, toq kun kerak",
+        "Toq kunlarga to'g'ri kelmayapti-da.",
+        "borib o'qishga vaqtim yo'q",
+        "Oltidan keyin vaqt yo'qmi?",
+        "hozir hech qayerga chiqa olmayman",
+        "Bizga yevro gruppa kerak",
+        "kurs vaqti rosa uzoq",
+        "Ertalabki guruh yo'qmi?",
+        "Men o'zimni vaqtim yo'q",
+        "Dushanba kuni o'qishim bor"
+      ]
+    },
+    {
+      "name": "Joylashuv va Logistika",
+      "description": "O'quv markazining joylashuvi, mijoz uchun uzoqligi, transport muammolari va filiallar haqidagi savollar.",
+      "objections": [
+        "menga o'sha uzoqlik qiladi-da",
+        "Beruniy, Olmazor atroflarida yo'qmi",
+        "bizga Uchtepa kerak emas",
+        "qaysi biri yaqinroq",
+        "Uchtepa uzoqlik qiladi",
+        "Uchtepa menga neto bo'lib ketadi",
+        "Farhodskiy bizga ancha yo'l",
+        "Qayerda joylashgansizlar?",
+        "sal uzoqroq ko'rinibman",
+        "Yangi hayotda yo'qmi?",
+        "Qaysi rayonda, qaysi rayonda edingiz?",
+        "Uchtepa uzoq-ku.",
+        "Yunusobod filiali uzoq",
+        "yo'l kira to'g'ri kelmaydi",
+        "Adres bizlarga yaqinmikan?",
+        "Ancha uzoq bo'ladi menga",
+        "uch tepada joylashgan filial"
+      ]
+    },
+    {
+      "name": "Kurs Mazmuni va Sifati",
+      "description": "Kurs dasturi, o'qitish uslubi, o'qituvchilar malakasi, sertifikatlar, o'quv natijalari va mijozning shaxsiy qiziqishlari yoki talablariga mos kelmaslik.",
+      "objections": [
+        "o'qituvchi nazorati yo'q",
+        "bolam darsga qiziqmayapti",
+        "yaxshi o'rganishim kerak",
+        "o'qigandan keyin ish topa oladimi",
+        "boshqacha ekan sizlarda darslar",
+        "Hozir rus tilidan sertifikat olishim kerak edi",
+        "O'zi SMMga qiziqmayman men",
+        "menga qiyinlik qildi-da, ham Zoomda o'qish kerak edi-da unda",
+        "Mavzular nimadan boshlanadi?",
+        "U sertifikat xalqaro mi?",
+        "grafika qiyinroq-da",
+        "onlayn o'rgangan yaxshimi yo offlayn",
+        "menga uyning isitish chizimini qilish qiziq",
+        "ingliz tilini o'rganib keyin borsammi",
+        "offlayn onlayndan ko'ra yaxshimi",
+        "Kursdan keyin natija bo'ladimi?",
+        "offlayn o'qimasam onlaynga bilmayman",
+        "yoshim katta bo'lib qoldi, kompyuterni o'rgana olamanmi, yo'qmi?",
+        "o'qituvchilari yaxshimi, qanaqa",
+        "O'qituvchida OSCP sertifikati bormi?",
+        "Avval borib ko'ray",
+        "Ko'p joylar bilan gaplashdim bu bo'yicha. Menga yoqmadi."
+      ]
+    },
+    {
+      "name": "Mavjud Alternativlar va Majburiyatlar",
+      "description": "Mijozning boshqa o'quv markazlarida o'qiyotgani, boshqa kurslarga yozilganligi yoki mavjud bilim va ko'nikmalari bilan bog'liq e'tirozlar.",
+      "objections": [
+        "Boshqa onlayn kursga yozilgan",
+        "Bizda dasturlash tizim bor",
+        "Boshqa o'quv markazida gaplashganman",
+        "Boshqa o'quv markaziga jo'natdim",
+        "U ishlarni biladi",
+        "Boshqa o'quv markazda o'qiyapman",
+        "Jiyanim qayergadir yozdirib qo'yibdi"
+      ]
+    },
+    {
+      "name": "Texnik Talablar va Jihozlar",
+      "description": "Kurs uchun zarur bo'lgan kompyuter, noutbuk yoki boshqa texnik jihozlarning mavjud emasligi yoki eskiligi bilan bog'liq muammolar.",
+      "objections": [
+        "noutbukim yo'q hozir",
+        "Menda kompyuter bor, lekin XPda u."
+      ]
+    },
+    {
+      "name": "Ma'lumot Yetishmasligi va Tushunmovchiliklar",
+      "description": "Kurs haqida to'liq ma'lumotga ega emaslik, reklama va haqiqat o'rtasidagi farqlar, yoki mijozning o'zini ro'yxatdan o'tkazmaganligi kabi tushunmovchiliklar.",
+      "objections": [
+        "Reklamada boshqacha aytilgan",
+        "Men zayavka qoldirmadim-ku",
+        "kurs haqida ma'lumot tashlang"
+      ]
+    }
+  ]
+}

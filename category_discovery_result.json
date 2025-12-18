@@ -1,0 +1,158 @@
+{
+  "categories": [
+    {
+      "name": "Narx va To'lov Shartlari",
+      "description": "Mijozlarning avtomobil narxi, kredit shartlari, foiz stavkalari, boshlang'ich to'lov miqdori, oylik to'lovlar, chegirmalar va nasiya savdo imkoniyatlari bilan bog'liq e'tirozlari.",
+      "objections": [
+        "Nega buncha qimmat?",
+        "Oylik to'lovim 3 million",
+        "Kreditga ololmayman",
+        "Naqdga chegirma kam",
+        "Kreditga ruxsat yo'q",
+        "Tan narxi necha pul?",
+        "Foizsiz to'lov bormi?",
+        "Kredit foizi juda yuqori",
+        "Oylik to'lov qimmat",
+        "Narx avvalgidan qimmat",
+        "Oyligi kamroq tushishi kerak",
+        "Boshlang'ich to'lovsiz yo'q",
+        "Xalq qiynaladi (800 dollar)",
+        "Bo'lib to'lash imkoniyati",
+        "Рассрочка қиммат бўладими?",
+        "NDS yoziladimi?",
+        "50% bosh to'lov ko'p",
+        "Foiz minyaptimi, minmayaptimi?",
+        "Skidkalar bormi?",
+        "Muddatli to'lov bormi?",
+        "Narx 199 million",
+        "Nasiya savdo shartlari",
+        "Foizsiz kredit kerak",
+        "Besh yilgacha ko'p",
+        "Rassrochka yo'qmi?",
+        "Bestune uchun bo'lib to'lash",
+        "Minimal boshlang'ich to'lov",
+        "Kreditda foiz yomon",
+        "Yillik stavka 27%",
+        "0% rassrochka yo'q",
+        "Yillik 27% foiz",
+        "Foizi stavkasi bor",
+        "Bank aralashuvi bormi?",
+        "3000 ga sotmaysizlarmi?",
+        "Bo'lib to'lashga yo'qmi?",
+        "Bosh to'lovsiz bo'ladimi?",
+        "Byudjetim 8000",
+        "Rassrochka bormi?",
+        "Naqdga arzonroq tushadimi?",
+        "Foizsiz variant yo'qmi?"
+      ]
+    },
+    {
+      "name": "Mahsulot va Model Tanlovi",
+      "description": "Mijozlarning avtomobil modellari, texnik xususiyatlari, mavjud variantlar (gibrid, elektromobil), dvigatel hajmi va boshqa mahsulotga oid talab va e'tirozlari.",
+      "objections": [
+        "Gibrid model yo'q",
+        "Bir yarimligi kerak edi",
+        "Dongfeng gibridi kerak",
+        "Klassik variant yo'q",
+        "T55 sotuvda yo'q",
+        "Atmosferniy probegda qilolmaymiz",
+        "Tokda qancha yuradi?",
+        "Ayollarga mosmi?",
+        "T55 eski model",
+        "T77 ko'rmaganman",
+        "Bizga elektromobil kerak",
+        "Nexia 3 ga o'xshaydi"
+      ]
+    },
+    {
+      "name": "Filial va Joylashuv",
+      "description": "Mijozlarning avtosalon filiallarining mavjudligi, joylashuvi, viloyatlardagi vakolatxonalar va ularga borish qulayligi bilan bog'liq e'tirozlari.",
+      "objections": [
+        "Surxondaryoda filial yo'qmi?",
+        "Boshqa filialda kelmayapti",
+        "Viloyatdanman",
+        "Sirdaryoda filial yo'q",
+        "Joylashuv uzoq",
+        "Nukusda filial bormi?",
+        "Xorazmda filial yo'q",
+        "Samarqandda yuribmiz",
+        "Salon joylashuvi noaniq",
+        "Andijondanman, uzoq",
+        "Faqat Toshkentda salon",
+        "Namangandanmiz, borish qiyin",
+        "Buxoroda filial bormi?"
+      ]
+    },
+    {
+      "name": "Ishonch va Brend Obro'si",
+      "description": "Mijozlarning avtomobil brendi, ishlab chiqaruvchi mamlakat, sifat, ishonchlilik, ehtiyot qismlar mavjudligi va kompaniyaning obro'si bilan bog'liq shubha va e'tirozlari.",
+      "objections": [
+        "Xitoy ishlab chiqarganmi?",
+        "Narx arzonligi sababi",
+        "Ishonchim yo'qolgan",
+        "Xitoy mashinimi?",
+        "Buxoro avtosaloniga ishonch yo'q",
+        "Mashina alyuminiy",
+        "Запчастлари топиладими?",
+        "Instagramda yolg'on ma'lumot",
+        "Ofitsialniy garantiya bormi?"
+      ]
+    },
+    {
+      "name": "Xizmatlar va Jarayon Qulayligi",
+      "description": "Mijozlarning qo'shimcha xizmatlar (treyd-in, test-drayv), shartnoma tuzish jarayoni va avtosalonga tashrif buyurish bilan bog'liq talab va e'tirozlari.",
+      "objections": [
+        "Treding xizmati bormi?",
+        "Ular treding bor dedi",
+        "Avtosalonga borish shart emas",
+        "Treyd-in xizmati",
+        "Viloyatdan turib shartnoma",
+        "Test-drayvga skidka bering",
+        "Blogger obzori kerak emas",
+        "Gentra trade-in"
+      ]
+    },
+    {
+      "name": "Kutish Muddati va Yetkazib Berish",
+      "description": "Mijozlarning avtomobilni kutish muddati va yetkazib berish bilan bog'liq e'tirozlari.",
+      "objections": [
+        "Узоқ вақт кутиш",
+        "Kutish muddati uzoq",
+        "Yetkazish muddati noto'g'ri"
+      ]
+    },
+    {
+      "name": "Mijozning Vaqti va Murojaat Qilish Imkoniyati",
+      "description": "Mijozlarning shaxsiy vaqt cheklovlari, avtosalonga tashrif buyurish yoki savdo menejeri bilan muloqot qilish imkoniyatlari bilan bog'liq e'tirozlari.",
+      "objections": [
+        "Ishlar ko'payib qolgan",
+        "Ishdan keyin kech qolaman",
+        "Bugun vaqtim yo'q",
+        "Hozir qiziqib ko'rayotgandim",
+        "Maslahatlashib ko'raylik"
+      ]
+    },
+    {
+      "name": "Raqobat va Bozor Solishtiruvi",
+      "description": "Mijozlarning kompaniya mahsulotlari va xizmatlarini raqobatchilar bilan solishtirishi, narxlar yoki shartlar bo'yicha taqqoslashlari.",
+      "objections": [
+        "JAC narxi tushdi",
+        "BYD Champion bilan solishtirish",
+        "Narx vodiydan qimmatroq",
+        "Haval mashinam bor"
+      ]
+    },
+    {
+      "name": "Mijozning Moliyaviy Rejalari",
+      "description": "Mijozlarning shaxsiy moliyaviy holati, pul to'plash rejalari yoki boshqa yirik xarajatlar tufayli hozirda avtomobil sotib olishga qodir emasligi bilan bog'liq e'tirozlari.",
+      "objections": [
+        "Pul yetmaydi, mol boqyapman",
+        "Bahorlarga pulim to'planadi",
+        "Mablag'im yetmayapti",
+        "Pul kelishi cho'zilyapti",
+        "Hozir stroykam ketyapti",
+        "Пул етмайди"
+      ]
+    }
+  ]
+}

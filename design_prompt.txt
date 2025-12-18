@@ -1,0 +1,56 @@
+I need UI/UX design ideas for displaying call center objection analysis data.
+
+## Data Structure
+
+Each analyzed call contains:
+- Operator name (who handled the call)
+- Multiple objections, each with:
+  - Text: short description (e.g., "Course price too high")
+  - Group: category (8 types: PRICE, TIME, QUALITY, TRUST, LOCATION, TERMS, COMPETITOR, FIT)
+  - Score: 0-100% (how well operator handled it)
+
+## Example Data
+
+```
+Operator: Islom Alibek
+├── [PRICE] "Kurs narxi yuqori" → 45%
+├── [TIME] "Dars vaqti mos emas" → 60%
+└── [LOCATION] "Markaz uzoqda" → 35%
+
+Operator: Madina Karimova
+├── [QUALITY] "O'qituvchi malakasi" → 70%
+└── [TRUST] "Ishga joylashishga ishonchsizlik" → 55%
+
+Operator: Jasur Toshmatov
+├── [PRICE] "Chegirma yo'qligi" → 30%
+├── [TERMS] "Foizsiz to'lov yo'q" → 40%
+├── [TIME] "Bugun bora olmayman" → 75%
+└── [COMPETITOR] "Boshqa markaz arzonroq" → 25%
+```
+
+## Requirements
+
+1. **Single page layout** - all data on one page
+2. **Collapsible sections** - ability to expand/collapse by operator or by category
+3. **Visual score indication** - color coding or progress bars for scores (red=low, yellow=medium, green=high)
+4. **Category badges** - visual distinction for 8 objection types
+5. **Filtering/sorting** - by operator, by category, by score range
+6. **Summary statistics** - total objections, average scores, category distribution
+
+## Questions to Consider
+
+1. Should the primary grouping be by OPERATOR or by CATEGORY?
+2. Table view vs Card view vs Tree view - which works best?
+3. How to show score trends over time?
+4. Mobile responsiveness considerations?
+5. How to highlight problematic areas (low scores)?
+
+## Context
+
+This is for a call center analytics dashboard. Managers will use this to:
+- Identify which objection types operators struggle with
+- Compare operator performance
+- Find training opportunities
+- Track improvement over time
+
+Please provide 2-3 different design concepts with pros/cons for each.
