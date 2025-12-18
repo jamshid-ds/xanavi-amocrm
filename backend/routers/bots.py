@@ -101,13 +101,13 @@ async def create_bot(data: BotCreate, user: dict = Depends(get_current_user)):
             {
                 "id": "start_default",
                 "type": "start",
-                "position": {"x": 100, "y": 200},
+                "position": {"x": 100, "y": 250},
                 "data": {"label": "Start", "trigger": "message"}
             },
             {
                 "id": "llm_agent",
                 "type": "llm",
-                "position": {"x": 400, "y": 200},
+                "position": {"x": 450, "y": 250},
                 "data": {
                     "label": "Xanavi Agent",
                     "provider": "gemini",
@@ -123,7 +123,7 @@ async def create_bot(data: BotCreate, user: dict = Depends(get_current_user)):
             {
                 "id": "response_default",
                 "type": "response",
-                "position": {"x": 700, "y": 200},
+                "position": {"x": 850, "y": 250},
                 "data": {
                     "label": "Javob",
                     "message": "{{agent_response}}",

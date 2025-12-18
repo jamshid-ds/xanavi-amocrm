@@ -195,19 +195,19 @@ class GeminiProvider(BaseLLMProvider):
             contents = self._build_messages(messages)
             gemini_tools = self._build_gemini_tools(tools)
 
-            # Build config
+            # Build config with tools
             config = genai_types.GenerateContentConfig(
                 temperature=self.temperature,
                 max_output_tokens=self.max_tokens,
-                system_instruction=self.system_prompt if self.system_prompt else None
+                system_instruction=self.system_prompt if self.system_prompt else None,
+                tools=gemini_tools
             )
 
             # Make request
             response = self.client.models.generate_content(
                 model=self.model,
                 contents=contents,
-                config=config,
-                tools=gemini_tools
+                config=config
             )
 
             # Check for function calls

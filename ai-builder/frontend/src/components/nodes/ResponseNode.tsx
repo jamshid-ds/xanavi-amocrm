@@ -4,9 +4,11 @@ import { memo } from 'react';
 import { NodeProps } from '@xyflow/react';
 import { BaseNode } from './BaseNode';
 import { ResponseNodeData } from '@/lib/types';
+import { useLanguage } from '@/lib/LanguageContext';
 
 function ResponseNode({ data, selected }: NodeProps) {
   const nodeData = data as ResponseNodeData;
+  const { t } = useLanguage();
 
   return (
     <BaseNode
@@ -25,7 +27,7 @@ function ResponseNode({ data, selected }: NodeProps) {
             {nodeData.message.length > 100 && '...'}
           </div>
         ) : (
-          <span>No message configured</span>
+          <span>{t('noMessageConfigured')}</span>
         )}
       </div>
     </BaseNode>

@@ -206,10 +206,8 @@ class FlowExecutor:
             enable_tools = data.get("enableTools", False)
             tool_ids = data.get("tools", [])
 
-            # Build tools list if enabled
-            tools = None
-            if enable_tools and tool_ids:
-                tools = [BOT_TOOLS[tid] for tid in tool_ids if tid in BOT_TOOLS]
+            # Get enabled tool IDs
+            enabled_tools = tool_ids if enable_tools and tool_ids else None
 
             llm = LLMService(
                 provider=provider,
@@ -222,7 +220,7 @@ class FlowExecutor:
             )
 
             messages = [{"role": "user", "content": self.variables.get("user_input", "")}]
-            response = await llm.chat(messages, tools=tools)
+            response = await llm.chat(messages, enabled_tools=enabled_tools)
 
             # Check if AI wants to call a function/tool
             max_tool_iterations = 5
@@ -254,7 +252,7 @@ class FlowExecutor:
                 })
 
                 # Get next response (might be another tool call or final response)
-                response = await llm.chat(messages, tools=tools)
+                response = await llm.chat(messages, enabled_tools=enabled_tools)
 
             result = response.get("content", "")
             if data.get("outputVariable"):

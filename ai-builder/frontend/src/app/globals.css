@@ -1,28 +1,47 @@
 @import "tailwindcss";
 
+/* Font import - Stolzl like main platform */
+@font-face {
+  font-family: 'Stolzl';
+  src: local('Stolzl'), local('Inter'), local('-apple-system');
+  font-weight: 400;
+  font-style: normal;
+}
+
 :root {
-  --background: #0f0f14;
-  --background-secondary: #16161d;
+  /* Main platform colors */
+  --background: #000000;
+  --background-secondary: #0A0D16;
   --foreground: #ffffff;
-  --card: #1a1a24;
-  --card-hover: #222230;
-  --border: #2d2d3a;
-  --border-light: #3a3a4a;
+  --card: #0A0D16;
+  --card-hover: #1e2330;
+  --border: rgba(255, 255, 255, 0.05);
+  --border-light: rgba(255, 255, 255, 0.1);
+
+  /* Primary - lime green branding */
   --primary: #c8ff00;
   --primary-hover: #d4ff33;
-  --primary-dim: rgba(200, 255, 0, 0.1);
+  --primary-dim: rgba(200, 255, 0, 0.15);
+
+  /* Secondary */
   --secondary: #6366f1;
-  --secondary-dim: rgba(99, 102, 241, 0.1);
-  --muted: #8b8b9a;
-  --muted-dim: rgba(139, 139, 154, 0.1);
+  --secondary-dim: rgba(99, 102, 241, 0.15);
+
+  /* Text colors */
+  --text-primary: #f1f1f1;
+  --text-secondary: #b8c5d0;
+  --muted: #8c9aa8;
+  --muted-dim: rgba(140, 154, 168, 0.15);
+
+  /* Status colors */
   --danger: #ef4444;
-  --danger-dim: rgba(239, 68, 68, 0.1);
-  --success: #22c55e;
-  --success-dim: rgba(34, 197, 94, 0.1);
+  --danger-dim: rgba(239, 68, 68, 0.15);
+  --success: #10b981;
+  --success-dim: rgba(16, 185, 129, 0.15);
   --warning: #f59e0b;
-  --warning-dim: rgba(245, 158, 11, 0.1);
+  --warning-dim: rgba(245, 158, 11, 0.15);
   --info: #06b6d4;
-  --info-dim: rgba(6, 182, 212, 0.1);
+  --info-dim: rgba(6, 182, 212, 0.15);
 }
 
 @theme inline {
@@ -45,9 +64,10 @@ body {
 }
 
 body {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-family: 'Stolzl', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   font-size: 14px;
   line-height: 1.5;
+  color: var(--text-secondary);
 }
 
 a {
@@ -285,30 +305,34 @@ a {
 .react-flow__node:hover .node-human { border-color: rgba(239, 68, 68, 0.5); }
 .react-flow__node:hover .node-response { border-color: rgba(34, 197, 94, 0.5); }
 
-/* Input styles */
+/* Input styles - matching main platform */
 input, textarea, select {
   background: var(--background);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 12px 14px;
-  color: var(--foreground);
+  border-radius: 8px;
+  padding: 10px 14px;
+  color: var(--text-primary);
   font-size: 14px;
   width: 100%;
   transition: all 0.2s ease;
+  font-family: inherit;
 }
 
 input:hover, textarea:hover, select:hover {
   border-color: var(--border-light);
+  background: var(--card);
 }
 
 input:focus, textarea:focus, select:focus {
   outline: none;
   border-color: var(--primary);
-  box-shadow: 0 0 0 3px var(--primary-dim);
+  box-shadow: 0 0 0 2px var(--primary-dim);
+  background: var(--card);
 }
 
 input::placeholder, textarea::placeholder {
   color: var(--muted);
+  opacity: 0.7;
 }
 
 input:disabled, textarea:disabled, select:disabled {
@@ -316,20 +340,21 @@ input:disabled, textarea:disabled, select:disabled {
   cursor: not-allowed;
 }
 
-/* Button styles */
+/* Button styles - matching main platform */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 10px 18px;
-  border-radius: 10px;
+  padding: 10px 20px;
+  border-radius: 8px;
   font-weight: 500;
   font-size: 14px;
   cursor: pointer;
   transition: all 0.2s ease;
   border: none;
   white-space: nowrap;
+  font-family: inherit;
 }
 
 .btn:disabled {
@@ -345,19 +370,30 @@ input:disabled, textarea:disabled, select:disabled {
 
 .btn-primary:hover:not(:disabled) {
   background: var(--primary-hover);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(200, 255, 0, 0.3);
+  box-shadow: 0 4px 16px rgba(200, 255, 0, 0.35);
 }
 
 .btn-secondary {
   background: var(--card);
-  color: var(--foreground);
+  color: var(--text-primary);
   border: 1px solid var(--border);
 }
 
 .btn-secondary:hover:not(:disabled) {
   background: var(--card-hover);
   border-color: var(--border-light);
+}
+
+/* Soft button variant - like main platform */
+.btn-soft {
+  background: var(--primary-dim);
+  color: var(--primary);
+  border: none;
+}
+
+.btn-soft:hover:not(:disabled) {
+  background: var(--primary);
+  color: #000;
 }
 
 .btn-ghost {
@@ -368,7 +404,7 @@ input:disabled, textarea:disabled, select:disabled {
 
 .btn-ghost:hover:not(:disabled) {
   background: var(--muted-dim);
-  color: var(--foreground);
+  color: var(--text-primary);
 }
 
 .btn-danger {
@@ -378,41 +414,51 @@ input:disabled, textarea:disabled, select:disabled {
 
 .btn-danger:hover:not(:disabled) {
   background: #dc2626;
-  transform: translateY(-1px);
   box-shadow: 0 4px 12px rgba(239, 68, 68, 0.3);
+}
+
+/* Soft danger button */
+.btn-soft-danger {
+  background: var(--danger-dim);
+  color: var(--danger);
+}
+
+.btn-soft-danger:hover:not(:disabled) {
+  background: var(--danger);
+  color: white;
 }
 
 .btn-sm {
   padding: 6px 12px;
   font-size: 13px;
-  border-radius: 8px;
+  border-radius: 6px;
 }
 
 .btn-lg {
-  padding: 14px 24px;
-  font-size: 16px;
-  border-radius: 12px;
+  padding: 12px 24px;
+  font-size: 15px;
+  border-radius: 10px;
 }
 
 .btn-icon {
   padding: 10px;
-  border-radius: 10px;
+  border-radius: 8px;
 }
 
-/* Card styles */
+/* Card styles - matching main platform */
 .card {
   background: var(--card);
-  border: 1px solid var(--border);
+  border: 3px double var(--border);
   border-radius: 16px;
-  padding: 24px;
-  transition: all 0.2s ease;
+  padding: 20px;
+  transition: all 0.35s ease;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
 }
 
 .card:hover {
   border-color: var(--border-light);
   background: var(--card-hover);
-  transform: translateY(-2px);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
 }
 
 .card-clickable {
@@ -421,6 +467,7 @@ input:disabled, textarea:disabled, select:disabled {
 
 .card-clickable:hover {
   border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary-dim), 0 8px 32px rgba(0, 0, 0, 0.4);
 }
 
 /* Badge styles */
@@ -589,9 +636,9 @@ input:disabled, textarea:disabled, select:disabled {
   animation: fadeInScale 0.2s ease-out;
 }
 
-/* Header styles */
+/* Header styles - matching main platform */
 .header {
-  height: 64px;
+  height: 60px;
   border-bottom: 1px solid var(--border);
   background: var(--background-secondary);
   display: flex;
@@ -600,6 +647,7 @@ input:disabled, textarea:disabled, select:disabled {
   position: sticky;
   top: 0;
   z-index: 50;
+  backdrop-filter: blur(12px);
 }
 
 /* Sidebar styles */
@@ -675,26 +723,27 @@ input:disabled, textarea:disabled, select:disabled {
   margin-bottom: 24px;
 }
 
-/* Dropdown menu */
+/* Dropdown menu - matching main platform */
 .dropdown-menu {
   position: absolute;
   right: 0;
   top: calc(100% + 8px);
   min-width: 180px;
-  background: var(--card);
+  background: var(--background-secondary);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 10px;
   padding: 6px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
   z-index: 50;
   animation: fadeInScale 0.15s ease-out;
+  backdrop-filter: blur(12px);
 }
 
 .dropdown-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: 12px;
+  padding: 10px 14px;
   border-radius: 8px;
   font-size: 14px;
   cursor: pointer;
@@ -703,11 +752,12 @@ input:disabled, textarea:disabled, select:disabled {
   background: transparent;
   width: 100%;
   text-align: left;
-  color: var(--foreground);
+  color: var(--text-secondary);
 }
 
 .dropdown-item:hover {
   background: var(--card-hover);
+  color: var(--text-primary);
 }
 
 .dropdown-item.danger {
@@ -716,6 +766,7 @@ input:disabled, textarea:disabled, select:disabled {
 
 .dropdown-item.danger:hover {
   background: var(--danger-dim);
+  color: var(--danger);
 }
 
 /* Grid pattern background */

@@ -5,9 +5,11 @@ import { NodeProps } from '@xyflow/react';
 import { BaseNode } from './BaseNode';
 import { HumanNodeData } from '@/lib/types';
 import { Bell, BellOff } from 'lucide-react';
+import { useLanguage } from '@/lib/LanguageContext';
 
 function HumanNode({ data, selected }: NodeProps) {
   const nodeData = data as HumanNodeData;
+  const { t } = useLanguage();
 
   return (
     <BaseNode
@@ -19,11 +21,11 @@ function HumanNode({ data, selected }: NodeProps) {
       <div className="space-y-2 text-sm">
         <div className="p-2 rounded-lg" style={{ background: 'var(--background)' }}>
           <span style={{ color: 'var(--muted)' }}>
-            {nodeData.reason || 'User requested assistance'}
+            {nodeData.reason || t('userRequestedAssistance')}
           </span>
         </div>
         <div className="flex items-center justify-between">
-          <span style={{ color: 'var(--muted)' }}>Notify Admin</span>
+          <span style={{ color: 'var(--muted)' }}>{t('notifyAdmin')}</span>
           {nodeData.notifyAdmin ? (
             <Bell className="w-4 h-4" style={{ color: 'var(--warning)' }} />
           ) : (

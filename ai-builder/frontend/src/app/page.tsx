@@ -136,35 +136,44 @@ export default function Dashboard() {
       {/* Main Content */}
       <main className="max-w-6xl mx-auto px-6 py-8">
         {/* Top Section */}
-        <div className="flex items-center justify-between mb-8">
-          <div>
-            <h2 className="text-3xl font-bold mb-2">{t('myBots')}</h2>
-            <p className="text-muted">{t('myBotsDesc')}</p>
-          </div>
-          <button
-            onClick={() => setShowCreateModal(true)}
-            className="btn btn-primary btn-lg group"
-            style={{
-              boxShadow: '0 4px 20px rgba(196, 255, 0, 0.25)'
-            }}
-          >
-            <Plus className="w-5 h-5 transition-transform group-hover:rotate-90" />
-            {t('newBot')}
-          </button>
+        <div className="mb-8">
+          <h2 className="text-2xl sm:text-3xl font-bold mb-1">{t('myBots')}</h2>
+          <p className="text-muted text-sm sm:text-base">{t('myBotsDesc')}</p>
         </div>
 
+        {/* Fixed New Bot Button */}
+        <button
+          onClick={() => setShowCreateModal(true)}
+          className="btn btn-primary group"
+          style={{
+            position: 'fixed',
+            top: '88px',
+            right: '24px',
+            boxShadow: '0 4px 20px rgba(196, 255, 0, 0.25)',
+            padding: '12px 24px',
+            fontSize: '15px',
+            zIndex: 40
+          }}
+        >
+          <Plus className="w-5 h-5 transition-transform group-hover:rotate-90" />
+          {t('newBot')}
+        </button>
+
         {/* Search */}
-        <div className="relative mb-8">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted" />
+        <div className="relative max-w-md" style={{ marginBottom: '32px' }}>
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted pointer-events-none" />
           <input
             type="text"
             placeholder={t('searchBots')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full max-w-md pl-12"
+            className="w-full"
             style={{
               background: 'var(--card)',
-              borderRadius: '14px'
+              borderRadius: '14px',
+              paddingLeft: '48px',
+              fontSize: '15px',
+              height: '48px'
             }}
           />
         </div>
@@ -209,18 +218,19 @@ export default function Dashboard() {
                 style={{
                   animationDelay: `${index * 50}ms`,
                   background: 'var(--card)',
-                  border: '1px solid var(--border)',
+                  border: '3px double var(--border)',
+                  boxShadow: '0 4px 20px rgba(0, 0, 0, 0.15)'
                 }}
                 onClick={() => router.push(`/bots/${bot.id}/edit`)}
                 onMouseEnter={(e) => {
-                  e.currentTarget.style.borderColor = 'var(--primary)';
-                  e.currentTarget.style.boxShadow = '0 8px 32px rgba(196, 255, 0, 0.1)';
-                  e.currentTarget.style.transform = 'translateY(-2px)';
+                  e.currentTarget.style.borderColor = 'var(--border-light)';
+                  e.currentTarget.style.boxShadow = '0 8px 32px rgba(0, 0, 0, 0.3)';
+                  e.currentTarget.style.background = 'var(--card-hover)';
                 }}
                 onMouseLeave={(e) => {
                   e.currentTarget.style.borderColor = 'var(--border)';
-                  e.currentTarget.style.boxShadow = 'none';
-                  e.currentTarget.style.transform = 'translateY(0)';
+                  e.currentTarget.style.boxShadow = '0 4px 20px rgba(0, 0, 0, 0.15)';
+                  e.currentTarget.style.background = 'var(--card)';
                 }}
               >
                 <div className="flex items-start justify-between mb-4">
@@ -265,11 +275,12 @@ export default function Dashboard() {
 
                     {menuOpen === bot.id && (
                       <div
-                        className="absolute right-0 top-full mt-2 w-44 rounded-xl overflow-hidden z-50 animate-scale-in"
+                        className="absolute right-0 top-full mt-2 w-48 rounded-xl overflow-hidden z-50 animate-scale-in p-2"
                         style={{
-                          background: 'var(--card)',
+                          background: 'var(--background-secondary)',
                           border: '1px solid var(--border)',
-                          boxShadow: '0 8px 32px rgba(0, 0, 0, 0.3)'
+                          boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)',
+                          backdropFilter: 'blur(12px)'
                         }}
                       >
                         <button
@@ -277,9 +288,10 @@ export default function Dashboard() {
                             e.stopPropagation();
                             router.push(`/bots/${bot.id}/edit`);
                           }}
-                          className="w-full flex items-center gap-3 px-4 py-3 text-sm transition-colors hover:bg-[var(--background)]"
+                          className="w-full flex items-center gap-4 px-4 py-3 text-[15px] rounded-lg transition-colors hover:bg-[var(--card-hover)]"
+                          style={{ color: 'var(--text-secondary)' }}
                         >
-                          <Edit3 className="w-4 h-4 text-muted" />
+                          <Edit3 className="w-[18px] h-[18px]" />
                           {t('edit')}
                         </button>
                         <button
@@ -287,21 +299,22 @@ export default function Dashboard() {
                             e.stopPropagation();
                             duplicateBot(bot.id);
                           }}
-                          className="w-full flex items-center gap-3 px-4 py-3 text-sm transition-colors hover:bg-[var(--background)]"
+                          className="w-full flex items-center gap-4 px-4 py-3 text-[15px] rounded-lg transition-colors hover:bg-[var(--card-hover)]"
+                          style={{ color: 'var(--text-secondary)' }}
                         >
-                          <Copy className="w-4 h-4 text-muted" />
+                          <Copy className="w-[18px] h-[18px]" />
                           {t('duplicate')}
                         </button>
-                        <div style={{ borderTop: '1px solid var(--border)' }} />
+                        <div className="my-1.5" style={{ borderTop: '1px solid var(--border)' }} />
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
                             deleteBot(bot.id);
                           }}
-                          className="w-full flex items-center gap-3 px-4 py-3 text-sm transition-colors hover:bg-[var(--danger-dim)]"
+                          className="w-full flex items-center gap-4 px-4 py-3 text-[15px] rounded-lg transition-colors hover:bg-[var(--danger-dim)]"
                           style={{ color: 'var(--danger)' }}
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Trash2 className="w-[18px] h-[18px]" />
                           {t('delete')}
                         </button>
                       </div>
@@ -335,12 +348,16 @@ export default function Dashboard() {
       {showCreateModal && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          style={{ background: 'rgba(0, 0, 0, 0.7)', backdropFilter: 'blur(4px)' }}
+          style={{ background: 'rgba(0, 0, 0, 0.8)', backdropFilter: 'blur(8px)' }}
           onClick={() => setShowCreateModal(false)}
         >
           <div
             className="w-full max-w-md rounded-2xl p-6 animate-scale-in"
-            style={{ background: 'var(--card)', border: '1px solid var(--border)' }}
+            style={{
+              background: 'var(--background-secondary)',
+              border: '3px double var(--border)',
+              boxShadow: '0 16px 64px rgba(0, 0, 0, 0.5)'
+            }}
             onClick={e => e.stopPropagation()}
           >
             <div className="flex items-center gap-4 mb-6">

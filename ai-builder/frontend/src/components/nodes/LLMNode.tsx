@@ -5,35 +5,40 @@ import { NodeProps } from '@xyflow/react';
 import { BaseNode } from './BaseNode';
 import { LLMNodeData } from '@/lib/types';
 import { Wrench } from 'lucide-react';
-
-const TOOL_LABELS: Record<string, string> = {
-  stats: 'Stats',
-  operators: 'Operators',
-  quality: 'Quality',
-  objections: 'Objections',
-  search: 'Search'
-};
+import { useLanguage } from '@/lib/LanguageContext';
 
 function LLMNode({ data, selected }: NodeProps) {
   const nodeData = data as LLMNodeData;
+  const { t } = useLanguage();
+
+  const getToolLabel = (tool: string) => {
+    const toolKeys: Record<string, string> = {
+      stats: 'toolStats',
+      operators: 'toolOperators',
+      quality: 'toolQuality',
+      objections: 'toolObjections',
+      search: 'toolSearch'
+    };
+    return t(toolKeys[tool] as any) || tool;
+  };
 
   return (
     <BaseNode type="llm" label={nodeData.label} selected={selected}>
       <div className="space-y-2 text-sm">
         <div className="flex items-center justify-between">
-          <span style={{ color: 'var(--muted)' }}>Provider</span>
+          <span style={{ color: 'var(--muted)' }}>{t('provider')}</span>
           <span className="px-2 py-1 rounded text-xs" style={{ background: 'var(--background)' }}>
             {nodeData.provider || 'gemini'}
           </span>
         </div>
         <div className="flex items-center justify-between">
-          <span style={{ color: 'var(--muted)' }}>Model</span>
+          <span style={{ color: 'var(--muted)' }}>{t('model')}</span>
           <span className="px-2 py-1 rounded text-xs" style={{ background: 'var(--background)' }}>
             {nodeData.model || 'gemini-2.5-flash'}
           </span>
         </div>
         <div className="flex items-center justify-between">
-          <span style={{ color: 'var(--muted)' }}>Temperature</span>
+          <span style={{ color: 'var(--muted)' }}>{t('temperature')}</span>
           <span>{nodeData.temperature || 0.7}</span>
         </div>
         {nodeData.enableTools && nodeData.tools && nodeData.tools.length > 0 && (
@@ -49,7 +54,7 @@ function LLMNode({ data, selected }: NodeProps) {
                   className="px-1.5 py-0.5 rounded text-xs"
                   style={{ background: 'var(--primary-dim)', color: 'var(--primary)' }}
                 >
-                  {TOOL_LABELS[tool] || tool}
+                  {getToolLabel(tool)}
                 </span>
               ))}
             </div>

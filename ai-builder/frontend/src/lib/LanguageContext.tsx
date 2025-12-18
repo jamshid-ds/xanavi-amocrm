@@ -11,13 +11,19 @@ interface LanguageContextType {
 
 const LanguageContext = createContext<LanguageContextType | undefined>(undefined);
 
+const languages: { code: Language; label: string }[] = [
+  { code: 'en', label: 'EN' },
+  { code: 'ru', label: 'РУ' },
+  { code: 'uz', label: 'UZ' }
+];
+
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [lang, setLangState] = useState<Language>('uz');
+  const [lang, setLangState] = useState<Language>('en');
 
   useEffect(() => {
     // Load language from localStorage
     const savedLang = localStorage.getItem('xanavi-lang') as Language;
-    if (savedLang && (savedLang === 'uz' || savedLang === 'en')) {
+    if (savedLang && ['uz', 'en', 'ru'].includes(savedLang)) {
       setLangState(savedLang);
     }
   }, []);
@@ -44,38 +50,30 @@ export function useLanguage() {
   return context;
 }
 
-// Language toggle component
+// Language toggle component - cycles through EN -> RU -> UZ
 export function LanguageToggle() {
   const { lang, setLang } = useLanguage();
 
+  const handleToggle = () => {
+    const currentIndex = languages.findIndex(l => l.code === lang);
+    const nextIndex = (currentIndex + 1) % languages.length;
+    setLang(languages[nextIndex].code);
+  };
+
+  const currentLanguage = languages.find(l => l.code === lang) || languages[0];
+
   return (
     <button
-      onClick={() => setLang(lang === 'uz' ? 'en' : 'uz')}
-      className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium transition-all"
+      onClick={handleToggle}
+      className="px-3 py-1.5 rounded-lg text-sm font-semibold transition-all hover:bg-[var(--card-hover)]"
       style={{
         background: 'var(--card)',
-        border: '1px solid var(--border)'
+        border: '1px solid var(--border)',
+        minWidth: '44px'
       }}
-      title={lang === 'uz' ? 'Switch to English' : "O'zbek tiliga o'tish"}
+      title="Change Language"
     >
-      <span className={`transition-opacity ${lang === 'uz' ? 'opacity-100' : 'opacity-50'}`}>
-        🇺🇿
-      </span>
-      <div
-        className="w-8 h-4 rounded-full relative transition-all"
-        style={{ background: 'var(--border)' }}
-      >
-        <div
-          className="absolute top-0.5 w-3 h-3 rounded-full transition-all"
-          style={{
-            background: 'var(--primary)',
-            left: lang === 'uz' ? '2px' : '18px'
-          }}
-        />
-      </div>
-      <span className={`transition-opacity ${lang === 'en' ? 'opacity-100' : 'opacity-50'}`}>
-        🇬🇧
-      </span>
+      {currentLanguage.label}
     </button>
   );
 }

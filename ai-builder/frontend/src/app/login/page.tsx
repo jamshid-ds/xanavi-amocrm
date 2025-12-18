@@ -4,9 +4,11 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Zap, LogIn, Eye, EyeOff, AlertCircle } from 'lucide-react';
 import api from '@/lib/api';
+import { useLanguage, LanguageToggle } from '@/lib/LanguageContext';
 
 export default function LoginPage() {
   const router = useRouter();
+  const { t } = useLanguage();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -22,7 +24,7 @@ export default function LoginPage() {
       await api.login(username, password);
       router.push('/');
     } catch (err: any) {
-      setError(err.message || 'Login yoki parol xato');
+      setError(err.message || t('loginError'));
     } finally {
       setLoading(false);
     }
@@ -42,6 +44,11 @@ export default function LoginPage() {
       />
 
       <div className="w-full max-w-md animate-fade-in">
+        {/* Language Toggle */}
+        <div className="flex justify-end mb-4">
+          <LanguageToggle />
+        </div>
+
         {/* Logo */}
         <div className="text-center mb-8">
           <div
@@ -53,8 +60,8 @@ export default function LoginPage() {
           >
             <Zap className="w-8 h-8 text-black" />
           </div>
-          <h1 className="text-3xl font-bold tracking-tight mb-2">AI Bot Builder</h1>
-          <p className="text-muted">Xanavi Platformaga kirish</p>
+          <h1 className="text-3xl font-bold tracking-tight mb-2">{t('appName')}</h1>
+          <p className="text-muted">{t('loginSubtitle')}</p>
         </div>
 
         {/* Login Form */}
@@ -78,19 +85,19 @@ export default function LoginPage() {
             )}
 
             <div>
-              <label className="block text-sm font-medium mb-2">Login</label>
+              <label className="block text-sm font-medium mb-2">{t('login')}</label>
               <input
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="Foydalanuvchi nomi"
+                placeholder={t('username')}
                 required
                 autoFocus
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-2">Parol</label>
+              <label className="block text-sm font-medium mb-2">{t('password')}</label>
               <div className="relative">
                 <input
                   type={showPassword ? 'text' : 'password'}
@@ -126,7 +133,7 @@ export default function LoginPage() {
               ) : (
                 <>
                   <LogIn className="w-5 h-5" />
-                  Kirish
+                  {t('loginButton')}
                 </>
               )}
             </button>
@@ -135,7 +142,7 @@ export default function LoginPage() {
 
         {/* Footer */}
         <p className="text-center text-sm text-muted mt-6">
-          Xanavi AI Platform © 2024
+          {t('copyright')}
         </p>
       </div>
     </div>

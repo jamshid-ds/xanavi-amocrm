@@ -7,6 +7,7 @@ import {
   Play, Sparkles, GitBranch, Database, Globe,
   MessageSquare, GitMerge, FileJson, UserCog, Send
 } from 'lucide-react';
+import { useLanguage } from '@/lib/LanguageContext';
 
 interface BaseNodeProps {
   type: NodeType;
@@ -44,17 +45,18 @@ const nodeColors: Record<NodeType, string> = {
   response: '#22c55e'
 };
 
-const nodeLabels: Record<NodeType, string> = {
-  start: 'START',
-  llm: 'LLM GENERATION',
-  router: 'SEMANTIC ROUTER',
-  knowledge: 'KNOWLEDGE BASE',
-  api: 'API ACTION',
-  userInput: 'USER INPUT',
-  logic: 'LOGIC / CONDITION',
-  extractor: 'STRUCTURED EXTRACTOR',
-  human: 'HUMAN TAKEOVER',
-  response: 'RESPONSE'
+// Translation keys for node type labels
+const nodeTypeKeys: Record<NodeType, string> = {
+  start: 'nodeStart',
+  llm: 'nodeLLM',
+  router: 'nodeRouter',
+  knowledge: 'nodeKnowledge',
+  api: 'nodeAPI',
+  userInput: 'nodeUserInput',
+  logic: 'nodeLogic',
+  extractor: 'nodeExtractor',
+  human: 'nodeHuman',
+  response: 'nodeResponse'
 };
 
 export function BaseNode({
@@ -68,6 +70,10 @@ export function BaseNode({
 }: BaseNodeProps) {
   const Icon = nodeIcons[type];
   const color = nodeColors[type];
+  const { t } = useLanguage();
+
+  // Get localized node type label
+  const nodeTypeLabel = t(nodeTypeKeys[type] as any);
 
   return (
     <div className={`custom-node node-${type}`}>
@@ -91,7 +97,7 @@ export function BaseNode({
         </div>
         <div className="flex-1 min-w-0">
           <div className="custom-node-label truncate">{label}</div>
-          <div className="custom-node-type">{nodeLabels[type]}</div>
+          <div className="custom-node-type">{nodeTypeLabel}</div>
         </div>
       </div>
 

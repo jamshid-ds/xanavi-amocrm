@@ -109,7 +109,7 @@ export default function BotEditPage() {
       const result = await api.testBot(botId, testMessage);
       setTestMessages(prev => [...prev, { role: 'assistant', content: result.response }]);
     } catch (error) {
-      setTestMessages(prev => [...prev, { role: 'assistant', content: 'Xatolik: Javob olishda muammo yuz berdi' }]);
+      setTestMessages(prev => [...prev, { role: 'assistant', content: t('testError') }]);
     } finally {
       setTesting(false);
     }
@@ -279,7 +279,7 @@ export default function BotEditPage() {
             </div>
 
             {/* Chat Messages */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+            <div className="flex-1 overflow-y-auto p-4">
               {testMessages.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-full text-center">
                   <div
@@ -292,44 +292,49 @@ export default function BotEditPage() {
                   <p className="text-xs text-muted">{t('toTestBot')}</p>
                 </div>
               ) : (
-                testMessages.map((msg, idx) => (
-                  <div
-                    key={idx}
-                    className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
-                  >
-                    <div
-                      className={`max-w-[85%] p-3 rounded-2xl ${
-                        msg.role === 'user'
-                          ? 'rounded-br-md'
-                          : 'rounded-bl-md'
-                      }`}
-                      style={{
-                        background: msg.role === 'user'
-                          ? 'linear-gradient(135deg, var(--primary) 0%, #a0cc00 100%)'
-                          : 'var(--background)',
-                        color: msg.role === 'user' ? '#000' : 'inherit',
-                        boxShadow: '0 2px 8px rgba(0,0,0,0.1)'
-                      }}
-                    >
-                      <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
-                    </div>
+                <div
+                  className="rounded-xl p-4 min-h-full"
+                  style={{
+                    background: 'rgba(30, 41, 59, 0.3)',
+                    border: '1px solid rgba(255, 255, 255, 0.1)'
+                  }}
+                >
+                  <div className="space-y-3">
+                    {testMessages.map((msg, idx) => (
+                      <div
+                        key={idx}
+                        className="p-2 rounded-lg transition-colors hover:bg-white/[0.03]"
+                      >
+                        {/* Speaker label */}
+                        <div
+                          className="text-xs font-medium mb-1"
+                          style={{ color: msg.role === 'user' ? '#3b82f6' : '#BEFF1D' }}
+                        >
+                          {msg.role === 'user' ? t('you') : t('assistant')}
+                        </div>
+                        {/* Message text */}
+                        <p className="text-sm whitespace-pre-wrap leading-relaxed">{msg.content}</p>
+                      </div>
+                    ))}
+                    {testing && (
+                      <div className="p-2 rounded-lg">
+                        <div
+                          className="text-xs font-medium mb-1"
+                          style={{ color: '#BEFF1D' }}
+                        >
+                          {t('assistant')}
+                        </div>
+                        <div className="flex gap-1 py-2">
+                          <span className="w-2 h-2 rounded-full bg-white/30 animate-bounce" style={{ animationDelay: '0ms' }} />
+                          <span className="w-2 h-2 rounded-full bg-white/30 animate-bounce" style={{ animationDelay: '150ms' }} />
+                          <span className="w-2 h-2 rounded-full bg-white/30 animate-bounce" style={{ animationDelay: '300ms' }} />
+                        </div>
+                      </div>
+                    )}
                   </div>
-                ))
-              )}
-              {testing && (
-                <div className="flex justify-start">
-                  <div
-                    className="p-4 rounded-2xl rounded-bl-md"
-                    style={{ background: 'var(--background)' }}
-                  >
-                    <div className="flex items-center gap-2">
-                      <div className="spinner" />
-                      <span className="text-sm text-muted">{t('typing')}</span>
-                    </div>
-                  </div>
+                  <div ref={messagesEndRef} />
                 </div>
               )}
-              <div ref={messagesEndRef} />
             </div>
 
             {/* Chat Input */}

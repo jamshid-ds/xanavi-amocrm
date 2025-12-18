@@ -33,27 +33,27 @@ function NodeConfigPanel({ node, onClose }: NodeConfigPanelProps) {
   const renderConfig = () => {
     switch (node.type as NodeType) {
       case 'start':
-        return <StartConfig data={node.data as StartNodeData} onUpdate={handleUpdate} />;
+        return <StartConfig data={node.data as StartNodeData} onUpdate={handleUpdate} t={t} />;
       case 'llm':
-        return <LLMConfig data={node.data as LLMNodeData} onUpdate={handleUpdate} />;
+        return <LLMConfig data={node.data as LLMNodeData} onUpdate={handleUpdate} t={t} />;
       case 'router':
-        return <RouterConfig data={node.data as RouterNodeData} onUpdate={handleUpdate} />;
+        return <RouterConfig data={node.data as RouterNodeData} onUpdate={handleUpdate} t={t} />;
       case 'knowledge':
-        return <KnowledgeConfig data={node.data as KnowledgeNodeData} onUpdate={handleUpdate} />;
+        return <KnowledgeConfig data={node.data as KnowledgeNodeData} onUpdate={handleUpdate} t={t} />;
       case 'api':
-        return <APIConfig data={node.data as APINodeData} onUpdate={handleUpdate} />;
+        return <APIConfig data={node.data as APINodeData} onUpdate={handleUpdate} t={t} />;
       case 'userInput':
-        return <InputConfig data={node.data as InputNodeData} onUpdate={handleUpdate} />;
+        return <InputConfig data={node.data as InputNodeData} onUpdate={handleUpdate} t={t} />;
       case 'logic':
-        return <LogicConfig data={node.data as LogicNodeData} onUpdate={handleUpdate} />;
+        return <LogicConfig data={node.data as LogicNodeData} onUpdate={handleUpdate} t={t} />;
       case 'extractor':
-        return <ExtractorConfig data={node.data as ExtractorNodeData} onUpdate={handleUpdate} />;
+        return <ExtractorConfig data={node.data as ExtractorNodeData} onUpdate={handleUpdate} t={t} />;
       case 'human':
-        return <HumanConfig data={node.data as HumanNodeData} onUpdate={handleUpdate} />;
+        return <HumanConfig data={node.data as HumanNodeData} onUpdate={handleUpdate} t={t} />;
       case 'response':
-        return <ResponseConfig data={node.data as ResponseNodeData} onUpdate={handleUpdate} />;
+        return <ResponseConfig data={node.data as ResponseNodeData} onUpdate={handleUpdate} t={t} />;
       default:
-        return <div>Noma'lum node turi</div>;
+        return <div>{t('errorUnknown')}</div>;
     }
   };
 
@@ -142,34 +142,28 @@ function FormSection({ label, children, hint }: { label: string; children: React
   );
 }
 
+type TFunc = (key: any) => string;
+
 // Config components for each node type
-function StartConfig({ data, onUpdate }: { data: StartNodeData; onUpdate: (d: Partial<StartNodeData>) => void }) {
+function StartConfig({ data, onUpdate, t }: { data: StartNodeData; onUpdate: (d: Partial<StartNodeData>) => void; t: TFunc }) {
   return (
     <div className="space-y-4">
-      <FormSection label="Trigger turi">
+      <FormSection label={t('trigger')}>
         <select
           value={data.trigger}
           onChange={(e) => onUpdate({ trigger: e.target.value as StartNodeData['trigger'] })}
           style={{ borderRadius: '10px' }}
         >
-          <option value="message">Xabar kelganda</option>
-          <option value="webhook">Webhook</option>
-          <option value="scheduled">Rejali</option>
+          <option value="message">{t('triggerMessage')}</option>
+          <option value="webhook">{t('triggerWebhook')}</option>
+          <option value="scheduled">{t('triggerScheduled')}</option>
         </select>
       </FormSection>
     </div>
   );
 }
 
-const AVAILABLE_TOOLS = [
-  { id: 'stats', name: 'Statistika', description: 'Umumiy statistika olish' },
-  { id: 'operators', name: 'Operatorlar', description: 'Operatorlar reytingi' },
-  { id: 'quality', name: 'Sifat', description: 'Sifat baholash' },
-  { id: 'objections', name: 'E\'tirozlar', description: 'E\'tirozlar statistikasi' },
-  { id: 'search', name: 'Qidiruv', description: 'Ma\'lumotlarni qidirish' }
-];
-
-function LLMConfig({ data, onUpdate }: { data: LLMNodeData; onUpdate: (d: Partial<LLMNodeData>) => void }) {
+function LLMConfig({ data, onUpdate, t }: { data: LLMNodeData; onUpdate: (d: Partial<LLMNodeData>) => void; t: TFunc }) {
   const toggleTool = (toolId: string) => {
     const currentTools = data.tools || [];
     if (currentTools.includes(toolId)) {
@@ -179,9 +173,17 @@ function LLMConfig({ data, onUpdate }: { data: LLMNodeData; onUpdate: (d: Partia
     }
   };
 
+  const AVAILABLE_TOOLS = [
+    { id: 'stats', name: t('toolStats'), description: t('toolStatsDesc') },
+    { id: 'operators', name: t('toolOperators'), description: t('toolOperatorsDesc') },
+    { id: 'quality', name: t('toolQuality'), description: t('toolQualityDesc') },
+    { id: 'objections', name: t('toolObjections'), description: t('toolObjectionsDesc') },
+    { id: 'search', name: t('toolSearch'), description: t('toolSearchDesc') }
+  ];
+
   return (
     <div className="space-y-4">
-      <FormSection label="Provider">
+      <FormSection label={t('provider')}>
         <select
           value={data.provider}
           onChange={(e) => onUpdate({ provider: e.target.value as LLMNodeData['provider'] })}
@@ -193,7 +195,7 @@ function LLMConfig({ data, onUpdate }: { data: LLMNodeData; onUpdate: (d: Partia
         </select>
       </FormSection>
 
-      <FormSection label="Model">
+      <FormSection label={t('model')}>
         <select
           value={data.model}
           onChange={(e) => onUpdate({ model: e.target.value })}
@@ -222,7 +224,7 @@ function LLMConfig({ data, onUpdate }: { data: LLMNodeData; onUpdate: (d: Partia
         </select>
       </FormSection>
 
-      <FormSection label={`Temperatura: ${data.temperature}`} hint="Yuqori = kreativ, past = aniq">
+      <FormSection label={`${t('temperature')}: ${data.temperature}`} hint={t('temperatureHint')}>
         <input
           type="range"
           min="0"
@@ -234,7 +236,7 @@ function LLMConfig({ data, onUpdate }: { data: LLMNodeData; onUpdate: (d: Partia
         />
       </FormSection>
 
-      <FormSection label="Maksimal tokenlar">
+      <FormSection label={t('maxTokens')}>
         <input
           type="number"
           value={data.maxTokens}
@@ -243,12 +245,11 @@ function LLMConfig({ data, onUpdate }: { data: LLMNodeData; onUpdate: (d: Partia
         />
       </FormSection>
 
-      <FormSection label="System Prompt" hint="AI ga berilgan ko'rsatmalar">
+      <FormSection label={t('systemPrompt')} hint={t('systemPromptHint')}>
         <textarea
           rows={6}
           value={data.systemPrompt}
           onChange={(e) => onUpdate({ systemPrompt: e.target.value })}
-          placeholder="Siz foydali yordamchisiz..."
           style={{ borderRadius: '10px' }}
         />
       </FormSection>
@@ -259,8 +260,8 @@ function LLMConfig({ data, onUpdate }: { data: LLMNodeData; onUpdate: (d: Partia
         style={{ background: 'var(--background)', border: '1px solid var(--border)' }}
       >
         <div>
-          <label className="text-sm font-medium">Tools (Function Calling)</label>
-          <p className="text-xs text-muted">AI real ma'lumot olish uchun</p>
+          <label className="text-sm font-medium">{t('enableTools')}</label>
+          <p className="text-xs text-muted">{t('enableToolsHint')}</p>
         </div>
         <label className="relative inline-flex items-center cursor-pointer">
           <input
@@ -316,7 +317,7 @@ function LLMConfig({ data, onUpdate }: { data: LLMNodeData; onUpdate: (d: Partia
         </div>
       )}
 
-      <FormSection label="Chiqish o'zgaruvchisi" hint="Natija saqlanadigan o'zgaruvchi">
+      <FormSection label={t('outputVariable')} hint={t('outputVariableHint')}>
         <input
           type="text"
           value={data.outputVariable || ''}
@@ -329,10 +330,10 @@ function LLMConfig({ data, onUpdate }: { data: LLMNodeData; onUpdate: (d: Partia
   );
 }
 
-function RouterConfig({ data, onUpdate }: { data: RouterNodeData; onUpdate: (d: Partial<RouterNodeData>) => void }) {
+function RouterConfig({ data, onUpdate, t }: { data: RouterNodeData; onUpdate: (d: Partial<RouterNodeData>) => void; t: TFunc }) {
   const addRoute = () => {
     onUpdate({
-      routes: [...(data.routes || []), { id: uuid(), name: `Yo'nalish ${(data.routes?.length || 0) + 1}`, description: '' }]
+      routes: [...(data.routes || []), { id: uuid(), name: `${t('routes')} ${(data.routes?.length || 0) + 1}`, description: '' }]
     });
   };
 
@@ -348,7 +349,7 @@ function RouterConfig({ data, onUpdate }: { data: RouterNodeData; onUpdate: (d: 
 
   return (
     <div className="space-y-4">
-      <FormSection label="Yo'nalishlar">
+      <FormSection label={t('routes')}>
         <div className="space-y-2">
           {data.routes?.map((route, idx) => (
             <div
@@ -367,7 +368,7 @@ function RouterConfig({ data, onUpdate }: { data: RouterNodeData; onUpdate: (d: 
                   type="text"
                   value={route.name}
                   onChange={(e) => updateRoute(route.id, 'name', e.target.value)}
-                  placeholder="Yo'nalish nomi"
+                  placeholder={t('routeName')}
                   className="flex-1"
                   style={{ borderRadius: '8px' }}
                 />
@@ -376,7 +377,7 @@ function RouterConfig({ data, onUpdate }: { data: RouterNodeData; onUpdate: (d: 
                 rows={2}
                 value={route.description}
                 onChange={(e) => updateRoute(route.id, 'description', e.target.value)}
-                placeholder="Klassifikatsiya uchun tavsif..."
+                placeholder={t('routeDescription')}
                 style={{ borderRadius: '8px' }}
               />
               <button
@@ -384,7 +385,7 @@ function RouterConfig({ data, onUpdate }: { data: RouterNodeData; onUpdate: (d: 
                 className="text-xs mt-2 px-2 py-1 rounded-md transition-colors hover:bg-[var(--danger-dim)]"
                 style={{ color: 'var(--danger)' }}
               >
-                O'chirish
+                {t('remove')}
               </button>
             </div>
           ))}
@@ -395,27 +396,27 @@ function RouterConfig({ data, onUpdate }: { data: RouterNodeData; onUpdate: (d: 
           style={{ borderRadius: '10px' }}
         >
           <Plus className="w-4 h-4" />
-          Yo'nalish qo'shish
+          {t('addRoute')}
         </button>
       </FormSection>
     </div>
   );
 }
 
-function KnowledgeConfig({ data, onUpdate }: { data: KnowledgeNodeData; onUpdate: (d: Partial<KnowledgeNodeData>) => void }) {
+function KnowledgeConfig({ data, onUpdate, t }: { data: KnowledgeNodeData; onUpdate: (d: Partial<KnowledgeNodeData>) => void; t: TFunc }) {
   return (
     <div className="space-y-4">
-      <FormSection label="Bilimlar bazasi">
+      <FormSection label={t('knowledgeBase')}>
         <select
           value={data.knowledgeBaseId || ''}
           onChange={(e) => onUpdate({ knowledgeBaseId: e.target.value })}
           style={{ borderRadius: '10px' }}
         >
-          <option value="">Bazani tanlang...</option>
+          <option value="">{t('selectKB')}</option>
         </select>
       </FormSection>
 
-      <FormSection label={`Top K: ${data.topK}`} hint="Qancha hujjat qaytarilsin">
+      <FormSection label={`${t('topK')}: ${data.topK}`} hint={t('topKHint')}>
         <input
           type="range"
           min="1"
@@ -426,7 +427,7 @@ function KnowledgeConfig({ data, onUpdate }: { data: KnowledgeNodeData; onUpdate
         />
       </FormSection>
 
-      <FormSection label={`Chegara: ${data.threshold}`} hint="Minimal o'xshashlik darajasi">
+      <FormSection label={`${t('threshold')}: ${data.threshold}`} hint={t('thresholdHint')}>
         <input
           type="range"
           min="0"
@@ -438,7 +439,7 @@ function KnowledgeConfig({ data, onUpdate }: { data: KnowledgeNodeData; onUpdate
         />
       </FormSection>
 
-      <FormSection label="Chiqish o'zgaruvchisi">
+      <FormSection label={t('outputVariable')}>
         <input
           type="text"
           value={data.outputVariable || ''}
@@ -451,10 +452,10 @@ function KnowledgeConfig({ data, onUpdate }: { data: KnowledgeNodeData; onUpdate
   );
 }
 
-function APIConfig({ data, onUpdate }: { data: APINodeData; onUpdate: (d: Partial<APINodeData>) => void }) {
+function APIConfig({ data, onUpdate, t }: { data: APINodeData; onUpdate: (d: Partial<APINodeData>) => void; t: TFunc }) {
   return (
     <div className="space-y-4">
-      <FormSection label="Metod">
+      <FormSection label={t('method')}>
         <select
           value={data.method}
           onChange={(e) => onUpdate({ method: e.target.value as APINodeData['method'] })}
@@ -467,7 +468,7 @@ function APIConfig({ data, onUpdate }: { data: APINodeData; onUpdate: (d: Partia
         </select>
       </FormSection>
 
-      <FormSection label="URL" hint="API endpoint manzili">
+      <FormSection label={t('url')} hint={t('urlHint')}>
         <input
           type="text"
           value={data.url}
@@ -477,7 +478,7 @@ function APIConfig({ data, onUpdate }: { data: APINodeData; onUpdate: (d: Partia
         />
       </FormSection>
 
-      <FormSection label="Body (JSON)" hint="{{o'zgaruvchi}} ishlatish mumkin">
+      <FormSection label={t('body')} hint={t('bodyHint')}>
         <textarea
           rows={4}
           value={data.body || ''}
@@ -487,7 +488,7 @@ function APIConfig({ data, onUpdate }: { data: APINodeData; onUpdate: (d: Partia
         />
       </FormSection>
 
-      <FormSection label="Chiqish o'zgaruvchisi">
+      <FormSection label={t('outputVariable')}>
         <input
           type="text"
           value={data.outputVariable || ''}
@@ -500,34 +501,33 @@ function APIConfig({ data, onUpdate }: { data: APINodeData; onUpdate: (d: Partia
   );
 }
 
-function InputConfig({ data, onUpdate }: { data: InputNodeData; onUpdate: (d: Partial<InputNodeData>) => void }) {
+function InputConfig({ data, onUpdate, t }: { data: InputNodeData; onUpdate: (d: Partial<InputNodeData>) => void; t: TFunc }) {
   return (
     <div className="space-y-4">
-      <FormSection label="Kiritish turi">
+      <FormSection label={t('inputType')}>
         <select
           value={data.inputType}
           onChange={(e) => onUpdate({ inputType: e.target.value as InputNodeData['inputType'] })}
           style={{ borderRadius: '10px' }}
         >
-          <option value="text">Matn</option>
-          <option value="number">Raqam</option>
-          <option value="email">Email</option>
-          <option value="phone">Telefon</option>
-          <option value="select">Tanlash</option>
+          <option value="text">{t('inputTypeText')}</option>
+          <option value="number">{t('inputTypeNumber')}</option>
+          <option value="email">{t('inputTypeEmail')}</option>
+          <option value="phone">{t('inputTypePhone')}</option>
+          <option value="select">{t('inputTypeSelect')}</option>
         </select>
       </FormSection>
 
-      <FormSection label="Savol" hint="Foydalanuvchiga ko'rsatiladigan savol">
+      <FormSection label={t('prompt')} hint={t('promptHint')}>
         <textarea
           rows={3}
           value={data.prompt}
           onChange={(e) => onUpdate({ prompt: e.target.value })}
-          placeholder="Iltimos, emailingizni kiriting:"
           style={{ borderRadius: '10px' }}
         />
       </FormSection>
 
-      <FormSection label="O'zgaruvchiga saqlash">
+      <FormSection label={t('saveToVariable')}>
         <input
           type="text"
           value={data.saveToVariable}
@@ -537,7 +537,7 @@ function InputConfig({ data, onUpdate }: { data: InputNodeData; onUpdate: (d: Pa
         />
       </FormSection>
 
-      <FormSection label="Kutish vaqti (soniya)">
+      <FormSection label={t('timeout')}>
         <input
           type="number"
           value={data.timeout || 30}
@@ -549,7 +549,7 @@ function InputConfig({ data, onUpdate }: { data: InputNodeData; onUpdate: (d: Pa
   );
 }
 
-function LogicConfig({ data, onUpdate }: { data: LogicNodeData; onUpdate: (d: Partial<LogicNodeData>) => void }) {
+function LogicConfig({ data, onUpdate, t }: { data: LogicNodeData; onUpdate: (d: Partial<LogicNodeData>) => void; t: TFunc }) {
   const addCondition = () => {
     onUpdate({
       conditions: [...(data.conditions || []), { id: uuid(), variable: '', operator: 'equals', value: '' }]
@@ -562,18 +562,18 @@ function LogicConfig({ data, onUpdate }: { data: LogicNodeData; onUpdate: (d: Pa
 
   return (
     <div className="space-y-4">
-      <FormSection label="Mantiq">
+      <FormSection label={t('logic')}>
         <select
           value={data.logic}
           onChange={(e) => onUpdate({ logic: e.target.value as LogicNodeData['logic'] })}
           style={{ borderRadius: '10px' }}
         >
-          <option value="and">VA (hammasi mos kelishi kerak)</option>
-          <option value="or">YOKI (bittasi mos kelsa bas)</option>
+          <option value="and">{t('logicAnd')}</option>
+          <option value="or">{t('logicOr')}</option>
         </select>
       </FormSection>
 
-      <FormSection label="Shartlar">
+      <FormSection label={t('conditions')}>
         <div className="space-y-2">
           {data.conditions?.map((cond, idx) => (
             <div
@@ -596,7 +596,7 @@ function LogicConfig({ data, onUpdate }: { data: LogicNodeData; onUpdate: (d: Pa
                     newConds[idx].variable = e.target.value;
                     onUpdate({ conditions: newConds });
                   }}
-                  placeholder="O'zgaruvchi nomi"
+                  placeholder={t('variable')}
                   className="flex-1"
                   style={{ borderRadius: '8px' }}
                 />
@@ -611,12 +611,12 @@ function LogicConfig({ data, onUpdate }: { data: LogicNodeData; onUpdate: (d: Pa
                 className="mb-2"
                 style={{ borderRadius: '8px' }}
               >
-                <option value="equals">Teng</option>
-                <option value="not_equals">Teng emas</option>
-                <option value="contains">O'z ichiga oladi</option>
-                <option value="greater">Katta</option>
-                <option value="less">Kichik</option>
-                <option value="regex">Regex</option>
+                <option value="equals">{t('opEquals')}</option>
+                <option value="not_equals">{t('opNotEquals')}</option>
+                <option value="contains">{t('opContains')}</option>
+                <option value="greater">{t('opGreater')}</option>
+                <option value="less">{t('opLess')}</option>
+                <option value="regex">{t('opRegex')}</option>
               </select>
               <input
                 type="text"
@@ -626,7 +626,7 @@ function LogicConfig({ data, onUpdate }: { data: LogicNodeData; onUpdate: (d: Pa
                   newConds[idx].value = e.target.value;
                   onUpdate({ conditions: newConds });
                 }}
-                placeholder="Qiymat"
+                placeholder={t('value')}
                 style={{ borderRadius: '8px' }}
               />
               <button
@@ -634,7 +634,7 @@ function LogicConfig({ data, onUpdate }: { data: LogicNodeData; onUpdate: (d: Pa
                 className="text-xs mt-2 px-2 py-1 rounded-md transition-colors hover:bg-[var(--danger-dim)]"
                 style={{ color: 'var(--danger)' }}
               >
-                O'chirish
+                {t('remove')}
               </button>
             </div>
           ))}
@@ -645,17 +645,17 @@ function LogicConfig({ data, onUpdate }: { data: LogicNodeData; onUpdate: (d: Pa
           style={{ borderRadius: '10px' }}
         >
           <Plus className="w-4 h-4" />
-          Shart qo'shish
+          {t('addCondition')}
         </button>
       </FormSection>
     </div>
   );
 }
 
-function ExtractorConfig({ data, onUpdate }: { data: ExtractorNodeData; onUpdate: (d: Partial<ExtractorNodeData>) => void }) {
+function ExtractorConfig({ data, onUpdate, t }: { data: ExtractorNodeData; onUpdate: (d: Partial<ExtractorNodeData>) => void; t: TFunc }) {
   return (
     <div className="space-y-4">
-      <FormSection label="Kirish o'zgaruvchisi">
+      <FormSection label={t('inputVariable')}>
         <input
           type="text"
           value={data.inputVariable}
@@ -665,7 +665,7 @@ function ExtractorConfig({ data, onUpdate }: { data: ExtractorNodeData; onUpdate
         />
       </FormSection>
 
-      <FormSection label="Schema (JSON)" hint="Chiqarish uchun maydonlar strukturasi">
+      <FormSection label={t('schema')} hint={t('schemaHint')}>
         <textarea
           rows={6}
           value={JSON.stringify(data.schema, null, 2)}
@@ -679,7 +679,7 @@ function ExtractorConfig({ data, onUpdate }: { data: ExtractorNodeData; onUpdate
         />
       </FormSection>
 
-      <FormSection label="Chiqish o'zgaruvchisi">
+      <FormSection label={t('outputVariable')}>
         <input
           type="text"
           value={data.outputVariable}
@@ -692,25 +692,23 @@ function ExtractorConfig({ data, onUpdate }: { data: ExtractorNodeData; onUpdate
   );
 }
 
-function HumanConfig({ data, onUpdate }: { data: HumanNodeData; onUpdate: (d: Partial<HumanNodeData>) => void }) {
+function HumanConfig({ data, onUpdate, t }: { data: HumanNodeData; onUpdate: (d: Partial<HumanNodeData>) => void; t: TFunc }) {
   return (
     <div className="space-y-4">
-      <FormSection label="Sabab" hint="Nima uchun inson yordami kerak">
+      <FormSection label={t('reason')} hint={t('reasonHint')}>
         <input
           type="text"
           value={data.reason}
           onChange={(e) => onUpdate({ reason: e.target.value })}
-          placeholder="Foydalanuvchi yordam so'radi"
           style={{ borderRadius: '10px' }}
         />
       </FormSection>
 
-      <FormSection label="Tizim xabari" hint="Foydalanuvchiga ko'rsatiladigan xabar">
+      <FormSection label={t('systemMessage')} hint={t('systemMessageHint')}>
         <textarea
           rows={3}
           value={data.systemMessage}
           onChange={(e) => onUpdate({ systemMessage: e.target.value })}
-          placeholder="Sizni operator bilan bog'layapmiz..."
           style={{ borderRadius: '10px' }}
         />
       </FormSection>
@@ -720,8 +718,8 @@ function HumanConfig({ data, onUpdate }: { data: HumanNodeData; onUpdate: (d: Pa
         style={{ background: 'var(--background)', border: '1px solid var(--border)' }}
       >
         <div>
-          <label className="text-sm font-medium">Adminni xabardor qilish</label>
-          <p className="text-xs text-muted">Yangi so'rov haqida bildirishnoma</p>
+          <label className="text-sm font-medium">{t('notifyAdmin')}</label>
+          <p className="text-xs text-muted">{t('notifyAdminHint')}</p>
         </div>
         <label className="relative inline-flex items-center cursor-pointer">
           <input
@@ -750,15 +748,14 @@ function HumanConfig({ data, onUpdate }: { data: HumanNodeData; onUpdate: (d: Pa
   );
 }
 
-function ResponseConfig({ data, onUpdate }: { data: ResponseNodeData; onUpdate: (d: Partial<ResponseNodeData>) => void }) {
+function ResponseConfig({ data, onUpdate, t }: { data: ResponseNodeData; onUpdate: (d: Partial<ResponseNodeData>) => void; t: TFunc }) {
   return (
     <div className="space-y-4">
-      <FormSection label="Xabar" hint="{{o'zgaruvchi}} ishlatish mumkin">
+      <FormSection label={t('message')} hint={t('messageHint')}>
         <textarea
           rows={6}
           value={data.message}
           onChange={(e) => onUpdate({ message: e.target.value })}
-          placeholder="Javob xabaringizni kiriting..."
           style={{ borderRadius: '10px' }}
         />
       </FormSection>
@@ -768,8 +765,8 @@ function ResponseConfig({ data, onUpdate }: { data: ResponseNodeData; onUpdate: 
         style={{ background: 'var(--background)', border: '1px solid var(--border)' }}
       >
         <div>
-          <label className="text-sm font-medium">Markdown</label>
-          <p className="text-xs text-muted">Formatlangan matn</p>
+          <label className="text-sm font-medium">{t('markdown')}</label>
+          <p className="text-xs text-muted">{t('markdownHint')}</p>
         </div>
         <label className="relative inline-flex items-center cursor-pointer">
           <input

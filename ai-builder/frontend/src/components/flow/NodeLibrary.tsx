@@ -105,6 +105,7 @@ function NodeLibrary({ onDragStart }: NodeLibraryProps) {
                   key={node.type}
                   node={node}
                   onDragStart={onDragStart}
+                  t={t}
                 />
               ))
             )}
@@ -148,6 +149,7 @@ function NodeLibrary({ onDragStart }: NodeLibraryProps) {
                         key={node.type}
                         node={node}
                         onDragStart={onDragStart}
+                        t={t}
                       />
                     ))}
                   </div>
@@ -168,14 +170,35 @@ function NodeLibrary({ onDragStart }: NodeLibraryProps) {
   );
 }
 
+// Map node types to translation keys
+const nodeTranslationKeys: Record<NodeType, { label: string; desc: string }> = {
+  start: { label: 'nodeStart', desc: 'nodeStartDesc' },
+  llm: { label: 'nodeLLM', desc: 'nodeLLMDesc' },
+  router: { label: 'nodeRouter', desc: 'nodeRouterDesc' },
+  knowledge: { label: 'nodeKnowledge', desc: 'nodeKnowledgeDesc' },
+  api: { label: 'nodeAPI', desc: 'nodeAPIDesc' },
+  userInput: { label: 'nodeUserInput', desc: 'nodeUserInputDesc' },
+  logic: { label: 'nodeLogic', desc: 'nodeLogicDesc' },
+  extractor: { label: 'nodeExtractor', desc: 'nodeExtractorDesc' },
+  human: { label: 'nodeHuman', desc: 'nodeHumanDesc' },
+  response: { label: 'nodeResponse', desc: 'nodeResponseDesc' }
+};
+
 function NodeItem({
   node,
-  onDragStart
+  onDragStart,
+  t
 }: {
   node: NodeLibraryItem;
   onDragStart: (event: React.DragEvent, nodeType: NodeType) => void;
+  t: (key: any) => string;
 }) {
   const Icon = icons[node.icon];
+
+  // Get translation keys for this node type
+  const keys = nodeTranslationKeys[node.type];
+  const label = t(keys.label);
+  const description = t(keys.desc);
 
   return (
     <div
@@ -197,9 +220,9 @@ function NodeItem({
         {Icon && <Icon className="w-4 h-4" style={{ color: node.color }} />}
       </div>
       <div className="min-w-0 flex-1">
-        <div className="text-sm font-medium truncate">{node.label}</div>
+        <div className="text-sm font-medium truncate">{label}</div>
         <div className="text-xs truncate" style={{ color: 'var(--muted)' }}>
-          {node.description}
+          {description}
         </div>
       </div>
     </div>

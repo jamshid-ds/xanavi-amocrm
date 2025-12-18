@@ -4,16 +4,18 @@ import { memo } from 'react';
 import { NodeProps } from '@xyflow/react';
 import { BaseNode } from './BaseNode';
 import { ExtractorNodeData } from '@/lib/types';
+import { useLanguage } from '@/lib/LanguageContext';
 
 function ExtractorNode({ data, selected }: NodeProps) {
   const nodeData = data as ExtractorNodeData;
   const schemaFields = Object.keys(nodeData.schema || {});
+  const { t } = useLanguage();
 
   return (
     <BaseNode type="extractor" label={nodeData.label} selected={selected}>
       <div className="space-y-2 text-sm">
         <div className="flex items-center justify-between">
-          <span style={{ color: 'var(--muted)' }}>Input</span>
+          <span style={{ color: 'var(--muted)' }}>{t('input')}</span>
           <code className="text-xs px-2 py-1 rounded" style={{ background: 'var(--background)' }}>
             ${nodeData.inputVariable || 'input'}
           </code>
@@ -31,12 +33,12 @@ function ExtractorNode({ data, selected }: NodeProps) {
               ))}
               {schemaFields.length > 3 && (
                 <span className="text-xs" style={{ color: 'var(--muted)' }}>
-                  +{schemaFields.length - 3} more
+                  +{schemaFields.length - 3} {t('more')}
                 </span>
               )}
             </div>
           ) : (
-            <span style={{ color: 'var(--muted)' }}>No schema defined</span>
+            <span style={{ color: 'var(--muted)' }}>{t('noSchemaDefined')}</span>
           )}
         </div>
       </div>
