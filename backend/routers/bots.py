@@ -114,7 +114,7 @@ async def create_bot(data: BotCreate, user: dict = Depends(get_current_user)):
                     "model": "gemini-2.5-flash",
                     "temperature": 0.4,
                     "maxTokens": 2048,
-                    "systemPrompt": "Sen Xanavi AI yordamchisisisan - call center uchun maxsus yaratilgan sun'iy intellekt.\n\nFoydalanuvchi savoliga javob berish uchun tool'lardan foydalaning:\n- Statistika → get_stats\n- Operatorlar → get_operators\n- Sifat → get_quality\n- E'tirozlar → get_objections\n- Qidirish → search_data\n\nHar doim tool chaqirib, real ma'lumot ber. O'zbek tilida javob ber.",
+                    "systemPrompt": "Sen Xanavi AI yordamchisisisan - call center uchun maxsus yaratilgan sun'iy intellekt.\n\nFoydalanuvchi savoliga javob berish uchun tool'lardan foydalaning:\n- Statistika → get_stats\n- Operatorlar → get_operators\n- Sifat → get_quality\n- E'tirozlar → get_objections\n- Qidirish → search_data\n\nHar doim tool chaqirib, real ma'lumot ber. Mijoz qaysi tilda savol bersa, shu tilda javob ber.",
                     "outputVariable": "agent_response",
                     "enableTools": True,
                     "tools": ["stats", "operators", "quality", "objections", "search"]
