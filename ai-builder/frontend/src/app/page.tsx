@@ -10,6 +10,7 @@ import {
 import api from '@/lib/api';
 import { Bot as BotType } from '@/lib/types';
 import { useLanguage, LanguageToggle } from '@/lib/LanguageContext';
+import { InstagramRunner } from '@/components/InstagramRunner';
 
 export default function Dashboard() {
   const router = useRouter();
@@ -40,6 +41,10 @@ export default function Dashboard() {
   } | null>(null);
   const [startingBot, setStartingBot] = useState(false);
   const [stoppingBot, setStoppingBot] = useState(false);
+
+  // WebADB Instagram Runner state
+  const [showWebAdbRunner, setShowWebAdbRunner] = useState(false);
+  const [selectedBotForWebAdb, setSelectedBotForWebAdb] = useState<BotType | null>(null);
 
   useEffect(() => {
     const token = api.getToken();
@@ -427,7 +432,20 @@ export default function Dashboard() {
                           style={{ color: '#E1306C' }}
                         >
                           <Smartphone className="w-[18px] h-[18px]" />
-                          {t('runOnInstagram' as any)}
+                          {t('runOnInstagram' as any)} (Server)
+                        </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedBotForWebAdb(bot);
+                            setShowWebAdbRunner(true);
+                            setMenuOpen(null);
+                          }}
+                          className="dropdown-item"
+                          style={{ color: '#F77737' }}
+                        >
+                          <Globe className="w-[18px] h-[18px]" />
+                          Instagram (WebADB)
                         </button>
                         <div className="divider" style={{ margin: '6px 0' }} />
                         <button
@@ -770,6 +788,18 @@ export default function Dashboard() {
             )}
           </div>
         </div>
+      )}
+
+      {/* WebADB Instagram Runner */}
+      {showWebAdbRunner && selectedBotForWebAdb && (
+        <InstagramRunner
+          botId={selectedBotForWebAdb.id}
+          botName={selectedBotForWebAdb.name}
+          onClose={() => {
+            setShowWebAdbRunner(false);
+            setSelectedBotForWebAdb(null);
+          }}
+        />
       )}
     </div>
   );
