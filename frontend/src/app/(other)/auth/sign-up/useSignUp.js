@@ -47,14 +47,14 @@ const useSignUp = () => {
         amocrm_token: values.amocrm_token
       });
 
-      console.log('✅ Registration response:', res.data);
+      console.log('✅ Registration response:', res);
 
-      if (res.data.token) {
+      if (res.token) {
         console.log('💾 Saving session...');
         saveSession({
-          token: res.data.token,
-          user_id: res.data.user_id,
-          username: res.data.username
+          token: res.token,
+          user_id: res.user_id,
+          username: res.username
         });
 
         showNotification({

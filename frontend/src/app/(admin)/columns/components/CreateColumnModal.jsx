@@ -34,8 +34,7 @@ const CreateColumnModal = ({ show, onHide, onSuccess }) => {
   const fetchDocuments = async () => {
     try {
       setLoadingDocuments(true);
-      const response = await getDocuments({ limit: 1000 });
-      const allDocs = response.data || response;
+      const allDocs = await getDocuments({ limit: 1000 });
       setDocuments(allDocs);
     } catch (error) {
       console.error('Error fetching documents:', error);
@@ -99,7 +98,7 @@ const CreateColumnModal = ({ show, onHide, onSuccess }) => {
         data_type: formData.data_type
       });
 
-      const improved = response.data.improved;
+      const improved = response.improved;
 
       // Save current to history before improving
       if (descriptionHistory.length === 0 || descriptionHistory[historyIndex] !== formData.description) {

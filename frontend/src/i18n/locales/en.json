@@ -464,7 +464,15 @@
     "welcome": "Hello! I'm an AI analytics assistant.\n\nI can help with:\n• Operator statistics\n• Call analysis\n• Performance comparison\n\nAsk a question:",
     "viewInDashboard": "View in Dashboard",
     "send": "Send",
-    "typing": "Typing..."
+    "typing": "Typing...",
+    "selectBot": "Select a bot",
+    "customBot": "Custom Bot",
+    "defaultAI": "Default AI",
+    "published": "Published",
+    "draft": "Draft",
+    "noBotsYet": "No bots yet",
+    "createBot": "Create new bot",
+    "settings": "Settings"
   },
   "objections": {
     "title": "Objection Analysis",

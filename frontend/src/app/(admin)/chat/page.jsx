@@ -140,6 +140,152 @@ const styles = `
     color: #BEFF1D;
   }
 
+  /* Bot Selector */
+  .bot-selector {
+    position: relative;
+    min-width: 200px;
+  }
+
+  .bot-selector-btn {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+    width: 100%;
+  }
+
+  .bot-selector-btn:hover {
+    background: rgba(190, 255, 29, 0.1);
+    border-color: rgba(190, 255, 29, 0.3);
+  }
+
+  .bot-selector-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #BEFF1D 0%, #7ed321 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .bot-selector-icon.default {
+    background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+  }
+
+  .bot-selector-info {
+    flex: 1;
+    text-align: left;
+    min-width: 0;
+  }
+
+  .bot-selector-name {
+    font-size: 14px;
+    font-weight: 500;
+    color: #fff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .bot-selector-type {
+    font-size: 11px;
+    color: #787B84;
+  }
+
+  .bot-selector-arrow {
+    color: #787B84;
+    transition: transform 0.2s;
+  }
+
+  .bot-selector-arrow.open {
+    transform: rotate(180deg);
+  }
+
+  .bot-dropdown-fixed {
+    animation: dropdownFadeIn 0.2s ease;
+  }
+
+  @keyframes dropdownFadeIn {
+    from { opacity: 0; transform: translateY(-10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .bot-dropdown-header {
+    padding: 12px 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    font-size: 11px;
+    font-weight: 600;
+    color: #787B84;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .bot-dropdown-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    cursor: pointer;
+    transition: all 0.15s;
+    background: transparent;
+    color: #fff;
+  }
+
+  .bot-dropdown-item:hover {
+    background: rgba(190, 255, 29, 0.1);
+  }
+
+  .bot-dropdown-item.active {
+    background: rgba(190, 255, 29, 0.15);
+  }
+
+  .bot-dropdown-item .bot-selector-icon {
+    width: 28px;
+    height: 28px;
+  }
+
+  .bot-dropdown-item .bot-selector-name {
+    font-size: 13px;
+  }
+
+  .bot-dropdown-item .bot-selector-type {
+    font-size: 10px;
+  }
+
+  .bot-dropdown-empty {
+    padding: 20px;
+    text-align: center;
+    color: #787B84;
+    font-size: 13px;
+  }
+
+  .bot-dropdown-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    color: #BEFF1D;
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.15s;
+    background: transparent;
+    text-decoration: none;
+  }
+
+  .bot-dropdown-link:hover {
+    background: rgba(190, 255, 29, 0.1);
+    color: #BEFF1D;
+  }
+
   /* Messages Area */
   .chat-messages {
     flex: 1;
@@ -610,27 +756,36 @@ const Chat = () => {
   const [config, setConfig] = useState(null);
   const [models, setModels] = useState({});
   const [tools, setTools] = useState([]);
+  const [bots, setBots] = useState([]);
+  const [selectedBotId, setSelectedBotId] = useState(null);
+  const [showBotDropdown, setShowBotDropdown] = useState(false);
   const messagesEndRef = useRef(null);
+  const messagesContainerRef = useRef(null);
   const inputRef = useRef(null);
+  const botBtnRef = useRef(null);
+  const botDropdownRef = useRef(null);
 
   const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (messagesContainerRef.current) {
+      messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
+    }
   };
 
   useEffect(() => {
     scrollToBottom();
   }, [messages]);
 
-  // Load config and models on mount
+  // Load config, models, tools and bots on mount
   useEffect(() => {
     loadConfig();
     loadModels();
     loadTools();
+    loadBots();
   }, []);
 
   const loadConfig = async () => {
     try {
-      const response = await httpClient.get('/api/ai/config');
+      const response = await httpClient.get('/ai/config');
       setConfig(response);
     } catch (error) {
       console.error('Failed to load config:', error);
@@ -639,7 +794,7 @@ const Chat = () => {
 
   const loadModels = async () => {
     try {
-      const response = await httpClient.get('/api/ai/models');
+      const response = await httpClient.get('/ai/models');
       setModels(response);
     } catch (error) {
       console.error('Failed to load models:', error);
@@ -648,16 +803,68 @@ const Chat = () => {
 
   const loadTools = async () => {
     try {
-      const response = await httpClient.get('/api/ai/tools');
-      setTools(response);
+      const response = await httpClient.get('/ai/tools');
+      setTools(Array.isArray(response) ? response : []);
     } catch (error) {
       console.error('Failed to load tools:', error);
+      setTools([]);
     }
+  };
+
+  const loadBots = async () => {
+    try {
+      const response = await httpClient.get('/bots');
+      setBots(Array.isArray(response) ? response : []);
+    } catch (error) {
+      console.error('Failed to load bots:', error);
+      setBots([]);
+    }
+  };
+
+  const selectedBot = bots.find(b => b.id === selectedBotId);
+
+  const handleBotSelect = (botId) => {
+    setSelectedBotId(botId);
+    setShowBotDropdown(false);
+    // Clear chat when switching bots
+    setMessages([]);
+    setConversationId(null);
+  };
+
+  // Bot dropdown outside click
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      const inDropdown = botDropdownRef.current && botDropdownRef.current.contains(event.target);
+      const inButton = botBtnRef.current && botBtnRef.current.contains(event.target);
+      if (!inDropdown && !inButton) {
+        setShowBotDropdown(false);
+      }
+    };
+
+    if (showBotDropdown) {
+      const timeoutId = setTimeout(() => {
+        document.addEventListener('mousedown', handleClickOutside);
+      }, 0);
+      return () => {
+        clearTimeout(timeoutId);
+        document.removeEventListener('mousedown', handleClickOutside);
+      };
+    }
+  }, [showBotDropdown]);
+
+  // Get dropdown position
+  const getBotDropdownPosition = () => {
+    if (!botBtnRef.current) return { top: 0, left: 0 };
+    const rect = botBtnRef.current.getBoundingClientRect();
+    return {
+      top: rect.bottom + 8,
+      left: rect.left
+    };
   };
 
   const saveConfig = async () => {
     try {
-      await httpClient.put('/api/ai/config', config);
+      await httpClient.put('/ai/config', config);
       setShowSettings(false);
     } catch (error) {
       console.error('Failed to save config:', error);
@@ -673,10 +880,21 @@ const Chat = () => {
     setIsLoading(true);
 
     try {
-      const response = await httpClient.post('/api/ai/chat', {
-        message: text,
-        conversation_id: conversationId || undefined
-      });
+      let response;
+
+      if (selectedBotId) {
+        // Use selected bot's chat endpoint
+        response = await httpClient.post(`/bots/${selectedBotId}/chat`, {
+          message: text,
+          conversation_id: conversationId || undefined
+        });
+      } else {
+        // Use default AI chat endpoint
+        response = await httpClient.post('/ai/chat', {
+          message: text,
+          conversation_id: conversationId || undefined
+        });
+      }
 
       if (response.conversation_id && !conversationId) {
         setConversationId(response.conversation_id);
@@ -684,7 +902,7 @@ const Chat = () => {
 
       const botMessage = {
         role: 'bot',
-        content: response.message || t('chat.noResponse')
+        content: response.response || response.message || t('chat.noResponse')
       };
       setMessages(prev => [...prev, botMessage]);
     } catch (error) {
@@ -709,7 +927,7 @@ const Chat = () => {
   const clearChat = async () => {
     if (conversationId) {
       try {
-        await httpClient.delete(`/api/ai/conversations/${conversationId}`);
+        await httpClient.delete(`/ai/conversations/${conversationId}`);
       } catch (error) {
         console.error('Failed to delete conversation:', error);
       }
@@ -773,21 +991,40 @@ const Chat = () => {
               {/* Header */}
               <div className="chat-header">
                 <div className="chat-header-left">
-                  <div className="chat-header-avatar">
-                    <IconifyIcon icon="solar:atom-bold" height={26} style={{ color: '#1A1F2C' }} />
-                  </div>
-                  <div className="chat-header-info">
-                    <h5>{config?.bot_name || t('chat.headerTitle')}</h5>
-                    <div className="chat-header-status">
-                      <span className="status-dot"></span>
-                      <span>{t('chat.status')}</span>
+                  {/* Bot Selector Button */}
+                  <div
+                    ref={botBtnRef}
+                    className="bot-selector-btn"
+                    onClick={() => setShowBotDropdown(!showBotDropdown)}
+                  >
+                    <div className={`bot-selector-icon ${!selectedBotId ? 'default' : ''}`}>
+                      <IconifyIcon
+                        icon={selectedBot?.icon ? `solar:${selectedBot.icon}-bold` : 'solar:atom-bold'}
+                        height={18}
+                        style={{ color: '#1A1F2C' }}
+                      />
                     </div>
+                    <div className="bot-selector-info">
+                      <div className="bot-selector-name">
+                        {selectedBot?.name || config?.bot_name || t('chat.headerTitle')}
+                      </div>
+                      <div className="bot-selector-type">
+                        {selectedBotId ? t('chat.customBot', 'Custom Bot') : t('chat.defaultAI', 'Default AI')}
+                      </div>
+                    </div>
+                    <IconifyIcon
+                      icon="solar:alt-arrow-down-linear"
+                      height={16}
+                      className={`bot-selector-arrow ${showBotDropdown ? 'open' : ''}`}
+                    />
                   </div>
                 </div>
                 <div className="chat-header-actions">
-                  <div className="header-action-btn" onClick={() => setShowSettings(true)} title={t('chat.settings', 'Sozlamalar')}>
-                    <IconifyIcon icon="solar:settings-linear" height={18} />
-                  </div>
+                  {!selectedBotId && (
+                    <div className="header-action-btn" onClick={() => setShowSettings(true)} title={t('chat.settings', 'Sozlamalar')}>
+                      <IconifyIcon icon="solar:settings-linear" height={18} />
+                    </div>
+                  )}
                   <div className="header-action-btn" onClick={clearChat} title={t('chat.clearChat')}>
                     <IconifyIcon icon="solar:refresh-linear" height={18} />
                   </div>
@@ -820,7 +1057,7 @@ const Chat = () => {
                   </div>
                 </div>
               ) : (
-                <div className="chat-messages">
+                <div className="chat-messages" ref={messagesContainerRef}>
                   {messages.map((message, index) => (
                     <div key={index} className={`message-wrapper ${message.role}`}>
                       <div className={`message-avatar ${message.role}`}>
@@ -954,12 +1191,12 @@ const Chat = () => {
               <Col md={6}>
                 <Form.Group className="mb-3">
                   <Form.Label>{t('chat.enabledTools', 'Yoqilgan Tools')}</Form.Label>
-                  {tools.map(tool => (
+                  {(tools || []).map(tool => (
                     <div key={tool.id} className="tool-checkbox">
                       <input
                         type="checkbox"
                         id={`tool-${tool.id}`}
-                        checked={(config.enabled_tools || []).includes(tool.id)}
+                        checked={(config?.enabled_tools || []).includes(tool.id)}
                         onChange={() => toggleTool(tool.id)}
                       />
                       <label htmlFor={`tool-${tool.id}`}>{tool.description}</label>
@@ -996,6 +1233,77 @@ const Chat = () => {
           </Button>
         </Modal.Footer>
       </Modal>
+
+      {/* Bot Selector Dropdown - position: fixed */}
+      {showBotDropdown && (
+        <div
+          ref={botDropdownRef}
+          className="bot-dropdown-fixed"
+          style={{
+            position: 'fixed',
+            top: getBotDropdownPosition().top,
+            left: getBotDropdownPosition().left,
+            zIndex: 9999,
+            minWidth: 220,
+            background: '#1A1F2C',
+            border: '1px solid rgba(255, 255, 255, 0.1)',
+            borderRadius: 12,
+            boxShadow: '0 10px 40px rgba(0, 0, 0, 0.4)',
+            overflow: 'hidden'
+          }}
+        >
+          <div className="bot-dropdown-header">{t('chat.selectBot', 'Bot tanlang')}</div>
+
+          {/* Default AI Option */}
+          <div
+            className={`bot-dropdown-item ${!selectedBotId ? 'active' : ''}`}
+            onClick={() => handleBotSelect(null)}
+          >
+            <div className="bot-selector-icon default">
+              <IconifyIcon icon="solar:atom-bold" height={14} style={{ color: '#fff' }} />
+            </div>
+            <div className="bot-selector-info">
+              <div className="bot-selector-name">{config?.bot_name || 'Xanavi AI'}</div>
+              <div className="bot-selector-type">{t('chat.defaultAI', 'Default AI')}</div>
+            </div>
+          </div>
+
+          {/* User's Bots */}
+          {bots.length > 0 ? (
+            bots.map(bot => (
+              <div
+                key={bot.id}
+                className={`bot-dropdown-item ${selectedBotId === bot.id ? 'active' : ''}`}
+                onClick={() => handleBotSelect(bot.id)}
+              >
+                <div className="bot-selector-icon">
+                  <IconifyIcon
+                    icon={`solar:${bot.icon || 'bot'}-bold`}
+                    height={14}
+                    style={{ color: '#1A1F2C' }}
+                  />
+                </div>
+                <div className="bot-selector-info">
+                  <div className="bot-selector-name">{bot.name}</div>
+                  <div className="bot-selector-type">
+                    {bot.status === 'published' ? t('chat.published', 'Published') : t('chat.draft', 'Draft')}
+                  </div>
+                </div>
+              </div>
+            ))
+          ) : null}
+
+          {/* Link to AI Builder */}
+          <Link
+            to="/ai-builder"
+            className="bot-dropdown-link"
+            onClick={() => setShowBotDropdown(false)}
+          >
+            <IconifyIcon icon="solar:add-circle-linear" height={16} />
+            {t('chat.createBot', 'Yangi bot yaratish')}
+          </Link>
+        </div>
+      )}
     </>
   );
 };

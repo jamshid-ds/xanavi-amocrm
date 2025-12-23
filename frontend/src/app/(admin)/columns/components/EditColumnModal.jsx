@@ -61,9 +61,7 @@ const EditColumnModal = ({ show, onHide, column, onSuccess }) => {
       setLoadingDocuments(true);
 
       // Fetch all user documents
-      const response = await getDocuments({ limit: 1000 }); // Get all documents
-      // Handle pagination response: extract data array
-      const allDocs = response.data || response;
+      const allDocs = await getDocuments({ limit: 1000 });
       setDocuments(allDocs);
 
       // Fetch documents assigned to this column

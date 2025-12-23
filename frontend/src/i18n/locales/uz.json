@@ -464,7 +464,15 @@
     "welcome": "Salom! Men AI tahlil yordamchisiman.\n\nYordam bera olaman:\n• Operatorlar statistikasi\n• Qo'ng'iroqlarni tahlil qilish\n• Ko'rsatkichlarni solishtirish\n\nSavol bering:",
     "viewInDashboard": "Dashboardda ko'rish",
     "send": "Yuborish",
-    "typing": "Yozmoqda..."
+    "typing": "Yozmoqda...",
+    "selectBot": "Bot tanlang",
+    "customBot": "Maxsus Bot",
+    "defaultAI": "Standart AI",
+    "published": "Nashr qilingan",
+    "draft": "Qoralama",
+    "noBotsYet": "Hali botlar yo'q",
+    "createBot": "Yangi bot yaratish",
+    "settings": "Sozlamalar"
   },
   "objections": {
     "title": "E'tirozlar tahlili",

@@ -40,9 +40,9 @@ axiosInstance.interceptors.request.use(
   }
 );
 
-// Add response interceptor to handle 401 errors
+// Add response interceptor to handle 401 errors and return data directly
 axiosInstance.interceptors.response.use(
-  (response) => response,
+  (response) => response.data,
   (error) => {
     if (error.response?.status === 401) {
       console.log('❌ 401 Unauthorized - clearing localStorage and redirecting to login');

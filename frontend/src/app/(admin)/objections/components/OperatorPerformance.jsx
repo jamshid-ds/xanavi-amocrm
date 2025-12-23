@@ -467,7 +467,7 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = false }) 
               operator_name,
               category: category_name,
               limit: 50
-            }).then(response => ({ key, data: response.data || [] }))
+            }).then(response => ({ key, data: response || [] }))
           );
 
           const results = await Promise.all(promises);
@@ -641,7 +641,7 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = false }) 
             operator_name: row.operator_name,
             category: row.category_name,
             limit: 100
-          }).then(response => ({ key, data: response.data || [], row }));
+          }).then(response => ({ key, data: response || [], row }));
         });
 
         const results = await Promise.all(fetchPromises);
@@ -751,7 +751,7 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = false }) 
           });
           setCategoryInstances(prev => ({
             ...prev,
-            [key]: response.data || []
+            [key]: response || []
           }));
         } catch (error) {
           console.error('Error loading objection instances:', error);

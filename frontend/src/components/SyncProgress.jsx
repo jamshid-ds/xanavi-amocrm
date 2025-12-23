@@ -8,11 +8,11 @@ const SyncProgress = () => {
     const fetchProgress = async () => {
       try {
         const res = await httpClient.get('/sync/progress');
-        if (res.data.status !== 'idle' && res.data.status !== 'completed') {
-          setProgress(res.data);
-        } else if (res.data.status === 'completed') {
+        if (res.status !== 'idle' && res.status !== 'completed') {
+          setProgress(res);
+        } else if (res.status === 'completed') {
           // Show for 3 seconds then hide
-          setProgress(res.data);
+          setProgress(res);
           setTimeout(() => setProgress(null), 3000);
         } else {
           setProgress(null);
