@@ -525,6 +525,40 @@ def init_database():
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_bot_convs_bot ON bot_conversations(bot_id)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_bot_msgs_conv ON bot_messages(conversation_id)")
 
+        # ============================================
+        # Instagram Runner Tables
+        # ============================================
+
+        # INSTA.1: Instagram runner sessions
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS instagram_sessions (
+                id TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                bot_id TEXT NOT NULL,
+                device_serial TEXT NOT NULL,
+
+                -- Status
+                status TEXT DEFAULT 'running',  -- running, paused, stopped, error
+
+                -- Stats
+                messages_sent INTEGER DEFAULT 0,
+                cycles_completed INTEGER DEFAULT 0,
+                last_error TEXT,
+
+                -- Timestamps
+                started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                last_activity_at TIMESTAMP,
+                stopped_at TIMESTAMP,
+
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (bot_id) REFERENCES bots(id) ON DELETE CASCADE
+            )
+        """)
+
+        # INSTA: Indexes
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_insta_sessions_user ON instagram_sessions(user_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_insta_sessions_status ON instagram_sessions(status)")
+
         conn.commit()
         print("✅ Database initialized successfully")
 

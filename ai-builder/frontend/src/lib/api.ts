@@ -192,6 +192,66 @@ class ApiClient {
   async getMessages(conversationId: string): Promise<Message[]> {
     return this.request<Message[]>(`/api/conversations/${conversationId}/messages`);
   }
+
+  // Instagram Runner
+  async getInstagramDevices(): Promise<{
+    devices: Array<{ serial: string; status: string; model?: string }>;
+    count: number;
+  }> {
+    return this.request('/api/instagram/devices');
+  }
+
+  async startInstagramBot(botId: string, deviceSerial: string): Promise<{
+    status: string;
+    session_id: string;
+    bot_id: string;
+    bot_name: string;
+    device_serial: string;
+  }> {
+    return this.request('/api/instagram/start', {
+      method: 'POST',
+      body: JSON.stringify({ bot_id: botId, device_serial: deviceSerial }),
+    });
+  }
+
+  async stopInstagramBot(): Promise<{ status: string; message: string }> {
+    return this.request('/api/instagram/stop', {
+      method: 'POST',
+    });
+  }
+
+  async getInstagramStatus(): Promise<{
+    is_running: boolean;
+    bot_id?: string;
+    bot_name?: string;
+    device_serial?: string;
+    status: string;
+    messages_sent: number;
+    started_at?: string;
+    last_activity?: string;
+    current_cycle: number;
+    current_step?: string;
+    error?: string;
+  }> {
+    return this.request('/api/instagram/status');
+  }
+
+  async getInstagramSessions(limit: number = 20): Promise<{
+    sessions: Array<{
+      id: string;
+      bot_id: string;
+      bot_name: string;
+      device_serial: string;
+      status: string;
+      messages_sent: number;
+      cycles_completed: number;
+      started_at: string;
+      stopped_at?: string;
+    }>;
+    count: number;
+  }> {
+    return this.request(`/api/instagram/sessions?limit=${limit}`);
+  }
 }
 
 export const api = new ApiClient();

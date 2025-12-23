@@ -241,6 +241,27 @@ export const translations = {
     // Node config
     name: 'Nomi',
     remove: 'O\'chirish',
+
+    // Instagram Runner
+    runOnInstagram: 'Instagramda ishga tushirish',
+    instagramRunner: 'Instagram Runner',
+    selectDevice: 'Qurilmani tanlang',
+    noDevicesFound: 'Qurilma topilmadi',
+    connectDevice: 'ADB orqali qurilmani ulang',
+    refreshDevices: 'Yangilash',
+    startBot: 'Boshlash',
+    stopBot: 'To\'xtatish',
+    botRunning: 'Bot ishlayapti',
+    botPaused: 'Bot kutmoqda (15 daqiqa)',
+    botStopped: 'Bot to\'xtagan',
+    messagesSent: 'Yuborilgan xabarlar',
+    currentCycle: 'Joriy tsikl',
+    startedAt: 'Boshlangan vaqt',
+    lastActivity: 'Oxirgi faollik',
+    runningOn: 'Qurilma',
+    stopConfirm: 'Botni to\'xtatmoqchimisiz?',
+    alreadyRunning: 'Bot allaqachon ishlayapti',
+    deviceNotConnected: 'Qurilma ulanmagan',
   },
 
   en: {
@@ -481,6 +502,27 @@ export const translations = {
     // Node config
     name: 'Name',
     remove: 'Remove',
+
+    // Instagram Runner
+    runOnInstagram: 'Run on Instagram',
+    instagramRunner: 'Instagram Runner',
+    selectDevice: 'Select device',
+    noDevicesFound: 'No devices found',
+    connectDevice: 'Connect device via ADB',
+    refreshDevices: 'Refresh',
+    startBot: 'Start',
+    stopBot: 'Stop',
+    botRunning: 'Bot is running',
+    botPaused: 'Bot is paused (15 min)',
+    botStopped: 'Bot stopped',
+    messagesSent: 'Messages sent',
+    currentCycle: 'Current cycle',
+    startedAt: 'Started at',
+    lastActivity: 'Last activity',
+    runningOn: 'Device',
+    stopConfirm: 'Do you want to stop the bot?',
+    alreadyRunning: 'Bot is already running',
+    deviceNotConnected: 'Device not connected',
   },
 
   ru: {
@@ -721,6 +763,27 @@ export const translations = {
     // Node config
     name: 'Название',
     remove: 'Удалить',
+
+    // Instagram Runner
+    runOnInstagram: 'Запустить в Instagram',
+    instagramRunner: 'Instagram Runner',
+    selectDevice: 'Выберите устройство',
+    noDevicesFound: 'Устройства не найдены',
+    connectDevice: 'Подключите устройство через ADB',
+    refreshDevices: 'Обновить',
+    startBot: 'Запустить',
+    stopBot: 'Остановить',
+    botRunning: 'Бот работает',
+    botPaused: 'Бот на паузе (15 мин)',
+    botStopped: 'Бот остановлен',
+    messagesSent: 'Отправлено сообщений',
+    currentCycle: 'Текущий цикл',
+    startedAt: 'Запущен',
+    lastActivity: 'Последняя активность',
+    runningOn: 'Устройство',
+    stopConfirm: 'Хотите остановить бота?',
+    alreadyRunning: 'Бот уже запущен',
+    deviceNotConnected: 'Устройство не подключено',
   }
 } as const;
 
