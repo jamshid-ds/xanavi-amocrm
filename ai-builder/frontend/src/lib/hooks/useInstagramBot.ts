@@ -17,6 +17,7 @@ import api from '../api';
 
 export interface UseInstagramBotOptions {
   botId: string;
+  botName?: string;
   onLog?: (message: string) => void;
 }
 
@@ -40,7 +41,7 @@ export interface UseInstagramBotResult {
 }
 
 export function useInstagramBot(options: UseInstagramBotOptions): UseInstagramBotResult {
-  const { botId, onLog } = options;
+  const { botId, botName, onLog } = options;
 
   // Connection state
   const [isConnected, setIsConnected] = useState(false);
@@ -151,6 +152,8 @@ export function useInstagramBot(options: UseInstagramBotOptions): UseInstagramBo
       // Create bot instance
       botRef.current = new InstagramBot(connectionRef.current, {
         botId,
+        botName,
+        deviceInfo: deviceInfo || undefined,
         onStatusChange: setBotState,
         onLog: addLog,
         generateResponse,
@@ -163,7 +166,7 @@ export function useInstagramBot(options: UseInstagramBotOptions): UseInstagramBo
       addLog(`Bot error: ${message}`);
       setBotState((prev) => ({ ...prev, status: 'error', error: message }));
     }
-  }, [isConnected, botId, addLog, generateResponse]);
+  }, [isConnected, botId, botName, deviceInfo, addLog, generateResponse]);
 
   // Stop bot
   const stopBot = useCallback(() => {

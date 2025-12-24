@@ -18,12 +18,15 @@ import {
   detectScreen,
   type ChatItem,
 } from './ui-parser';
-import type { BotState, BotStatus, UIElement } from './types';
+import type { BotState, BotStatus, UIElement, DeviceInfo } from './types';
+import { botLogger } from './logger';
 
 const INSTAGRAM_PACKAGE = 'com.instagram.android';
 
 export interface InstagramBotConfig {
   botId: string;
+  botName?: string;
+  deviceInfo?: DeviceInfo;
   maxScrollAttempts?: number;
   maxDays?: number;
   pauseMinutes?: number;
@@ -124,6 +127,7 @@ export class InstagramBot {
       // Method 1: Check foreground app
       if (await this.cmd.isAppForeground(INSTAGRAM_PACKAGE)) {
         this.log('Instagram opened successfully (foreground check)');
+        botLogger.logAppOpened();
         return true;
       }
 
@@ -135,6 +139,7 @@ export class InstagramBot {
             xml.includes('Direct') ||
             xml.includes('Reels')) {
           this.log('Instagram opened successfully (UI check)');
+          botLogger.logAppOpened();
           return true;
         }
       } catch (e) {
@@ -145,12 +150,14 @@ export class InstagramBot {
     }
 
     this.log('Failed to verify Instagram after 3 attempts');
+    botLogger.logError('Failed to open Instagram');
     return false;
   }
 
   private async closeInstagram(): Promise<void> {
     this.log('Closing Instagram...');
     await this.cmd.stopApp(INSTAGRAM_PACKAGE);
+    botLogger.logAppClosed();
   }
 
   // ==================== UI DUMP ====================
@@ -264,7 +271,9 @@ export class InstagramBot {
 
   // ==================== ACTIONS ====================
 
-  private async tapElement(element: UIElement, delayMs: number = 1000): Promise<void> {
+  private async tapElement(element: UIElement, delayMs: number = 1000, elementName?: string): Promise<void> {
+    const name = elementName || element.resourceId || element.text || 'unknown';
+    botLogger.logTap(name, element.bounds.centerX, element.bounds.centerY);
     await this.cmd.tap(element.bounds.centerX, element.bounds.centerY);
     await this.delay(delayMs);
   }
@@ -315,7 +324,7 @@ export class InstagramBot {
     return totalSelected > 0;
   }
 
-  private async sendMessage(messageText: string): Promise<boolean> {
+  private async sendMessage(messageText: string, username?: string): Promise<boolean> {
     this.log('Sending message...');
 
     const xml = await this.dumpUI();
@@ -324,11 +333,12 @@ export class InstagramBot {
 
     if (!input) {
       this.log('Text input not found');
+      botLogger.logError('Text input not found', { username });
       return false;
     }
 
     // Tap input
-    await this.tapElement(input, 500);
+    await this.tapElement(input, 500, 'text_input');
 
     // Type message
     await this.cmd.typeText(messageText);
@@ -340,7 +350,7 @@ export class InstagramBot {
     const sendBtn = this.findSendButton(elementsAfter);
 
     if (sendBtn) {
-      await this.tapElement(sendBtn, 500);
+      await this.tapElement(sendBtn, 500, 'send_button');
     } else {
       // Press Enter
       await this.cmd.pressEnter();
@@ -348,6 +358,7 @@ export class InstagramBot {
 
     await this.delay(1000);
     this.log('Message sent!');
+    botLogger.logMessageSent(username || 'unknown', messageText);
     return true;
   }
 
@@ -545,11 +556,14 @@ export class InstagramBot {
           this.checkShouldRun();
 
           const username = chat.username;
-          this.log(`Processing: ${username}`);
+          this.log(`\n========================================`);
+          this.log(`📱 CHAT: @${username}`);
+          this.log(`========================================`);
           this.updateState({ currentStep: `Processing: ${username}` });
           processedUsernames.add(username);
 
           // Open chat
+          botLogger.logChatOpened(username);
           await this.cmd.tap(chat.coords.x, chat.coords.y);
           await this.delay(2000);
 
@@ -559,24 +573,56 @@ export class InstagramBot {
           const chatXml = await this.dumpUI();
           const messages = readChatMessages(chatXml);
 
-          if (messages.length > 0 && this.config.generateResponse) {
-            const lastMessage = messages[messages.length - 1].text;
-            this.log(`Last message: ${lastMessage.substring(0, 50)}...`);
+          this.log(`📨 Xabarlar soni: ${messages.length}`);
 
-            this.checkShouldRun();
+          if (messages.length > 0) {
+            // Log all recent messages for context
+            const recentMessages = messages.slice(-3);
+            this.log(`📜 So'nggi xabarlar:`);
+            recentMessages.forEach((msg, i) => {
+              const prefix = msg.isFromMe ? '  ⬅️ Men:' : '  ➡️ User:';
+              this.log(`${prefix} "${msg.text.substring(0, 100)}${msg.text.length > 100 ? '...' : ''}"`);
+            });
 
-            // Generate AI response
-            const response = await this.config.generateResponse(lastMessage, username);
+            const lastMessage = messages[messages.length - 1];
 
-            if (response) {
+            // Only respond if last message is from user (not from us)
+            if (!lastMessage.isFromMe && this.config.generateResponse) {
+              this.log(`\n💬 KELGAN XABAR: "${lastMessage.text}"`);
+              botLogger.logMessageReceived(username, lastMessage.text);
+
               this.checkShouldRun();
-              await this.sendMessage(response);
-              processedCount++;
-              this.updateState({ messagesSent: this.state.messagesSent + 1 });
+
+              // Generate AI response
+              this.log(`🤖 AI javob generatsiya qilmoqda...`);
+              const startTime = Date.now();
+              const response = await this.config.generateResponse(lastMessage.text, username);
+              const duration = Date.now() - startTime;
+
+              if (response) {
+                this.log(`✅ AI JAVOBI (${duration}ms): "${response}"`);
+                botLogger.logAiResponse(username, lastMessage.text, response, duration);
+                this.checkShouldRun();
+
+                this.log(`📤 Xabar yuborilmoqda...`);
+                await this.sendMessage(response, username);
+                this.log(`✅ YUBORILDI: @${username} ga "${response}"`);
+
+                processedCount++;
+                this.updateState({ messagesSent: this.state.messagesSent + 1 });
+              } else {
+                this.log(`⚠️ AI javob bermadi`);
+              }
+            } else if (lastMessage.isFromMe) {
+              this.log(`⏭️ Oxirgi xabar bizdan - o'tkazib yuborildi`);
             }
+          } else {
+            this.log(`⚠️ Xabarlar topilmadi`);
           }
 
           // Go back
+          this.log(`⬅️ Orqaga qaytish...`);
+          botLogger.logChatClosed(username);
           await this.cmd.pressBack();
           await this.delay(1500);
 
@@ -589,6 +635,7 @@ export class InstagramBot {
       }
 
       this.log(`SUCCESS! Processed ${processedCount} unread chats.`);
+      botLogger.logInfo('Cycle completed', { processedCount });
       return true;
     } catch (error) {
       const errorMsg = error instanceof Error ? error.message : String(error);
@@ -601,6 +648,7 @@ export class InstagramBot {
       }
 
       this.log(`Error: ${errorMsg}`);
+      botLogger.logError(errorMsg);
       this.updateState({ status: 'error', error: errorMsg });
       return false;
     }
@@ -614,9 +662,20 @@ export class InstagramBot {
     this.shouldRun = true;
     let cycle = 0;
 
+    // Start logging session
+    botLogger.startSession(
+      this.config.botId,
+      this.config.botName || 'Instagram Bot',
+      {
+        model: this.config.deviceInfo?.model || 'Unknown',
+        serial: this.config.deviceInfo?.serial || 'Unknown'
+      }
+    );
+
     try {
       while (this.shouldRun) {
         cycle++;
+        botLogger.setCycle(cycle);
         this.updateState({ currentCycle: cycle, status: 'running' });
         this.log(`=== CYCLE ${cycle} ===`);
 
@@ -649,6 +708,7 @@ export class InstagramBot {
     } finally {
       this.updateState({ status: 'stopped', currentStep: 'Stopped' });
       this.log('Bot stopped.');
+      botLogger.endSession();
     }
   }
 

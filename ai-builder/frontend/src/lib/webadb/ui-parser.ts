@@ -315,22 +315,57 @@ export function parseCheckboxes(xmlContent: string): CheckboxItem[] {
 export interface ChatMessage {
   text: string;
   resourceId: string;
+  isFromMe: boolean;
+  bounds: UIElement['bounds'];
 }
 
 /**
  * Read messages from chat
+ *
+ * Instagram message detection:
+ * - Messages from "me" are typically right-aligned (higher x1 coordinate)
+ * - Messages from others are left-aligned (lower x1 coordinate)
+ * - We use screen center as threshold (messages starting after center = from me)
  */
 export function readChatMessages(xmlContent: string): ChatMessage[] {
   const messages: ChatMessage[] = [];
   const elements = parseElements(xmlContent);
 
+  // Find all message elements
+  const messageElements: UIElement[] = [];
   for (const el of elements) {
     if (el.resourceId.includes('direct_text_message_text_view') && el.text) {
-      messages.push({
-        text: el.text,
-        resourceId: el.resourceId,
-      });
+      messageElements.push(el);
     }
+  }
+
+  if (messageElements.length === 0) {
+    return messages;
+  }
+
+  // Calculate screen width from bounds
+  // Find the maximum x2 value to estimate screen width
+  let maxX = 0;
+  for (const el of messageElements) {
+    if (el.bounds.x2 > maxX) {
+      maxX = el.bounds.x2;
+    }
+  }
+
+  // Messages starting after 40% of screen width are likely "from me"
+  // (Instagram typically shows sent messages on the right side)
+  const threshold = maxX * 0.4;
+
+  for (const el of messageElements) {
+    // If message starts after threshold, it's from "me" (right-aligned)
+    const isFromMe = el.bounds.x1 > threshold;
+
+    messages.push({
+      text: el.text,
+      resourceId: el.resourceId,
+      isFromMe,
+      bounds: el.bounds,
+    });
   }
 
   return messages;

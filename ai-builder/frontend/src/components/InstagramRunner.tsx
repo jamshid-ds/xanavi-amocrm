@@ -46,7 +46,7 @@ export function InstagramRunner({ botId, botName, onClose }: InstagramRunnerProp
     startBot,
     stopBot,
     clearLogs,
-  } = useInstagramBot({ botId });
+  } = useInstagramBot({ botId, botName });
 
   // Auto-scroll logs
   useEffect(() => {

@@ -201,11 +201,15 @@ export class WebAdbConnection {
   }
 
   /**
-   * Request and connect to a device
+   * Request and connect to a device with automatic retry
    */
   async connect(): Promise<DeviceInfo> {
+    const MAX_RETRIES = 3;
+    const RETRY_DELAY = 1500;
+
     // First, disconnect any existing connection
     await this.disconnect();
+    await this.sleep(500);
 
     // Try to get already authorized device first
     const manager = getDeviceManager();
@@ -214,7 +218,6 @@ export class WebAdbConnection {
     try {
       const existingDevices = await manager.getDevices();
       if (existingDevices.length > 0) {
-        // Try to use first existing device
         device = existingDevices[0];
         console.log('[WebADB] Found existing authorized device:', device.serial);
       }
@@ -231,39 +234,79 @@ export class WebAdbConnection {
       throw new Error('No device selected');
     }
 
-    this.device = device;
-    this.registerCleanup();
+    // Try to connect with retries
+    let lastError: Error | null = null;
 
-    // Connect and authenticate
-    try {
-      this.adb = await connectDevice(device);
-    } catch (e) {
-      // If connection fails, try to close and reconnect
-      console.log('[WebADB] Connection failed, trying to reset...', e);
+    for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+      console.log(`[WebADB] Connection attempt ${attempt}/${MAX_RETRIES}...`);
+
+      // Close any existing raw connection first
       try {
         (device as any).raw?.close?.();
-      } catch (closeErr) {
+      } catch (e) {
         // Ignore
       }
 
-      // Wait a bit and try again with fresh device request
-      await new Promise(r => setTimeout(r, 1000));
+      await this.sleep(300);
 
-      const freshDevice = await requestDevice();
-      if (!freshDevice) {
-        throw new Error('No device selected after retry');
+      this.device = device;
+      this.registerCleanup();
+
+      try {
+        // Try to connect
+        const connection = await device.connect();
+
+        // Authenticate
+        this.adb = await AdbDaemonTransport.authenticate({
+          serial: device.serial,
+          connection,
+          credentialStore,
+        }).then(transport => new Adb(transport));
+
+        // Success!
+        console.log('[WebADB] Connected successfully!');
+
+        // Get device info
+        const info = await getDeviceInfo(this.adb!);
+
+        // Get screen size
+        this._screenSize = await getScreenSize(this.adb!);
+
+        return info;
+
+      } catch (e) {
+        lastError = e instanceof Error ? e : new Error(String(e));
+        console.log(`[WebADB] Attempt ${attempt} failed:`, lastError.message);
+
+        // Clean up failed connection
+        if (this.adb) {
+          try { await this.adb.close(); } catch (_) {}
+          this.adb = null;
+        }
+
+        // If "already in use" error, wait longer before retry
+        if (lastError.message.includes('in use') || lastError.message.includes('busy')) {
+          console.log('[WebADB] Device busy, waiting before retry...');
+          await this.sleep(RETRY_DELAY * 2);
+        } else if (attempt < MAX_RETRIES) {
+          await this.sleep(RETRY_DELAY);
+        }
       }
-      this.device = freshDevice;
-      this.adb = await connectDevice(freshDevice);
     }
 
-    // Get device info
-    const info = await getDeviceInfo(this.adb);
+    // All retries failed
+    this.device = null;
 
-    // Get screen size
-    this._screenSize = await getScreenSize(this.adb);
+    const errorMsg = lastError?.message || 'Unknown error';
+    if (errorMsg.includes('in use') || errorMsg.includes('busy')) {
+      throw new Error('Qurilma band. Terminal da "adb kill-server" buyrug\'ini bajaring va qayta urinib ko\'ring.');
+    }
 
-    return info;
+    throw new Error(`Connection failed: ${errorMsg}`);
+  }
+
+  private sleep(ms: number): Promise<void> {
+    return new Promise(resolve => setTimeout(resolve, ms));
   }
 
   /**
