@@ -87,17 +87,17 @@ export function InstagramRunner({ botId, botName, onClose }: InstagramRunnerProp
   const getStatusText = () => {
     switch (botState.status) {
       case 'running':
-        return 'Bot ishlayapti';
+        return t('botRunning');
       case 'paused':
-        return 'Kutmoqda';
+        return t('botWaiting');
       case 'error':
-        return 'Xatolik';
+        return t('botError');
       case 'connected':
-        return 'Ulangan';
+        return t('botConnected');
       case 'stopped':
-        return "To'xtatildi";
+        return t('botStopped');
       default:
-        return 'Ulanmagan';
+        return t('botDisconnected');
     }
   };
 
@@ -133,7 +133,7 @@ export function InstagramRunner({ botId, botName, onClose }: InstagramRunnerProp
               <Smartphone className="w-7 h-7 text-white" />
             </div>
             <div>
-              <h2 className="text-xl font-bold">Instagram Runner (WebADB)</h2>
+              <h2 className="text-xl font-bold">{t('instagramRunnerWebAdb')}</h2>
               <p className="text-sm text-muted">{botName}</p>
             </div>
           </div>
@@ -155,11 +155,10 @@ export function InstagramRunner({ botId, botName, onClose }: InstagramRunnerProp
           >
             <div className="flex items-center gap-2 text-red-500">
               <AlertCircle className="w-5 h-5" />
-              <span className="font-medium">WebUSB qo'llab-quvvatlanmaydi</span>
+              <span className="font-medium">{t('webUsbNotSupported')}</span>
             </div>
             <p className="text-sm text-muted mt-2">
-              Bu funksiya faqat Chrome yoki Edge browserlarida ishlaydi.
-              Iltimos, Chrome browser ishlatib ko'ring.
+              {t('webUsbNotSupportedDesc')}
             </p>
           </div>
         )}
@@ -176,9 +175,9 @@ export function InstagramRunner({ botId, botName, onClose }: InstagramRunnerProp
             }}
           >
             <Usb className="w-12 h-12 mx-auto mb-4 text-muted" />
-            <h3 className="font-medium mb-2">Telefon ulanmagan</h3>
+            <h3 className="font-medium mb-2">{t('phoneNotConnected')}</h3>
             <p className="text-sm text-muted mb-4">
-              Android telefonni USB orqali kompyuterga ulang va quyidagi tugmani bosing
+              {t('connectPhoneDesc')}
             </p>
 
             {connectionError && (
@@ -197,11 +196,11 @@ export function InstagramRunner({ botId, botName, onClose }: InstagramRunnerProp
               }}
             >
               <Usb className="w-5 h-5" />
-              Telefonga ulanish
+              {t('connectToPhone')}
             </button>
 
             <p className="text-xs text-muted mt-4">
-              * USB Debugging yoqilgan bo'lishi kerak
+              {t('usbDebuggingNote')}
             </p>
           </div>
         )}
@@ -230,7 +229,7 @@ export function InstagramRunner({ botId, botName, onClose }: InstagramRunnerProp
                   onClick={disconnect}
                   className="text-sm text-red-500 hover:underline"
                 >
-                  Uzish
+                  {t('disconnect')}
                 </button>
               </div>
             </div>
@@ -271,13 +270,13 @@ export function InstagramRunner({ botId, botName, onClose }: InstagramRunnerProp
                   <div className="flex items-center gap-2">
                     <MessageCircle className="w-4 h-4 text-muted" />
                     <span className="text-sm">
-                      Yuborildi: <strong>{botState.messagesSent}</strong>
+                      {t('messagesSentShort')}: <strong>{botState.messagesSent}</strong>
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
                     <RefreshCw className="w-4 h-4 text-muted" />
                     <span className="text-sm">
-                      Sikl: <strong>{botState.currentCycle}</strong>
+                      {t('cycleShort')}: <strong>{botState.currentCycle}</strong>
                     </span>
                   </div>
                 </div>
@@ -296,7 +295,7 @@ export function InstagramRunner({ botId, botName, onClose }: InstagramRunnerProp
                   }}
                 >
                   <Play className="w-5 h-5" />
-                  Boshlash
+                  {t('startBot')}
                 </button>
               ) : (
                 <button
@@ -309,7 +308,7 @@ export function InstagramRunner({ botId, botName, onClose }: InstagramRunnerProp
                   }}
                 >
                   <Square className="w-5 h-5" />
-                  To'xtatish
+                  {t('stopBot')}
                 </button>
               )}
             </div>
@@ -335,13 +334,13 @@ export function InstagramRunner({ botId, botName, onClose }: InstagramRunnerProp
           >
             <div className="flex items-center gap-2 text-sm text-gray-400">
               <Terminal className="w-4 h-4" />
-              Logs
+              {t('logs')}
             </div>
             <button
               onClick={clearLogs}
               className="text-xs text-gray-500 hover:text-gray-300"
             >
-              Tozalash
+              {t('clear')}
             </button>
           </div>
           <div
@@ -349,7 +348,7 @@ export function InstagramRunner({ botId, botName, onClose }: InstagramRunnerProp
             style={{ color: '#c9d1d9' }}
           >
             {logs.length === 0 ? (
-              <div className="text-gray-500">Loglar bu yerda ko'rinadi...</div>
+              <div className="text-gray-500">{t('logsPlaceholder')}</div>
             ) : (
               logs.map((log, i) => (
                 <div key={i} className="mb-1">

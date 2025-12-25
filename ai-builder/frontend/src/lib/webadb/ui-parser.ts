@@ -192,7 +192,7 @@ export function parseTimeFromDesc(contentDesc: string): number | null {
 /**
  * Check if message is within max days
  */
-export function isWithinDays(contentDesc: string, maxDays: number = 3): boolean {
+export function isWithinDays(contentDesc: string, maxDays: number = 7): boolean {
   const hours = parseTimeFromDesc(contentDesc);
   if (hours === null) return true; // Can't parse, include it
   const maxHours = maxDays * 24;
@@ -245,7 +245,7 @@ export function parseAllChats(xmlContent: string): ChatItem[] {
  */
 export function parseUnreadChats(
   xmlContent: string,
-  maxDays: number = 3
+  maxDays: number = 7
 ): { unread: ChatItem[]; skippedOld: number; reachedOld: boolean } {
   const unread: ChatItem[] = [];
   let skippedOld = 0;

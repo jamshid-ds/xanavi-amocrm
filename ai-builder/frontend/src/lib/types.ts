@@ -1,3 +1,17 @@
+// Bot settings
+export interface BotSettings {
+  // Instagram bot response priority mode
+  // 'priority' - If a user who already received a response writes back, respond to them first
+  // 'sequential' - Process all unread messages in order, then handle new messages
+  priorityMode?: 'priority' | 'sequential';
+
+  // Human-like typing simulation
+  simulateTyping?: boolean;
+
+  // Other settings
+  [key: string]: unknown;
+}
+
 // Bot types
 export interface Bot {
   id: string;
@@ -7,7 +21,7 @@ export interface Bot {
   icon: string;
   status: 'draft' | 'published' | 'archived';
   version: string;
-  settings?: Record<string, unknown>;
+  settings?: BotSettings;
   created_at: string;
   updated_at: string;
   published_at?: string;

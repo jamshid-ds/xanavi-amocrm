@@ -4,7 +4,7 @@ import { useEffect, useState, useRef, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import {
   ArrowLeft, Save, Play, Rocket, MessageSquare, X,
-  Zap, Send, Trash2, Sparkles, Bot
+  Zap, Send, Trash2, Sparkles, Bot, Settings, Users, ListOrdered, Keyboard
 } from 'lucide-react';
 import { FlowEditorWithProvider } from '@/components/flow/FlowEditor';
 import { useFlowStore } from '@/lib/store';
@@ -23,8 +23,13 @@ export default function BotEditPage() {
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [testing, setTesting] = useState(false);
   const [showTestChat, setShowTestChat] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const [testMessage, setTestMessage] = useState('');
   const [testMessages, setTestMessages] = useState<Array<{ role: string; content: string }>>([]);
+
+  // Bot settings
+  const [priorityMode, setPriorityMode] = useState<'priority' | 'sequential'>('priority');
+  const [simulateTyping, setSimulateTyping] = useState(true);
 
   const { bot, setBot, nodes, edges, setNodes, setEdges, isDirty, setDirty } = useFlowStore();
 
@@ -44,6 +49,12 @@ export default function BotEditPage() {
       ]);
 
       setBot(botData);
+
+      // Load settings
+      if (botData.settings) {
+        setPriorityMode(botData.settings.priorityMode || 'priority');
+        setSimulateTyping(botData.settings.simulateTyping !== false);
+      }
 
       if (flowData) {
         setNodes(flowData.nodes || []);
@@ -72,10 +83,21 @@ export default function BotEditPage() {
     if (saving) return;
     setSaving(true);
     try {
+      // Save flow
       await api.saveFlow(botId, {
         nodes: nodes as any,
         edges: edges as any
       });
+
+      // Save bot settings
+      await api.updateBot(botId, {
+        settings: {
+          ...bot?.settings,
+          priorityMode,
+          simulateTyping
+        }
+      });
+
       setDirty(false);
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 2000);
@@ -84,7 +106,7 @@ export default function BotEditPage() {
     } finally {
       setSaving(false);
     }
-  }, [botId, nodes, edges, saving, setDirty]);
+  }, [botId, nodes, edges, saving, setDirty, bot?.settings, priorityMode, simulateTyping]);
 
   // Auto-save when nodes or edges change (debounced)
   useEffect(() => {
@@ -215,6 +237,14 @@ export default function BotEditPage() {
 
         {/* Right side - Actions */}
         <div className="flex items-center gap-2">
+          <button
+            onClick={() => setShowSettings(!showSettings)}
+            className={`btn ${showSettings ? 'btn-primary' : 'btn-secondary'}`}
+          >
+            <Settings className="w-4 h-4" />
+            <span className="hidden sm:inline">{t('settings')}</span>
+          </button>
+
           <button
             onClick={() => setShowTestChat(!showTestChat)}
             className={`btn ${showTestChat ? 'btn-primary' : 'btn-secondary'}`}
@@ -388,6 +418,185 @@ export default function BotEditPage() {
                 >
                   <Send className="w-4 h-4" />
                 </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Settings Panel */}
+        {showSettings && (
+          <div
+            className="w-96 flex flex-col animate-slide-in-right"
+            style={{
+              background: 'var(--card)',
+              borderLeft: '1px solid var(--border)',
+              boxShadow: '-4px 0 16px rgba(0,0,0,0.1)'
+            }}
+          >
+            {/* Settings Header */}
+            <div
+              className="p-4 flex items-center justify-between"
+              style={{ borderBottom: '1px solid var(--border)' }}
+            >
+              <div className="flex items-center gap-3">
+                <div
+                  className="w-10 h-10 rounded-xl flex items-center justify-center"
+                  style={{ background: 'var(--secondary-dim)' }}
+                >
+                  <Settings className="w-5 h-5" style={{ color: 'var(--secondary)' }} />
+                </div>
+                <div>
+                  <h3 className="font-semibold">{t('botSettings')}</h3>
+                  <p className="text-xs text-muted">{t('instagramBotSettings')}</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowSettings(false)}
+                className="icon-btn"
+                title={t('close')}
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Settings Content */}
+            <div className="flex-1 overflow-y-auto p-4">
+              {/* Priority Mode Section */}
+              <div
+                className="rounded-xl p-4 mb-4"
+                style={{
+                  background: 'var(--background)',
+                  border: '1px solid var(--border)'
+                }}
+              >
+                <div className="flex items-center gap-2 mb-3">
+                  <Users className="w-4 h-4 text-muted" />
+                  <span className="font-semibold text-sm">{t('responseOrder')}</span>
+                </div>
+
+                <div className="space-y-2">
+                  {/* Priority Option */}
+                  <div
+                    onClick={() => { setPriorityMode('priority'); setDirty(true); }}
+                    className="flex items-start gap-3 p-3 rounded-lg cursor-pointer transition-all"
+                    style={{
+                      background: priorityMode === 'priority' ? 'var(--warning-dim)' : 'transparent',
+                      border: priorityMode === 'priority' ? '1px solid var(--warning)' : '1px solid var(--border)'
+                    }}
+                  >
+                    <div
+                      className="w-5 h-5 rounded-full flex items-center justify-center mt-0.5 flex-shrink-0"
+                      style={{
+                        background: priorityMode === 'priority' ? 'var(--warning)' : 'var(--card)',
+                        border: priorityMode === 'priority' ? 'none' : '2px solid var(--border)'
+                      }}
+                    >
+                      {priorityMode === 'priority' && (
+                        <div className="w-2 h-2 rounded-full bg-black" />
+                      )}
+                    </div>
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2">
+                        <Zap className="w-4 h-4" style={{ color: 'var(--warning)' }} />
+                        <span className="font-medium text-sm">{t('priorityMode')}</span>
+                        <span className="badge badge-warning text-[10px] py-0.5 px-2">{t('recommended')}</span>
+                      </div>
+                      <p className="text-xs text-muted mt-1.5 leading-relaxed">
+                        {t('priorityModeDesc')}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Sequential Option */}
+                  <div
+                    onClick={() => { setPriorityMode('sequential'); setDirty(true); }}
+                    className="flex items-start gap-3 p-3 rounded-lg cursor-pointer transition-all"
+                    style={{
+                      background: priorityMode === 'sequential' ? 'var(--info-dim)' : 'transparent',
+                      border: priorityMode === 'sequential' ? '1px solid var(--info)' : '1px solid var(--border)'
+                    }}
+                  >
+                    <div
+                      className="w-5 h-5 rounded-full flex items-center justify-center mt-0.5 flex-shrink-0"
+                      style={{
+                        background: priorityMode === 'sequential' ? 'var(--info)' : 'var(--card)',
+                        border: priorityMode === 'sequential' ? 'none' : '2px solid var(--border)'
+                      }}
+                    >
+                      {priorityMode === 'sequential' && (
+                        <div className="w-2 h-2 rounded-full bg-white" />
+                      )}
+                    </div>
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2">
+                        <ListOrdered className="w-4 h-4" style={{ color: 'var(--info)' }} />
+                        <span className="font-medium text-sm">{t('sequentialMode')}</span>
+                      </div>
+                      <p className="text-xs text-muted mt-1.5 leading-relaxed">
+                        {t('sequentialModeDesc')}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Typing Simulation Section */}
+              <div
+                className="rounded-xl p-4 mb-4"
+                style={{
+                  background: 'var(--background)',
+                  border: '1px solid var(--border)'
+                }}
+              >
+                <div
+                  className="flex items-center justify-between cursor-pointer"
+                  onClick={() => { setSimulateTyping(!simulateTyping); setDirty(true); }}
+                >
+                  <div className="flex items-center gap-3">
+                    <div
+                      className="w-8 h-8 rounded-lg flex items-center justify-center"
+                      style={{ background: simulateTyping ? 'var(--success-dim)' : 'var(--muted-dim)' }}
+                    >
+                      <Keyboard className="w-4 h-4" style={{ color: simulateTyping ? 'var(--success)' : 'var(--muted)' }} />
+                    </div>
+                    <div>
+                      <span className="font-medium text-sm block">{t('humanLikeTyping')}</span>
+                      <span className="text-xs text-muted">{t('humanLikeTypingDesc')}</span>
+                    </div>
+                  </div>
+                  <div
+                    className="relative w-12 h-6 rounded-full transition-all duration-200"
+                    style={{
+                      background: simulateTyping ? 'var(--success)' : 'var(--border)'
+                    }}
+                  >
+                    <div
+                      className="absolute top-1 w-4 h-4 rounded-full bg-white transition-all duration-200 shadow-sm"
+                      style={{
+                        left: simulateTyping ? '26px' : '4px'
+                      }}
+                    />
+                  </div>
+                </div>
+                {simulateTyping && (
+                  <p className="text-xs text-muted mt-3 pl-11 leading-relaxed">
+                    {t('typingDurationNote')}
+                  </p>
+                )}
+              </div>
+
+              {/* Info Card */}
+              <div
+                className="rounded-xl p-3 flex items-start gap-3"
+                style={{
+                  background: 'var(--primary-dim)',
+                  border: '1px solid rgba(190, 255, 29, 0.2)'
+                }}
+              >
+                <Sparkles className="w-4 h-4 flex-shrink-0 mt-0.5" style={{ color: 'var(--primary)' }} />
+                <p className="text-xs leading-relaxed" style={{ color: 'var(--primary)' }}>
+                  {t('settingsSaveNote')}
+                </p>
               </div>
             </div>
           </div>

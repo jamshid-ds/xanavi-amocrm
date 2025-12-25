@@ -30,6 +30,11 @@ export interface InstagramBotConfig {
   maxScrollAttempts?: number;
   maxDays?: number;
   pauseMinutes?: number;
+
+  // Bot settings
+  priorityMode?: 'priority' | 'sequential'; // priority = respond to returning users first
+  simulateTyping?: boolean; // show typing indicator before sending
+
   onStatusChange?: (state: BotState) => void;
   onLog?: (message: string) => void;
   generateResponse?: (message: string, username: string) => Promise<string | null>;
@@ -44,13 +49,18 @@ export class InstagramBot {
   private newlyAcceptedUsers: Set<string> = new Set();
   private abortController: AbortController | null = null;
 
+  // Track users we've responded to (for priority mode)
+  private respondedUsers: Set<string> = new Set();
+
   constructor(connection: WebAdbConnection, config: InstagramBotConfig) {
     this.conn = connection;
     this.cmd = new AdbCommands(connection);
     this.config = {
       maxScrollAttempts: 20,
-      maxDays: 3,
+      maxDays: 7,
       pauseMinutes: 15,
+      priorityMode: 'priority',
+      simulateTyping: true,
       ...config,
     };
     this.state = {
@@ -269,6 +279,23 @@ export class InstagramBot {
     return findByResourceId(elements, 'action_bar_button_back');
   }
 
+  /**
+   * Find a priority chat - a responded user who sent a new message
+   */
+  private async findPriorityChat(): Promise<ChatItem | null> {
+    const xml = await this.dumpUI();
+    const { unread } = parseUnreadChats(xml, this.config.maxDays!);
+
+    // Find first unread chat from a user we've already responded to
+    for (const chat of unread) {
+      if (this.respondedUsers.has(chat.username)) {
+        return chat;
+      }
+    }
+
+    return null;
+  }
+
   // ==================== ACTIONS ====================
 
   private async tapElement(element: UIElement, delayMs: number = 1000, elementName?: string): Promise<void> {
@@ -325,39 +352,56 @@ export class InstagramBot {
   }
 
   private async sendMessage(messageText: string, username?: string): Promise<boolean> {
-    this.log('Sending message...');
+    this.log('========================================');
+    this.log('📤 sendMessage called');
+    this.log(`👤 Username: ${username || 'unknown'}`);
+    this.log(`📝 Message length: ${messageText?.length || 0}`);
+    this.log(`📝 Message preview: ${messageText?.substring(0, 100) || '(empty)'}${(messageText?.length || 0) > 100 ? '...' : ''}`);
+    this.log('========================================');
+
+    if (!messageText || messageText.trim().length === 0) {
+      this.log('❌ Empty message, skipping');
+      botLogger.logError('Empty message', { username });
+      return false;
+    }
 
     const xml = await this.dumpUI();
     const elements = parseElements(xml);
     const input = this.findTextInput(elements);
 
     if (!input) {
-      this.log('Text input not found');
+      this.log('❌ Text input not found');
       botLogger.logError('Text input not found', { username });
       return false;
     }
 
+    this.log('✅ Text input found, tapping...');
+
     // Tap input
     await this.tapElement(input, 500, 'text_input');
 
-    // Type message
-    await this.cmd.typeText(messageText);
+    // Type message (with or without human-like simulation)
+    this.log('⌨️ Typing message...');
+    await this.cmd.typeText(messageText, this.config.simulateTyping);
+    this.log('✅ typeText completed');
     await this.delay(500);
 
     // Find send button
+    this.log('🔍 Looking for send button...');
     const xmlAfter = await this.dumpUI();
     const elementsAfter = parseElements(xmlAfter);
     const sendBtn = this.findSendButton(elementsAfter);
 
     if (sendBtn) {
+      this.log('✅ Send button found, tapping...');
       await this.tapElement(sendBtn, 500, 'send_button');
     } else {
-      // Press Enter
+      this.log('⚠️ Send button not found, pressing Enter...');
       await this.cmd.pressEnter();
     }
 
     await this.delay(1000);
-    this.log('Message sent!');
+    this.log('✅ Message sent!');
     botLogger.logMessageSent(username || 'unknown', messageText);
     return true;
   }
@@ -608,6 +652,9 @@ export class InstagramBot {
                 await this.sendMessage(response, username);
                 this.log(`✅ YUBORILDI: @${username} ga "${response}"`);
 
+                // Track this user for priority mode
+                this.respondedUsers.add(username);
+
                 processedCount++;
                 this.updateState({ messagesSent: this.state.messagesSent + 1 });
               } else {
@@ -628,6 +675,51 @@ export class InstagramBot {
 
           // Ensure we're on messages list
           await this.ensureOnScreen('messages_list');
+
+          // Priority Mode: Check if any responded users have new messages
+          if (this.config.priorityMode === 'priority' && this.respondedUsers.size > 0) {
+            const priorityChat = await this.findPriorityChat();
+            if (priorityChat) {
+              this.log(`\n⚡ PRIORITY: @${priorityChat.username} qaytib yozdi!`);
+              this.updateState({ currentStep: `Priority: ${priorityChat.username}` });
+
+              // Process this user immediately
+              botLogger.logChatOpened(priorityChat.username);
+              await this.cmd.tap(priorityChat.coords.x, priorityChat.coords.y);
+              await this.delay(2000);
+
+              this.checkShouldRun();
+
+              // Read and respond to their message
+              const priorityXml = await this.dumpUI();
+              const priorityMessages = readChatMessages(priorityXml);
+
+              if (priorityMessages.length > 0) {
+                const lastMsg = priorityMessages[priorityMessages.length - 1];
+
+                if (!lastMsg.isFromMe && this.config.generateResponse) {
+                  this.log(`💬 Priority xabar: "${lastMsg.text}"`);
+                  botLogger.logMessageReceived(priorityChat.username, lastMsg.text);
+
+                  const response = await this.config.generateResponse(lastMsg.text, priorityChat.username);
+
+                  if (response) {
+                    this.log(`📤 Priority javob yuborilmoqda...`);
+                    await this.sendMessage(response, priorityChat.username);
+                    this.log(`✅ PRIORITY YUBORILDI: @${priorityChat.username}`);
+
+                    processedCount++;
+                    this.updateState({ messagesSent: this.state.messagesSent + 1 });
+                  }
+                }
+              }
+
+              // Go back and continue
+              await this.cmd.pressBack();
+              await this.delay(1500);
+              await this.ensureOnScreen('messages_list');
+            }
+          }
         }
 
         await this.cmd.scrollDown();
@@ -661,6 +753,10 @@ export class InstagramBot {
     this.abortController = new AbortController();
     this.shouldRun = true;
     let cycle = 0;
+
+    // Clear responded users from previous sessions
+    this.respondedUsers.clear();
+    this.newlyAcceptedUsers.clear();
 
     // Start logging session
     botLogger.startSession(

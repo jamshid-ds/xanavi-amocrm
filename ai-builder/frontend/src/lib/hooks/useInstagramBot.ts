@@ -149,11 +149,28 @@ export function useInstagramBot(options: UseInstagramBotOptions): UseInstagramBo
     try {
       addLog('Starting Instagram bot...');
 
-      // Create bot instance
+      // Fetch bot settings from API
+      let priorityMode: 'priority' | 'sequential' = 'priority';
+      let simulateTyping = true;
+
+      try {
+        const botData = await api.getBot(botId);
+        if (botData.settings) {
+          priorityMode = botData.settings.priorityMode || 'priority';
+          simulateTyping = botData.settings.simulateTyping !== false;
+        }
+        addLog(`Settings: priorityMode=${priorityMode}, simulateTyping=${simulateTyping}`);
+      } catch (e) {
+        addLog('Could not load bot settings, using defaults');
+      }
+
+      // Create bot instance with settings
       botRef.current = new InstagramBot(connectionRef.current, {
         botId,
         botName,
         deviceInfo: deviceInfo || undefined,
+        priorityMode,
+        simulateTyping,
         onStatusChange: setBotState,
         onLog: addLog,
         generateResponse,

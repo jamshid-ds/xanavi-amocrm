@@ -205,32 +205,328 @@ export class AdbCommands {
   }
 
   /**
-   * Type text
-   * Note: input text doesn't work well with special characters
+   * Type text with human-like typing simulation
+   * Shows typing indicator for realistic duration before sending
    */
-  async typeText(text: string): Promise<void> {
-    // Escape special characters for shell
-    const escaped = text
-      .replace(/\\/g, '\\\\')
-      .replace(/"/g, '\\"')
-      .replace(/'/g, "\\'")
-      .replace(/\$/g, '\\$')
-      .replace(/`/g, '\\`')
-      .replace(/\s/g, '%s'); // Spaces need special handling
+  async typeText(text: string, simulateHuman: boolean = true): Promise<void> {
+    if (!text || text.trim().length === 0) {
+      console.log('[ADB] Empty text, skipping');
+      return;
+    }
 
-    await this.conn.shell(`input text "${escaped}"`);
+    // Clean text: remove newlines, trim
+    const cleanText = text.replace(/\n/g, ' ').replace(/\r/g, '').trim();
+
+    console.log('[ADB] ========================================');
+    console.log('[ADB] typeText called');
+    console.log('[ADB] Original length:', text.length);
+    console.log('[ADB] Clean length:', cleanText.length);
+    console.log('[ADB] Text preview:', cleanText.substring(0, 80) + (cleanText.length > 80 ? '...' : ''));
+    console.log('[ADB] Simulate human:', simulateHuman);
+    console.log('[ADB] ========================================');
+
+    if (cleanText.length === 0) {
+      console.log('[ADB] Text is empty after cleaning, skipping');
+      return;
+    }
+
+    // Simulate human typing if enabled
+    if (simulateHuman) {
+      await this.simulateTyping(cleanText.length);
+    }
+
+    // Now type the actual message
+    await this.typeTextDirect(cleanText);
   }
 
   /**
-   * Type text using clipboard (better for complex text)
-   * This method is more reliable for non-ASCII characters
+   * Simulate human typing - shows typing indicator for realistic duration
+   * Types dummy characters and deletes them to show "typing..."
    */
-  async typeTextViaClipboard(text: string): Promise<void> {
-    // Use am broadcast to set clipboard
-    const base64Text = btoa(unescape(encodeURIComponent(text)));
-    await this.conn.shell(
-      `am broadcast -a clipper.set -e text "${base64Text}" --ez base64 true 2>/dev/null || input text "${text.replace(/\s/g, '%s')}"`
-    );
+  private async simulateTyping(messageLength: number): Promise<void> {
+    // Calculate realistic typing time
+    // Average human types 200-300 characters per minute
+    // We'll use 250 chars/min = ~4 chars/second
+    // But we add some randomness and minimum time
+
+    const charsPerSecond = 4 + Math.random() * 2; // 4-6 chars/sec
+    const baseTimeMs = (messageLength / charsPerSecond) * 1000;
+
+    // Add "thinking" time - reading the message before responding
+    const thinkingTimeMs = 1000 + Math.random() * 2000; // 1-3 seconds
+
+    // Minimum 2 seconds, maximum 15 seconds
+    const typingTimeMs = Math.min(15000, Math.max(2000, baseTimeMs + thinkingTimeMs));
+
+    console.log('[ADB] 🤖 Simulating human typing...');
+    console.log(`[ADB] Message length: ${messageLength} chars`);
+    console.log(`[ADB] Typing simulation: ${(typingTimeMs / 1000).toFixed(1)} seconds`);
+
+    const startTime = Date.now();
+    const dummyChars = '...';
+
+    // Type and delete dummy chars to show typing indicator
+    while (Date.now() - startTime < typingTimeMs) {
+      // Type dummy characters
+      await this.conn.shell('input text ...');
+      await this.delay(800 + Math.random() * 400); // 0.8-1.2 sec
+
+      // Delete them
+      await this.conn.shell('input keyevent 67'); // DEL
+      await this.conn.shell('input keyevent 67');
+      await this.conn.shell('input keyevent 67');
+      await this.delay(300 + Math.random() * 200);
+
+      // Check if we've typed long enough
+      if (Date.now() - startTime >= typingTimeMs) break;
+    }
+
+    // Small pause before typing real message
+    await this.delay(200);
+    console.log('[ADB] ✅ Typing simulation complete');
+  }
+
+  /**
+   * Type text directly without simulation
+   */
+  private async typeTextDirect(text: string): Promise<void> {
+    // Check if text contains non-ASCII characters (Cyrillic, etc.)
+    const hasNonAscii = /[^\x00-\x7F]/.test(text);
+
+    if (hasNonAscii) {
+      console.log('[ADB] Text contains Cyrillic/Unicode characters');
+      console.log('[ADB] Using ADBKeyboard for Unicode input...');
+
+      try {
+        await this.typeTextUnicode(text);
+      } catch (e) {
+        console.error('[ADB] ❌ Unicode input failed:', e);
+        console.error('[ADB] ❌ ADBKeyboard o\'rnatilmagan!');
+        throw e;
+      }
+    } else {
+      console.log('[ADB] ASCII text, using standard input');
+      await this.typeTextAscii(text);
+    }
+  }
+
+  /**
+   * Type ASCII text using standard ADB input
+   */
+  private async typeTextAscii(text: string): Promise<void> {
+    console.log('[ADB] typeTextAscii called with:', text.substring(0, 50));
+    console.log('[ADB] Text length:', text.length);
+
+    if (!text || text.length === 0) {
+      console.log('[ADB] Empty text in typeTextAscii, skipping');
+      return;
+    }
+
+    // Method 1: Escape for shell and use input text
+    const escaped = this.escapeForInputText(text);
+    console.log('[ADB] Escaped text:', escaped.substring(0, 80));
+
+    try {
+      // Try without quotes first (most compatible)
+      const cmd = `input text ${escaped}`;
+      console.log('[ADB] Executing:', cmd.substring(0, 100));
+      const result = await this.conn.shell(cmd);
+      console.log('[ADB] ✅ ASCII text sent, result:', result || '(empty)');
+      return;
+    } catch (e) {
+      console.log('[ADB] Method 1 failed:', e);
+    }
+
+    // Method 2: Character by character (slow but reliable)
+    console.log('[ADB] Trying character-by-character input...');
+    await this.typeCharByChar(text);
+  }
+
+  /**
+   * Escape text for ADB input text command (without quotes)
+   */
+  private escapeForInputText(text: string): string {
+    return text
+      .split('')
+      .map(char => {
+        // Space is %s in input text
+        if (char === ' ') return '%s';
+        // These need escaping
+        if ('\\"\`$&|;<>()[]{}#*?!\''.includes(char)) {
+          return '\\' + char;
+        }
+        return char;
+      })
+      .join('');
+  }
+
+  /**
+   * Type text character by character using key events
+   * Slow but reliable for ASCII
+   */
+  private async typeCharByChar(text: string): Promise<void> {
+    console.log('[ADB] typeCharByChar, length:', text.length);
+
+    for (const char of text) {
+      try {
+        if (char === ' ') {
+          await this.conn.shell('input keyevent 62'); // KEYCODE_SPACE
+        } else if (char === '\n') {
+          await this.conn.shell('input keyevent 66'); // KEYCODE_ENTER
+        } else if (/[a-zA-Z0-9]/.test(char)) {
+          // Simple alphanumeric - use input text
+          await this.conn.shell(`input text ${char}`);
+        } else {
+          // Special char - try escaped
+          const escaped = '\\' + char;
+          await this.conn.shell(`input text ${escaped}`);
+        }
+        // Small delay between characters
+        await this.delay(20);
+      } catch (e) {
+        console.log(`[ADB] Failed to type '${char}':`, e);
+      }
+    }
+    console.log('[ADB] ✅ Character-by-character complete');
+  }
+
+  /**
+   * Type Unicode text (Cyrillic, etc.)
+   * Requires ADBKeyboard to be installed on device
+   */
+  private async typeTextUnicode(text: string): Promise<void> {
+    console.log('[ADB] typeTextUnicode called, text length:', text.length);
+
+    // Method 1: ADBKeyboard with BASE64 encoding (most reliable)
+    const base64Text = this.textToBase64(text);
+    console.log('[ADB] Base64:', base64Text.substring(0, 40) + '...');
+
+    try {
+      const cmd = `am broadcast -a ADB_INPUT_B64 --es msg "${base64Text}"`;
+      console.log('[ADB] Trying ADB_INPUT_B64...');
+      const result = await this.conn.shell(cmd);
+      console.log('[ADB] B64 result:', result);
+
+      // Check if ADBKeyboard responded
+      if (result && result.includes('result=0')) {
+        console.log('[ADB] ✅ Sent via ADBKeyboard (base64)');
+        return;
+      }
+    } catch (e) {
+      console.log('[ADB] ADB_INPUT_B64 error:', e);
+    }
+
+    // Method 2: ADBKeyboard with direct TEXT
+    try {
+      const shellEscaped = text
+        .replace(/\\/g, '\\\\')
+        .replace(/"/g, '\\"')
+        .replace(/\$/g, '\\$')
+        .replace(/`/g, '\\`');
+
+      const cmd = `am broadcast -a ADB_INPUT_TEXT --es msg "${shellEscaped}"`;
+      console.log('[ADB] Trying ADB_INPUT_TEXT...');
+      const result = await this.conn.shell(cmd);
+      console.log('[ADB] TEXT result:', result);
+
+      if (result && result.includes('result=0')) {
+        console.log('[ADB] ✅ Sent via ADBKeyboard (text)');
+        return;
+      }
+    } catch (e) {
+      console.log('[ADB] ADB_INPUT_TEXT error:', e);
+    }
+
+    // Method 3: Try ADB_CLEAR first then ADB_INPUT_CHARS
+    try {
+      const cmd = `am broadcast -a ADB_INPUT_CHARS --es chars "${base64Text}"`;
+      console.log('[ADB] Trying ADB_INPUT_CHARS...');
+      const result = await this.conn.shell(cmd);
+      console.log('[ADB] CHARS result:', result);
+
+      if (result && result.includes('result=0')) {
+        console.log('[ADB] ✅ Sent via ADBKeyboard (chars)');
+        return;
+      }
+    } catch (e) {
+      console.log('[ADB] ADB_INPUT_CHARS error:', e);
+    }
+
+    // If we get here, ADBKeyboard is not installed
+    console.error('[ADB] ❌ ADBKeyboard not installed!');
+    console.error('[ADB] ❌ Cyrillic text cannot be typed without ADBKeyboard');
+    console.error('[ADB] ❌ Please install: https://github.com/senzhk/ADBKeyBoard');
+    console.error('[ADB] ❌ APK: https://github.com/senzhk/ADBKeyBoard/raw/master/ADBKeyboard.apk');
+
+    // DO NOT transliterate - just log error
+    // The user needs to install ADBKeyboard for Cyrillic support
+    throw new Error('ADBKeyboard not installed. Install it for Cyrillic text support.');
+  }
+
+  /**
+   * Convert text to Base64 (UTF-8)
+   */
+  private textToBase64(text: string): string {
+    try {
+      // Browser method: encode to UTF-8, then to base64
+      const utf8Bytes = new TextEncoder().encode(text);
+      const binaryString = Array.from(utf8Bytes)
+        .map(byte => String.fromCharCode(byte))
+        .join('');
+      return btoa(binaryString);
+    } catch (e) {
+      // Fallback
+      return btoa(unescape(encodeURIComponent(text)));
+    }
+  }
+
+  /**
+   * Test typing - for debugging
+   * Call this to verify basic text input works
+   */
+  async testTyping(): Promise<void> {
+    console.log('[ADB] ========== TEST TYPING ==========');
+
+    // Test 1: Simple letters
+    console.log('[ADB] Test 1: Simple letters "abc"');
+    try {
+      await this.conn.shell('input text abc');
+      console.log('[ADB] ✅ Test 1 passed');
+    } catch (e) {
+      console.log('[ADB] ❌ Test 1 failed:', e);
+    }
+    await this.delay(500);
+
+    // Test 2: With space
+    console.log('[ADB] Test 2: With space "a%sb"');
+    try {
+      await this.conn.shell('input text a%sb');
+      console.log('[ADB] ✅ Test 2 passed');
+    } catch (e) {
+      console.log('[ADB] ❌ Test 2 failed:', e);
+    }
+    await this.delay(500);
+
+    // Test 3: Numbers
+    console.log('[ADB] Test 3: Numbers "123"');
+    try {
+      await this.conn.shell('input text 123');
+      console.log('[ADB] ✅ Test 3 passed');
+    } catch (e) {
+      console.log('[ADB] ❌ Test 3 failed:', e);
+    }
+    await this.delay(500);
+
+    // Test 4: Using keyevent for space
+    console.log('[ADB] Test 4: Keyevent SPACE');
+    try {
+      await this.conn.shell('input keyevent 62');
+      console.log('[ADB] ✅ Test 4 passed');
+    } catch (e) {
+      console.log('[ADB] ❌ Test 4 failed:', e);
+    }
+
+    console.log('[ADB] ========== TEST COMPLETE ==========');
   }
 
   /**

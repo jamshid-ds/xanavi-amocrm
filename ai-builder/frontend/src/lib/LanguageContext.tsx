@@ -52,7 +52,7 @@ export function useLanguage() {
 
 // Language toggle component - cycles through EN -> RU -> UZ
 export function LanguageToggle() {
-  const { lang, setLang } = useLanguage();
+  const { lang, setLang, t } = useLanguage();
 
   const handleToggle = () => {
     const currentIndex = languages.findIndex(l => l.code === lang);
@@ -71,7 +71,7 @@ export function LanguageToggle() {
         border: '1px solid var(--border)',
         minWidth: '44px'
       }}
-      title="Change Language"
+      title={t('changeLanguage')}
     >
       {currentLanguage.label}
     </button>
