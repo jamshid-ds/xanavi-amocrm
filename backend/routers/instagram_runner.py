@@ -104,7 +104,7 @@ async def run_instagram_bot_loop(user_id: int, bot_id: str, device_serial: str, 
     Main loop for Instagram bot with 15-minute pause between cycles
 
     Flow:
-    1. Start Instagram, process messages (until 3-day boundary)
+    1. Start Instagram, process messages (until 7-day boundary)
     2. Close Instagram (not kill)
     3. Wait 15 minutes
     4. Repeat until stopped
@@ -169,7 +169,7 @@ async def run_instagram_bot_loop(user_id: int, bot_id: str, device_serial: str, 
 
             running_bots[user_id]['current_step'] = 'Processing messages...'
 
-            # Run one cycle (process all messages until 3-day boundary)
+            # Run one cycle (process all messages until 7-day boundary)
             success = await automation.run()
 
             # Update messages sent

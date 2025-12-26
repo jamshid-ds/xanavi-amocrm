@@ -47,7 +47,7 @@ class BotConfig:
     device_serial: Optional[str] = None  # ADB device serial (None = auto-detect)
     db_path: str = "backend/main.db"
     max_scroll_attempts: int = 20
-    max_days: int = 3  # Only respond to messages within this many days
+    max_days: int = 7  # Only respond to messages within this many days
     reels_after_messages: Tuple[int, int] = (3, 7)
     reels_count: Tuple[int, int] = (2, 5)
     reels_watch_time: Tuple[float, float] = (4.0, 12.0)
@@ -1149,7 +1149,7 @@ class InstagramAutomation:
                 no_new_found_in_a_row += 1
                 print(f"   No unread found, continuing to scroll... (attempt {no_new_found_in_a_row})")
 
-                # Keep scrolling until we reach 3-day boundary (but respect max_scrolls limit)
+                # Keep scrolling until we reach max_days boundary (but respect max_scrolls limit)
                 self.scroll_down()
                 time.sleep(1)
                 continue
