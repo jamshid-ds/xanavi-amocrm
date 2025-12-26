@@ -74,10 +74,11 @@ class ChatResponse(BaseModel):
 class FlowExecutor:
     """Execute bot flows step by step"""
 
-    def __init__(self, nodes: List[dict], edges: List[dict], variables: Dict[str, Any] = None):
+    def __init__(self, nodes: List[dict], edges: List[dict], variables: Dict[str, Any] = None, bot_id: str = None):
         self.nodes = {n["id"]: n for n in nodes}
         self.edges = edges
         self.variables = variables or {}
+        self.bot_id = bot_id  # For RAG document filtering
         self.trace = []
 
     def get_next_nodes(self, current_id: str, handle_id: str = None) -> List[str]:
@@ -205,6 +206,23 @@ class FlowExecutor:
             system_prompt = self._replace_variables(data.get("systemPrompt", ""))
             enable_tools = data.get("enableTools", False)
             tool_ids = data.get("tools", [])
+
+            # AUTO-RAG: If bot has documents, automatically search them
+            knowledge_context = self.variables.get("knowledge_context", "")
+            if not knowledge_context and self.bot_id:
+                knowledge_context = await self._auto_rag_search()
+
+            if knowledge_context:
+                # Append knowledge context to system prompt
+                system_prompt = f"""{system_prompt}
+
+---
+KNOWLEDGE BASE CONTEXT (use this information to answer questions):
+{knowledge_context}
+---
+
+IMPORTANT: Base your answers on the knowledge base context above. If the answer is in the context, use that information."""
+                print(f"  📚 Using knowledge context ({len(knowledge_context)} chars)")
 
             # Get enabled tool IDs
             enabled_tools = tool_ids if enable_tools and tool_ids else None
@@ -353,10 +371,172 @@ class FlowExecutor:
         except Exception as e:
             return f"API Error: {str(e)}"
 
+    async def _auto_rag_search(self) -> str:
+        """
+        Automatically search bot's documents for relevant context.
+        Called by LLM node if bot has documents.
+        """
+        try:
+            from backend.vector_db import get_vector_db
+            from backend.database import get_db
+            import google.genai as genai
+            import os
+
+            # Check if bot has any documents
+            with get_db() as conn:
+                cursor = conn.cursor()
+                cursor.execute("""
+                    SELECT COUNT(*) FROM documents
+                    WHERE bot_id = ? AND processing_status = 'completed'
+                """, (self.bot_id,))
+                doc_count = cursor.fetchone()[0]
+
+            if doc_count == 0:
+                return ""
+
+            user_query = self.variables.get("user_input", "")
+            user_id = self.variables.get("user_id", 0)
+
+            if not user_query:
+                return ""
+
+            # Generate embedding for the query
+            api_key = os.getenv("GEMINI_API_KEY")
+            if not api_key:
+                return ""
+
+            client = genai.Client(api_key=api_key)
+
+            print(f"  🔍 Auto-RAG: Searching {doc_count} documents for: {user_query[:50]}...")
+
+            result = client.models.embed_content(
+                model="text-embedding-004",
+                contents=user_query
+            )
+            query_embedding = result.embeddings[0].values
+
+            # Search VectorDB
+            vdb = get_vector_db()
+            chunks = vdb.search_documents(
+                query_embedding=query_embedding,
+                user_id=user_id,
+                bot_id=self.bot_id,
+                n_results=3
+            )
+
+            if not chunks:
+                print("  ℹ️  Auto-RAG: No relevant documents found")
+                return ""
+
+            # Filter by threshold (distance < 1.0 = 50%+ similarity)
+            relevant_chunks = [c for c in chunks if c.get('distance', 2) <= 1.0]
+
+            if not relevant_chunks:
+                print(f"  ℹ️  Auto-RAG: No chunks above threshold")
+                return ""
+
+            # Format context
+            context_parts = []
+            for chunk in relevant_chunks:
+                source = chunk.get('metadata', {}).get('source', 'Unknown')
+                text = chunk.get('text', '')
+                context_parts.append(f"[Document: {source}]\n{text}")
+
+            context = "\n\n---\n\n".join(context_parts)
+            print(f"  ✅ Auto-RAG: Found {len(relevant_chunks)} relevant chunks")
+
+            return context
+
+        except Exception as e:
+            print(f"  ⚠️  Auto-RAG error: {e}")
+            return ""
+
     async def _execute_knowledge(self, data: dict) -> str:
-        """Execute knowledge base retrieval"""
-        # TODO: Implement RAG with ChromaDB
-        return "Knowledge base retrieval not implemented yet"
+        """
+        Execute knowledge base retrieval (RAG)
+
+        Searches bot's documents for relevant context based on user query.
+        Returns formatted context that can be used by LLM node.
+        """
+        try:
+            from backend.vector_db import get_vector_db
+            import google.genai as genai
+            import os
+
+            user_query = self.variables.get("user_input", "")
+            user_id = self.variables.get("user_id", 0)
+
+            if not user_query:
+                return ""
+
+            if not self.bot_id:
+                print("Warning: No bot_id available for knowledge search")
+                return ""
+
+            # Get settings from node data
+            top_k = data.get("topK", 3)
+            threshold = data.get("threshold", 0.75)
+            output_var = data.get("outputVariable", "knowledge_context")
+
+            # Generate embedding for the query
+            api_key = os.getenv("GEMINI_API_KEY")
+            if not api_key:
+                return "Error: GEMINI_API_KEY not configured"
+
+            client = genai.Client(api_key=api_key)
+
+            print(f"  🔍 Searching knowledge base for: {user_query[:50]}...")
+
+            result = client.models.embed_content(
+                model="text-embedding-004",
+                contents=user_query
+            )
+            query_embedding = result.embeddings[0].values
+
+            # Search VectorDB
+            vdb = get_vector_db()
+            chunks = vdb.search_documents(
+                query_embedding=query_embedding,
+                user_id=user_id,
+                bot_id=self.bot_id,
+                n_results=top_k
+            )
+
+            if not chunks:
+                print("  ℹ️  No relevant documents found")
+                self.variables[output_var] = ""
+                return ""
+
+            # Filter by threshold (distance is 0-2 for cosine, lower is better)
+            # Convert threshold (0-1 similarity) to distance (0-2)
+            max_distance = 2 * (1 - threshold)
+            relevant_chunks = [c for c in chunks if c.get('distance', 2) <= max_distance]
+
+            if not relevant_chunks:
+                print(f"  ℹ️  No chunks above threshold {threshold}")
+                self.variables[output_var] = ""
+                return ""
+
+            # Format context
+            context_parts = []
+            for i, chunk in enumerate(relevant_chunks):
+                source = chunk.get('metadata', {}).get('source', 'Unknown')
+                text = chunk.get('text', '')
+                context_parts.append(f"[Document: {source}]\n{text}")
+
+            context = "\n\n---\n\n".join(context_parts)
+
+            print(f"  ✅ Found {len(relevant_chunks)} relevant chunks")
+
+            # Store in variables for use by other nodes
+            self.variables[output_var] = context
+
+            return context
+
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            return f"Knowledge retrieval error: {str(e)}"
 
     async def _execute_extractor(self, data: dict) -> str:
         """Execute structured extractor"""
@@ -429,7 +609,7 @@ async def test_bot(bot_id: str, data: TestRequest, user: dict = Depends(get_curr
         edges = json.loads(flow["edges"] or "[]")
         variables = json.loads(flow["variables"]) if flow["variables"] else {}
 
-        executor = FlowExecutor(nodes, edges, variables)
+        executor = FlowExecutor(nodes, edges, variables, bot_id=bot_id)
         response = await executor.execute(data.message, user["id"])
 
         return {
@@ -476,7 +656,7 @@ async def chat_with_bot(bot_id: str, data: ChatRequest, user: dict = Depends(get
         edges = json.loads(flow["edges"] or "[]")
         variables = json.loads(flow["variables"]) if flow["variables"] else {}
 
-        executor = FlowExecutor(nodes, edges, variables)
+        executor = FlowExecutor(nodes, edges, variables, bot_id=bot_id)
         response = await executor.execute(data.message, user["id"])
 
         # Save assistant message

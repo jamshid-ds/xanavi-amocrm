@@ -328,7 +328,7 @@ class DocumentProcessor:
             try:
                 # Get document info
                 cursor.execute("""
-                    SELECT file_path, file_type, user_id, original_filename
+                    SELECT file_path, file_type, user_id, original_filename, bot_id
                     FROM documents
                     WHERE id = ?
                 """, (document_id,))
@@ -337,7 +337,7 @@ class DocumentProcessor:
                 if not result:
                     raise ValueError(f"Document {document_id} not found")
 
-                file_path, file_type, user_id, original_filename = result
+                file_path, file_type, user_id, original_filename, bot_id = result
 
                 # 1. Extract text
                 print(f"  📝 Extracting text from {file_type}...")
@@ -364,6 +364,7 @@ class DocumentProcessor:
                     metadata = {
                         'document_id': document_id,
                         'user_id': user_id,
+                        'bot_id': bot_id,  # For RAG filtering by bot
                         'chunk_index': i,
                         'total_chunks': len(chunks),
                         'source': original_filename,

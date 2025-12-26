@@ -4,7 +4,8 @@ import { useEffect, useState, useRef, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import {
   ArrowLeft, Save, Play, Rocket, MessageSquare, X,
-  Zap, Send, Trash2, Sparkles, Bot, Settings, Users, ListOrdered, Keyboard
+  Zap, Send, Trash2, Sparkles, Bot, Settings, Users, ListOrdered, Keyboard,
+  FileText, Upload, File, CheckCircle, AlertCircle, Loader2
 } from 'lucide-react';
 import { FlowEditorWithProvider } from '@/components/flow/FlowEditor';
 import { useFlowStore } from '@/lib/store';
@@ -24,12 +25,30 @@ export default function BotEditPage() {
   const [testing, setTesting] = useState(false);
   const [showTestChat, setShowTestChat] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showDocuments, setShowDocuments] = useState(false);
   const [testMessage, setTestMessage] = useState('');
   const [testMessages, setTestMessages] = useState<Array<{ role: string; content: string }>>([]);
 
   // Bot settings
   const [priorityMode, setPriorityMode] = useState<'priority' | 'sequential'>('priority');
   const [simulateTyping, setSimulateTyping] = useState(true);
+
+  // Documents (RAG)
+  const [documents, setDocuments] = useState<Array<{
+    id: number;
+    original_filename: string;
+    file_type: string;
+    file_size: number;
+    processing_status: string;
+    processing_error?: string;
+    num_chunks?: number;
+    num_tokens?: number;
+    created_at: string;
+  }>>([]);
+  const [loadingDocs, setLoadingDocs] = useState(false);
+  const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { bot, setBot, nodes, edges, setNodes, setEdges, isDirty, setDirty } = useFlowStore();
 
@@ -167,6 +186,84 @@ export default function BotEditPage() {
     setTestMessages([]);
   };
 
+  // Document functions
+  const loadDocuments = async () => {
+    setLoadingDocs(true);
+    try {
+      const docs = await api.getBotDocuments(botId);
+      setDocuments(docs);
+    } catch (error) {
+      console.error('Failed to load documents:', error);
+    } finally {
+      setLoadingDocs(false);
+    }
+  };
+
+  const handleFileUpload = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+
+    const file = files[0];
+    const allowedTypes = ['pdf', 'docx', 'doc', 'txt', 'xlsx', 'xls'];
+    const ext = file.name.split('.').pop()?.toLowerCase();
+
+    if (!ext || !allowedTypes.includes(ext)) {
+      alert(t('supportedFormats'));
+      return;
+    }
+
+    if (file.size > 25 * 1024 * 1024) {
+      alert(t('supportedFormats'));
+      return;
+    }
+
+    setUploadingDoc(true);
+    try {
+      await api.uploadBotDocument(botId, file);
+      await loadDocuments();
+    } catch (error) {
+      console.error('Failed to upload document:', error);
+      alert(t('uploadError'));
+    } finally {
+      setUploadingDoc(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
+  };
+
+  const deleteDocument = async (docId: number) => {
+    if (!confirm(t('deleteDocConfirm'))) return;
+
+    try {
+      await api.deleteBotDocument(botId, docId);
+      setDocuments(docs => docs.filter(d => d.id !== docId));
+    } catch (error) {
+      console.error('Failed to delete document:', error);
+    }
+  };
+
+  const formatFileSize = (bytes: number) => {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  };
+
+  // Load documents when panel opens
+  useEffect(() => {
+    if (showDocuments && documents.length === 0) {
+      loadDocuments();
+    }
+  }, [showDocuments]);
+
+  // Poll for document processing status
+  useEffect(() => {
+    const hasProcessing = documents.some(d => d.processing_status === 'processing' || d.processing_status === 'pending');
+    if (!hasProcessing) return;
+
+    const interval = setInterval(loadDocuments, 3000);
+    return () => clearInterval(interval);
+  }, [documents]);
+
   if (loading) {
     return (
       <div className="h-screen flex flex-col items-center justify-center gap-4" style={{ background: 'var(--background)' }}>
@@ -238,7 +335,15 @@ export default function BotEditPage() {
         {/* Right side - Actions */}
         <div className="flex items-center gap-2">
           <button
-            onClick={() => setShowSettings(!showSettings)}
+            onClick={() => { setShowDocuments(!showDocuments); setShowSettings(false); setShowTestChat(false); }}
+            className={`btn ${showDocuments ? 'btn-primary' : 'btn-secondary'}`}
+          >
+            <FileText className="w-4 h-4" />
+            <span className="hidden sm:inline">{t('documents')}</span>
+          </button>
+
+          <button
+            onClick={() => { setShowSettings(!showSettings); setShowDocuments(false); setShowTestChat(false); }}
             className={`btn ${showSettings ? 'btn-primary' : 'btn-secondary'}`}
           >
             <Settings className="w-4 h-4" />
@@ -246,7 +351,7 @@ export default function BotEditPage() {
           </button>
 
           <button
-            onClick={() => setShowTestChat(!showTestChat)}
+            onClick={() => { setShowTestChat(!showTestChat); setShowDocuments(false); setShowSettings(false); }}
             className={`btn ${showTestChat ? 'btn-primary' : 'btn-secondary'}`}
           >
             <MessageSquare className="w-4 h-4" />
@@ -599,6 +704,186 @@ export default function BotEditPage() {
                 </p>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* Documents Panel */}
+        {showDocuments && (
+          <div
+            className="w-96 flex flex-col animate-slide-in-right"
+            style={{
+              background: 'var(--card)',
+              borderLeft: '1px solid var(--border)',
+              boxShadow: '-4px 0 16px rgba(0,0,0,0.1)'
+            }}
+          >
+            {/* Documents Header */}
+            <div
+              className="p-4 flex items-center justify-between"
+              style={{ borderBottom: '1px solid var(--border)' }}
+            >
+              <div className="flex items-center gap-3">
+                <div
+                  className="w-10 h-10 rounded-xl flex items-center justify-center"
+                  style={{ background: 'var(--info-dim)' }}
+                >
+                  <FileText className="w-5 h-5" style={{ color: 'var(--info)' }} />
+                </div>
+                <div>
+                  <h3 className="font-semibold">{t('documents')}</h3>
+                  <p className="text-xs text-muted">{t('documentsDesc')}</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowDocuments(false)}
+                className="icon-btn"
+                title={t('close')}
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Upload Area */}
+            <div className="p-4" style={{ borderBottom: '1px solid var(--border)' }}>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".pdf,.docx,.doc,.txt,.xlsx,.xls"
+                onChange={(e) => handleFileUpload(e.target.files)}
+                className="hidden"
+              />
+              <div
+                onClick={() => !uploadingDoc && fileInputRef.current?.click()}
+                onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+                onDragLeave={() => setDragOver(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragOver(false);
+                  handleFileUpload(e.dataTransfer.files);
+                }}
+                className="border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-all"
+                style={{
+                  borderColor: dragOver ? 'var(--primary)' : 'var(--border)',
+                  background: dragOver ? 'var(--primary-dim)' : 'var(--background)'
+                }}
+              >
+                {uploadingDoc ? (
+                  <div className="flex flex-col items-center gap-2">
+                    <Loader2 className="w-8 h-8 animate-spin" style={{ color: 'var(--primary)' }} />
+                    <p className="text-sm text-muted">{t('processing')}</p>
+                  </div>
+                ) : (
+                  <>
+                    <Upload className="w-8 h-8 mx-auto mb-2 text-muted" />
+                    <p className="text-sm font-medium">{t('dragDropFiles')}</p>
+                    <p className="text-xs text-muted mt-1">{t('orClickToUpload')}</p>
+                    <p className="text-xs text-muted mt-2">{t('supportedFormats')}</p>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Documents List */}
+            <div className="flex-1 overflow-y-auto p-4">
+              {loadingDocs ? (
+                <div className="flex items-center justify-center py-8">
+                  <Loader2 className="w-6 h-6 animate-spin text-muted" />
+                </div>
+              ) : documents.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-8 text-center">
+                  <div
+                    className="w-16 h-16 rounded-2xl flex items-center justify-center mb-4"
+                    style={{ background: 'var(--background)' }}
+                  >
+                    <FileText className="w-8 h-8 text-muted" />
+                  </div>
+                  <p className="text-muted mb-1">{t('noDocuments')}</p>
+                  <p className="text-xs text-muted">{t('noDocumentsDesc')}</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {documents.map((doc) => (
+                    <div
+                      key={doc.id}
+                      className="rounded-xl p-3 flex items-start gap-3"
+                      style={{
+                        background: 'var(--background)',
+                        border: '1px solid var(--border)'
+                      }}
+                    >
+                      <div
+                        className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0"
+                        style={{
+                          background: doc.processing_status === 'completed'
+                            ? 'var(--success-dim)'
+                            : doc.processing_status === 'failed'
+                              ? 'var(--danger-dim)'
+                              : 'var(--warning-dim)'
+                        }}
+                      >
+                        {doc.processing_status === 'completed' ? (
+                          <CheckCircle className="w-5 h-5" style={{ color: 'var(--success)' }} />
+                        ) : doc.processing_status === 'failed' ? (
+                          <AlertCircle className="w-5 h-5" style={{ color: 'var(--danger)' }} />
+                        ) : (
+                          <Loader2 className="w-5 h-5 animate-spin" style={{ color: 'var(--warning)' }} />
+                        )}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="font-medium text-sm truncate" title={doc.original_filename}>
+                          {doc.original_filename}
+                        </p>
+                        <div className="flex items-center gap-2 mt-1">
+                          <span className="text-xs text-muted uppercase">{doc.file_type}</span>
+                          <span className="text-xs text-muted">•</span>
+                          <span className="text-xs text-muted">{formatFileSize(doc.file_size)}</span>
+                        </div>
+                        {doc.processing_status === 'completed' && doc.num_chunks && (
+                          <p className="text-xs text-muted mt-1">
+                            {doc.num_chunks} {t('chunks')} • {doc.num_tokens?.toLocaleString()} {t('tokens')}
+                          </p>
+                        )}
+                        {doc.processing_status === 'processing' && (
+                          <p className="text-xs mt-1" style={{ color: 'var(--warning)' }}>
+                            {t('processingDoc')}...
+                          </p>
+                        )}
+                        {doc.processing_status === 'failed' && doc.processing_error && (
+                          <p className="text-xs mt-1" style={{ color: 'var(--danger)' }}>
+                            {doc.processing_error}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        onClick={() => deleteDocument(doc.id)}
+                        className="icon-btn flex-shrink-0"
+                        title={t('delete')}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Info Note */}
+            {documents.length > 0 && (
+              <div className="p-4" style={{ borderTop: '1px solid var(--border)' }}>
+                <div
+                  className="rounded-xl p-3 flex items-start gap-3"
+                  style={{
+                    background: 'var(--info-dim)',
+                    border: '1px solid rgba(59, 130, 246, 0.2)'
+                  }}
+                >
+                  <FileText className="w-4 h-4 flex-shrink-0 mt-0.5" style={{ color: 'var(--info)' }} />
+                  <p className="text-xs leading-relaxed" style={{ color: 'var(--info)' }}>
+                    {t('nodeKnowledgeDesc')}
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

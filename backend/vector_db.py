@@ -191,6 +191,7 @@ class VectorDB:
 
     def search_documents(self, query_embedding: List[float], user_id: int,
                          document_ids: Optional[List[int]] = None,
+                         bot_id: Optional[str] = None,
                          n_results: int = 5) -> List[Dict[str, Any]]:
         """
         Search document chunks by embedding similarity
@@ -199,17 +200,26 @@ class VectorDB:
             query_embedding: Query embedding vector
             user_id: Filter by user
             document_ids: Optional list of specific document IDs to search
+            bot_id: Optional bot ID to filter documents
             n_results: Number of results to return
 
         Returns:
             List of matching chunks with metadata
         """
-        # Build filter
-        where_filter = {"user_id": user_id}
+        # Build filter - ChromaDB requires $and for multiple conditions
+        conditions = [{"user_id": user_id}]
+
+        if bot_id:
+            conditions.append({"bot_id": bot_id})
 
         if document_ids:
-            # ChromaDB uses $in operator for list matching
-            where_filter["document_id"] = {"$in": document_ids}
+            conditions.append({"document_id": {"$in": document_ids}})
+
+        # Use $and if multiple conditions, otherwise use single condition
+        if len(conditions) > 1:
+            where_filter = {"$and": conditions}
+        else:
+            where_filter = conditions[0]
 
         results = self.documents_collection.query(
             query_embeddings=[query_embedding],

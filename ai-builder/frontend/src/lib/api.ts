@@ -252,6 +252,53 @@ class ApiClient {
   }> {
     return this.request(`/api/instagram/sessions?limit=${limit}`);
   }
+
+  // Bot Documents (RAG)
+  async getBotDocuments(botId: string): Promise<Array<{
+    id: number;
+    original_filename: string;
+    file_type: string;
+    file_size: number;
+    processing_status: string;
+    processing_error?: string;
+    num_chunks?: number;
+    num_tokens?: number;
+    created_at: string;
+  }>> {
+    return this.request(`/api/bots/${botId}/documents`);
+  }
+
+  async uploadBotDocument(botId: string, file: File): Promise<{
+    id: number;
+    original_filename: string;
+    file_type: string;
+    file_size: number;
+    processing_status: string;
+    message: string;
+  }> {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const token = this.getToken();
+    const response = await fetch(`${API_BASE}/api/bots/${botId}/documents`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: formData,
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: 'Upload failed' }));
+      throw new Error(error.detail);
+    }
+
+    return response.json();
+  }
+
+  async deleteBotDocument(botId: string, docId: number): Promise<void> {
+    return this.request<void>(`/api/bots/${botId}/documents/${docId}`, {
+      method: 'DELETE',
+    });
+  }
 }
 
 export const api = new ApiClient();

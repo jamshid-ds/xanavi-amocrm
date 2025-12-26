@@ -1,16 +1,19 @@
 """
 Bots Router - CRUD operations for AI bots
+Includes document management for RAG functionality
 """
 
 import json
 import uuid
+import os
 from datetime import datetime
 from typing import Optional, List
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, UploadFile, File, BackgroundTasks
 from pydantic import BaseModel
 
 from backend.database import get_db
 from backend.dependencies import get_current_user
+from backend.document_processor import process_document
 
 router = APIRouter(prefix="/api/bots", tags=["Bots"])
 
@@ -59,6 +62,28 @@ class FlowResponse(BaseModel):
     nodes: List[dict]
     edges: List[dict]
     variables: Optional[dict]
+
+
+class DocumentResponse(BaseModel):
+    id: int
+    bot_id: str
+    filename: str
+    original_filename: str
+    file_type: str
+    file_size: int
+    processing_status: str
+    processing_error: Optional[str]
+    num_chunks: int
+    num_tokens: Optional[int]
+    upload_date: str
+
+
+# Upload settings
+UPLOAD_DIR = "uploads/bot_documents"
+os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+ALLOWED_EXTENSIONS = {'pdf', 'docx', 'doc', 'txt', 'xlsx', 'xls'}
+MAX_FILE_SIZE = 25 * 1024 * 1024  # 25MB
 
 
 # ============================================
@@ -417,6 +442,197 @@ async def validate_flow(bot_id: str, user: dict = Depends(get_current_user)):
         return {
             "valid": len(errors) == 0,
             "errors": errors
+        }
+
+
+# ============================================
+# Document Endpoints (RAG)
+# ============================================
+
+@router.get("/{bot_id}/documents", response_model=List[DocumentResponse])
+async def list_bot_documents(bot_id: str, user: dict = Depends(get_current_user)):
+    """List all documents for a bot"""
+    with get_db() as conn:
+        cursor = conn.cursor()
+
+        # Check bot ownership
+        cursor.execute("SELECT id FROM bots WHERE id = ? AND user_id = ?", (bot_id, user["id"]))
+        if not cursor.fetchone():
+            raise HTTPException(status_code=404, detail="Bot not found")
+
+        cursor.execute("""
+            SELECT id, bot_id, filename, original_filename, file_type, file_size,
+                   processing_status, processing_error, num_chunks, num_tokens, upload_date
+            FROM documents
+            WHERE bot_id = ? AND user_id = ?
+            ORDER BY upload_date DESC
+        """, (bot_id, user["id"]))
+
+        documents = []
+        for row in cursor.fetchall():
+            documents.append({
+                "id": row[0],
+                "bot_id": row[1],
+                "filename": row[2],
+                "original_filename": row[3],
+                "file_type": row[4],
+                "file_size": row[5],
+                "processing_status": row[6],
+                "processing_error": row[7],
+                "num_chunks": row[8] or 0,
+                "num_tokens": row[9],
+                "upload_date": str(row[10])
+            })
+
+        return documents
+
+
+@router.post("/{bot_id}/documents", response_model=DocumentResponse, status_code=201)
+async def upload_bot_document(
+    bot_id: str,
+    file: UploadFile = File(...),
+    background_tasks: BackgroundTasks = BackgroundTasks(),
+    user: dict = Depends(get_current_user)
+):
+    """
+    Upload a document to a bot's knowledge base
+
+    Supported formats: PDF, DOCX, DOC, TXT, XLSX, XLS
+    Max file size: 25MB
+    """
+    with get_db() as conn:
+        cursor = conn.cursor()
+
+        # Check bot ownership
+        cursor.execute("SELECT id FROM bots WHERE id = ? AND user_id = ?", (bot_id, user["id"]))
+        if not cursor.fetchone():
+            raise HTTPException(status_code=404, detail="Bot not found")
+
+        # Validate file extension
+        file_ext = file.filename.split('.')[-1].lower() if file.filename else ''
+        if file_ext not in ALLOWED_EXTENSIONS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"File type .{file_ext} not supported. Allowed: {', '.join(ALLOWED_EXTENSIONS)}"
+            )
+
+        # Read and validate file size
+        content = await file.read()
+        file_size = len(content)
+
+        if file_size > MAX_FILE_SIZE:
+            raise HTTPException(
+                status_code=400,
+                detail=f"File size ({file_size / 1024 / 1024:.1f}MB) exceeds 25MB limit"
+            )
+
+        # Generate unique filename and save
+        unique_filename = f"{uuid.uuid4()}_{file.filename}"
+        file_path = os.path.join(UPLOAD_DIR, unique_filename)
+
+        with open(file_path, 'wb') as f:
+            f.write(content)
+
+        # Insert into database
+        now = datetime.now().isoformat()
+        cursor.execute("""
+            INSERT INTO documents (
+                filename, original_filename, file_type, file_size,
+                file_path, user_id, bot_id, processing_status, upload_date
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+        """, (unique_filename, file.filename, file_ext, file_size, file_path, user["id"], bot_id, now))
+
+        document_id = cursor.lastrowid
+        conn.commit()
+
+        # Trigger background processing
+        background_tasks.add_task(process_document, document_id)
+        print(f"Started background processing for document {document_id} (bot: {bot_id})")
+
+        return {
+            "id": document_id,
+            "bot_id": bot_id,
+            "filename": unique_filename,
+            "original_filename": file.filename,
+            "file_type": file_ext,
+            "file_size": file_size,
+            "processing_status": "pending",
+            "processing_error": None,
+            "num_chunks": 0,
+            "num_tokens": None,
+            "upload_date": now
+        }
+
+
+@router.delete("/{bot_id}/documents/{doc_id}", status_code=204)
+async def delete_bot_document(bot_id: str, doc_id: int, user: dict = Depends(get_current_user)):
+    """Delete a document from a bot's knowledge base"""
+    with get_db() as conn:
+        cursor = conn.cursor()
+
+        # Check bot and document ownership
+        cursor.execute("""
+            SELECT d.file_path FROM documents d
+            JOIN bots b ON d.bot_id = b.id
+            WHERE d.id = ? AND d.bot_id = ? AND b.user_id = ?
+        """, (doc_id, bot_id, user["id"]))
+
+        result = cursor.fetchone()
+        if not result:
+            raise HTTPException(status_code=404, detail="Document not found")
+
+        file_path = result[0]
+
+        # Delete file from disk
+        try:
+            if file_path and os.path.exists(file_path):
+                os.remove(file_path)
+        except OSError as e:
+            print(f"Warning: Failed to delete file {file_path}: {e}")
+
+        # Delete from VectorDB
+        try:
+            from backend.vector_db import get_vector_db
+            vdb = get_vector_db()
+            vdb.delete_document_chunks(doc_id)
+        except Exception as e:
+            print(f"Warning: Failed to delete from VectorDB: {e}")
+
+        # Delete from database
+        cursor.execute("DELETE FROM documents WHERE id = ?", (doc_id,))
+        conn.commit()
+
+
+@router.get("/{bot_id}/documents/{doc_id}", response_model=DocumentResponse)
+async def get_bot_document(bot_id: str, doc_id: int, user: dict = Depends(get_current_user)):
+    """Get document details"""
+    with get_db() as conn:
+        cursor = conn.cursor()
+
+        cursor.execute("""
+            SELECT d.id, d.bot_id, d.filename, d.original_filename, d.file_type, d.file_size,
+                   d.processing_status, d.processing_error, d.num_chunks, d.num_tokens, d.upload_date
+            FROM documents d
+            JOIN bots b ON d.bot_id = b.id
+            WHERE d.id = ? AND d.bot_id = ? AND b.user_id = ?
+        """, (doc_id, bot_id, user["id"]))
+
+        row = cursor.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Document not found")
+
+        return {
+            "id": row[0],
+            "bot_id": row[1],
+            "filename": row[2],
+            "original_filename": row[3],
+            "file_type": row[4],
+            "file_size": row[5],
+            "processing_status": row[6],
+            "processing_error": row[7],
+            "num_chunks": row[8] or 0,
+            "num_tokens": row[9],
+            "upload_date": str(row[10])
         }
 
 
