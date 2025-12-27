@@ -18,7 +18,8 @@ requests==2.31.0
 aiohttp==3.9.1
 
 # Telegram Client (MTProto)
-Telethon==1.37.0
+pyrogram==2.0.106
+TgCrypto==1.2.5
 
 # Background Tasks
 APScheduler==3.10.4
