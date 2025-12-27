@@ -224,6 +224,15 @@ KNOWLEDGE BASE CONTEXT (use this information to answer questions):
 IMPORTANT: Base your answers on the knowledge base context above. If the answer is in the context, use that information."""
                 print(f"  📚 Using knowledge context ({len(knowledge_context)} chars)")
 
+            # Add chat history for conversation context
+            chat_history = self.variables.get("chat_history", "")
+            if chat_history:
+                system_prompt = f"""{system_prompt}
+
+{chat_history}
+Use the chat history above to maintain context and provide coherent responses."""
+                print(f"  💬 Using chat history")
+
             # Get enabled tool IDs
             enabled_tools = tool_ids if enable_tools and tool_ids else None
 
@@ -240,13 +249,17 @@ IMPORTANT: Base your answers on the knowledge base context above. If the answer 
             messages = [{"role": "user", "content": self.variables.get("user_input", "")}]
             response = await llm.chat(messages, enabled_tools=enabled_tools)
 
+            # Track token usage
+            user_id = self.variables.get("user_id", 0)
+            total_input_tokens = response.get("tokens_input", 0)
+            total_output_tokens = response.get("tokens_output", 0)
+
             # Check if AI wants to call a function/tool
             max_tool_iterations = 5
             tool_iteration = 0
 
             while response.get("type") == "function_call" and tool_iteration < max_tool_iterations:
                 tool_iteration += 1
-                user_id = self.variables.get("user_id", 0)
 
                 tool_name = response.get("function_name", "")
                 tool_args = response.get("function_args", {})
@@ -271,6 +284,25 @@ IMPORTANT: Base your answers on the knowledge base context above. If the answer 
 
                 # Get next response (might be another tool call or final response)
                 response = await llm.chat(messages, enabled_tools=enabled_tools)
+
+                # Accumulate tokens
+                total_input_tokens += response.get("tokens_input", 0)
+                total_output_tokens += response.get("tokens_output", 0)
+
+            # Log usage to tracker
+            try:
+                from backend.services.usage_tracker import get_usage_tracker, UsageType
+                tracker = get_usage_tracker()
+                tracker.log_llm_chat(
+                    user_id=user_id,
+                    bot_id=self.bot_id,
+                    model=model,
+                    input_tokens=total_input_tokens,
+                    output_tokens=total_output_tokens,
+                    prompt_preview=self.variables.get("user_input", "")[:100]
+                )
+            except Exception as e:
+                print(f"  ⚠️ Usage tracking error: {e}")
 
             result = response.get("content", "")
             if data.get("outputVariable"):
@@ -382,6 +414,9 @@ IMPORTANT: Base your answers on the knowledge base context above. If the answer 
             import google.genai as genai
             import os
 
+            user_id = self.variables.get("user_id", 0)
+            print(f"  🔍 Auto-RAG: bot_id={self.bot_id}, user_id={user_id}")
+
             # Check if bot has any documents
             with get_db() as conn:
                 cursor = conn.cursor()
@@ -392,10 +427,10 @@ IMPORTANT: Base your answers on the knowledge base context above. If the answer 
                 doc_count = cursor.fetchone()[0]
 
             if doc_count == 0:
+                print(f"  ⚠️ Auto-RAG: No documents found for bot_id={self.bot_id}")
                 return ""
 
             user_query = self.variables.get("user_input", "")
-            user_id = self.variables.get("user_id", 0)
 
             if not user_query:
                 return ""
@@ -415,35 +450,56 @@ IMPORTANT: Base your answers on the knowledge base context above. If the answer 
             )
             query_embedding = result.embeddings[0].values
 
-            # Search VectorDB
+            # Search VectorDB - filter by bot_id only (not user_id)
+            # Documents belong to the bot, not the user running the bot
             vdb = get_vector_db()
-            chunks = vdb.search_documents(
+            chunks = vdb.search_documents_by_bot(
                 query_embedding=query_embedding,
-                user_id=user_id,
                 bot_id=self.bot_id,
-                n_results=3
+                n_results=5  # Get more chunks to ensure relevant content is included
             )
 
             if not chunks:
                 print("  ℹ️  Auto-RAG: No relevant documents found")
                 return ""
 
-            # Filter by threshold (distance < 1.0 = 50%+ similarity)
-            relevant_chunks = [c for c in chunks if c.get('distance', 2) <= 1.0]
+            # Log distances for debugging
+            distances = [c.get('distance', 2) for c in chunks]
+            print(f"  📏 Auto-RAG distances: {[f'{d:.3f}' for d in distances]}")
+
+            # Filter by threshold (distance < 1.5 = relaxed threshold)
+            # ChromaDB cosine distance: 0 = identical, 2 = opposite
+            relevant_chunks = [c for c in chunks if c.get('distance', 2) <= 1.5]
 
             if not relevant_chunks:
-                print(f"  ℹ️  Auto-RAG: No chunks above threshold")
-                return ""
+                print(f"  ℹ️  Auto-RAG: No chunks above threshold (1.5)")
+                # Use all chunks if none pass threshold - better than nothing
+                relevant_chunks = chunks
+                print(f"  ⚠️  Using all {len(chunks)} chunks anyway")
 
             # Format context
             context_parts = []
             for chunk in relevant_chunks:
                 source = chunk.get('metadata', {}).get('source', 'Unknown')
+                print(f"  📄 Using chunk from: {source}")
                 text = chunk.get('text', '')
                 context_parts.append(f"[Document: {source}]\n{text}")
 
             context = "\n\n---\n\n".join(context_parts)
             print(f"  ✅ Auto-RAG: Found {len(relevant_chunks)} relevant chunks")
+
+            # Log RAG usage
+            try:
+                from backend.services.usage_tracker import get_usage_tracker
+                tracker = get_usage_tracker()
+                tracker.log_rag_search(
+                    user_id=user_id,
+                    bot_id=self.bot_id,
+                    query_length=len(user_query),
+                    chunks_found=len(relevant_chunks)
+                )
+            except Exception as e:
+                print(f"  ⚠️ RAG usage tracking error: {e}")
 
             return context
 
@@ -464,7 +520,6 @@ IMPORTANT: Base your answers on the knowledge base context above. If the answer 
             import os
 
             user_query = self.variables.get("user_input", "")
-            user_id = self.variables.get("user_id", 0)
 
             if not user_query:
                 return ""
@@ -493,11 +548,10 @@ IMPORTANT: Base your answers on the knowledge base context above. If the answer 
             )
             query_embedding = result.embeddings[0].values
 
-            # Search VectorDB
+            # Search VectorDB - filter by bot_id only
             vdb = get_vector_db()
-            chunks = vdb.search_documents(
+            chunks = vdb.search_documents_by_bot(
                 query_embedding=query_embedding,
-                user_id=user_id,
                 bot_id=self.bot_id,
                 n_results=top_k
             )

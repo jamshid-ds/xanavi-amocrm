@@ -4,12 +4,15 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Bot, Plus, MoreVertical, Copy, Trash2, Edit3, Search,
-  Sparkles, LogOut, ChevronRight, Zap, Smartphone
+  Sparkles, LogOut, ChevronRight, Zap, Smartphone, Send
 } from 'lucide-react';
 import api from '@/lib/api';
 import { Bot as BotType } from '@/lib/types';
 import { useLanguage, LanguageToggle } from '@/lib/LanguageContext';
 import { InstagramRunner } from '@/components/InstagramRunner';
+import { TelegramRunner } from '@/components/TelegramRunner';
+import { UsageStats } from '@/components/UsageStats';
+import { UsageIndicator } from '@/components/UsageIndicator';
 
 export default function Dashboard() {
   const router = useRouter();
@@ -26,6 +29,13 @@ export default function Dashboard() {
   // WebADB Instagram Runner state
   const [showWebAdbRunner, setShowWebAdbRunner] = useState(false);
   const [selectedBotForWebAdb, setSelectedBotForWebAdb] = useState<BotType | null>(null);
+
+  // Telegram Runner state
+  const [showTelegramRunner, setShowTelegramRunner] = useState(false);
+  const [selectedBotForTelegram, setSelectedBotForTelegram] = useState<BotType | null>(null);
+
+  // Usage Stats modal
+  const [showUsageStats, setShowUsageStats] = useState(false);
 
   useEffect(() => {
     const token = api.getToken();
@@ -131,6 +141,7 @@ export default function Dashboard() {
         </div>
 
         <div className="flex items-center gap-3">
+          <UsageIndicator onClick={() => setShowUsageStats(true)} />
           <LanguageToggle />
           <button onClick={logout} className="icon-btn" title={t('logout')}>
             <LogOut className="w-5 h-5" />
@@ -333,6 +344,19 @@ export default function Dashboard() {
                           <Smartphone className="w-[18px] h-[18px]" />
                           {t('runOnInstagram' as any)}
                         </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedBotForTelegram(bot);
+                            setShowTelegramRunner(true);
+                            setMenuOpen(null);
+                          }}
+                          className="dropdown-item"
+                          style={{ color: '#0088cc' }}
+                        >
+                          <Send className="w-[18px] h-[18px]" />
+                          {t('runOnTelegram' as any)}
+                        </button>
                         <div className="divider" style={{ margin: '6px 0' }} />
                         <button
                           onClick={(e) => {
@@ -465,6 +489,23 @@ export default function Dashboard() {
             setSelectedBotForWebAdb(null);
           }}
         />
+      )}
+
+      {/* Telegram Runner */}
+      {showTelegramRunner && selectedBotForTelegram && (
+        <TelegramRunner
+          botId={selectedBotForTelegram.id}
+          botName={selectedBotForTelegram.name}
+          onClose={() => {
+            setShowTelegramRunner(false);
+            setSelectedBotForTelegram(null);
+          }}
+        />
+      )}
+
+      {/* Usage Stats Modal */}
+      {showUsageStats && (
+        <UsageStats onClose={() => setShowUsageStats(false)} />
       )}
     </div>
   );
