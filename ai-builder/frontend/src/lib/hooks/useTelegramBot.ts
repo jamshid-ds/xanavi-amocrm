@@ -284,7 +284,21 @@ export function useTelegramBot(options: UseTelegramBotOptions): UseTelegramBotRe
       pollingRef.current = setInterval(async () => {
         try {
           const statusData = await api.getTelegramStatus();
-          setStatus(statusData);
+          // Transform snake_case to camelCase
+          setStatus({
+            isConfigured: statusData.is_configured,
+            isAuthorized: statusData.is_authorized,
+            isRunning: statusData.is_running,
+            phone: statusData.phone,
+            username: statusData.username,
+            botId: statusData.bot_id,
+            botName: statusData.bot_name,
+            status: statusData.status,
+            messagesSent: statusData.messages_sent,
+            startedAt: statusData.started_at,
+            currentStep: statusData.current_step,
+            error: statusData.error,
+          });
           setIsRunning(statusData.is_running);
 
           if (!statusData.is_running && pollingRef.current) {
