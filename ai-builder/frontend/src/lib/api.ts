@@ -299,6 +299,97 @@ class ApiClient {
       method: 'DELETE',
     });
   }
+
+  // Telegram API
+  async getTelegramConfig(): Promise<{
+    is_configured: boolean;
+    api_id_set: boolean;
+    api_hash_set: boolean;
+  }> {
+    return this.request('/api/telegram/config');
+  }
+
+  async getTelegramStatus(): Promise<{
+    is_configured: boolean;
+    is_authorized: boolean;
+    is_running: boolean;
+    phone?: string;
+    username?: string;
+    bot_id?: string;
+    bot_name?: string;
+    status: string;
+    messages_sent: number;
+    started_at?: string;
+    current_step?: string;
+    error?: string;
+  }> {
+    return this.request('/api/telegram/status');
+  }
+
+  async telegramSendCode(phone: string): Promise<{ success: boolean; message: string }> {
+    return this.request('/api/telegram/auth/send-code', {
+      method: 'POST',
+      body: JSON.stringify({ phone }),
+    });
+  }
+
+  async telegramVerifyCode(phone: string, code: string): Promise<{
+    success: boolean;
+    needs_2fa?: boolean;
+    username?: string;
+    phone?: string;
+    message?: string;
+  }> {
+    return this.request('/api/telegram/auth/verify-code', {
+      method: 'POST',
+      body: JSON.stringify({ phone, code }),
+    });
+  }
+
+  async telegramVerify2FA(password: string): Promise<{
+    success: boolean;
+    username?: string;
+    phone?: string;
+  }> {
+    return this.request('/api/telegram/auth/verify-2fa', {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    });
+  }
+
+  async telegramLogout(): Promise<{ success: boolean }> {
+    return this.request('/api/telegram/auth/logout', {
+      method: 'POST',
+    });
+  }
+
+  async telegramStart(botId: string): Promise<{
+    success: boolean;
+    bot_id: string;
+    bot_name: string;
+    message: string;
+  }> {
+    return this.request('/api/telegram/start', {
+      method: 'POST',
+      body: JSON.stringify({ bot_id: botId }),
+    });
+  }
+
+  async telegramStop(): Promise<{ success: boolean; message: string }> {
+    return this.request('/api/telegram/stop', {
+      method: 'POST',
+    });
+  }
+
+  async getTelegramLogs(): Promise<{ logs: string[] }> {
+    return this.request('/api/telegram/logs');
+  }
+
+  async clearTelegramLogs(): Promise<{ success: boolean }> {
+    return this.request('/api/telegram/logs/clear', {
+      method: 'POST',
+    });
+  }
 }
 
 export const api = new ApiClient();
