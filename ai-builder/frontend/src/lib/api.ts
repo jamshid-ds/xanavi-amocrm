@@ -305,8 +305,19 @@ class ApiClient {
     is_configured: boolean;
     api_id_set: boolean;
     api_hash_set: boolean;
+    source?: 'user' | 'env' | null;
   }> {
     return this.request('/api/telegram/config');
+  }
+
+  async saveTelegramConfig(apiId: string, apiHash: string): Promise<{
+    success: boolean;
+    message: string;
+  }> {
+    return this.request('/api/telegram/config', {
+      method: 'POST',
+      body: JSON.stringify({ api_id: apiId, api_hash: apiHash }),
+    });
   }
 
   async getTelegramStatus(): Promise<{

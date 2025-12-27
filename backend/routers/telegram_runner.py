@@ -54,6 +54,11 @@ class StartRequest(BaseModel):
     bot_id: str
 
 
+class SaveConfigRequest(BaseModel):
+    api_id: str
+    api_hash: str
+
+
 class TelegramStatus(BaseModel):
     is_configured: bool  # API credentials configured
     is_authorized: bool  # Logged in to Telegram
@@ -78,8 +83,63 @@ class LogEntry(BaseModel):
 # Helper Functions
 # ============================================
 
+def get_user_telegram_config(user_id: int) -> tuple[str, str]:
+    """Get Telegram API credentials for user (from DB or env)"""
+    # First check user-specific config in database
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT telegram_api_id, telegram_api_hash
+            FROM users WHERE id = ?
+        """, (user_id,))
+        row = cursor.fetchone()
+        if row and row['telegram_api_id'] and row['telegram_api_hash']:
+            return row['telegram_api_id'], row['telegram_api_hash']
+
+    # Fall back to environment variables
+    if TELEGRAM_API_ID and TELEGRAM_API_HASH:
+        return TELEGRAM_API_ID, TELEGRAM_API_HASH
+
+    return None, None
+
+
+def save_user_telegram_config(user_id: int, api_id: str, api_hash: str):
+    """Save Telegram API credentials for user"""
+    with get_db() as conn:
+        # Ensure columns exist
+        try:
+            conn.execute("""
+                ALTER TABLE users ADD COLUMN telegram_api_id TEXT
+            """)
+        except:
+            pass
+        try:
+            conn.execute("""
+                ALTER TABLE users ADD COLUMN telegram_api_hash TEXT
+            """)
+        except:
+            pass
+
+        conn.execute("""
+            UPDATE users SET telegram_api_id = ?, telegram_api_hash = ?
+            WHERE id = ?
+        """, (api_id, api_hash, user_id))
+        conn.commit()
+
+
+def check_api_credentials_for_user(user_id: int):
+    """Check if Telegram API credentials are configured for user"""
+    api_id, api_hash = get_user_telegram_config(user_id)
+    if not api_id or not api_hash:
+        raise HTTPException(
+            status_code=400,
+            detail="Telegram API credentials not configured"
+        )
+    return api_id, api_hash
+
+
 def check_api_credentials():
-    """Check if Telegram API credentials are configured"""
+    """Check if Telegram API credentials are configured (legacy - env only)"""
     if not TELEGRAM_API_ID or not TELEGRAM_API_HASH:
         raise HTTPException(
             status_code=400,
@@ -196,11 +256,39 @@ def clear_logs(user_id: int):
 
 @router.get("/config")
 async def get_config(user: dict = Depends(get_current_user)):
-    """Check if Telegram API is configured"""
+    """Check if Telegram API is configured (user-specific or from env)"""
+    user_id = user["id"]
+    api_id, api_hash = get_user_telegram_config(user_id)
+    is_configured = bool(api_id and api_hash)
+
     return {
-        "is_configured": bool(TELEGRAM_API_ID and TELEGRAM_API_HASH),
-        "api_id_set": bool(TELEGRAM_API_ID),
-        "api_hash_set": bool(TELEGRAM_API_HASH)
+        "is_configured": is_configured,
+        "api_id_set": bool(api_id),
+        "api_hash_set": bool(api_hash),
+        "source": "user" if (api_id and api_id != TELEGRAM_API_ID) else "env" if is_configured else None
+    }
+
+
+@router.post("/config")
+async def save_config(data: SaveConfigRequest, user: dict = Depends(get_current_user)):
+    """Save Telegram API credentials for user"""
+    user_id = user["id"]
+
+    # Validate API ID is numeric
+    try:
+        int(data.api_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="API ID must be a number")
+
+    # Validate API Hash length (should be 32 characters)
+    if len(data.api_hash) != 32:
+        raise HTTPException(status_code=400, detail="API Hash must be 32 characters")
+
+    save_user_telegram_config(user_id, data.api_id, data.api_hash)
+
+    return {
+        "success": True,
+        "message": "Telegram API credentials saved successfully"
     }
 
 
@@ -209,7 +297,8 @@ async def get_status(user: dict = Depends(get_current_user)):
     """Get current Telegram bot status"""
     user_id = user["id"]
 
-    is_configured = bool(TELEGRAM_API_ID and TELEGRAM_API_HASH)
+    api_id, api_hash = get_user_telegram_config(user_id)
+    is_configured = bool(api_id and api_hash)
 
     # Check if we have an active client
     if user_id in running_bots:
@@ -235,8 +324,8 @@ async def get_status(user: dict = Depends(get_current_user)):
             client = get_telegram_client(
                 user_id=user_id,
                 bot_id="",
-                api_id=int(TELEGRAM_API_ID),
-                api_hash=TELEGRAM_API_HASH
+                api_id=int(api_id),
+                api_hash=api_hash
             )
             is_authorized = await client.check_session()
 
@@ -266,16 +355,16 @@ async def get_status(user: dict = Depends(get_current_user)):
 @router.post("/auth/send-code")
 async def send_code(data: SendCodeRequest, user: dict = Depends(get_current_user)):
     """Send verification code to phone number"""
-    check_api_credentials()
     user_id = user["id"]
+    api_id, api_hash = check_api_credentials_for_user(user_id)
 
     add_log(user_id, f"Sending code to {data.phone}...")
 
     client = get_telegram_client(
         user_id=user_id,
         bot_id="",
-        api_id=int(TELEGRAM_API_ID),
-        api_hash=TELEGRAM_API_HASH,
+        api_id=int(api_id),
+        api_hash=api_hash,
         on_log=lambda msg: add_log(user_id, msg)
     )
 
@@ -297,8 +386,8 @@ async def send_code(data: SendCodeRequest, user: dict = Depends(get_current_user
 @router.post("/auth/verify-code")
 async def verify_code(data: VerifyCodeRequest, user: dict = Depends(get_current_user)):
     """Verify the code sent to phone"""
-    check_api_credentials()
     user_id = user["id"]
+    api_id, api_hash = check_api_credentials_for_user(user_id)
 
     if user_id not in pending_auth:
         raise HTTPException(status_code=400, detail="No pending authentication. Send code first.")
@@ -309,8 +398,8 @@ async def verify_code(data: VerifyCodeRequest, user: dict = Depends(get_current_
     client = get_telegram_client(
         user_id=user_id,
         bot_id="",
-        api_id=int(TELEGRAM_API_ID),
-        api_hash=TELEGRAM_API_HASH,
+        api_id=int(api_id),
+        api_hash=api_hash,
         on_log=lambda msg: add_log(user_id, msg)
     )
 
@@ -343,16 +432,16 @@ async def verify_code(data: VerifyCodeRequest, user: dict = Depends(get_current_
 @router.post("/auth/verify-2fa")
 async def verify_2fa(data: Verify2FARequest, user: dict = Depends(get_current_user)):
     """Verify 2FA password"""
-    check_api_credentials()
     user_id = user["id"]
+    api_id, api_hash = check_api_credentials_for_user(user_id)
 
     add_log(user_id, "Verifying 2FA...")
 
     client = get_telegram_client(
         user_id=user_id,
         bot_id="",
-        api_id=int(TELEGRAM_API_ID),
-        api_hash=TELEGRAM_API_HASH,
+        api_id=int(api_id),
+        api_hash=api_hash,
         on_log=lambda msg: add_log(user_id, msg)
     )
 
@@ -384,14 +473,16 @@ async def logout(user: dict = Depends(get_current_user)):
         await stop_bot(user)
 
     try:
-        client = get_telegram_client(
-            user_id=user_id,
-            bot_id="",
-            api_id=int(TELEGRAM_API_ID),
-            api_hash=TELEGRAM_API_HASH
-        )
-        await client.logout()
-        remove_telegram_client(user_id)
+        api_id, api_hash = get_user_telegram_config(user_id)
+        if api_id and api_hash:
+            client = get_telegram_client(
+                user_id=user_id,
+                bot_id="",
+                api_id=int(api_id),
+                api_hash=api_hash
+            )
+            await client.logout()
+            remove_telegram_client(user_id)
     except:
         pass
 
@@ -402,8 +493,8 @@ async def logout(user: dict = Depends(get_current_user)):
 @router.post("/start")
 async def start_bot(data: StartRequest, user: dict = Depends(get_current_user)):
     """Start Telegram bot for a specific bot configuration"""
-    check_api_credentials()
     user_id = user["id"]
+    api_id, api_hash = check_api_credentials_for_user(user_id)
 
     # Check if already running
     if user_id in running_bots and running_bots[user_id].get('is_running'):
@@ -439,8 +530,8 @@ async def start_bot(data: StartRequest, user: dict = Depends(get_current_user)):
     client = get_telegram_client(
         user_id=user_id,
         bot_id=data.bot_id,
-        api_id=int(TELEGRAM_API_ID),
-        api_hash=TELEGRAM_API_HASH,
+        api_id=int(api_id),
+        api_hash=api_hash,
         on_log=lambda msg: add_log(user_id, msg),
         on_status_change=on_status_change,
         generate_response=response_generator
@@ -504,13 +595,15 @@ async def stop_bot(user: dict = Depends(get_current_user)):
 
     # Stop the client
     try:
-        client = get_telegram_client(
-            user_id=user_id,
-            bot_id=running_bots[user_id].get('bot_id', ''),
-            api_id=int(TELEGRAM_API_ID),
-            api_hash=TELEGRAM_API_HASH
-        )
-        await client.stop()
+        api_id, api_hash = get_user_telegram_config(user_id)
+        if api_id and api_hash:
+            client = get_telegram_client(
+                user_id=user_id,
+                bot_id=running_bots[user_id].get('bot_id', ''),
+                api_id=int(api_id),
+                api_hash=api_hash
+            )
+            await client.stop()
     except:
         pass
 

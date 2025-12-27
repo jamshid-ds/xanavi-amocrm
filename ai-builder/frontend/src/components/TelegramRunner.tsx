@@ -22,6 +22,8 @@ import {
   Key,
   Lock,
   User,
+  Settings,
+  ExternalLink,
 } from 'lucide-react';
 import { useTelegramBot } from '@/lib/hooks/useTelegramBot';
 import { useLanguage } from '@/lib/LanguageContext';
@@ -40,6 +42,8 @@ export function TelegramRunner({ botId, botName, onClose }: TelegramRunnerProps)
   const [phoneInput, setPhoneInput] = useState('');
   const [codeInput, setCodeInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
+  const [apiIdInput, setApiIdInput] = useState('');
+  const [apiHashInput, setApiHashInput] = useState('');
 
   const {
     isConfigured,
@@ -55,7 +59,9 @@ export function TelegramRunner({ botId, botName, onClose }: TelegramRunnerProps)
     isVerifying2FA,
     isStarting,
     isStopping,
+    isSavingConfig,
     error,
+    saveConfig,
     sendCode,
     verifyCode,
     verify2FA,
@@ -122,6 +128,16 @@ export function TelegramRunner({ botId, botName, onClose }: TelegramRunnerProps)
     }
   };
 
+  const handleSaveConfig = async () => {
+    if (apiIdInput.trim() && apiHashInput.trim()) {
+      const success = await saveConfig(apiIdInput.trim(), apiHashInput.trim());
+      if (success) {
+        setApiIdInput('');
+        setApiHashInput('');
+      }
+    }
+  };
+
   return (
     <div
       className="modal-overlay"
@@ -170,24 +186,99 @@ export function TelegramRunner({ botId, botName, onClose }: TelegramRunnerProps)
           </div>
         )}
 
-        {/* Not Configured Warning */}
+        {/* API Configuration Form */}
         {!isLoading && !isConfigured && (
           <div
             style={{
-              background: 'rgba(239, 68, 68, 0.1)',
-              border: '1px solid #ef4444',
+              background: 'var(--background)',
               borderRadius: 'var(--radius-lg)',
-              padding: 'var(--spacer)',
+              padding: 'var(--spacer-lg)',
               marginBottom: 'var(--spacer-lg)',
             }}
           >
-            <div className="flex items-center gap-2 text-red-500">
-              <AlertCircle className="w-5 h-5" />
-              <span className="font-medium">{t('telegramNotConfigured')}</span>
+            {/* Info Banner */}
+            <div
+              className="flex items-center gap-3 mb-4 p-3"
+              style={{
+                background: 'rgba(0, 136, 204, 0.1)',
+                borderRadius: 'var(--radius)',
+              }}
+            >
+              <Settings className="w-5 h-5" style={{ color: '#0088cc' }} />
+              <div>
+                <p className="text-sm font-medium">{t('telegramConfigRequired')}</p>
+                <p className="text-xs text-muted">{t('telegramConfigRequiredDesc')}</p>
+              </div>
             </div>
-            <p className="text-sm text-muted mt-2">
-              {t('telegramNotConfiguredDesc')}
-            </p>
+
+            {/* Get API Link */}
+            <a
+              href="https://my.telegram.org/apps"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-2 text-sm mb-4 hover:underline"
+              style={{ color: '#0088cc' }}
+            >
+              <ExternalLink className="w-4 h-4" />
+              {t('telegramGetApiCredentials')}
+            </a>
+
+            {/* API ID Input */}
+            <div className="mb-3">
+              <label className="block text-sm font-medium mb-2">
+                <Key className="w-4 h-4 inline mr-2" />
+                {t('telegramApiId')}
+              </label>
+              <input
+                type="text"
+                value={apiIdInput}
+                onChange={(e) => setApiIdInput(e.target.value)}
+                placeholder={t('telegramApiIdPlaceholder')}
+                className="input w-full"
+                style={{ padding: 'var(--spacer-sm) var(--spacer)' }}
+              />
+            </div>
+
+            {/* API Hash Input */}
+            <div className="mb-4">
+              <label className="block text-sm font-medium mb-2">
+                <Lock className="w-4 h-4 inline mr-2" />
+                {t('telegramApiHash')}
+              </label>
+              <input
+                type="text"
+                value={apiHashInput}
+                onChange={(e) => setApiHashInput(e.target.value)}
+                placeholder={t('telegramApiHashPlaceholder')}
+                className="input w-full"
+                style={{ padding: 'var(--spacer-sm) var(--spacer)' }}
+              />
+            </div>
+
+            {/* Save Button */}
+            <button
+              onClick={handleSaveConfig}
+              disabled={isSavingConfig || !apiIdInput.trim() || !apiHashInput.trim()}
+              className="btn btn-primary w-full"
+              style={{
+                background: 'linear-gradient(135deg, #0088cc 0%, #00a0dc 100%)',
+                border: 'none',
+              }}
+            >
+              {isSavingConfig ? (
+                <Loader2 className="w-5 h-5 animate-spin" />
+              ) : (
+                t('telegramSaveConfig')
+              )}
+            </button>
+
+            {/* Error Message */}
+            {error && (
+              <div className="mt-3 text-red-500 text-sm flex items-center gap-2">
+                <AlertCircle className="w-4 h-4" />
+                {error}
+              </div>
+            )}
           </div>
         )}
 

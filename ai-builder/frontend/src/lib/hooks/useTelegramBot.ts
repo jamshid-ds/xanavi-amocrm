@@ -52,11 +52,13 @@ export interface UseTelegramBotResult {
   isVerifying2FA: boolean;
   isStarting: boolean;
   isStopping: boolean;
+  isSavingConfig: boolean;
 
   // Error state
   error: string | null;
 
   // Actions
+  saveConfig: (apiId: string, apiHash: string) => Promise<boolean>;
   checkStatus: () => Promise<void>;
   sendCode: (phone: string) => Promise<boolean>;
   verifyCode: (code: string) => Promise<{ success: boolean; needs2FA?: boolean }>;
@@ -92,6 +94,7 @@ export function useTelegramBot(options: UseTelegramBotOptions): UseTelegramBotRe
   const [isVerifying2FA, setIsVerifying2FA] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
   const [isStopping, setIsStopping] = useState(false);
+  const [isSavingConfig, setIsSavingConfig] = useState(false);
 
   // Error state
   const [error, setError] = useState<string | null>(null);
@@ -109,6 +112,29 @@ export function useTelegramBot(options: UseTelegramBotOptions): UseTelegramBotRe
     },
     [onLog]
   );
+
+  // Save Telegram API configuration
+  const saveConfig = useCallback(async (apiId: string, apiHash: string): Promise<boolean> => {
+    try {
+      setError(null);
+      setIsSavingConfig(true);
+      addLog('Saving Telegram API credentials...');
+
+      await api.saveTelegramConfig(apiId, apiHash);
+
+      addLog('Credentials saved successfully');
+      setIsConfigured(true);
+      setAuthStep('phone');
+      return true;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to save configuration';
+      setError(message);
+      addLog(`Error: ${message}`);
+      return false;
+    } finally {
+      setIsSavingConfig(false);
+    }
+  }, [addLog]);
 
   // Check configuration and status
   const checkStatus = useCallback(async () => {
@@ -398,7 +424,9 @@ export function useTelegramBot(options: UseTelegramBotOptions): UseTelegramBotRe
     isVerifying2FA,
     isStarting,
     isStopping,
+    isSavingConfig,
     error,
+    saveConfig,
     checkStatus,
     sendCode,
     verifyCode,
