@@ -127,7 +127,21 @@ export function useTelegramBot(options: UseTelegramBotOptions): UseTelegramBotRe
 
       // Get status
       const statusData = await api.getTelegramStatus();
-      setStatus(statusData);
+      // Transform snake_case to camelCase for TelegramStatus interface
+      setStatus({
+        isConfigured: statusData.is_configured,
+        isAuthorized: statusData.is_authorized,
+        isRunning: statusData.is_running,
+        phone: statusData.phone,
+        username: statusData.username,
+        botId: statusData.bot_id,
+        botName: statusData.bot_name,
+        status: statusData.status,
+        messagesSent: statusData.messages_sent,
+        startedAt: statusData.started_at,
+        currentStep: statusData.current_step,
+        error: statusData.error,
+      });
       setIsAuthorized(statusData.is_authorized);
       setIsRunning(statusData.is_running);
       setUsername(statusData.username || null);
