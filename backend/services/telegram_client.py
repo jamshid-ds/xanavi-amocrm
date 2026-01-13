@@ -332,29 +332,28 @@ class TelegramUserClient:
 
     async def verify_2fa(self, password: str) -> Dict[str, Any]:
         """
-        Verify 2FA password
+        Verify 2FA password - uses existing connected client
         """
         self.log("Verifying 2FA password...")
         self.update_state(current_step='Verifying 2FA...')
 
         try:
-            # Always reconnect for 2FA - client often gets terminated between calls
-            self.log("Creating fresh client for 2FA...")
-            if self.client:
-                try:
-                    await self.client.stop()
-                except:
-                    pass
-                self.client = None
+            # Check if we have a connected client
+            if not self.client:
+                return {'success': False, 'error': 'No active client. Please start login again.'}
 
-            self.client = Client(
-                self.session_name,
-                api_id=self.api_id,
-                api_hash=self.api_hash
-            )
-            await self.client.connect()
-            self.log(f"Client connected: {self.client.is_connected}")
+            # Check connection status
+            try:
+                is_connected = self.client.is_connected
+                self.log(f"Client connected status: {is_connected}")
+            except Exception as e:
+                self.log(f"Client check failed: {e}")
+                return {'success': False, 'error': 'Client terminated. Please start login again.'}
 
+            if not is_connected:
+                return {'success': False, 'error': 'Client disconnected. Please start login again.'}
+
+            # Try to verify 2FA password
             await self.client.check_password(password)
 
             me = await self.client.get_me()
