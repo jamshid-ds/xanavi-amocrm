@@ -245,6 +245,10 @@ export default function Dashboard() {
                   boxShadow: 'var(--shadow)'
                 }}
                 onClick={() => router.push(`/bots/${bot.id}/edit`)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setMenuOpen(menuOpen === bot.id ? null : bot.id);
+                }}
                 onMouseEnter={(e) => {
                   e.currentTarget.style.borderColor = 'var(--border-light)';
                   e.currentTarget.style.boxShadow = 'var(--shadow-lg)';

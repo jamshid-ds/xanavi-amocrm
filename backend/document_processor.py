@@ -303,19 +303,81 @@ class DocumentProcessor:
         avg_chars_per_token = 3.5  # Conservative estimate for mixed languages
         return int(len(text) / avg_chars_per_token)
 
+    def extract_keywords(self, text: str) -> str:
+        """
+        Extract keywords from document text using Gemini.
+        Returns comma-separated list of keywords for speech recognition hints.
+
+        Categories:
+        - Brand names (Bestune, BYD, Chery, etc.)
+        - Model names (T77, Seal, Tiggo, etc.)
+        - Product variants (Comfort, Luxury, Premium)
+        - Prices and numbers
+        - Technical terms
+        """
+        try:
+            # Truncate text if too long (use first 5000 chars for keyword extraction)
+            sample_text = text[:5000] if len(text) > 5000 else text
+
+            prompt = """Quyidagi matndan FAQAT kalit so'zlarni ajratib ber.
+
+Kategoriyalar:
+1. Brand nomlari (masalan: Bestune, BYD, Chery, Toyota)
+2. Model nomlari (masalan: T77, T90, Seal, Tiggo 7)
+3. Komplektatsiya/variant (masalan: Comfort, Luxury, Premium)
+4. Narxlar (masalan: 280 million, 350 ming dollar)
+5. Texnik terminlar (masalan: turbo, DCT, sedan, krossover)
+
+MUHIM:
+- Faqat kalit so'zlarni vergul bilan ajratib qaytar
+- Har bir so'zni bir marta yoz
+- Izohsiz, faqat so'zlar
+- Maksimum 50 ta so'z
+
+Matn:
+""" + sample_text + """
+
+Kalit so'zlar:"""
+
+            response = self.client.models.generate_content(
+                model="gemini-2.0-flash",
+                contents=prompt
+            )
+
+            keywords = response.text.strip()
+
+            # Clean up - remove extra whitespace and normalize
+            keywords = ", ".join([k.strip() for k in keywords.split(",") if k.strip()])
+
+            print(f"  🔑 Extracted keywords: {keywords[:100]}...")
+            return keywords
+
+        except Exception as e:
+            print(f"  ⚠️ Keyword extraction failed: {e}")
+            return ""
+
     async def process_document(self, document_id: int):
         """
         Main processing pipeline:
         1. Extract text
-        2. Chunk text
-        3. Generate embeddings
-        4. Store in VectorDB
-        5. Update database status
+        2. Extract keywords (for speech recognition)
+        3. Chunk text
+        4. Generate embeddings
+        5. Store in VectorDB
+        6. Update database status
         """
         print(f"📄 Processing document {document_id}...")
 
         with get_db() as conn:
             cursor = conn.cursor()
+
+            # Ensure keywords column exists (migration)
+            try:
+                cursor.execute("ALTER TABLE documents ADD COLUMN keywords TEXT")
+                conn.commit()
+                print("  📦 Added keywords column to documents table")
+            except Exception:
+                pass  # Column already exists
 
             # Update status to processing
             cursor.execute("""
@@ -346,16 +408,20 @@ class DocumentProcessor:
                 if not text:
                     raise ValueError("No text extracted from document")
 
-                # 2. Chunk text
+                # 2. Extract keywords for speech recognition
+                print(f"  🔑 Extracting keywords...")
+                keywords = self.extract_keywords(text)
+
+                # 3. Chunk text
                 print(f"  ✂️  Chunking text...")
                 chunks = self.chunk_text(text)
                 print(f"  ✅ Created {len(chunks)} chunks")
 
-                # 3. Generate embeddings
+                # 4. Generate embeddings
                 print(f"  🧠 Generating embeddings...")
                 embeddings = self.generate_embeddings(chunks)
 
-                # 4. Store in VectorDB
+                # 5. Store in VectorDB
                 print(f"  💾 Storing in VectorDB...")
                 vdb = get_vector_db()
 
@@ -380,16 +446,17 @@ class DocumentProcessor:
                         metadatas=[metadata]
                     )
 
-                # 5. Update database - mark as completed
+                # 6. Update database - mark as completed with keywords
                 token_count = self.count_tokens(text)
                 cursor.execute("""
                     UPDATE documents
                     SET processing_status = 'completed',
                         extracted_text = ?,
                         num_chunks = ?,
-                        num_tokens = ?
+                        num_tokens = ?,
+                        keywords = ?
                     WHERE id = ?
-                """, (text, len(chunks), token_count, document_id))
+                """, (text, len(chunks), token_count, keywords, document_id))
                 conn.commit()
 
                 print(f"✅ Document {document_id} processed successfully!")

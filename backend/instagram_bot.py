@@ -156,12 +156,15 @@ class InstagramAutomation:
         time.sleep(delay)
         print("✅ Tapped!")
 
-    def scroll_down(self):
+    def scroll_down(self, slow: bool = False):
         """Scroll down on screen"""
         print("\n📜 Scrolling down...")
         w, h = self.device.window_size()
-        self.device.swipe(w // 2, int(h * 0.75), w // 2, int(h * 0.35), duration=0.3)
-        time.sleep(1)
+        # Small scroll distance to avoid missing users
+        # Only scroll ~15% of screen height
+        duration = 1.5 if slow else 1.0
+        self.device.swipe(w // 2, int(h * 0.55), w // 2, int(h * 0.40), duration=duration)
+        time.sleep(2.0)  # Wait for UI to settle
         print("✅ Scrolled!")
 
     def type_message(self, text: str):
@@ -677,18 +680,18 @@ class InstagramAutomation:
                     print("\n✅ All checkboxes selected!")
                     break
 
-                self.scroll_down()
+                self.scroll_down(slow=True)
                 continue
 
             no_new_found_count = 0
 
             for cb in new_unchecked:
                 print(f"   Selecting: {cb['username'][:30]}...")
-                self.tap(cb['coords'], delay=0.5)
+                self.tap(cb['coords'], delay=0.6)  # Slightly longer delay
                 total_selected += 1
                 previously_seen_usernames.add(cb['username'])
 
-            self.scroll_down()
+            self.scroll_down(slow=True)
 
         print(f"\n📊 Total selected: {total_selected}")
         self.newly_accepted_users = previously_seen_usernames
@@ -1156,15 +1159,19 @@ class InstagramAutomation:
 
             no_new_found_in_a_row = 0
 
-            for chat in new_unread:
+            for idx, chat in enumerate(new_unread):
                 username = chat['username']
-                print(f"\n👤 Processing: {username}")
+                print(f"\n👤 Processing ({idx+1}/{len(new_unread)}): {username}")
                 processed_usernames.add(username)
+
+                # Small delay between users to avoid missing
+                if idx > 0:
+                    time.sleep(0.5)
 
                 # ===== CHATNI QAYTA ISHLASH =====
                 print(f"   📱 Opening chat...")
-                self.tap(chat['coords'])
-                time.sleep(2)
+                self.tap(chat['coords'], delay=0.8)
+                time.sleep(2.5)  # Wait longer for chat to fully load
 
                 xml_chat = self.dump_ui()
                 messages = self.read_chat_messages(xml_chat)
@@ -1186,7 +1193,7 @@ class InstagramAutomation:
                 # Return to chat list (with state verification)
                 print("   🔙 Returning to chat list...")
                 self.device.press("back")
-                time.sleep(1.5)
+                time.sleep(2)  # Wait longer for transition
 
                 # Verify we're back in messages list
                 if not self.ensure_on_screen('messages_list'):
@@ -1199,9 +1206,9 @@ class InstagramAutomation:
                     self.watch_reels()
                     self.navigate_to_general()
 
-            # Scroll to find more unread
-            self.scroll_down()
-            time.sleep(1)
+            # Scroll to find more unread (slow scroll to not miss users)
+            self.scroll_down(slow=True)
+            time.sleep(0.5)
 
         # Yakuniy hisobot
         print("\n" + "=" * 50)

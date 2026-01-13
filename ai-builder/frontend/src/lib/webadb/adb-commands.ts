@@ -160,9 +160,11 @@ export class AdbCommands {
   async scrollDown(): Promise<void> {
     const { width, height } = this.screenSize;
     const centerX = width / 2;
-    const startY = height * 0.75;
+    // ~30% of screen
+    const startY = height * 0.65;
     const endY = height * 0.35;
-    await this.swipe(centerX, startY, centerX, endY, 300);
+    // 400ms
+    await this.swipe(centerX, startY, centerX, endY, 400);
   }
 
   /**

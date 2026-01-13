@@ -15,7 +15,6 @@ import {
   parseCheckboxes,
   parseUnreadChats,
   readChatMessages,
-  detectScreen,
   type ChatItem,
 } from './ui-parser';
 import type { BotState, BotStatus, UIElement, DeviceInfo } from './types';
@@ -406,49 +405,6 @@ export class InstagramBot {
     return true;
   }
 
-  private async ensureOnScreen(expected: string): Promise<boolean> {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const xml = await this.dumpUI();
-      const current = detectScreen(xml);
-
-      if (expected === 'messages_list' && (current === 'messages_list' || current === 'requests')) {
-        return true;
-      }
-      if (expected === 'chat' && current === 'chat') {
-        return true;
-      }
-
-      // Try recovery
-      if (current === 'chat') {
-        await this.cmd.pressBack();
-        await this.delay(1500);
-        continue;
-      }
-
-      if (current === 'reels' || current === 'home') {
-        const elements = parseElements(xml);
-        const msgIcon = this.findMessagesIcon(elements);
-        if (msgIcon) {
-          await this.tapElement(msgIcon, 2000);
-          continue;
-        }
-      }
-
-      // Hard restart
-      await this.startInstagram();
-      await this.delay(3000);
-
-      const newXml = await this.dumpUI();
-      const newElements = parseElements(newXml);
-      const msgIcon = this.findMessagesIcon(newElements);
-      if (msgIcon) {
-        await this.tapElement(msgIcon, 2000);
-      }
-    }
-
-    return false;
-  }
-
   // ==================== MAIN FLOW ====================
 
   async run(): Promise<boolean> {
@@ -673,9 +629,6 @@ export class InstagramBot {
           await this.cmd.pressBack();
           await this.delay(1500);
 
-          // Ensure we're on messages list
-          await this.ensureOnScreen('messages_list');
-
           // Priority Mode: Check if any responded users have new messages
           if (this.config.priorityMode === 'priority' && this.respondedUsers.size > 0) {
             const priorityChat = await this.findPriorityChat();
@@ -717,7 +670,6 @@ export class InstagramBot {
               // Go back and continue
               await this.cmd.pressBack();
               await this.delay(1500);
-              await this.ensureOnScreen('messages_list');
             }
           }
         }

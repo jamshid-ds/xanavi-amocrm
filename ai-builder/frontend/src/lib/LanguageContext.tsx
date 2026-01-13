@@ -65,12 +65,7 @@ export function LanguageToggle() {
   return (
     <button
       onClick={handleToggle}
-      className="px-3 py-1.5 rounded-lg text-sm font-semibold transition-all hover:bg-[var(--card-hover)]"
-      style={{
-        background: 'var(--card)',
-        border: '1px solid var(--border)',
-        minWidth: '44px'
-      }}
+      className="btn btn-secondary"
       title={t('changeLanguage')}
     >
       {currentLanguage.label}

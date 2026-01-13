@@ -380,6 +380,11 @@ export type ScreenType =
   | 'reels'
   | 'home'
   | 'requests'
+  | 'stories'
+  | 'profile'
+  | 'search'
+  | 'login'
+  | 'error'
   | 'unknown';
 
 export function detectScreen(xmlContent: string): ScreenType {
@@ -402,10 +407,302 @@ export function detectScreen(xmlContent: string): ScreenType {
     return 'reels';
   }
 
+  // Stories
+  if (xmlContent.includes('reel_viewer_') && (xmlContent.includes('story') || xmlContent.includes('stories'))) {
+    return 'stories';
+  }
+
+  // Profile
+  if (xmlContent.includes('profile_tab') && xmlContent.includes('action_bar_title')) {
+    return 'profile';
+  }
+
+  // Search/Explore
+  if (xmlContent.includes('search_tab') || xmlContent.includes('explore_')) {
+    return 'search';
+  }
+
+  // Login required
+  if (xmlContent.includes('login') || xmlContent.includes('Log In') || xmlContent.includes('Войти')) {
+    return 'login';
+  }
+
+  // Error screen
+  if (xmlContent.includes('Try Again') || xmlContent.includes('Повторить') || xmlContent.includes('error')) {
+    return 'error';
+  }
+
   // Home/Feed
   if (xmlContent.includes('feed_tab') && xmlContent.includes('direct_tab')) {
     return 'home';
   }
 
   return 'unknown';
+}
+
+// ==================== POPUP/DIALOG DETECTION ====================
+
+/**
+ * Popup types that can appear unexpectedly
+ */
+export type PopupType =
+  | 'ad'                    // Sponsored content/ad
+  | 'notification_prompt'   // "Turn on notifications"
+  | 'permission_request'    // System permission dialog
+  | 'update_prompt'         // App update dialog
+  | 'rate_app'              // Rate the app dialog
+  | 'confirm_dialog'        // Generic confirmation dialog
+  | 'error_dialog'          // Error message dialog
+  | 'login_prompt'          // Login required popup
+  | 'story_reply'           // Story reply prompt
+  | 'keyboard'              // Keyboard is open
+  | 'none';                 // No popup detected
+
+export interface PopupInfo {
+  type: PopupType;
+  dismissButton?: { x: number; y: number };
+  confirmButton?: { x: number; y: number };
+  description: string;
+}
+
+/**
+ * Detect if there's a popup/dialog on screen
+ */
+export function detectPopup(xmlContent: string, elements?: UIElement[]): PopupInfo {
+  const els = elements || parseElements(xmlContent);
+
+  // Helper to find button by text patterns
+  const findButton = (patterns: string[]): { x: number; y: number } | undefined => {
+    for (const el of els) {
+      const text = (el.text + ' ' + el.contentDesc).toLowerCase();
+      for (const pattern of patterns) {
+        if (text.includes(pattern.toLowerCase()) && el.clickable) {
+          return { x: el.bounds.centerX, y: el.bounds.centerY };
+        }
+      }
+    }
+    return undefined;
+  };
+
+  // Helper to find X/Close button
+  const findCloseButton = (): { x: number; y: number } | undefined => {
+    for (const el of els) {
+      const resourceId = el.resourceId.toLowerCase();
+      const desc = el.contentDesc.toLowerCase();
+      if (
+        (resourceId.includes('close') || resourceId.includes('dismiss') ||
+         resourceId.includes('cancel') || desc.includes('close') ||
+         desc.includes('закрыть') || desc === 'x') &&
+        el.clickable
+      ) {
+        return { x: el.bounds.centerX, y: el.bounds.centerY };
+      }
+    }
+    return undefined;
+  };
+
+  // 1. Check for notification prompt
+  if (
+    xmlContent.includes('Turn on Notifications') ||
+    xmlContent.includes('Включить уведомления') ||
+    xmlContent.includes('notification') && xmlContent.includes('enable')
+  ) {
+    return {
+      type: 'notification_prompt',
+      dismissButton: findButton(['not now', 'не сейчас', 'skip', 'пропустить', 'cancel', 'отмена']),
+      description: 'Notification permission prompt',
+    };
+  }
+
+  // 2. Check for system permission dialog
+  if (
+    xmlContent.includes('com.android.permissioncontroller') ||
+    xmlContent.includes('permission_') ||
+    (xmlContent.includes('Allow') && xmlContent.includes('Deny'))
+  ) {
+    return {
+      type: 'permission_request',
+      dismissButton: findButton(['deny', 'don\'t allow', 'запретить', 'отклонить', 'не разрешать']),
+      confirmButton: findButton(['allow', 'разрешить']),
+      description: 'System permission dialog',
+    };
+  }
+
+  // 3. Check for app update prompt
+  if (
+    xmlContent.includes('Update') && xmlContent.includes('available') ||
+    xmlContent.includes('Обновить') && xmlContent.includes('доступно') ||
+    xmlContent.includes('new version')
+  ) {
+    return {
+      type: 'update_prompt',
+      dismissButton: findButton(['not now', 'не сейчас', 'later', 'позже', 'skip', 'cancel']),
+      description: 'App update prompt',
+    };
+  }
+
+  // 4. Check for rate app dialog
+  if (
+    xmlContent.includes('Rate') && xmlContent.includes('app') ||
+    xmlContent.includes('Оценить') ||
+    xmlContent.includes('review')
+  ) {
+    return {
+      type: 'rate_app',
+      dismissButton: findButton(['not now', 'не сейчас', 'later', 'no thanks', 'cancel', 'нет']),
+      description: 'Rate app dialog',
+    };
+  }
+
+  // 5. Check for ad/sponsored content overlay
+  if (
+    xmlContent.includes('Sponsored') ||
+    xmlContent.includes('Реклама') ||
+    xmlContent.includes('sponsored_label')
+  ) {
+    const closeBtn = findCloseButton();
+    if (closeBtn) {
+      return {
+        type: 'ad',
+        dismissButton: closeBtn,
+        description: 'Sponsored ad overlay',
+      };
+    }
+  }
+
+  // 6. Check for error dialog
+  if (
+    (xmlContent.includes('error') || xmlContent.includes('ошибка')) &&
+    (xmlContent.includes('try again') || xmlContent.includes('повторить') || xmlContent.includes('ok'))
+  ) {
+    return {
+      type: 'error_dialog',
+      dismissButton: findButton(['ok', 'try again', 'повторить', 'понятно', 'dismiss']),
+      description: 'Error dialog',
+    };
+  }
+
+  // 7. Check for generic confirmation dialog (Instagram dialogs)
+  if (
+    xmlContent.includes('igds_alert_dialog') ||
+    xmlContent.includes('dialog_root')
+  ) {
+    return {
+      type: 'confirm_dialog',
+      dismissButton: findButton(['cancel', 'отмена', 'no', 'нет', 'not now', 'не сейчас']),
+      confirmButton: findButton(['ok', 'yes', 'да', 'confirm', 'подтвердить']),
+      description: 'Confirmation dialog',
+    };
+  }
+
+  // 8. Check for login prompt
+  if (
+    xmlContent.includes('Log In') && xmlContent.includes('Sign Up') ||
+    xmlContent.includes('Войти') && xmlContent.includes('Регистрация')
+  ) {
+    return {
+      type: 'login_prompt',
+      description: 'Login required',
+    };
+  }
+
+  // 9. Check if keyboard is open (takes up bottom portion)
+  if (
+    xmlContent.includes('com.google.android.inputmethod') ||
+    xmlContent.includes('keyboard') ||
+    xmlContent.includes('InputMethod')
+  ) {
+    return {
+      type: 'keyboard',
+      description: 'Keyboard is open',
+    };
+  }
+
+  return { type: 'none', description: 'No popup detected' };
+}
+
+/**
+ * Get recovery action for current state
+ */
+export interface RecoveryAction {
+  action: 'tap' | 'back' | 'restart' | 'wait' | 'none';
+  coords?: { x: number; y: number };
+  description: string;
+}
+
+export function getRecoveryAction(
+  screen: ScreenType,
+  popup: PopupInfo
+): RecoveryAction {
+  // First handle popups
+  if (popup.type !== 'none') {
+    if (popup.dismissButton) {
+      return {
+        action: 'tap',
+        coords: popup.dismissButton,
+        description: `Dismissing ${popup.type}: ${popup.description}`,
+      };
+    }
+    if (popup.type === 'keyboard') {
+      return {
+        action: 'back',
+        description: 'Closing keyboard',
+      };
+    }
+    if (popup.type === 'login_prompt') {
+      return {
+        action: 'restart',
+        description: 'Login required, restarting app',
+      };
+    }
+    // For popups without dismiss button, try back
+    return {
+      action: 'back',
+      description: `Trying back for ${popup.type}`,
+    };
+  }
+
+  // Handle wrong screens
+  switch (screen) {
+    case 'stories':
+      return {
+        action: 'back',
+        description: 'Exiting stories view',
+      };
+    case 'reels':
+      return {
+        action: 'back',
+        description: 'Exiting reels view',
+      };
+    case 'profile':
+      return {
+        action: 'back',
+        description: 'Exiting profile view',
+      };
+    case 'search':
+      return {
+        action: 'back',
+        description: 'Exiting search view',
+      };
+    case 'login':
+      return {
+        action: 'restart',
+        description: 'Login screen detected, restarting',
+      };
+    case 'error':
+      return {
+        action: 'restart',
+        description: 'Error screen detected, restarting',
+      };
+    case 'unknown':
+      return {
+        action: 'back',
+        description: 'Unknown screen, trying back',
+      };
+    default:
+      return {
+        action: 'none',
+        description: 'No recovery needed',
+      };
+  }
 }

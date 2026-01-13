@@ -338,21 +338,22 @@ class TelegramUserClient:
         self.update_state(current_step='Verifying 2FA...')
 
         try:
-            # Reconnect if client is not connected
-            if not self.client or not self.client.is_connected:
-                self.log("Reconnecting client for 2FA...")
-                if self.client:
-                    try:
-                        await self.client.disconnect()
-                    except:
-                        pass
+            # Always reconnect for 2FA - client often gets terminated between calls
+            self.log("Creating fresh client for 2FA...")
+            if self.client:
+                try:
+                    await self.client.stop()
+                except:
+                    pass
+                self.client = None
 
-                self.client = Client(
-                    self.session_name,
-                    api_id=self.api_id,
-                    api_hash=self.api_hash
-                )
-                await self.client.connect()
+            self.client = Client(
+                self.session_name,
+                api_id=self.api_id,
+                api_hash=self.api_hash
+            )
+            await self.client.connect()
+            self.log(f"Client connected: {self.client.is_connected}")
 
             await self.client.check_password(password)
 

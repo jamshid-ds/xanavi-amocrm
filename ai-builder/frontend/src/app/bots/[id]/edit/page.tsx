@@ -43,6 +43,7 @@ export default function BotEditPage() {
     processing_error?: string;
     num_chunks?: number;
     num_tokens?: number;
+    keywords?: string;
     created_at: string;
   }>>([]);
   const [loadingDocs, setLoadingDocs] = useState(false);
@@ -382,7 +383,9 @@ export default function BotEditPage() {
           </button>
 
           <div className="w-px h-8 mx-1" style={{ background: 'var(--border)' }} />
-          <LanguageToggle />
+          <div style={{ marginRight: '12px' }}>
+            <LanguageToggle />
+          </div>
         </div>
       </header>
 
@@ -404,22 +407,22 @@ export default function BotEditPage() {
           >
             {/* Chat Header */}
             <div
-              className="p-4 flex items-center justify-between"
+              className="p-4 flex items-center justify-between gap-3"
               style={{ borderBottom: '1px solid var(--border)' }}
             >
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
                 <div
-                  className="w-10 h-10 rounded-xl flex items-center justify-center"
+                  className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
                   style={{ background: 'var(--primary-dim)' }}
                 >
                   <Bot className="w-5 h-5" style={{ color: 'var(--primary)' }} />
                 </div>
-                <div>
-                  <h3 className="font-semibold">{t('testChat')}</h3>
-                  <p className="text-xs text-muted">{t('testBotDesc')}</p>
+                <div className="min-w-0">
+                  <h3 className="font-semibold truncate">{t('testChat')}</h3>
+                  <p className="text-xs text-muted truncate">{t('testBotDesc')}</p>
                 </div>
               </div>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1 flex-shrink-0">
                 {testMessages.length > 0 && (
                   <button
                     onClick={clearChat}
@@ -540,24 +543,24 @@ export default function BotEditPage() {
           >
             {/* Settings Header */}
             <div
-              className="p-4 flex items-center justify-between"
+              className="p-4 flex items-center justify-between gap-3"
               style={{ borderBottom: '1px solid var(--border)' }}
             >
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
                 <div
-                  className="w-10 h-10 rounded-xl flex items-center justify-center"
+                  className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
                   style={{ background: 'var(--secondary-dim)' }}
                 >
                   <Settings className="w-5 h-5" style={{ color: 'var(--secondary)' }} />
                 </div>
-                <div>
-                  <h3 className="font-semibold">{t('botSettings')}</h3>
-                  <p className="text-xs text-muted">{t('instagramBotSettings')}</p>
+                <div className="min-w-0">
+                  <h3 className="font-semibold truncate">{t('botSettings')}</h3>
+                  <p className="text-xs text-muted truncate">{t('instagramBotSettings')}</p>
                 </div>
               </div>
               <button
                 onClick={() => setShowSettings(false)}
-                className="icon-btn"
+                className="icon-btn flex-shrink-0"
                 title={t('close')}
               >
                 <X className="w-5 h-5" />
@@ -600,11 +603,11 @@ export default function BotEditPage() {
                         <div className="w-2 h-2 rounded-full bg-black" />
                       )}
                     </div>
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2">
-                        <Zap className="w-4 h-4" style={{ color: 'var(--warning)' }} />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <Zap className="w-4 h-4 flex-shrink-0" style={{ color: 'var(--warning)' }} />
                         <span className="font-medium text-sm">{t('priorityMode')}</span>
-                        <span className="badge badge-warning text-[10px] py-0.5 px-2">{t('recommended')}</span>
+                        <span className="badge badge-warning text-[10px] py-0.5 px-2 flex-shrink-0">{t('recommended')}</span>
                       </div>
                       <p className="text-xs text-muted mt-1.5 leading-relaxed">
                         {t('priorityModeDesc')}
@@ -719,24 +722,24 @@ export default function BotEditPage() {
           >
             {/* Documents Header */}
             <div
-              className="p-4 flex items-center justify-between"
+              className="p-4 flex items-center justify-between gap-3"
               style={{ borderBottom: '1px solid var(--border)' }}
             >
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
                 <div
-                  className="w-10 h-10 rounded-xl flex items-center justify-center"
+                  className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
                   style={{ background: 'var(--info-dim)' }}
                 >
                   <FileText className="w-5 h-5" style={{ color: 'var(--info)' }} />
                 </div>
-                <div>
-                  <h3 className="font-semibold">{t('documents')}</h3>
-                  <p className="text-xs text-muted">{t('documentsDesc')}</p>
+                <div className="min-w-0">
+                  <h3 className="font-semibold truncate">{t('documents')}</h3>
+                  <p className="text-xs text-muted truncate">{t('documentsDesc')}</p>
                 </div>
               </div>
               <button
                 onClick={() => setShowDocuments(false)}
-                className="icon-btn"
+                className="icon-btn flex-shrink-0"
                 title={t('close')}
               >
                 <X className="w-5 h-5" />
@@ -761,10 +764,11 @@ export default function BotEditPage() {
                   setDragOver(false);
                   handleFileUpload(e.dataTransfer.files);
                 }}
-                className="border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-all"
+                className="border-2 border-dashed rounded-xl text-center cursor-pointer transition-all"
                 style={{
                   borderColor: dragOver ? 'var(--primary)' : 'var(--border)',
-                  background: dragOver ? 'var(--primary-dim)' : 'var(--background)'
+                  background: dragOver ? 'var(--primary-dim)' : 'var(--background)',
+                  padding: '40px 24px'
                 }}
               >
                 {uploadingDoc ? (
@@ -773,12 +777,12 @@ export default function BotEditPage() {
                     <p className="text-sm text-muted">{t('processing')}</p>
                   </div>
                 ) : (
-                  <>
-                    <Upload className="w-8 h-8 mx-auto mb-2 text-muted" />
+                  <div className="flex flex-col items-center">
+                    <Upload className="w-8 h-8 mb-2 text-muted" />
                     <p className="text-sm font-medium">{t('dragDropFiles')}</p>
                     <p className="text-xs text-muted mt-1">{t('orClickToUpload')}</p>
                     <p className="text-xs text-muted mt-2">{t('supportedFormats')}</p>
-                  </>
+                  </div>
                 )}
               </div>
             </div>
@@ -841,6 +845,11 @@ export default function BotEditPage() {
                         {doc.processing_status === 'completed' && doc.num_chunks && (
                           <p className="text-xs text-muted mt-1">
                             {doc.num_chunks} {t('chunks')} • {doc.num_tokens?.toLocaleString()} {t('tokens')}
+                          </p>
+                        )}
+                        {doc.processing_status === 'completed' && doc.keywords && (
+                          <p className="text-xs mt-1" style={{ color: 'var(--primary)' }} title={doc.keywords}>
+                            🔑 {doc.keywords.length > 60 ? doc.keywords.substring(0, 60) + '...' : doc.keywords}
                           </p>
                         )}
                         {doc.processing_status === 'processing' && (
