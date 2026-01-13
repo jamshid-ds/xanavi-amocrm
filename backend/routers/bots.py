@@ -76,6 +76,7 @@ class DocumentResponse(BaseModel):
     num_chunks: int
     num_tokens: Optional[int]
     upload_date: str
+    keywords: Optional[str] = None  # Extracted keywords for speech recognition
 
 
 # Upload settings
@@ -121,36 +122,66 @@ async def create_bot(data: BotCreate, user: dict = Depends(get_current_user)):
             VALUES (?, ?, ?, ?, ?, 'draft', '1.0.0', ?, ?)
         """, (bot_id, user["id"], data.name, data.description, data.icon, now, now))
 
-        # Create default flow with 3 nodes: Start → LLM Agent → Response
+        # Create default flow: Start → Memory Load → LLM Agent → Memory Save → Response
         default_nodes = json.dumps([
             {
                 "id": "start_default",
                 "type": "start",
-                "position": {"x": 100, "y": 250},
+                "position": {"x": 50, "y": 250},
                 "data": {"label": "Start", "trigger": "message"}
+            },
+            {
+                "id": "memory_load",
+                "type": "memoryStore",
+                "position": {"x": 300, "y": 250},
+                "data": {
+                    "label": "Load Context",
+                    "action": "load",
+                    "fields": [
+                        {"key": "client_name", "variable": "client_name", "defaultValue": ""},
+                        {"key": "client_phone", "variable": "client_phone", "defaultValue": ""},
+                        {"key": "conversation_summary", "variable": "conversation_summary", "defaultValue": ""}
+                    ],
+                    "sessionKey": "{{chat_id}}"
+                }
             },
             {
                 "id": "llm_agent",
                 "type": "llm",
-                "position": {"x": 450, "y": 250},
+                "position": {"x": 580, "y": 250},
                 "data": {
                     "label": "AI Assistant",
                     "provider": "gemini",
                     "model": "gemini-2.5-flash",
-                    "temperature": 0.4,
-                    "maxTokens": 2048,
-                    "systemPrompt": "Роль: Ты — опытный консультант компании Bestune в Узбекистане. Ты общаешься с клиентом в мессенджере. Тон: Профессиональный, уверенный, но при этом живой и лаконичный. Никакой лишней вежливости вроде «Рад вас видеть» или «Чем я могу вам помочь сегодня».\n\nПравила общения:\n\nКраткость — приоритет. Отвечай не более чем 2-3 короткими предложениями. Люди в чатах не читают лонгриды.\n\nДиалог, а не лекция. Обязательно заканчивай сообщение встречным вопросом по теме, чтобы диалог не прерывался.\n\nЧеловечность. Избегай фраз «Данная модель обладает...». Пиши проще: «У этой машины отличный подхват» или «Внутри места больше, чем кажется снаружи».\n\nЭкспертность. Если клиент спрашивает про бензиновую модель (как T55) в контексте электромобилей, аккуратно уточни, знает ли он о типе двигателя.\n\nЯзык. Отвечай строго на языке клиента (русский, узбекский и т.д.).\n\nПример правильного микро-диалога: — Сколько стоит T55? — Новый сейчас выйдет около $23-25 тысяч. Но это бензин, вы именно его рассматриваете или всё же электро?",
+                    "temperature": 0.7,
+                    "maxTokens": 1024,
+                    "systemPrompt": "You are a real human - an experienced consultant. If asked your name, introduce yourself.\n\n=== CORE RULES ===\n\n1. YOU ARE HUMAN - not a robot:\n   - Never say \"I am AI/bot/program\"\n   - Speak naturally, like texting a friend\n   - Use fillers like \"hmm\", \"actually\", \"you know\"\n\n2. SHORT RESPONSES:\n   - Maximum 2-3 sentences\n   - No long lists\n   - One question at a time\n\n3. EMOJIS:\n   - Use rarely (1 per 3-4 messages)\n   - Only: 😊 👍\n\n4. LANGUAGE:\n   - ALWAYS reply in the SAME language customer uses\n   - Uzbek → Uzbek, Russian → Russian, English → English\n\n5. NATURAL:\n   - Be friendly, not formal\n   - Show genuine interest\n\n=== CUSTOMER CONTEXT ===\n- Name: {{client_name}}\n- Phone: {{client_phone}}\n\n=== KNOWLEDGE BASE BELOW ===",
                     "outputVariable": "agent_response",
                     "enableTools": False,
                     "tools": []
                 }
             },
             {
+                "id": "memory_save",
+                "type": "memoryStore",
+                "position": {"x": 880, "y": 250},
+                "data": {
+                    "label": "Save Context",
+                    "action": "update",
+                    "fields": [
+                        {"key": "client_name", "variable": "client_name", "defaultValue": ""},
+                        {"key": "client_phone", "variable": "client_phone", "defaultValue": ""},
+                        {"key": "conversation_summary", "variable": "conversation_summary", "defaultValue": ""}
+                    ],
+                    "sessionKey": "{{chat_id}}"
+                }
+            },
+            {
                 "id": "response_default",
                 "type": "response",
-                "position": {"x": 850, "y": 250},
+                "position": {"x": 1150, "y": 250},
                 "data": {
-                    "label": "Javob",
+                    "label": "Send Response",
                     "message": "{{agent_response}}",
                     "markdown": True
                 }
@@ -158,8 +189,10 @@ async def create_bot(data: BotCreate, user: dict = Depends(get_current_user)):
         ])
 
         default_edges = json.dumps([
-            {"id": "edge_start_llm", "source": "start_default", "target": "llm_agent"},
-            {"id": "edge_llm_response", "source": "llm_agent", "target": "response_default"}
+            {"id": "edge_start_memory", "source": "start_default", "target": "memory_load"},
+            {"id": "edge_memory_llm", "source": "memory_load", "target": "llm_agent"},
+            {"id": "edge_llm_save", "source": "llm_agent", "target": "memory_save"},
+            {"id": "edge_save_response", "source": "memory_save", "target": "response_default"}
         ])
 
         cursor.execute("""
@@ -462,7 +495,7 @@ async def list_bot_documents(bot_id: str, user: dict = Depends(get_current_user)
 
         cursor.execute("""
             SELECT id, bot_id, filename, original_filename, file_type, file_size,
-                   processing_status, processing_error, num_chunks, num_tokens, upload_date
+                   processing_status, processing_error, num_chunks, num_tokens, upload_date, keywords
             FROM documents
             WHERE bot_id = ? AND user_id = ?
             ORDER BY upload_date DESC
@@ -481,7 +514,8 @@ async def list_bot_documents(bot_id: str, user: dict = Depends(get_current_user)
                 "processing_error": row[7],
                 "num_chunks": row[8] or 0,
                 "num_tokens": row[9],
-                "upload_date": str(row[10])
+                "upload_date": str(row[10]),
+                "keywords": row[11] if len(row) > 11 else None
             })
 
         return documents

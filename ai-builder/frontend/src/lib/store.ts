@@ -112,6 +112,37 @@ const getDefaultNodeData = (type: NodeType): NodeData => {
         message: '',
         markdown: true
       };
+    case 'memoryStore':
+      return {
+        label: 'Memory Store',
+        action: 'load',
+        fields: [
+          { key: 'client_name', variable: 'client_name', defaultValue: '' },
+          { key: 'client_phone', variable: 'client_phone', defaultValue: '' },
+          { key: 'lead_temperature', variable: 'lead_temperature', defaultValue: 'cold' }
+        ],
+        sessionKey: '{{chat_id}}'
+      };
+    case 'leadScoring':
+      return {
+        label: 'Lead Scoring',
+        rules: {
+          hot: [
+            { id: 'h1', condition: 'has_phone', weight: 30 },
+            { id: 'h2', condition: 'has_name', weight: 20 },
+            { id: 'h3', condition: 'said_want', weight: 30 },
+            { id: 'h4', condition: 'response_time', value: '5', weight: 20 }
+          ],
+          warm: [
+            { id: 'w1', condition: 'said_want', weight: 50 },
+            { id: 'w2', condition: 'response_time', value: '15', weight: 30 }
+          ]
+        },
+        hotThreshold: 70,
+        warmThreshold: 40,
+        outputVariable: 'lead_score',
+        scoreVariable: 'lead_temperature'
+      };
     default:
       return { label: 'Unknown' } as NodeData;
   }

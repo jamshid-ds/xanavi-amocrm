@@ -64,7 +64,9 @@ export type NodeType =
   | 'logic'
   | 'extractor'
   | 'human'
-  | 'response';
+  | 'response'
+  | 'memoryStore'
+  | 'leadScoring';
 
 // Node data types
 export interface BaseNodeData {
@@ -151,6 +153,39 @@ export interface ResponseNodeData extends BaseNodeData {
   markdown?: boolean;
 }
 
+// Memory Store Node - saves and retrieves client context
+export interface MemoryStoreNodeData extends BaseNodeData {
+  action: 'save' | 'load' | 'update' | 'clear';
+  fields: Array<{
+    key: string;
+    variable: string;
+    defaultValue?: string;
+  }>;
+  sessionKey?: string; // e.g., "{{user_id}}" or "{{chat_id}}"
+}
+
+// Lead Scoring Node - classifies client as hot/warm/cold
+export interface LeadScoringNodeData extends BaseNodeData {
+  rules: {
+    hot: Array<{
+      id: string;
+      condition: 'has_phone' | 'has_name' | 'said_want' | 'response_time' | 'custom';
+      value?: string;
+      weight: number;
+    }>;
+    warm: Array<{
+      id: string;
+      condition: 'has_phone' | 'has_name' | 'said_want' | 'response_time' | 'custom';
+      value?: string;
+      weight: number;
+    }>;
+  };
+  hotThreshold: number; // e.g., 70
+  warmThreshold: number; // e.g., 40
+  outputVariable: string; // e.g., "lead_score"
+  scoreVariable: string; // e.g., "lead_temperature" -> "hot" | "warm" | "cold"
+}
+
 export type NodeData =
   | StartNodeData
   | LLMNodeData
@@ -161,7 +196,9 @@ export type NodeData =
   | LogicNodeData
   | ExtractorNodeData
   | HumanNodeData
-  | ResponseNodeData;
+  | ResponseNodeData
+  | MemoryStoreNodeData
+  | LeadScoringNodeData;
 
 // Knowledge Base types
 export interface KnowledgeBase {
@@ -366,5 +403,21 @@ export const NODE_LIBRARY: NodeLibraryItem[] = [
     icon: 'Send',
     color: '#22c55e',
     category: 'interaction'
+  },
+  {
+    type: 'memoryStore',
+    label: 'Memory Store',
+    description: 'Save/load client context',
+    icon: 'Brain',
+    color: '#a855f7',
+    category: 'data'
+  },
+  {
+    type: 'leadScoring',
+    label: 'Lead Scoring',
+    description: 'Hot/warm/cold classification',
+    icon: 'Thermometer',
+    color: '#f43f5e',
+    category: 'flow'
   }
 ];

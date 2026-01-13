@@ -145,6 +145,9 @@ class FlowExecutor:
                 elif node_type == "router":
                     # Router returns route_id
                     next_nodes.extend(self.get_next_nodes(node_id, result))
+                elif node_type == "leadScoring":
+                    # Lead scoring returns "hot", "warm", or "cold"
+                    next_nodes.extend(self.get_next_nodes(node_id, result))
                 elif node_type == "human":
                     # Human takeover - stop execution
                     final_response = result
@@ -194,6 +197,12 @@ class FlowExecutor:
 
         elif node_type == "response":
             return self._execute_response(data)
+
+        elif node_type == "memoryStore":
+            return await self._execute_memory_store(node, data)
+
+        elif node_type == "leadScoring":
+            return self._execute_lead_scoring(data)
 
         return ""
 
@@ -444,19 +453,21 @@ Use the chat history above to maintain context and provide coherent responses.""
 
             print(f"  🔍 Auto-RAG: Searching {doc_count} documents for: {user_query[:50]}...")
 
+            # Generate embedding for semantic search
             result = client.models.embed_content(
                 model="text-embedding-004",
                 contents=user_query
             )
             query_embedding = result.embeddings[0].values
 
-            # Search VectorDB - filter by bot_id only (not user_id)
+            # Hybrid Search: combines vector + keyword matching
             # Documents belong to the bot, not the user running the bot
             vdb = get_vector_db()
             chunks = vdb.search_documents_by_bot(
                 query_embedding=query_embedding,
                 bot_id=self.bot_id,
-                n_results=5  # Get more chunks to ensure relevant content is included
+                n_results=5,
+                query_text=user_query  # Pass query for keyword matching
             )
 
             if not chunks:
@@ -548,12 +559,13 @@ Use the chat history above to maintain context and provide coherent responses.""
             )
             query_embedding = result.embeddings[0].values
 
-            # Search VectorDB - filter by bot_id only
+            # Hybrid Search: combines vector + keyword matching
             vdb = get_vector_db()
             chunks = vdb.search_documents_by_bot(
                 query_embedding=query_embedding,
                 bot_id=self.bot_id,
-                n_results=top_k
+                n_results=top_k,
+                query_text=user_query  # Pass query for keyword matching
             )
 
             if not chunks:
@@ -625,6 +637,227 @@ Use the chat history above to maintain context and provide coherent responses.""
         """Execute response node"""
         message = data.get("message", "")
         return self._replace_variables(message)
+
+    async def _execute_memory_store(self, node: dict, data: dict) -> str:
+        """
+        Execute memory store node - saves/loads client context.
+
+        Actions:
+        - load: Load context from database into variables
+        - save: Save variables to database
+        - update: Merge new data with existing context
+        - clear: Clear context for this session
+        """
+        action = data.get("action", "load")
+        fields = data.get("fields", [])
+        session_key = self._replace_variables(data.get("sessionKey", "{{chat_id}}"))
+
+        # Use bot_id + session_key as unique identifier
+        memory_key = f"{self.bot_id}:{session_key}"
+
+        try:
+            with get_db() as conn:
+                cursor = conn.cursor()
+
+                # Ensure memory table exists
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS bot_memory (
+                        id TEXT PRIMARY KEY,
+                        bot_id TEXT,
+                        session_key TEXT,
+                        context TEXT,
+                        created_at TEXT,
+                        updated_at TEXT,
+                        UNIQUE(bot_id, session_key)
+                    )
+                """)
+
+                if action == "load":
+                    # Load context from database
+                    cursor.execute("""
+                        SELECT context FROM bot_memory
+                        WHERE bot_id = ? AND session_key = ?
+                    """, (self.bot_id, session_key))
+
+                    row = cursor.fetchone()
+                    if row:
+                        stored_context = json.loads(row["context"])
+                        # Map stored values to variables
+                        for field in fields:
+                            key = field.get("key", "")
+                            variable = field.get("variable", key)
+                            default = field.get("defaultValue", "")
+                            self.variables[variable] = stored_context.get(key, default)
+                        print(f"  📥 Memory loaded for session: {session_key}")
+                    else:
+                        # No stored context - use defaults
+                        for field in fields:
+                            variable = field.get("variable", field.get("key", ""))
+                            self.variables[variable] = field.get("defaultValue", "")
+                        print(f"  ℹ️  No memory found, using defaults")
+
+                    return "loaded"
+
+                elif action == "save":
+                    # Build context from variables
+                    context = {}
+                    for field in fields:
+                        key = field.get("key", "")
+                        variable = field.get("variable", key)
+                        context[key] = self.variables.get(variable, "")
+
+                    now = datetime.now().isoformat()
+
+                    cursor.execute("""
+                        INSERT OR REPLACE INTO bot_memory (id, bot_id, session_key, context, created_at, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    """, (memory_key, self.bot_id, session_key, json.dumps(context), now, now))
+
+                    conn.commit()
+                    print(f"  💾 Memory saved for session: {session_key}")
+                    return "saved"
+
+                elif action == "update":
+                    # Load existing, merge, save
+                    cursor.execute("""
+                        SELECT context FROM bot_memory
+                        WHERE bot_id = ? AND session_key = ?
+                    """, (self.bot_id, session_key))
+
+                    row = cursor.fetchone()
+                    existing_context = json.loads(row["context"]) if row else {}
+
+                    # Merge with new values
+                    for field in fields:
+                        key = field.get("key", "")
+                        variable = field.get("variable", key)
+                        new_value = self.variables.get(variable, "")
+                        if new_value:  # Only update if not empty
+                            existing_context[key] = new_value
+
+                    now = datetime.now().isoformat()
+
+                    cursor.execute("""
+                        INSERT OR REPLACE INTO bot_memory (id, bot_id, session_key, context, created_at, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    """, (memory_key, self.bot_id, session_key, json.dumps(existing_context), now, now))
+
+                    conn.commit()
+                    print(f"  🔄 Memory updated for session: {session_key}")
+                    return "updated"
+
+                elif action == "clear":
+                    cursor.execute("""
+                        DELETE FROM bot_memory
+                        WHERE bot_id = ? AND session_key = ?
+                    """, (self.bot_id, session_key))
+
+                    conn.commit()
+                    print(f"  🗑️  Memory cleared for session: {session_key}")
+                    return "cleared"
+
+        except Exception as e:
+            print(f"  ⚠️ Memory store error: {e}")
+            return f"error: {str(e)}"
+
+        return ""
+
+    def _execute_lead_scoring(self, data: dict) -> str:
+        """
+        Execute lead scoring node - classifies client as hot/warm/cold.
+
+        Returns the handle ID (hot/warm/cold) for routing.
+        Also sets score and temperature variables.
+        """
+        rules = data.get("rules", {})
+        hot_threshold = data.get("hotThreshold", 70)
+        warm_threshold = data.get("warmThreshold", 40)
+        output_variable = data.get("outputVariable", "lead_score")
+        score_variable = data.get("scoreVariable", "lead_temperature")
+
+        score = 0
+
+        # Evaluate hot rules
+        hot_rules = rules.get("hot", [])
+        for rule in hot_rules:
+            condition = rule.get("condition", "")
+            weight = rule.get("weight", 0)
+            value = rule.get("value", "")
+
+            if self._evaluate_lead_condition(condition, value):
+                score += weight
+                print(f"  ✅ Lead rule matched: {condition} +{weight}%")
+
+        # If not hot, evaluate warm rules (additive)
+        if score < hot_threshold:
+            warm_rules = rules.get("warm", [])
+            for rule in warm_rules:
+                condition = rule.get("condition", "")
+                weight = rule.get("weight", 0)
+                value = rule.get("value", "")
+
+                if self._evaluate_lead_condition(condition, value):
+                    score += weight
+                    print(f"  ✅ Lead rule matched: {condition} +{weight}%")
+
+        # Determine temperature
+        if score >= hot_threshold:
+            temperature = "hot"
+        elif score >= warm_threshold:
+            temperature = "warm"
+        else:
+            temperature = "cold"
+
+        # Set variables
+        self.variables[output_variable] = score
+        self.variables[score_variable] = temperature
+
+        print(f"  🌡️  Lead score: {score}% -> {temperature}")
+
+        return temperature  # Return handle ID for routing
+
+    def _evaluate_lead_condition(self, condition: str, value: str) -> bool:
+        """Evaluate a single lead scoring condition"""
+
+        if condition == "has_phone":
+            # Check if client_phone variable is set and not empty
+            phone = self.variables.get("client_phone", "")
+            return bool(phone and len(str(phone)) >= 9)
+
+        elif condition == "has_name":
+            # Check if client_name variable is set
+            name = self.variables.get("client_name", "")
+            return bool(name and len(str(name)) >= 2)
+
+        elif condition == "said_want":
+            # Check if user input contains "want" indicators
+            user_input = self.variables.get("user_input", "").lower()
+            want_indicators = [
+                "хочу", "хохлайман", "xohlayman", "xoyman", "want", "kerak",
+                "olmoqchiman", "sotib olaman", "buyurtma", "zakaz", "заказ"
+            ]
+            return any(indicator in user_input for indicator in want_indicators)
+
+        elif condition == "response_time":
+            # Check response time (requires last_message_time in variables)
+            try:
+                max_minutes = int(value) if value else 5
+                last_time = self.variables.get("last_message_time")
+                if last_time:
+                    from datetime import datetime
+                    last_dt = datetime.fromisoformat(last_time)
+                    now = datetime.now()
+                    diff_minutes = (now - last_dt).total_seconds() / 60
+                    return diff_minutes <= max_minutes
+            except Exception:
+                pass
+            return False
+
+        elif condition == "custom":
+            # Custom condition - check if the value exists in variables and is truthy
+            return bool(self.variables.get(value, False))
+
+        return False
 
     def _replace_variables(self, text: str) -> str:
         """Replace {{variable}} placeholders with actual values"""

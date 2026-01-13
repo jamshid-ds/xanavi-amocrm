@@ -124,10 +124,13 @@ export default function FlowEditor() {
                 knowledge: '#06b6d4',
                 api: '#8b5cf6',
                 input: '#ec4899',
+                userInput: '#ec4899',
                 logic: '#f97316',
                 extractor: '#14b8a6',
                 human: '#ef4444',
                 response: '#22c55e',
+                memoryStore: '#a855f7',
+                leadScoring: '#f43f5e',
               };
               return colors[node.type || ''] || '#71717a';
             }}

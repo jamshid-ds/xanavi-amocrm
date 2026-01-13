@@ -6,7 +6,8 @@ import { useLanguage } from '@/lib/LanguageContext';
 import {
   Play, Sparkles, GitBranch, Database, Globe,
   MessageSquare, GitMerge, FileJson, UserCog, Send,
-  Search, ChevronDown, ChevronRight, Layers
+  Search, ChevronDown, ChevronRight, Layers,
+  Brain, Thermometer
 } from 'lucide-react';
 
 const icons: Record<string, typeof Play> = {
@@ -19,7 +20,9 @@ const icons: Record<string, typeof Play> = {
   GitMerge,
   FileJson,
   UserCog,
-  Send
+  Send,
+  Brain,
+  Thermometer
 };
 
 interface NodeLibraryProps {
@@ -83,8 +86,8 @@ function NodeLibrary({ onDragStart }: NodeLibraryProps) {
             placeholder={t('searchNodes')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full text-sm pl-9"
-            style={{ borderRadius: '10px' }}
+            className="w-full text-sm"
+            style={{ borderRadius: '10px', paddingLeft: '40px' }}
           />
         </div>
       </div>
@@ -93,7 +96,7 @@ function NodeLibrary({ onDragStart }: NodeLibraryProps) {
       <div className="flex-1 overflow-y-auto p-3">
         {search ? (
           // Search results
-          <div className="space-y-2">
+          <div className="flex flex-col gap-3">
             {filteredNodes.length === 0 ? (
               <div className="text-center py-8">
                 <Search className="w-8 h-8 mx-auto mb-2 text-muted opacity-50" />
@@ -143,7 +146,7 @@ function NodeLibrary({ onDragStart }: NodeLibraryProps) {
                 </button>
 
                 {isExpanded && (
-                  <div className="mt-1 space-y-1 pl-2">
+                  <div className="mt-2 pl-2 flex flex-col gap-3">
                     {categoryNodes.map((node) => (
                       <NodeItem
                         key={node.type}
@@ -181,7 +184,9 @@ const nodeTranslationKeys: Record<NodeType, { label: string; desc: string }> = {
   logic: { label: 'nodeLogic', desc: 'nodeLogicDesc' },
   extractor: { label: 'nodeExtractor', desc: 'nodeExtractorDesc' },
   human: { label: 'nodeHuman', desc: 'nodeHumanDesc' },
-  response: { label: 'nodeResponse', desc: 'nodeResponseDesc' }
+  response: { label: 'nodeResponse', desc: 'nodeResponseDesc' },
+  memoryStore: { label: 'nodeMemoryStore', desc: 'nodeMemoryStoreDesc' },
+  leadScoring: { label: 'nodeLeadScoring', desc: 'nodeLeadScoringDesc' }
 };
 
 function NodeItem({

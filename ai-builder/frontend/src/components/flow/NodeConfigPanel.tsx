@@ -3,7 +3,7 @@
 import { memo } from 'react';
 import { Node } from '@xyflow/react';
 import { X, Trash2, Settings, Tag, AlertTriangle, Plus } from 'lucide-react';
-import { NodeData, NodeType, LLMNodeData, RouterNodeData, KnowledgeNodeData, APINodeData, InputNodeData, LogicNodeData, ExtractorNodeData, HumanNodeData, ResponseNodeData, StartNodeData, NODE_LIBRARY } from '@/lib/types';
+import { NodeData, NodeType, LLMNodeData, RouterNodeData, KnowledgeNodeData, APINodeData, InputNodeData, LogicNodeData, ExtractorNodeData, HumanNodeData, ResponseNodeData, StartNodeData, MemoryStoreNodeData, LeadScoringNodeData, NODE_LIBRARY } from '@/lib/types';
 import { useFlowStore } from '@/lib/store';
 import { useLanguage } from '@/lib/LanguageContext';
 import { v4 as uuid } from 'uuid';
@@ -24,7 +24,9 @@ const nodeDescKeys: Record<NodeType, string> = {
   logic: 'nodeLogicDesc',
   extractor: 'nodeExtractorDesc',
   human: 'nodeHumanDesc',
-  response: 'nodeResponseDesc'
+  response: 'nodeResponseDesc',
+  memoryStore: 'nodeMemoryStoreDesc',
+  leadScoring: 'nodeLeadScoringDesc'
 };
 
 function NodeConfigPanel({ node, onClose }: NodeConfigPanelProps) {
@@ -67,6 +69,10 @@ function NodeConfigPanel({ node, onClose }: NodeConfigPanelProps) {
         return <HumanConfig data={node.data as HumanNodeData} onUpdate={handleUpdate} t={t} />;
       case 'response':
         return <ResponseConfig data={node.data as ResponseNodeData} onUpdate={handleUpdate} t={t} />;
+      case 'memoryStore':
+        return <MemoryStoreConfig data={node.data as MemoryStoreNodeData} onUpdate={handleUpdate} t={t} />;
+      case 'leadScoring':
+        return <LeadScoringConfig data={node.data as LeadScoringNodeData} onUpdate={handleUpdate} t={t} />;
       default:
         return <div>{t('errorUnknown')}</div>;
     }
@@ -132,13 +138,18 @@ function NodeConfigPanel({ node, onClose }: NodeConfigPanelProps) {
       <div className="p-4" style={{ borderTop: '1px solid var(--border)' }}>
         <button
           onClick={handleDelete}
-          className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all"
+          className="w-full flex items-center justify-center transition-all hover:opacity-90"
           style={{
             background: 'var(--danger-dim)',
-            color: 'var(--danger)'
+            color: 'var(--danger)',
+            padding: '14px 20px',
+            borderRadius: '12px',
+            fontSize: '15px',
+            fontWeight: 600,
+            gap: '10px'
           }}
         >
-          <Trash2 className="w-4 h-4" />
+          <Trash2 className="w-5 h-5" />
           {t('deleteNode')}
         </button>
       </div>
@@ -806,6 +817,201 @@ function ResponseConfig({ data, onUpdate, t }: { data: ResponseNodeData; onUpdat
           </div>
         </label>
       </div>
+    </div>
+  );
+}
+
+function MemoryStoreConfig({ data, onUpdate, t }: { data: MemoryStoreNodeData; onUpdate: (d: Partial<MemoryStoreNodeData>) => void; t: TFunc }) {
+  const addField = () => {
+    onUpdate({
+      fields: [...(data.fields || []), { key: '', variable: '', defaultValue: '' }]
+    });
+  };
+
+  const updateField = (index: number, field: string, value: string) => {
+    const newFields = [...(data.fields || [])];
+    newFields[index] = { ...newFields[index], [field]: value };
+    onUpdate({ fields: newFields });
+  };
+
+  const removeField = (index: number) => {
+    onUpdate({ fields: (data.fields || []).filter((_, i) => i !== index) });
+  };
+
+  return (
+    <div className="space-y-4">
+      <FormSection label={t('memoryAction' as any) || 'Action'}>
+        <select
+          value={data.action ?? 'load'}
+          onChange={(e) => onUpdate({ action: e.target.value as MemoryStoreNodeData['action'] })}
+          style={{ borderRadius: '10px' }}
+        >
+          <option value="load">{t('memoryLoad' as any) || 'Load (get context)'}</option>
+          <option value="save">{t('memorySave' as any) || 'Save (store context)'}</option>
+          <option value="update">{t('memoryUpdate' as any) || 'Update (merge context)'}</option>
+          <option value="clear">{t('memoryClear' as any) || 'Clear (reset context)'}</option>
+        </select>
+      </FormSection>
+
+      <FormSection label={t('memorySessionKey' as any) || 'Session Key'} hint={t('memorySessionKeyHint' as any) || 'Unique ID for this conversation'}>
+        <input
+          type="text"
+          value={data.sessionKey ?? '{{chat_id}}'}
+          onChange={(e) => onUpdate({ sessionKey: e.target.value })}
+          placeholder="{{chat_id}}"
+          style={{ borderRadius: '10px' }}
+        />
+      </FormSection>
+
+      <FormSection label={t('memoryFields' as any) || 'Fields'}>
+        <div className="space-y-2">
+          {(data.fields || []).map((field, idx) => (
+            <div
+              key={idx}
+              className="p-3 rounded-xl"
+              style={{ background: 'var(--background)', border: '1px solid var(--border)' }}
+            >
+              <div className="grid grid-cols-2 gap-2 mb-2">
+                <input
+                  type="text"
+                  value={field.key}
+                  onChange={(e) => updateField(idx, 'key', e.target.value)}
+                  placeholder={t('memoryKey' as any) || 'Key (e.g., client_name)'}
+                  style={{ borderRadius: '8px', fontSize: '12px' }}
+                />
+                <input
+                  type="text"
+                  value={field.variable}
+                  onChange={(e) => updateField(idx, 'variable', e.target.value)}
+                  placeholder={t('memoryVariable' as any) || 'Variable'}
+                  style={{ borderRadius: '8px', fontSize: '12px' }}
+                />
+              </div>
+              <input
+                type="text"
+                value={field.defaultValue || ''}
+                onChange={(e) => updateField(idx, 'defaultValue', e.target.value)}
+                placeholder={t('memoryDefault' as any) || 'Default value (optional)'}
+                style={{ borderRadius: '8px', fontSize: '12px' }}
+              />
+              <button
+                onClick={() => removeField(idx)}
+                className="text-xs mt-2 px-2 py-1 rounded-md transition-colors hover:bg-[var(--danger-dim)]"
+                style={{ color: 'var(--danger)' }}
+              >
+                {t('remove')}
+              </button>
+            </div>
+          ))}
+        </div>
+        <button
+          onClick={addField}
+          className="btn btn-secondary w-full mt-3"
+          style={{ borderRadius: '10px' }}
+        >
+          <Plus className="w-4 h-4" />
+          {t('memoryAddField' as any) || 'Add Field'}
+        </button>
+      </FormSection>
+    </div>
+  );
+}
+
+function LeadScoringConfig({ data, onUpdate, t }: { data: LeadScoringNodeData; onUpdate: (d: Partial<LeadScoringNodeData>) => void; t: TFunc }) {
+  const conditionLabels: Record<string, string> = {
+    has_phone: t('leadHasPhone' as any) || 'Has phone number',
+    has_name: t('leadHasName' as any) || 'Has name',
+    said_want: t('leadSaidWant' as any) || 'Said "want/xohlayman"',
+    response_time: t('leadResponseTime' as any) || 'Response time (min)',
+    custom: t('leadCustom' as any) || 'Custom condition'
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Hot threshold */}
+      <FormSection label={`${t('leadHotThreshold' as any) || 'Hot threshold'}: ${data.hotThreshold || 70}%`}>
+        <input
+          type="range"
+          min="50"
+          max="100"
+          value={data.hotThreshold ?? 70}
+          onChange={(e) => onUpdate({ hotThreshold: parseInt(e.target.value) })}
+          className="w-full"
+        />
+      </FormSection>
+
+      {/* Warm threshold */}
+      <FormSection label={`${t('leadWarmThreshold' as any) || 'Warm threshold'}: ${data.warmThreshold || 40}%`}>
+        <input
+          type="range"
+          min="20"
+          max="70"
+          value={data.warmThreshold ?? 40}
+          onChange={(e) => onUpdate({ warmThreshold: parseInt(e.target.value) })}
+          className="w-full"
+        />
+      </FormSection>
+
+      {/* Hot rules preview */}
+      <div
+        className="p-3 rounded-xl"
+        style={{ background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)' }}
+      >
+        <div className="flex items-center gap-2 mb-2">
+          <span className="text-sm font-medium" style={{ color: '#ef4444' }}>
+            {t('leadHotRules' as any) || 'Hot Lead Rules'}
+          </span>
+        </div>
+        <div className="space-y-1">
+          {(data.rules?.hot || []).map((rule) => (
+            <div key={rule.id} className="text-xs flex justify-between" style={{ color: 'var(--muted)' }}>
+              <span>{conditionLabels[rule.condition]}</span>
+              <span>+{rule.weight}%</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Warm rules preview */}
+      <div
+        className="p-3 rounded-xl"
+        style={{ background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.3)' }}
+      >
+        <div className="flex items-center gap-2 mb-2">
+          <span className="text-sm font-medium" style={{ color: '#f59e0b' }}>
+            {t('leadWarmRules' as any) || 'Warm Lead Rules'}
+          </span>
+        </div>
+        <div className="space-y-1">
+          {(data.rules?.warm || []).map((rule) => (
+            <div key={rule.id} className="text-xs flex justify-between" style={{ color: 'var(--muted)' }}>
+              <span>{conditionLabels[rule.condition]}</span>
+              <span>+{rule.weight}%</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Output variables */}
+      <FormSection label={t('leadScoreVariable' as any) || 'Score output variable'}>
+        <input
+          type="text"
+          value={data.outputVariable ?? 'lead_score'}
+          onChange={(e) => onUpdate({ outputVariable: e.target.value })}
+          placeholder="lead_score"
+          style={{ borderRadius: '10px' }}
+        />
+      </FormSection>
+
+      <FormSection label={t('leadTemperatureVariable' as any) || 'Temperature output variable'} hint={t('leadTemperatureHint' as any) || 'Will contain: hot, warm, or cold'}>
+        <input
+          type="text"
+          value={data.scoreVariable ?? 'lead_temperature'}
+          onChange={(e) => onUpdate({ scoreVariable: e.target.value })}
+          placeholder="lead_temperature"
+          style={{ borderRadius: '10px' }}
+        />
+      </FormSection>
     </div>
   );
 }

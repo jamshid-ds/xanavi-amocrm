@@ -8,6 +8,8 @@ import LogicNode from './LogicNode';
 import ExtractorNode from './ExtractorNode';
 import HumanNode from './HumanNode';
 import ResponseNode from './ResponseNode';
+import MemoryStoreNode from './MemoryStoreNode';
+import LeadScoringNode from './LeadScoringNode';
 
 export const nodeTypes = {
   start: StartNode,
@@ -20,6 +22,8 @@ export const nodeTypes = {
   extractor: ExtractorNode,
   human: HumanNode,
   response: ResponseNode,
+  memoryStore: MemoryStoreNode,
+  leadScoring: LeadScoringNode,
 };
 
 export {
@@ -33,4 +37,6 @@ export {
   ExtractorNode,
   HumanNode,
   ResponseNode,
+  MemoryStoreNode,
+  LeadScoringNode,
 };

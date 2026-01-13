@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
 """
-Vector DB Service - Simple semantic search with ChromaDB
-All columns converted to searchable text
+Vector DB Service - Hybrid Search with BM25 + Vector Similarity
+Supports multilingual text (Uzbek, Russian, English)
 """
 
 import chromadb
 from typing import List, Dict, Any, Optional
 import json
+import re
+from rank_bm25 import BM25Okapi
 
 
 class VectorDB:
-    """Simple vector database for semantic search"""
+    """Hybrid search database combining BM25 keyword search + vector similarity"""
 
     def __init__(self, persist_directory: str = "./chroma_db"):
-        """Initialize ChromaDB client"""
+        """Initialize ChromaDB client and BM25 index"""
         # Use PersistentClient for local storage (modern API)
         self.client = chromadb.PersistentClient(
             path=persist_directory
@@ -37,9 +39,191 @@ class VectorDB:
                 metadata={"description": "Document chunks for RAG"}
             )
 
+        # BM25 index cache per bot_id
+        self._bm25_cache: Dict[str, Dict[str, Any]] = {}
+
         print(f"✅ VectorDB initialized:")
         print(f"   - Calls: {self.collection.count()} indexed")
         print(f"   - Documents: {self.documents_collection.count()} chunks indexed")
+
+    # Uzbek Latin to Cyrillic mapping
+    _UZ_LATIN_TO_CYRILLIC = {
+        'a': 'а', 'b': 'б', 'c': 'с', 'd': 'д', 'e': 'е', 'f': 'ф',
+        'g': 'г', 'h': 'ҳ', 'i': 'и', 'j': 'ж', 'k': 'к', 'l': 'л',
+        'm': 'м', 'n': 'н', 'o': 'о', 'p': 'п', 'q': 'қ', 'r': 'р',
+        's': 'с', 't': 'т', 'u': 'у', 'v': 'в', 'x': 'х', 'y': 'й',
+        'z': 'з', "o'": 'ў', "g'": 'ғ', 'sh': 'ш', 'ch': 'ч', 'ng': 'нг',
+        "'": 'ъ'
+    }
+
+    # Cyrillic to Latin mapping
+    _UZ_CYRILLIC_TO_LATIN = {
+        'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd', 'е': 'e',
+        'ё': 'yo', 'ж': 'j', 'з': 'z', 'и': 'i', 'й': 'y', 'к': 'k',
+        'л': 'l', 'м': 'm', 'н': 'n', 'о': 'o', 'п': 'p', 'р': 'r',
+        'с': 's', 'т': 't', 'у': 'u', 'ф': 'f', 'х': 'x', 'ц': 'ts',
+        'ч': 'ch', 'ш': 'sh', 'щ': 'sh', 'ъ': "'", 'ы': 'i', 'ь': '',
+        'э': 'e', 'ю': 'yu', 'я': 'ya', 'ў': "o'", 'қ': 'q', 'ғ': "g'",
+        'ҳ': 'h'
+    }
+
+    def _transliterate_to_cyrillic(self, text: str) -> str:
+        """Convert Uzbek Latin to Cyrillic"""
+        result = text.lower()
+        # Handle digraphs first (order matters!)
+        for lat, cyr in [("o'", 'ў'), ("g'", 'ғ'), ('sh', 'ш'), ('ch', 'ч'), ('ng', 'нг')]:
+            result = result.replace(lat, cyr)
+        # Then single letters
+        for lat, cyr in self._UZ_LATIN_TO_CYRILLIC.items():
+            if len(lat) == 1:
+                result = result.replace(lat, cyr)
+        return result
+
+    def _transliterate_to_latin(self, text: str) -> str:
+        """Convert Cyrillic to Uzbek Latin"""
+        result = text.lower()
+        for cyr, lat in self._UZ_CYRILLIC_TO_LATIN.items():
+            result = result.replace(cyr, lat)
+        return result
+
+    def _tokenize_multilingual(self, text: str) -> List[str]:
+        """
+        Tokenize text for BM25 - supports Uzbek, Russian, English.
+        Handles Uzbek Latin ↔ Cyrillic transliteration.
+        """
+        if not text:
+            return []
+
+        # Lowercase
+        text = text.lower()
+
+        # Replace common punctuation with spaces
+        text = re.sub(r'[.,;:!?()"\'\[\]{}<>«»—–\-/\\|@#$%^&*+=~`]', ' ', text)
+
+        # Split on whitespace
+        tokens = text.split()
+
+        # Filter: keep tokens with 2+ characters, remove pure numbers
+        tokens = [t for t in tokens if len(t) >= 2 and not t.isdigit()]
+
+        # Uzbek/Russian synonyms for common e-commerce terms (including plural forms)
+        synonyms = {
+            'narx': ['qancha', 'нархи', 'цена', 'стоимость', 'turadi', 'narxlar', 'нархлар'],
+            'narxlar': ['qancha', 'нархи', 'цена', 'стоимость', 'turadi', 'narx', 'нархлар'],
+            'нархи': ['narx', 'qancha', 'цена', 'стоимость', 'narxlar'],
+            'нархлар': ['narx', 'qancha', 'цена', 'стоимость', 'narxlar'],
+            'qancha': ['narx', 'нархи', 'цена', 'turadi', 'narxlar'],
+            'mahsulot': ['tovar', 'товар', 'продукт', 'mahsulotlar', 'маҳсулот'],
+            'mahsulotlar': ['tovar', 'товар', 'продукт', 'mahsulot', 'маҳсулотлар', 'товарлар'],
+            'товар': ['mahsulot', 'tovar', 'продукт', 'mahsulotlar'],
+            'dostavka': ['yetkazib', 'доставка', 'етказиб', 'yetkazish'],
+            'доставка': ['dostavka', 'yetkazib', 'етказиб', 'yetkazish'],
+            'yetkazib': ['dostavka', 'доставка', 'етказиб', 'yetkazish'],
+            'етказиб': ['dostavka', 'доставка', 'yetkazib', 'yetkazish'],
+            'yetkazish': ['dostavka', 'доставка', 'yetkazib', 'етказиб'],
+            'spray': ['спрей', 'пролонгатор', 'prolongator'],
+            'спрей': ['spray', 'пролонгатор', 'prolongator'],
+            'lubrikant': ['лубрикант', 'gel', 'гел', 'лубрикантлар'],
+            'лубрикант': ['lubrikant', 'gel', 'гел'],
+            'atir': ['атир', 'духи', 'feromon', 'феромон', 'атирлар'],
+            'атир': ['atir', 'духи', 'feromon', 'феромон'],
+            'kafolat': ['кафолат', 'гарантия', 'garantiya'],
+            'кафолат': ['kafolat', 'гарантия', 'garantiya'],
+            'yordam': ['ёрдам', 'помощь', 'помогите', 'ёрдам'],
+            'bermasa': ['бермаса', 'ишламаса', 'ishlamasa'],
+            'ishlamasa': ['ишламаса', 'бермаса', 'bermasa'],
+            'virgin': ['виргин', 'торайтирувчи', 'toraytiruvchi'],
+        }
+
+        # Add transliterated versions for Uzbek text
+        expanded_tokens = []
+        for token in tokens:
+            expanded_tokens.append(token)
+
+            # Add synonyms
+            token_lower = token.lower()
+            if token_lower in synonyms:
+                expanded_tokens.extend(synonyms[token_lower])
+
+            # If contains Cyrillic, add Latin version
+            if any('\u0400' <= c <= '\u04ff' for c in token):
+                latin = self._transliterate_to_latin(token)
+                if latin != token:
+                    expanded_tokens.append(latin)
+            # If pure Latin, add Cyrillic version
+            elif token.isascii():
+                cyrillic = self._transliterate_to_cyrillic(token)
+                if cyrillic != token:
+                    expanded_tokens.append(cyrillic)
+
+        return expanded_tokens
+
+    def _build_bm25_index(self, bot_id: str) -> Optional[Dict[str, Any]]:
+        """
+        Build BM25 index for a bot's documents.
+        Returns dict with bm25 index, doc_ids, and documents.
+        """
+        try:
+            # Get all documents for this bot
+            results = self.documents_collection.get(
+                where={"bot_id": bot_id},
+                include=["documents", "metadatas"]
+            )
+
+            if not results['ids']:
+                print(f"  ⚠️ No documents found for bot_id={bot_id}")
+                return None
+
+            # Tokenize all documents
+            tokenized_docs = []
+            doc_ids = []
+            documents = []
+            metadatas = []
+
+            for i, doc_text in enumerate(results['documents']):
+                tokens = self._tokenize_multilingual(doc_text)
+                if tokens:
+                    tokenized_docs.append(tokens)
+                    doc_ids.append(results['ids'][i])
+                    documents.append(doc_text)
+                    metadatas.append(results['metadatas'][i] if results['metadatas'] else {})
+
+            if not tokenized_docs:
+                return None
+
+            # Build BM25 index
+            bm25 = BM25Okapi(tokenized_docs)
+
+            index_data = {
+                'bm25': bm25,
+                'doc_ids': doc_ids,
+                'documents': documents,
+                'metadatas': metadatas,
+                'count': len(doc_ids)
+            }
+
+            # Cache it
+            self._bm25_cache[bot_id] = index_data
+            print(f"  📚 BM25 index built: {len(doc_ids)} documents for bot_id={bot_id}")
+
+            return index_data
+
+        except Exception as e:
+            print(f"  ❌ BM25 index build error: {e}")
+            return None
+
+    def _get_bm25_index(self, bot_id: str) -> Optional[Dict[str, Any]]:
+        """Get or build BM25 index for a bot"""
+        if bot_id in self._bm25_cache:
+            return self._bm25_cache[bot_id]
+        return self._build_bm25_index(bot_id)
+
+    def invalidate_bm25_cache(self, bot_id: str = None):
+        """Invalidate BM25 cache when documents change"""
+        if bot_id:
+            self._bm25_cache.pop(bot_id, None)
+        else:
+            self._bm25_cache.clear()
 
     def add_call(self, call_id: int, call_data: Dict[str, Any]) -> bool:
         """
@@ -189,6 +373,11 @@ class VectorDB:
             metadatas=metadatas
         )
 
+        # Invalidate BM25 cache for affected bots
+        bot_ids = set(m.get('bot_id') for m in metadatas if m.get('bot_id'))
+        for bot_id in bot_ids:
+            self.invalidate_bm25_cache(bot_id)
+
     def search_documents(self, query_embedding: List[float], user_id: int,
                          document_ids: Optional[List[int]] = None,
                          bot_id: Optional[str] = None,
@@ -206,6 +395,8 @@ class VectorDB:
         Returns:
             List of matching chunks with metadata
         """
+        print(f"  🔎 VectorDB search: user_id={user_id}, bot_id={bot_id}")
+
         # Build filter - ChromaDB requires $and for multiple conditions
         conditions = [{"user_id": user_id}]
 
@@ -220,6 +411,8 @@ class VectorDB:
             where_filter = {"$and": conditions}
         else:
             where_filter = conditions[0]
+
+        print(f"  🔎 VectorDB filter: {where_filter}")
 
         results = self.documents_collection.query(
             query_embeddings=[query_embedding],
@@ -236,8 +429,227 @@ class VectorDB:
                     'metadata': results['metadatas'][0][i] if results['metadatas'] else {},
                     'distance': results['distances'][0][i] if results['distances'] else None
                 })
+            print(f"  ✅ VectorDB found {len(chunks)} chunks")
+        else:
+            print(f"  ⚠️ VectorDB found 0 chunks")
 
         return chunks
+
+    def search_documents_by_bot(self, query_embedding: List[float], bot_id: str,
+                                n_results: int = 5, query_text: str = "") -> List[Dict[str, Any]]:
+        """
+        Hybrid Search: BM25 keyword matching + Vector similarity with RRF fusion.
+
+        This method combines:
+        1. BM25 (Best Matching 25) - Term frequency based ranking
+        2. Vector similarity - Semantic embedding search
+        3. RRF (Reciprocal Rank Fusion) - Smart result merging
+
+        Args:
+            query_embedding: Query embedding vector from Gemini
+            bot_id: Bot ID to filter documents
+            n_results: Number of results to return
+            query_text: Original query text for BM25 keyword matching
+
+        Returns:
+            List of matching chunks with metadata, ranked by hybrid score
+        """
+        print(f"  🔎 Hybrid Search: bot_id={bot_id}, query='{query_text[:50]}...'")
+
+        # 1. Vector Search (Semantic)
+        vector_results = self._vector_search(query_embedding, bot_id, n_results * 3)
+
+        # 2. BM25 Search (Keyword)
+        bm25_results = self._bm25_search(query_text, bot_id, n_results * 3)
+
+        # 3. Combine using RRF (Reciprocal Rank Fusion)
+        combined = self._rrf_fusion(vector_results, bm25_results, n_results)
+
+        if combined:
+            print(f"  ✅ Hybrid search found {len(combined)} chunks")
+        else:
+            print(f"  ⚠️ Hybrid search found 0 chunks")
+
+        return combined
+
+    def _vector_search(self, query_embedding: List[float], bot_id: str,
+                       n_results: int) -> List[Dict[str, Any]]:
+        """Pure vector similarity search"""
+        try:
+            results = self.documents_collection.query(
+                query_embeddings=[query_embedding],
+                n_results=n_results,
+                where={"bot_id": bot_id}
+            )
+
+            chunks = []
+            if results['documents'] and results['documents'][0]:
+                for i, doc in enumerate(results['documents'][0]):
+                    doc_id = results['ids'][0][i] if results['ids'] else f"vec_{i}"
+                    distance = results['distances'][0][i] if results['distances'] else 1.0
+
+                    chunks.append({
+                        'id': doc_id,
+                        'text': doc,
+                        'metadata': results['metadatas'][0][i] if results['metadatas'] else {},
+                        'distance': distance,
+                        'vector_rank': i + 1
+                    })
+
+            print(f"  📊 Vector search: {len(chunks)} results")
+            if chunks:
+                distances_str = [f"{c['distance']:.3f}" for c in chunks[:3]]
+                print(f"     Distances: {distances_str}")
+            return chunks
+
+        except Exception as e:
+            print(f"  ❌ Vector search error: {e}")
+            return []
+
+    def _bm25_search(self, query_text: str, bot_id: str,
+                     n_results: int) -> List[Dict[str, Any]]:
+        """BM25 keyword search"""
+        if not query_text:
+            return []
+
+        try:
+            # Get or build BM25 index
+            index = self._get_bm25_index(bot_id)
+            if not index:
+                return []
+
+            bm25 = index['bm25']
+            doc_ids = index['doc_ids']
+            documents = index['documents']
+            metadatas = index['metadatas']
+
+            # Tokenize query
+            query_tokens = self._tokenize_multilingual(query_text)
+            if not query_tokens:
+                return []
+
+            print(f"  🔤 BM25 query tokens: {query_tokens}")
+
+            # Get BM25 scores for all documents
+            scores = bm25.get_scores(query_tokens)
+
+            # Create results with scores
+            results = []
+            for i, score in enumerate(scores):
+                if score > 0:  # Only include documents with positive score
+                    results.append({
+                        'id': doc_ids[i],
+                        'text': documents[i],
+                        'metadata': metadatas[i],
+                        'bm25_score': score,
+                        'bm25_rank': 0  # Will be set after sorting
+                    })
+
+            # Sort by score descending
+            results.sort(key=lambda x: x['bm25_score'], reverse=True)
+
+            # Set ranks
+            for i, r in enumerate(results):
+                r['bm25_rank'] = i + 1
+
+            # Take top N
+            results = results[:n_results]
+
+            print(f"  📊 BM25 search: {len(results)} results")
+            if results:
+                scores_str = [f"{r['bm25_score']:.2f}" for r in results[:3]]
+                print(f"     Scores: {scores_str}")
+
+            return results
+
+        except Exception as e:
+            print(f"  ❌ BM25 search error: {e}")
+            return []
+
+    def _rrf_fusion(self, vector_results: List[Dict], bm25_results: List[Dict],
+                    n_results: int, k: int = 60) -> List[Dict[str, Any]]:
+        """
+        Reciprocal Rank Fusion - combines rankings from multiple retrieval methods.
+
+        RRF Score = sum(1 / (k + rank)) for each method
+
+        Args:
+            vector_results: Results from vector search with 'vector_rank'
+            bm25_results: Results from BM25 search with 'bm25_rank'
+            n_results: Number of results to return
+            k: RRF constant (default 60, higher = smoother blending)
+
+        Returns:
+            Combined and re-ranked results
+        """
+        # Merge all unique documents
+        merged = {}
+
+        # Add vector results
+        for doc in vector_results:
+            doc_id = doc['id']
+            merged[doc_id] = {
+                'id': doc_id,
+                'text': doc['text'],
+                'metadata': doc['metadata'],
+                'distance': doc.get('distance', 1.0),
+                'vector_rank': doc.get('vector_rank'),
+                'bm25_rank': None,
+                'bm25_score': 0
+            }
+
+        # Add/merge BM25 results
+        for doc in bm25_results:
+            doc_id = doc['id']
+            if doc_id in merged:
+                merged[doc_id]['bm25_rank'] = doc.get('bm25_rank')
+                merged[doc_id]['bm25_score'] = doc.get('bm25_score', 0)
+            else:
+                merged[doc_id] = {
+                    'id': doc_id,
+                    'text': doc['text'],
+                    'metadata': doc['metadata'],
+                    'distance': 1.0,  # No vector distance
+                    'vector_rank': None,
+                    'bm25_rank': doc.get('bm25_rank'),
+                    'bm25_score': doc.get('bm25_score', 0)
+                }
+
+        # Calculate RRF scores
+        results = []
+        for doc_id, doc in merged.items():
+            rrf_score = 0.0
+
+            # Vector contribution
+            if doc['vector_rank']:
+                rrf_score += 1.0 / (k + doc['vector_rank'])
+
+            # BM25 contribution (weighted higher for keyword matches)
+            if doc['bm25_rank']:
+                rrf_score += 1.5 / (k + doc['bm25_rank'])  # 1.5x weight for keyword matches
+
+            doc['rrf_score'] = rrf_score
+            results.append(doc)
+
+        # Sort by RRF score (higher is better)
+        results.sort(key=lambda x: x['rrf_score'], reverse=True)
+
+        # Log top results
+        print(f"  🔀 RRF Fusion results:")
+        for i, r in enumerate(results[:5]):
+            vec_info = f"vec_rank={r['vector_rank']}" if r['vector_rank'] else "no_vec"
+            bm25_info = f"bm25_rank={r['bm25_rank']}, score={r['bm25_score']:.2f}" if r['bm25_rank'] else "no_bm25"
+            print(f"     #{i+1}: RRF={r['rrf_score']:.4f} | {vec_info} | {bm25_info}")
+            # Show preview of text
+            preview = r['text'][:80].replace('\n', ' ')
+            print(f"         \"{preview}...\"")
+
+        # Return in expected format
+        return [{
+            'text': r['text'],
+            'metadata': r['metadata'],
+            'distance': r['distance']
+        } for r in results[:n_results]]
 
     def delete_document_chunks(self, document_id: int):
         """Delete all chunks for a document"""
@@ -249,6 +661,9 @@ class VectorDB:
         if results['ids']:
             self.documents_collection.delete(ids=results['ids'])
             print(f"🗑️  Deleted {len(results['ids'])} chunks for document {document_id}")
+
+            # Invalidate BM25 cache
+            self._bm25_cache.clear()
 
 
 # Global instance

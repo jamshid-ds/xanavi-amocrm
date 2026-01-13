@@ -5,7 +5,8 @@ import { Handle, Position, NodeProps } from '@xyflow/react';
 import { NodeType, NodeData } from '@/lib/types';
 import {
   Play, Sparkles, GitBranch, Database, Globe,
-  MessageSquare, GitMerge, FileJson, UserCog, Send
+  MessageSquare, GitMerge, FileJson, UserCog, Send,
+  Brain, Thermometer
 } from 'lucide-react';
 import { useLanguage } from '@/lib/LanguageContext';
 
@@ -29,7 +30,9 @@ const nodeIcons: Record<NodeType, typeof Play> = {
   logic: GitMerge,
   extractor: FileJson,
   human: UserCog,
-  response: Send
+  response: Send,
+  memoryStore: Brain,
+  leadScoring: Thermometer
 };
 
 const nodeColors: Record<NodeType, string> = {
@@ -42,7 +45,9 @@ const nodeColors: Record<NodeType, string> = {
   logic: '#f97316',
   extractor: '#14b8a6',
   human: '#ef4444',
-  response: '#22c55e'
+  response: '#22c55e',
+  memoryStore: '#a855f7',
+  leadScoring: '#f43f5e'
 };
 
 // Translation keys for node type labels
@@ -56,7 +61,9 @@ const nodeTypeKeys: Record<NodeType, string> = {
   logic: 'nodeLogic',
   extractor: 'nodeExtractor',
   human: 'nodeHuman',
-  response: 'nodeResponse'
+  response: 'nodeResponse',
+  memoryStore: 'nodeMemoryStore',
+  leadScoring: 'nodeLeadScoring'
 };
 
 export function BaseNode({
