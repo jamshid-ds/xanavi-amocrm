@@ -103,6 +103,39 @@ class TelegramUserClient:
         if self.on_log:
             self.on_log(log_msg)
 
+    def get_bot_keywords(self) -> str:
+        """
+        Get keywords from all documents associated with this bot.
+        Used for improving speech recognition accuracy.
+        """
+        try:
+            from backend.database import get_db
+
+            with get_db() as conn:
+                cursor = conn.cursor()
+                cursor.execute("""
+                    SELECT keywords FROM documents
+                    WHERE bot_id = ? AND processing_status = 'completed' AND keywords IS NOT NULL
+                """, (self.bot_id,))
+
+                keywords_list = []
+                for row in cursor.fetchall():
+                    if row[0]:
+                        keywords_list.append(row[0])
+
+                if keywords_list:
+                    # Combine and deduplicate keywords
+                    all_keywords = ", ".join(keywords_list)
+                    unique_keywords = list(set([k.strip() for k in all_keywords.split(",") if k.strip()]))
+                    result = ", ".join(unique_keywords[:50])  # Limit to 50 keywords
+                    self.log(f"🔑 Loaded {len(unique_keywords)} keywords from documents")
+                    return result
+
+        except Exception as e:
+            self.log(f"⚠️ Failed to load keywords: {e}")
+
+        return ""
+
     def update_state(self, **kwargs):
         """Update state and notify via callback"""
         self.state.update(kwargs)
@@ -111,7 +144,8 @@ class TelegramUserClient:
 
     async def check_session(self) -> bool:
         """
-        Check if session exists and is authorized
+        Check if session exists and is authorized.
+        Automatically deletes invalid/expired sessions.
         """
         session_file = f"{self.session_name}.session"
         if not os.path.exists(session_file):
@@ -135,7 +169,39 @@ class TelegramUserClient:
             await self.client.stop()
             return True
         except Exception as e:
+            error_msg = str(e).upper()
             self.log(f"Session check failed: {e}")
+
+            # Auto-delete invalid session files
+            invalid_session_errors = [
+                'AUTH_KEY_UNREGISTERED',
+                'AUTH_KEY_INVALID',
+                'SESSION_EXPIRED',
+                'SESSION_REVOKED',
+                'USER_DEACTIVATED'
+            ]
+
+            if any(err in error_msg for err in invalid_session_errors):
+                self.log("🗑️ Session invalid, auto-deleting...")
+                try:
+                    if os.path.exists(session_file):
+                        os.remove(session_file)
+                        self.log("✅ Invalid session deleted, please login again")
+                    # Also try to delete journal file if exists
+                    journal_file = f"{self.session_name}.session-journal"
+                    if os.path.exists(journal_file):
+                        os.remove(journal_file)
+                except Exception as del_err:
+                    self.log(f"⚠️ Failed to delete session: {del_err}")
+
+            # Disconnect client if connected
+            if self.client:
+                try:
+                    await self.client.disconnect()
+                except:
+                    pass
+                self.client = None
+
             return False
 
     async def send_code(self, phone: str) -> Dict[str, Any]:
@@ -272,11 +338,21 @@ class TelegramUserClient:
         self.update_state(current_step='Verifying 2FA...')
 
         try:
-            if not self.client:
-                return {
-                    'success': False,
-                    'error': 'No active session'
-                }
+            # Reconnect if client is not connected
+            if not self.client or not self.client.is_connected:
+                self.log("Reconnecting client for 2FA...")
+                if self.client:
+                    try:
+                        await self.client.disconnect()
+                    except:
+                        pass
+
+                self.client = Client(
+                    self.session_name,
+                    api_id=self.api_id,
+                    api_hash=self.api_hash
+                )
+                await self.client.connect()
 
             await self.client.check_password(password)
 
@@ -399,8 +475,18 @@ class TelegramUserClient:
 
             # Add phrase hints for better recognition of brand/model names
             phrase_list = speechsdk.PhraseListGrammar.from_recognizer(speech_recognizer)
+
+            # Add static hints
             for hint in self.SPEECH_HINTS:
                 phrase_list.addPhrase(hint)
+
+            # Add dynamic keywords from bot's documents
+            bot_keywords = self.get_bot_keywords()
+            if bot_keywords:
+                for keyword in bot_keywords.split(","):
+                    keyword = keyword.strip()
+                    if keyword:
+                        phrase_list.addPhrase(keyword)
 
             self.log("🎤 Transcribing voice message...")
 
@@ -432,7 +518,8 @@ class TelegramUserClient:
 
     async def _correct_transcription(self, text: str) -> str:
         """
-        Use Gemini to correct transcription errors, especially brand/model names
+        Use Gemini to correct transcription errors, especially brand/model names.
+        Uses keywords from bot's documents for better accuracy.
         """
         try:
             import google.genai as genai
@@ -443,12 +530,23 @@ class TelegramUserClient:
 
             client = genai.Client(api_key=api_key)
 
+            # Get keywords from bot's documents
+            bot_keywords = self.get_bot_keywords()
+
+            # Build dynamic prompt with keywords
+            keywords_section = ""
+            if bot_keywords:
+                keywords_section = f"""
+Muhim kalit so'zlar (bu so'zlarga alohida e'tibor ber):
+{bot_keywords}
+"""
+
             prompt = f"""Quyidagi ovozli xabar transkripsiyasini to'g'irla.
-Ayniqsa avtomobil brand va model nomlariga e'tibor ber:
-- Bestune (best tune, bestyun, bestun → Bestune)
-- T77, T90, B70 (t 77, te 77 → T77)
-- Comfort, Luxury, Premium komplektatsiyalar
-- Narxlar: so'm, ming, million
+{keywords_section}
+Umumiy qoidalar:
+- Brand va model nomlarini to'g'ri yoz
+- Narxlarni aniq yoz (so'm, ming, million)
+- Texnik terminlarni to'g'ri yoz
 
 Faqat to'g'rilangan matnni qaytar, boshqa hech narsa qo'shma.
 
