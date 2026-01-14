@@ -5,7 +5,10 @@ Execute Router - Bot execution and chat endpoints
 import json
 import uuid
 import time
-from datetime import datetime
+import os
+import asyncio
+import logging
+from datetime import datetime, timedelta
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
@@ -14,6 +17,225 @@ from backend.database import get_db
 from backend.dependencies import get_current_user
 from backend.services.llm_service import LLMService, AVAILABLE_TOOLS
 from backend.routers.chat_ai import execute_tool
+
+# ============================================
+# Logging Setup
+# ============================================
+logger = logging.getLogger("bot_executor")
+logger.setLevel(logging.INFO)
+
+# Create logs directory if not exists
+LOGS_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "logs")
+os.makedirs(LOGS_DIR, exist_ok=True)
+
+# File handler for errors
+error_handler = logging.FileHandler(os.path.join(LOGS_DIR, "bot_errors.log"))
+error_handler.setLevel(logging.ERROR)
+error_handler.setFormatter(logging.Formatter(
+    '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+))
+logger.addHandler(error_handler)
+
+# Console handler for info
+console_handler = logging.StreamHandler()
+console_handler.setLevel(logging.INFO)
+console_handler.setFormatter(logging.Formatter('%(message)s'))
+logger.addHandler(console_handler)
+
+# Constants
+NODE_TIMEOUT_SECONDS = 30  # Timeout for LLM and API calls
+MEMORY_TTL_DAYS = 30  # Memory expires after 30 days
+SUMMARIZE_AFTER_MESSAGES = 15  # Summarize conversation after this many messages
+
+
+# ============================================
+# Gender Detection Helper
+# ============================================
+
+async def detect_gender_from_name(name: str) -> str:
+    """
+    Detect gender from name/username using Gemini Flash (cheap & fast).
+    Returns: "male", "female", or "unknown"
+    """
+    if not name or len(name.strip()) < 2:
+        return "unknown"
+
+    # Clean the name - remove @, _, numbers, extra spaces
+    import re
+    clean_name = name.strip()
+    clean_name = clean_name.replace("@", "").replace("_", " ")
+    clean_name = re.sub(r'\d+', '', clean_name)  # Remove numbers
+    clean_name = re.sub(r'\s+', ' ', clean_name).strip()  # Normalize spaces
+
+    # Extract first word (likely the actual name)
+    first_name = clean_name.split()[0] if clean_name else ""
+
+    if len(first_name) < 2:
+        return "unknown"
+
+    try:
+        import google.genai as genai
+
+        api_key = os.getenv("GEMINI_API_KEY")
+        if not api_key:
+            return "unknown"
+
+        client = genai.Client(api_key=api_key)
+
+        response = client.models.generate_content(
+            model="gemini-2.0-flash",
+            contents=f"What is the gender of a person named '{first_name}'? This is an Uzbek/Russian name. Reply with ONLY one word: male, female, or unknown",
+            config={
+                "temperature": 0,
+                "max_output_tokens": 10
+            }
+        )
+
+        result = response.text.strip().lower()
+        print(f"  🔍 Gender detection: '{first_name}' -> {result}")
+
+        if "male" in result and "female" not in result:
+            return "male"
+        elif "female" in result:
+            return "female"
+        else:
+            return "unknown"
+
+    except Exception as e:
+        print(f"  ⚠️ Gender detection error: {e}")
+        return "unknown"
+
+
+def get_consultant_for_gender(gender: str) -> tuple:
+    """
+    Get consultant name based on detected gender.
+    Returns (consultant_name, consultant_gender)
+    - Male client → Timur (same gender for comfort)
+    - Female/Unknown → Lola (default)
+    """
+    if gender == "male":
+        return ("Timur", "male")
+    else:  # female or unknown → default to Lola
+        return ("Lola", "female")
+
+
+# ============================================
+# Conversation Summarization
+# ============================================
+
+async def summarize_conversation(messages: List[Dict[str, str]], bot_id: str = None) -> str:
+    """
+    Summarize a conversation into a brief context.
+    Uses Gemini Flash for fast, cheap summarization.
+
+    Args:
+        messages: List of {"role": "user/assistant", "content": "..."}
+        bot_id: Optional bot ID for logging
+
+    Returns:
+        Brief summary string (2-3 sentences)
+    """
+    if not messages or len(messages) < 3:
+        return ""
+
+    try:
+        import google.genai as genai
+
+        api_key = os.getenv("GEMINI_API_KEY")
+        if not api_key:
+            logger.warning("GEMINI_API_KEY not set, skipping summarization")
+            return ""
+
+        # Format conversation for summarization
+        conversation_text = "\n".join([
+            f"{'Mijoz' if m['role'] == 'user' else 'Bot'}: {m['content'][:200]}"
+            for m in messages[-15:]  # Last 15 messages max
+        ])
+
+        client = genai.Client(api_key=api_key)
+
+        response = client.models.generate_content(
+            model="gemini-2.0-flash",
+            contents=f"""Quyidagi suhbatni 2-3 gapda qisqacha xulosa qil.
+Muhim ma'lumotlarni saqla: mijoz ismi, telefon, nimani so'radi, nima qaror qildi.
+
+Suhbat:
+{conversation_text}
+
+Xulosa:""",
+            config={
+                "temperature": 0.3,
+                "max_output_tokens": 200
+            }
+        )
+
+        summary = response.text.strip()
+        logger.info(f"📝 Conversation summarized: {summary[:100]}...")
+        return summary
+
+    except Exception as e:
+        logger.error(f"Summarization error: {e}")
+        return ""
+
+
+# ============================================
+# Memory Cleanup
+# ============================================
+
+async def cleanup_old_memory():
+    """
+    Delete bot_memory entries older than MEMORY_TTL_DAYS.
+    Should be called periodically (e.g., once per day).
+    """
+    try:
+        with get_db() as conn:
+            cursor = conn.cursor()
+
+            # First, add expires_at column if not exists
+            try:
+                cursor.execute("ALTER TABLE bot_memory ADD COLUMN expires_at TEXT")
+                logger.info("Added expires_at column to bot_memory")
+            except:
+                pass  # Column already exists
+
+            # Calculate cutoff date
+            cutoff_date = (datetime.now() - timedelta(days=MEMORY_TTL_DAYS)).isoformat()
+
+            # Delete old entries (where updated_at is older than TTL)
+            cursor.execute("""
+                DELETE FROM bot_memory
+                WHERE updated_at < ? OR updated_at IS NULL
+            """, (cutoff_date,))
+
+            deleted_count = cursor.rowcount
+            conn.commit()
+
+            if deleted_count > 0:
+                logger.info(f"🗑️ Cleaned up {deleted_count} old memory entries")
+
+            return deleted_count
+
+    except Exception as e:
+        logger.error(f"Memory cleanup error: {e}")
+        return 0
+
+
+def schedule_memory_cleanup():
+    """
+    Schedule memory cleanup to run daily.
+    Called at application startup.
+    """
+    import asyncio
+
+    async def cleanup_loop():
+        while True:
+            await asyncio.sleep(24 * 60 * 60)  # Wait 24 hours
+            await cleanup_old_memory()
+
+    # Run initial cleanup
+    asyncio.create_task(cleanup_old_memory())
+    # Schedule daily cleanup
+    asyncio.create_task(cleanup_loop())
 
 
 # Tool definitions for function calling
@@ -207,7 +429,23 @@ class FlowExecutor:
         return ""
 
     async def _execute_llm(self, data: dict) -> str:
-        """Execute LLM generation node with optional tools"""
+        """Execute LLM generation node with optional tools and timeout"""
+        try:
+            # Wrap actual execution with timeout
+            return await asyncio.wait_for(
+                self._execute_llm_internal(data),
+                timeout=NODE_TIMEOUT_SECONDS
+            )
+        except asyncio.TimeoutError:
+            error_msg = f"LLM timeout after {NODE_TIMEOUT_SECONDS} seconds"
+            logger.error(f"⏰ {error_msg} for bot {self.bot_id}")
+            return f"Xatolik: Javob vaqti tugadi. Iltimos, qayta urinib ko'ring."
+        except Exception as e:
+            logger.error(f"LLM execution error for bot {self.bot_id}: {e}")
+            return f"Xatolik: {str(e)}"
+
+    async def _execute_llm_internal(self, data: dict) -> str:
+        """Internal LLM execution (called with timeout wrapper)"""
         try:
             provider = data.get("provider", "gemini")
             model = data.get("model", "gemini-2.5-flash")
@@ -233,9 +471,23 @@ KNOWLEDGE BASE CONTEXT (use this information to answer questions):
 IMPORTANT: Base your answers on the knowledge base context above. If the answer is in the context, use that information."""
                 print(f"  📚 Using knowledge context ({len(knowledge_context)} chars)")
 
-            # Add chat history for conversation context
+            # Add conversation context (summary or full history)
+            conversation_summary = self.variables.get("conversation_summary", "")
             chat_history = self.variables.get("chat_history", "")
-            if chat_history:
+
+            if conversation_summary:
+                # Use summary for older context + recent history
+                system_prompt = f"""{system_prompt}
+
+PREVIOUS CONVERSATION SUMMARY:
+{conversation_summary}
+
+RECENT MESSAGES:
+{chat_history[-2000:] if chat_history else "No recent messages"}
+
+Use the summary and recent messages above to maintain context."""
+                print(f"  📝 Using conversation summary + recent history")
+            elif chat_history:
                 system_prompt = f"""{system_prompt}
 
 {chat_history}
@@ -324,7 +576,7 @@ Use the chat history above to maintain context and provide coherent responses.""
             return f"LLM Error: {str(e)}"
 
     async def _execute_router(self, data: dict) -> str:
-        """Execute semantic router node"""
+        """Execute semantic router node with timeout"""
         routes = data.get("routes", [])
         if not routes:
             return data.get("fallbackRoute", "fallback")
@@ -339,7 +591,11 @@ Use the chat history above to maintain context and provide coherent responses.""
                 "system_prompt": f"Classify the user message into one of these routes. Reply with ONLY the route name.\n\nRoutes:\n{routes_text}"
             })
 
-            response = await llm.chat([{"role": "user", "content": user_input}])
+            # Add timeout to router classification
+            response = await asyncio.wait_for(
+                llm.chat([{"role": "user", "content": user_input}]),
+                timeout=NODE_TIMEOUT_SECONDS
+            )
             classified = response.get("content", "").strip()
 
             # Find matching route
@@ -348,7 +604,11 @@ Use the chat history above to maintain context and provide coherent responses.""
                     return route["id"]
 
             return data.get("fallbackRoute", routes[0]["id"] if routes else "fallback")
-        except Exception:
+        except asyncio.TimeoutError:
+            logger.error(f"⏰ Router timeout for bot {self.bot_id}")
+            return routes[0]["id"] if routes else "fallback"
+        except Exception as e:
+            logger.error(f"Router error: {e}")
             return routes[0]["id"] if routes else "fallback"
 
     def _execute_logic(self, data: dict) -> bool:
@@ -391,7 +651,7 @@ Use the chat history above to maintain context and provide coherent responses.""
             return any(results) if results else False
 
     async def _execute_api(self, data: dict) -> str:
-        """Execute API action node"""
+        """Execute API action node with timeout"""
         import aiohttp
 
         method = data.get("method", "GET")
@@ -399,7 +659,9 @@ Use the chat history above to maintain context and provide coherent responses.""
         body = self._replace_variables(data.get("body", ""))
 
         try:
-            async with aiohttp.ClientSession() as session:
+            # Add timeout to API calls
+            timeout = aiohttp.ClientTimeout(total=NODE_TIMEOUT_SECONDS)
+            async with aiohttp.ClientSession(timeout=timeout) as session:
                 kwargs = {"headers": {"Content-Type": "application/json"}}
                 if body and method in ["POST", "PUT"]:
                     kwargs["json"] = json.loads(body)
@@ -409,7 +671,11 @@ Use the chat history above to maintain context and provide coherent responses.""
                     if data.get("outputVariable"):
                         self.variables[data["outputVariable"]] = result
                     return result
+        except asyncio.TimeoutError:
+            logger.error(f"⏰ API timeout for {url[:50]}")
+            return f"API Error: Request timeout after {NODE_TIMEOUT_SECONDS} seconds"
         except Exception as e:
+            logger.error(f"API error for {url[:50]}: {e}")
             return f"API Error: {str(e)}"
 
     async def _auto_rag_search(self) -> str:
@@ -688,6 +954,13 @@ Use the chat history above to maintain context and provide coherent responses.""
                             variable = field.get("variable", key)
                             default = field.get("defaultValue", "")
                             self.variables[variable] = stored_context.get(key, default)
+
+                        # Load conversation summary if exists
+                        conversation_summary = stored_context.get("conversation_summary", "")
+                        if conversation_summary:
+                            self.variables["conversation_summary"] = conversation_summary
+                            print(f"  📝 Loaded conversation summary")
+
                         print(f"  📥 Memory loaded for session: {session_key}")
                     else:
                         # No stored context - use defaults
@@ -695,6 +968,18 @@ Use the chat history above to maintain context and provide coherent responses.""
                             variable = field.get("variable", field.get("key", ""))
                             self.variables[variable] = field.get("defaultValue", "")
                         print(f"  ℹ️  No memory found, using defaults")
+
+                    # Auto-detect consultant if not set
+                    consultant_name = self.variables.get("consultant_name", "")
+                    if not consultant_name:
+                        # Try to detect gender from telegram_username
+                        username = self.variables.get("telegram_username", "")
+                        if username:
+                            print(f"  🔍 Detecting gender from username: {username}")
+                            gender = await detect_gender_from_name(username)
+                            consultant_name, consultant_gender = get_consultant_for_gender(gender)
+                            self.variables["consultant_name"] = consultant_name
+                            print(f"  👤 Auto-assigned consultant: {consultant_name} (detected: {gender})")
 
                     return "loaded"
 
@@ -734,6 +1019,44 @@ Use the chat history above to maintain context and provide coherent responses.""
                         new_value = self.variables.get(variable, "")
                         if new_value:  # Only update if not empty
                             existing_context[key] = new_value
+
+                    # Track message count for summarization
+                    message_count = existing_context.get("_message_count", 0) + 1
+                    existing_context["_message_count"] = message_count
+
+                    # Auto-summarize conversation if message count exceeds threshold
+                    if message_count >= SUMMARIZE_AFTER_MESSAGES and message_count % SUMMARIZE_AFTER_MESSAGES == 0:
+                        # Get chat history from variables
+                        chat_history = self.variables.get("chat_history", "")
+                        if chat_history:
+                            # Parse chat history into messages
+                            messages = []
+                            for line in chat_history.split("\n"):
+                                if line.startswith("User:"):
+                                    messages.append({"role": "user", "content": line[5:].strip()})
+                                elif line.startswith("Assistant:"):
+                                    messages.append({"role": "assistant", "content": line[10:].strip()})
+
+                            if messages:
+                                summary = await summarize_conversation(messages, self.bot_id)
+                                if summary:
+                                    existing_context["conversation_summary"] = summary
+                                    logger.info(f"📝 Auto-summarized conversation for {session_key}")
+
+                    # Auto-detect consultant selection from user input
+                    current_consultant = existing_context.get("consultant_name", "")
+                    if not current_consultant or current_consultant == "unknown":
+                        user_input = self.variables.get("user_input", "").lower()
+                        # Check for male consultant selection
+                        male_keywords = ["мужчина", "мужчин", "тимур", "timur", "erkak", "парень", "мальчик"]
+                        female_keywords = ["женщина", "женщин", "лола", "lola", "ayol", "девушка", "девочка"]
+
+                        if any(kw in user_input for kw in male_keywords):
+                            existing_context["consultant_name"] = "Timur"
+                            print(f"  👤 User selected consultant: Timur")
+                        elif any(kw in user_input for kw in female_keywords):
+                            existing_context["consultant_name"] = "Lola"
+                            print(f"  👤 User selected consultant: Lola")
 
                     now = datetime.now().isoformat()
 

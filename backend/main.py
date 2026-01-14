@@ -6179,6 +6179,14 @@ async def startup_event():
     print("✅ Backend ready!")
     print("=" * 60)
 
+    # Start memory cleanup scheduler for bot_memory table
+    try:
+        from backend.routers.execute import cleanup_old_memory
+        asyncio.create_task(cleanup_old_memory())
+        print("🗑️  Memory cleanup scheduled (30-day TTL)")
+    except Exception as e:
+        print(f"⚠️  Memory cleanup scheduler error: {e}")
+
     # Start multi-user call updater in SEPARATE THREAD
     try:
         def run_updater():

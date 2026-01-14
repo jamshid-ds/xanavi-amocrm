@@ -23,6 +23,7 @@ class UsageType(str, Enum):
     LLM_CORRECTION = "llm_correction"  # Voice transcription correction
     EMBEDDING = "embedding"
     VOICE_TRANSCRIPTION = "voice_transcription"
+    VOICE_UNDERSTANDING = "voice_understanding"  # Gemini 2.5 Pro audio understanding
     RAG_SEARCH = "rag_search"
 
 

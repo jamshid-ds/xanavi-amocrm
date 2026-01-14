@@ -12,6 +12,7 @@ Allows automating a Telegram USER account (not bot) to:
 import os
 import asyncio
 import tempfile
+import time
 from typing import Optional, Callable, Dict, Any
 from datetime import datetime
 from pathlib import Path
@@ -145,9 +146,56 @@ class TelegramUserClient:
     async def check_session(self) -> bool:
         """
         Check if session exists and is authorized.
+        First tries session_string file, then regular session file.
         Automatically deletes invalid/expired sessions.
         """
+        session_string_file = f"{self.session_name}.session_string"
         session_file = f"{self.session_name}.session"
+
+        # Try session_string file first (more reliable)
+        if os.path.exists(session_string_file):
+            try:
+                with open(session_string_file, 'r') as f:
+                    session_string = f.read().strip()
+
+                if session_string:
+                    self.log(f"Loading session from string file...")
+                    self.client = Client(
+                        self.session_name,
+                        api_id=self.api_id,
+                        api_hash=self.api_hash,
+                        session_string=session_string
+                    )
+                    await self.client.connect()
+
+                    me = await self.client.get_me()
+                    self.state['is_authorized'] = True
+                    self.state['username'] = me.username
+                    self.state['phone'] = me.phone_number
+                    self.log(f"Session valid: @{me.username}")
+
+                    await self.client.disconnect()
+                    return True
+            except Exception as e:
+                error_msg = str(e).upper()
+                self.log(f"Session string check failed: {e}")
+
+                # Delete invalid session string file
+                if any(err in error_msg for err in ['AUTH_KEY_UNREGISTERED', 'AUTH_KEY_INVALID', 'SESSION_EXPIRED', 'SESSION_REVOKED', 'USER_DEACTIVATED']):
+                    try:
+                        os.remove(session_string_file)
+                        self.log("Invalid session string deleted")
+                    except:
+                        pass
+
+                if self.client:
+                    try:
+                        await self.client.disconnect()
+                    except:
+                        pass
+                    self.client = None
+
+        # Fall back to regular session file
         if not os.path.exists(session_file):
             self.log("No session file found")
             return False
@@ -182,17 +230,14 @@ class TelegramUserClient:
             ]
 
             if any(err in error_msg for err in invalid_session_errors):
-                self.log("🗑️ Session invalid, auto-deleting...")
-                try:
-                    if os.path.exists(session_file):
-                        os.remove(session_file)
-                        self.log("✅ Invalid session deleted, please login again")
-                    # Also try to delete journal file if exists
-                    journal_file = f"{self.session_name}.session-journal"
-                    if os.path.exists(journal_file):
-                        os.remove(journal_file)
-                except Exception as del_err:
-                    self.log(f"⚠️ Failed to delete session: {del_err}")
+                self.log("Session invalid, auto-deleting...")
+                for f in [session_file, f"{self.session_name}.session-journal", session_string_file]:
+                    if os.path.exists(f):
+                        try:
+                            os.remove(f)
+                        except:
+                            pass
+                self.log("Invalid session deleted, please login again")
 
             # Disconnect client if connected
             if self.client:
@@ -207,7 +252,7 @@ class TelegramUserClient:
     async def send_code(self, phone: str) -> Dict[str, Any]:
         """
         Send verification code to phone number
-        NOTE: Client stays connected for verify_code call
+        Creates file-based session and keeps client connected for verification
         """
         self.log(f"Sending code to {phone}...")
         self.update_state(current_step='Sending verification code...')
@@ -220,9 +265,20 @@ class TelegramUserClient:
                     await self.client.disconnect()
                 except:
                     pass
+                self.client = None
 
+            # Delete any existing session files (they might be corrupt/incomplete)
+            for f in [f"{self.session_name}.session", f"{self.session_name}.session-journal"]:
+                if os.path.exists(f):
+                    try:
+                        os.remove(f)
+                        self.log(f"Removed old session: {f}")
+                    except:
+                        pass
+
+            # Create file-based client - session will be saved automatically after auth
             self.client = Client(
-                self.session_name,
+                name=self.session_name,
                 api_id=self.api_id,
                 api_hash=self.api_hash
             )
@@ -234,8 +290,7 @@ class TelegramUserClient:
             self.log(f"Code sent to {phone}")
             self.update_state(current_step='Waiting for code...')
 
-            # NOTE: Don't disconnect! Keep client for verify_code
-
+            # IMPORTANT: Keep client connected for verify_code step!
             return {
                 'success': True,
                 'phone_code_hash': sent_code.phone_code_hash
@@ -256,26 +311,20 @@ class TelegramUserClient:
     async def verify_code(self, phone: str, code: str, phone_code_hash: str) -> Dict[str, Any]:
         """
         Verify the code sent to phone
+        Uses connected client from send_code
         """
         self.log(f"Verifying code...")
         self.update_state(current_step='Verifying code...')
 
         try:
-            # Reconnect if client is not connected
-            if not self.client or not self.client.is_connected:
-                self.log("Reconnecting client...")
-                if self.client:
-                    try:
-                        await self.client.disconnect()
-                    except:
-                        pass
+            # Check if we have a connected client from send_code
+            if not self.client:
+                self.log("No client found - please send code again")
+                return {'success': False, 'error': 'Session expired. Please request a new code.'}
 
-                self.client = Client(
-                    self.session_name,
-                    api_id=self.api_id,
-                    api_hash=self.api_hash
-                )
-                await self.client.connect()
+            if not self.client.is_connected:
+                self.log("Client disconnected - please send code again")
+                return {'success': False, 'error': 'Session expired. Please request a new code.'}
 
             # Sign in with code
             try:
@@ -294,8 +343,8 @@ class TelegramUserClient:
                     self.log(f"Authorized as @{me.username}")
                     self.update_state(current_step='Authorized')
 
-                    # Disconnect after successful auth (session is saved)
-                    await self.client.disconnect()
+                    # Export and save session explicitly
+                    await self._save_session_string()
 
                     return {
                         'success': True,
@@ -303,7 +352,7 @@ class TelegramUserClient:
                     }
             except SessionPasswordNeeded:
                 self.log("2FA password required")
-                # Keep client connected for 2FA
+                # IMPORTANT: Keep client connected for 2FA verification!
                 return {
                     'success': False,
                     'needs_2fa': True
@@ -330,9 +379,32 @@ class TelegramUserClient:
 
         return {'success': False, 'error': 'Unknown error'}
 
+    async def _save_session_string(self):
+        """Export session string and save to file for persistence"""
+        try:
+            if not self.client or not self.client.is_connected:
+                self.log("Cannot save session - client not connected")
+                return
+
+            # Export session string
+            session_string = await self.client.export_session_string()
+            self.log(f"Session string exported ({len(session_string)} chars)")
+
+            # Save to a text file (we'll use this to recreate sessions)
+            session_file = f"{self.session_name}.session_string"
+            with open(session_file, 'w') as f:
+                f.write(session_string)
+            self.log(f"Session saved to {session_file}")
+
+            # Also disconnect to let Pyrogram save its own session file
+            await self.client.disconnect()
+
+        except Exception as e:
+            self.log(f"Failed to save session: {e}")
+
     async def verify_2fa(self, password: str) -> Dict[str, Any]:
         """
-        Verify 2FA password - uses existing connected client
+        Verify 2FA password - uses connected client from verify_code
         """
         self.log("Verifying 2FA password...")
         self.update_state(current_step='Verifying 2FA...')
@@ -340,20 +412,16 @@ class TelegramUserClient:
         try:
             # Check if we have a connected client
             if not self.client:
+                self.log("No client found - need to login again")
                 return {'success': False, 'error': 'No active client. Please start login again.'}
 
             # Check connection status
-            try:
-                is_connected = self.client.is_connected
-                self.log(f"Client connected status: {is_connected}")
-            except Exception as e:
-                self.log(f"Client check failed: {e}")
-                return {'success': False, 'error': 'Client terminated. Please start login again.'}
-
-            if not is_connected:
+            if not self.client.is_connected:
+                self.log("Client disconnected - need to login again")
                 return {'success': False, 'error': 'Client disconnected. Please start login again.'}
 
-            # Try to verify 2FA password
+            # Verify 2FA password
+            self.log("Checking password...")
             await self.client.check_password(password)
 
             me = await self.client.get_me()
@@ -364,7 +432,8 @@ class TelegramUserClient:
             self.log(f"2FA verified - logged in as @{me.username}")
             self.update_state(current_step='Authorized')
 
-            await self.client.stop()
+            # Export and save session explicitly
+            await self._save_session_string()
 
             return {
                 'success': True,
@@ -377,10 +446,16 @@ class TelegramUserClient:
                 'error': 'Invalid 2FA password'
             }
         except Exception as e:
-            self.log(f"2FA verification failed: {e}")
+            error_msg = str(e)
+            self.log(f"2FA verification failed: {error_msg}")
+
+            # If client was terminated, provide clear message
+            if 'terminated' in error_msg.lower():
+                return {'success': False, 'error': 'Session expired. Please start login again.'}
+
             return {
                 'success': False,
-                'error': str(e)
+                'error': error_msg
             }
 
     async def start(self) -> bool:
@@ -391,11 +466,28 @@ class TelegramUserClient:
         self.update_state(is_running=True, started_at=datetime.now().isoformat())
 
         try:
-            self.client = Client(
-                self.session_name,
-                api_id=self.api_id,
-                api_hash=self.api_hash
-            )
+            # Try session_string file first
+            session_string_file = f"{self.session_name}.session_string"
+            session_string = None
+
+            if os.path.exists(session_string_file):
+                with open(session_string_file, 'r') as f:
+                    session_string = f.read().strip()
+                self.log("Using session string file")
+
+            if session_string:
+                self.client = Client(
+                    self.session_name,
+                    api_id=self.api_id,
+                    api_hash=self.api_hash,
+                    session_string=session_string
+                )
+            else:
+                self.client = Client(
+                    self.session_name,
+                    api_id=self.api_id,
+                    api_hash=self.api_hash
+                )
 
             # Register message handler
             @self.client.on_message(filters.private & filters.incoming)
@@ -582,22 +674,311 @@ Transkripsiya: {text}"""
             self.log(f"⚠️ LLM correction failed: {e}")
             return text
 
+    async def _understand_voice_with_gemini(self, audio_file_path: str, chat_context: str = "") -> Optional[str]:
+        """
+        Use Gemini 2.5 Pro for native audio understanding.
+        This is much better than speech-to-text because it understands:
+        - Context and intent
+        - Tone and emotion
+        - Mixed languages (Uzbek/Russian)
+        - Product names and technical terms
+
+        Args:
+            audio_file_path: Path to audio file (OGG or WAV)
+            chat_context: Previous conversation context
+
+        Returns:
+            Understood text with context (what user meant, not just what they said)
+        """
+        try:
+            import google.genai as genai
+            from google.genai import types
+
+            api_key = os.getenv("GEMINI_API_KEY")
+            if not api_key:
+                self.log("❌ GEMINI_API_KEY not set")
+                return None
+
+            client = genai.Client(api_key=api_key)
+
+            # Read audio file
+            with open(audio_file_path, 'rb') as f:
+                audio_data = f.read()
+
+            # Determine mime type
+            if audio_file_path.endswith('.ogg'):
+                mime_type = "audio/ogg"
+            elif audio_file_path.endswith('.wav'):
+                mime_type = "audio/wav"
+            else:
+                mime_type = "audio/mpeg"
+
+            self.log(f"🎧 Sending audio to Gemini 2.5 Pro ({len(audio_data)} bytes, {mime_type})")
+
+            # Get keywords from bot's documents for context
+            bot_keywords = self.get_bot_keywords()
+
+            # Build context-aware prompt
+            context_section = ""
+            if chat_context:
+                context_section = f"""
+=== OLDINGI SUHBAT ===
+{chat_context[-1500:]}
+"""
+
+            keywords_section = ""
+            if bot_keywords:
+                keywords_section = f"""
+=== MUHIM KALIT SO'ZLAR ===
+{bot_keywords}
+"""
+
+            system_prompt = f"""Sen ovozli xabarlarni tinglaydigan va tushunuvchi yordamchisan.
+
+{context_section}
+{keywords_section}
+
+VAZIFANG:
+1. Ovozli xabarni DIQQAT BILAN tingla
+2. Foydalanuvchi NIMANI SO'RAYOTGANINI tushun (faqat so'zlarni emas, MAQSADNI)
+3. Agar oldingi suhbat konteksti bo'lsa, unga mos ravishda tushun
+4. Noaniq bo'lsa, eng mantiqiy talqinni qil
+
+QOIDALAR:
+- Faqat foydalanuvchi aytgan/so'ragan narsani yoz
+- O'zingdan javob qo'shma
+- Agar tushunarsiz bo'lsa: "Tushunarsiz: [eshitgan narsa]" deb yoz
+- Narxlar, mahsulot nomlari, brendlarni TO'G'RI yoz
+
+Ovozli xabardan foydalanuvchi nimani aytdi/so'radi:"""
+
+            # Create content with audio
+            response = client.models.generate_content(
+                model="gemini-2.5-pro",
+                contents=[
+                    types.Content(
+                        role="user",
+                        parts=[
+                            types.Part.from_bytes(data=audio_data, mime_type=mime_type),
+                            types.Part.from_text(text=system_prompt)
+                        ]
+                    )
+                ],
+                config=types.GenerateContentConfig(
+                    temperature=0.3,
+                    max_output_tokens=500
+                )
+            )
+
+            understood_text = response.text.strip()
+            self.log(f"🧠 Gemini understood: {understood_text[:100]}...")
+
+            # Log usage
+            try:
+                from backend.services.usage_tracker import get_usage_tracker, UsageType, UsageLog
+                tracker = get_usage_tracker()
+                input_tokens = getattr(response.usage_metadata, 'prompt_token_count', 0)
+                output_tokens = getattr(response.usage_metadata, 'candidates_token_count', 0)
+                tracker.log(UsageLog(
+                    user_id=self.user_id,
+                    bot_id=self.bot_id,
+                    usage_type=UsageType.VOICE_UNDERSTANDING,
+                    model="gemini-2.5-pro",
+                    input_tokens=input_tokens,
+                    output_tokens=output_tokens,
+                    metadata={"audio_size": len(audio_data)}
+                ))
+            except Exception as e:
+                self.log(f"⚠️ Usage tracking error: {e}")
+
+            return understood_text
+
+        except Exception as e:
+            self.log(f"❌ Gemini audio understanding error: {e}")
+            import traceback
+            traceback.print_exc()
+            return None
+
+    def _get_chat_context(self, telegram_user_id: str) -> str:
+        """
+        Get recent chat history for context.
+        Used to help understand voice messages in context.
+        """
+        try:
+            from backend.database import get_db
+            import json
+
+            # Get memory context
+            with get_db() as conn:
+                cursor = conn.cursor()
+
+                # Get from bot_memory
+                session_key = telegram_user_id
+                cursor.execute("""
+                    SELECT context FROM bot_memory
+                    WHERE bot_id = ? AND session_key = ?
+                """, (self.bot_id, session_key))
+
+                row = cursor.fetchone()
+                if row:
+                    context = json.loads(row[0])
+                    # Build context string
+                    parts = []
+
+                    if context.get("conversation_summary"):
+                        parts.append(f"Xulosa: {context['conversation_summary']}")
+
+                    if context.get("client_name"):
+                        parts.append(f"Mijoz ismi: {context['client_name']}")
+
+                    if context.get("client_phone"):
+                        parts.append(f"Telefon: {context['client_phone']}")
+
+                    return "\n".join(parts)
+
+        except Exception as e:
+            self.log(f"⚠️ Failed to get chat context: {e}")
+
+        return ""
+
     async def _handle_message(self, message: Message):
         """
         Handle incoming private message (text or voice)
         """
         try:
+            # ============================================
+            # ANTI-SPAM SAFETY CHECKS
+            # ============================================
+
+            # 1. Skip service messages, reactions, and empty messages
+            if message.service or message.empty:
+                return
+
+            # 2. Skip outgoing messages (messages sent by us)
+            if message.outgoing:
+                return
+
+            # 3. Skip if no sender
+            if not message.from_user:
+                return
+
             sender = message.from_user
+
+            # 4. Skip messages from bots
+            if sender.is_bot:
+                return
+
+            # 5. Skip messages from self (the logged-in account)
+            # Cache get_me() to avoid API calls on every message
+            if not hasattr(self, '_my_id'):
+                try:
+                    me = await self.client.get_me()
+                    self._my_id = me.id
+                except:
+                    self._my_id = None
+
+            if self._my_id and sender.id == self._my_id:
+                return
+
+            # 6. Skip reactions and other non-text updates
+            if hasattr(message, 'reactions') and message.reactions:
+                return
+
+            # 7. Skip edited messages (prevent re-processing)
+            if message.edit_date:
+                return
+
             username = sender.username or sender.first_name
             telegram_user_id = str(sender.id)
 
             text = message.text or message.caption or ""
 
+            # 8. Skip if no text and no voice
+            if not text and not message.voice:
+                return
+
+            # 9. Skip very short meaningless messages (like single characters)
+            if text and len(text.strip()) < 2 and not message.voice:
+                return
+
+            # ============================================
+            # MESSAGE DEDUPLICATION
+            # ============================================
+
+            # Track processed message IDs to prevent double-processing
+            if not hasattr(self, '_processed_messages'):
+                self._processed_messages = set()
+
+            message_key = f"{message.chat.id}_{message.id}"
+            if message_key in self._processed_messages:
+                self.log(f"⚠️ Duplicate message skipped: {message_key}")
+                return
+            self._processed_messages.add(message_key)
+
+            # Clean old message IDs (keep only last 1000)
+            if len(self._processed_messages) > 1000:
+                self._processed_messages = set(list(self._processed_messages)[-500:])
+
+            # ============================================
+            # RATE LIMITING (per user)
+            # ============================================
+
+            current_time = time.time()
+            last_response_key = f"last_response_{telegram_user_id}"
+            last_response_time = getattr(self, last_response_key, 0)
+
+            # 5 second cooldown between responses to same user
+            if current_time - last_response_time < 5:
+                self.log(f"⏱️ Rate limit: skipping message from @{username}")
+                return
+
+            # ============================================
+            # MAX MESSAGES PER MINUTE LIMIT (per user)
+            # ============================================
+
+            if not hasattr(self, '_messages_per_minute'):
+                self._messages_per_minute = {}
+
+            minute_key = int(current_time / 60)
+            user_minute_key = f"{telegram_user_id}_{minute_key}"
+
+            # Max 5 messages per user per minute
+            user_msg_count = self._messages_per_minute.get(user_minute_key, 0)
+            if user_msg_count >= 5:
+                self.log(f"🚫 Max messages limit: @{username} exceeded 5 msg/min")
+                return
+
+            self._messages_per_minute[user_minute_key] = user_msg_count + 1
+
+            # ============================================
+            # GLOBAL MAX MESSAGES PER MINUTE (all users)
+            # ============================================
+
+            global_minute_key = f"global_{minute_key}"
+            global_msg_count = self._messages_per_minute.get(global_minute_key, 0)
+
+            # Max 20 messages per minute total (all users combined)
+            if global_msg_count >= 20:
+                self.log(f"🚫 GLOBAL limit reached: {global_msg_count} msg/min - stopping")
+                return
+
+            self._messages_per_minute[global_minute_key] = global_msg_count + 1
+
+            # Clean old entries
+            old_keys = [k for k in self._messages_per_minute.keys() if not k.endswith(f"_{minute_key}")]
+            for k in old_keys:
+                del self._messages_per_minute[k]
+
+            # Update last response time AFTER all checks pass
+            setattr(self, last_response_key, current_time)
+
+            self.log(f"✅ Message accepted from @{username}: {text[:30]}...")
+
             # Handle voice messages
             if message.voice and not text:
                 voice_duration = message.voice.duration
                 self.log(f"🎤 Voice message from @{username} ({voice_duration}s)")
-                self.update_state(current_step=f'Transcribing voice from @{username}...')
+                self.update_state(current_step=f'Understanding voice from @{username}...')
 
                 # Download voice file
                 voice_file = await message.download(
@@ -605,50 +986,68 @@ Transkripsiya: {text}"""
                 )
 
                 if voice_file:
-                    # Convert OGG to WAV for Azure Speech
-                    wav_file = voice_file.replace('.ogg', '.wav')
                     try:
-                        import subprocess
-                        # Use ffmpeg to convert OGG to WAV
-                        result = subprocess.run(
-                            ['ffmpeg', '-i', voice_file, '-ar', '16000', '-ac', '1', '-y', wav_file],
-                            capture_output=True,
-                            timeout=30
-                        )
-                        if result.returncode == 0:
-                            # Transcribe
-                            text = await self._transcribe_voice(wav_file)
+                        # Get chat context for better understanding
+                        chat_context = self._get_chat_context(telegram_user_id)
 
-                            # Log voice transcription usage
-                            if text:
+                        # PRIMARY: Try Gemini 2.5 Pro audio understanding (best quality)
+                        self.log("🧠 Trying Gemini 2.5 Pro audio understanding...")
+                        text = await self._understand_voice_with_gemini(voice_file, chat_context)
+
+                        # FALLBACK: If Gemini fails, try Azure Speech
+                        if not text:
+                            self.log("⚠️ Gemini failed, trying Azure Speech fallback...")
+                            wav_file = voice_file.replace('.ogg', '.wav')
+                            try:
+                                import subprocess
+                                # Use ffmpeg to convert OGG to WAV
+                                result = subprocess.run(
+                                    ['ffmpeg', '-i', voice_file, '-ar', '16000', '-ac', '1', '-y', wav_file],
+                                    capture_output=True,
+                                    timeout=30
+                                )
+                                if result.returncode == 0:
+                                    # Transcribe with Azure
+                                    text = await self._transcribe_voice(wav_file)
+
+                                    # Log voice transcription usage
+                                    if text:
+                                        try:
+                                            from backend.services.usage_tracker import get_usage_tracker
+                                            tracker = get_usage_tracker()
+                                            tracker.log_voice_transcription(
+                                                user_id=self.user_id,
+                                                bot_id=self.bot_id,
+                                                duration_seconds=voice_duration
+                                            )
+                                        except Exception as e:
+                                            self.log(f"⚠️ Usage tracking error: {e}")
+                                else:
+                                    self.log(f"❌ FFmpeg error: {result.stderr.decode()[:100]}")
+                            except FileNotFoundError:
+                                self.log("❌ FFmpeg not installed - cannot convert voice")
+                            except Exception as e:
+                                self.log(f"❌ Voice conversion error: {e}")
+                            finally:
+                                # Clean up WAV file
                                 try:
-                                    from backend.services.usage_tracker import get_usage_tracker
-                                    tracker = get_usage_tracker()
-                                    tracker.log_voice_transcription(
-                                        user_id=self.user_id,
-                                        bot_id=self.bot_id,
-                                        duration_seconds=voice_duration
-                                    )
-                                except Exception as e:
-                                    self.log(f"⚠️ Usage tracking error: {e}")
-                        else:
-                            self.log(f"❌ FFmpeg error: {result.stderr.decode()[:100]}")
-                    except FileNotFoundError:
-                        self.log("❌ FFmpeg not installed - cannot convert voice")
+                                    if 'wav_file' in locals() and os.path.exists(wav_file):
+                                        os.remove(wav_file)
+                                except:
+                                    pass
+
                     except Exception as e:
-                        self.log(f"❌ Voice conversion error: {e}")
+                        self.log(f"❌ Voice processing error: {e}")
                     finally:
-                        # Clean up temp files
+                        # Clean up OGG file
                         try:
                             if os.path.exists(voice_file):
                                 os.remove(voice_file)
-                            if os.path.exists(wav_file):
-                                os.remove(wav_file)
                         except:
                             pass
 
                 if not text:
-                    await message.reply("Kechirasiz, ovozli xabarni tushunolmadim. Iltimos, matn yozing.")
+                    await message.reply("Kechirasiz, ovozli xabarni tushunolmadim. Iltimos, matn yozing yoki qayta aytib ko'ring.")
                     return
 
             if not text:
