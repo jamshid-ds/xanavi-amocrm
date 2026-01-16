@@ -28,9 +28,9 @@ const AdminLayout = ({
       {/* Mobile Bottom Navigation */}
       <MobileBottomNav />
 
-      {/* AI Chat Components - TEMPORARILY HIDDEN (will be used in future) */}
-      {/* <ChatButton onClick={() => setShowChat(prev => !prev)} /> */}
-      {/* <ChatModal show={showChat} onHide={() => setShowChat(false)} /> */}
+      {/* AI Chat Components */}
+      <ChatButton onClick={() => setShowChat(prev => !prev)} />
+      <ChatModal show={showChat} onHide={() => setShowChat(false)} />
     </div>;
 };
 export default AdminLayout;
