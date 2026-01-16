@@ -35,9 +35,11 @@ const CreateColumnModal = ({ show, onHide, onSuccess }) => {
     try {
       setLoadingDocuments(true);
       const allDocs = await getDocuments({ limit: 1000 });
-      setDocuments(allDocs);
+      // Ensure allDocs is always an array
+      setDocuments(Array.isArray(allDocs) ? allDocs : []);
     } catch (error) {
       console.error('Error fetching documents:', error);
+      setDocuments([]); // Reset to empty array on error
     } finally {
       setLoadingDocuments(false);
     }

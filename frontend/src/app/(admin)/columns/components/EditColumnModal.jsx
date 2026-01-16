@@ -62,14 +62,18 @@ const EditColumnModal = ({ show, onHide, column, onSuccess }) => {
 
       // Fetch all user documents
       const allDocs = await getDocuments({ limit: 1000 });
-      setDocuments(allDocs);
+      // Ensure allDocs is always an array
+      setDocuments(Array.isArray(allDocs) ? allDocs : []);
 
       // Fetch documents assigned to this column
       const assignedDocs = await getColumnDocuments(column.id);
-      const assignedIds = assignedDocs.map(doc => doc.id);
+      const docsArray = Array.isArray(assignedDocs) ? assignedDocs : [];
+      const assignedIds = docsArray.map(doc => doc.id);
       setSelectedDocumentIds(assignedIds);
     } catch (error) {
       console.error('Error fetching documents:', error);
+      setDocuments([]); // Reset to empty array on error
+      setSelectedDocumentIds([]);
     } finally {
       setLoadingDocuments(false);
     }

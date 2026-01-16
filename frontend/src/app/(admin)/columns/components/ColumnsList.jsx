@@ -17,9 +17,11 @@ const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreat
       setLoading(true);
       const data = await getColumns();
       console.log('Columns fetched:', data);
-      setColumns(data);
+      // Ensure data is always an array
+      setColumns(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error('Error fetching columns:', error);
+      setColumns([]); // Reset to empty array on error
     } finally {
       setLoading(false);
     }
