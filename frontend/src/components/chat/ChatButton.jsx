@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import './ChatButton.css';
 
 const ChatButton = ({ onClick }) => {
@@ -13,9 +14,10 @@ const ChatButton = ({ onClick }) => {
       aria-label="Открыть чат"
     >
       <div className="ai-icon-container">
-        <img
-          src="/aicon.png"
-          alt="AI Chat"
+        <IconifyIcon
+          icon="fluent:bot-sparkle-24-filled"
+          width={28}
+          height={28}
           className="ai-icon"
         />
       </div>
