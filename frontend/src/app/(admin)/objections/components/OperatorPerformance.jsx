@@ -560,7 +560,8 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = false }) 
     const rows = [];
     operators.forEach(op => {
       // Sort categories within operator by objection_count desc
-      const sortedCategories = [...op.categories].sort((a, b) => b.objection_count - a.objection_count);
+      const categories = Array.isArray(op.categories) ? op.categories : [];
+      const sortedCategories = [...categories].sort((a, b) => b.objection_count - a.objection_count);
 
       sortedCategories.forEach((cat, idx) => {
         rows.push({
@@ -590,7 +591,8 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = false }) 
     const categoryField = categoryFieldMap[sortField] || 'objection_count';
 
     // Create flat list
-    const flatRows = [...data.data];
+    const dataArr = Array.isArray(data.data) ? data.data : [];
+    const flatRows = [...dataArr];
 
     // Sort globally by selected field
     flatRows.sort((a, b) => {
@@ -1098,7 +1100,8 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = false }) 
               const categoryKey = `${row.operator_name}:${row.category_name}`;
               const isExpanded = expandedCategories.has(categoryKey);
               const isLoading = loadingCategories.has(categoryKey);
-              const instances = categoryInstances[categoryKey] || [];
+              const rawInstances = categoryInstances[categoryKey];
+              const instances = Array.isArray(rawInstances) ? rawInstances : [];
 
               return (
                 <React.Fragment key={categoryKey}>

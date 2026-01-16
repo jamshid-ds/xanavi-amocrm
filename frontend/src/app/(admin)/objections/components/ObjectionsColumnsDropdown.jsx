@@ -94,9 +94,9 @@ const ObjectionsColumnsDropdown = ({
   useEffect(() => {
     if (show) {
       setTempFilters({
-        operators: [...selectedOperators],
-        categories: [...selectedCategories],
-        numberFilters: { ...selectedNumberFilters }
+        operators: Array.isArray(selectedOperators) ? [...selectedOperators] : [],
+        categories: Array.isArray(selectedCategories) ? [...selectedCategories] : [],
+        numberFilters: { ...(selectedNumberFilters || {}) }
       });
       // Initialize column visibility based on hiddenColumns
       const initialVisibility = {};
@@ -160,9 +160,9 @@ const ObjectionsColumnsDropdown = ({
     // Load current filter values
     if (column.type === 'list') {
       if (columnKey === 'operator_filter') {
-        setSubmenuListSelection([...tempFilters.operators]);
+        setSubmenuListSelection(Array.isArray(tempFilters.operators) ? [...tempFilters.operators] : []);
       } else if (columnKey === 'category_name') {
-        setSubmenuListSelection([...tempFilters.categories]);
+        setSubmenuListSelection(Array.isArray(tempFilters.categories) ? [...tempFilters.categories] : []);
       }
     } else if (column.type === 'number') {
       const numFilter = tempFilters.numberFilters[columnKey];
@@ -245,9 +245,9 @@ const ObjectionsColumnsDropdown = ({
   // Cancel changes
   const cancelFilters = () => {
     setTempFilters({
-      operators: [...selectedOperators],
-      categories: [...selectedCategories],
-      numberFilters: { ...selectedNumberFilters }
+      operators: Array.isArray(selectedOperators) ? [...selectedOperators] : [],
+      categories: Array.isArray(selectedCategories) ? [...selectedCategories] : [],
+      numberFilters: { ...(selectedNumberFilters || {}) }
     });
     closeFilterSubmenu();
     onClose();

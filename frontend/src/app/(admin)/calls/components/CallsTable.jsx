@@ -1202,7 +1202,8 @@ const CallsTable = () => {
 
   // Render message text with mention highlights
   const renderMessageWithHighlights = useCallback((message) => {
-    if (!message.mentions || message.mentions.length === 0) {
+    const mentions = Array.isArray(message.mentions) ? message.mentions : [];
+    if (mentions.length === 0) {
       return message.text;
     }
 
@@ -1210,7 +1211,7 @@ const CallsTable = () => {
     let lastIndex = 0;
 
     // Sort mentions by start index
-    const sortedMentions = [...message.mentions].sort((a, b) => a.startIndex - b.startIndex);
+    const sortedMentions = [...mentions].sort((a, b) => a.startIndex - b.startIndex);
 
     sortedMentions.forEach((mention, idx) => {
       // Add text before mention
