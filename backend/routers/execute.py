@@ -1162,9 +1162,18 @@ Use the chat history above to maintain context and provide coherent responses.""
             # Total price
             total_price = (product_price * product_quantity) + delivery_price
 
-            # Check if payment is required (region deliveries require prepayment)
-            require_payment = data.get("requirePaymentForRegion", True)
-            payment_required = require_payment and notification_service.is_payment_required(delivery_type)
+            # Check if payment is required
+            # alwaysRequirePayment = True means ALL orders need prepayment (including Tashkent)
+            # requirePaymentForRegion = True means only region orders need prepayment
+            always_require = data.get("alwaysRequirePayment", False)
+            require_for_region = data.get("requirePaymentForRegion", True)
+
+            if always_require:
+                payment_required = True  # All orders need payment
+            elif require_for_region:
+                payment_required = notification_service.is_payment_required(delivery_type)  # Only regions
+            else:
+                payment_required = False
 
             # Get Telegram user info from variables
             telegram_user_id = str(self.variables.get("telegram_user_id", self.variables.get("chat_id", "")))

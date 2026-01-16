@@ -30,11 +30,15 @@ function OrderCollectorNode({ data, selected }: NodeProps) {
           </span>
         </div>
 
-        {/* Delivery info */}
+        {/* Payment info */}
         <div className="flex items-center gap-2">
-          <Truck className="w-3 h-3" style={{ color: '#3b82f6' }} />
+          <CreditCard className="w-3 h-3" style={{ color: nodeData.alwaysRequirePayment ? '#10b981' : '#3b82f6' }} />
           <span className="text-xs" style={{ color: 'var(--muted)' }}>
-            {nodeData.requirePaymentForRegion ? 'Viloyat: oldindan to\'lov' : 'To\'lovsiz'}
+            {nodeData.alwaysRequirePayment
+              ? 'Hammasi: oldindan to\'lov'
+              : nodeData.requirePaymentForRegion
+                ? 'Viloyat: oldindan to\'lov'
+                : 'To\'lovsiz'}
           </span>
         </div>
 

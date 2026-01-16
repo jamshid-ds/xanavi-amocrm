@@ -1179,6 +1179,39 @@ function OrderCollectorConfig({ data, onUpdate, t }: { data: OrderCollectorNodeD
         </label>
       </div>
 
+      {/* Always require payment toggle */}
+      <div
+        className="flex items-center justify-between p-3 rounded-xl"
+        style={{ background: 'var(--background)', border: '1px solid var(--border)' }}
+      >
+        <div>
+          <div className="text-sm font-medium">{t('orderAlwaysRequirePayment' as any) || 'Barcha buyurtmalar uchun to\'lov'}</div>
+          <p className="text-xs text-muted">{t('orderAlwaysRequirePaymentHint' as any) || 'Toshkent buyurtmalari ham to\'lovni talab qilsin'}</p>
+        </div>
+        <label className="relative inline-flex items-center cursor-pointer">
+          <input
+            type="checkbox"
+            checked={data.alwaysRequirePayment ?? false}
+            onChange={(e) => onUpdate({ alwaysRequirePayment: e.target.checked })}
+            className="sr-only peer"
+          />
+          <div
+            className="w-11 h-6 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:rounded-full after:h-5 after:w-5 after:transition-all"
+            style={{
+              background: (data.alwaysRequirePayment ?? false) ? 'var(--primary)' : 'var(--border)',
+            }}
+          >
+            <div
+              className="absolute top-[2px] rounded-full h-5 w-5 transition-all"
+              style={{
+                background: 'white',
+                left: (data.alwaysRequirePayment ?? false) ? '22px' : '2px'
+              }}
+            />
+          </div>
+        </label>
+      </div>
+
       {/* Output variables */}
       <div
         className="p-3 rounded-xl"

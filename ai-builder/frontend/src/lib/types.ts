@@ -203,6 +203,7 @@ export interface OrderCollectorNodeData extends BaseNodeData {
 
   // Payment configuration
   requirePaymentForRegion: boolean;  // If true, require prepayment for region delivery
+  alwaysRequirePayment: boolean;     // If true, require prepayment for ALL orders (including Tashkent)
 
   // Output variables
   orderIdVar: string;          // Variable to store created order ID
