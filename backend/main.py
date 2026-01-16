@@ -66,7 +66,7 @@ app.add_middleware(
 )
 
 # P2.1: Include routers (modular structure)
-from backend.routers import auth, documents, objections, rules, billing, dify_api, chat_ai, bots, execute, instagram_runner, telegram_runner, usage
+from backend.routers import auth, documents, objections, rules, billing, dify_api, chat_ai, bots, execute, instagram_runner, telegram_runner, usage, payments
 app.include_router(auth.router)
 app.include_router(documents.router)
 app.include_router(objections.router)
@@ -79,6 +79,7 @@ app.include_router(execute.router)
 app.include_router(instagram_runner.router)
 app.include_router(telegram_runner.router)
 app.include_router(usage.router)
+app.include_router(payments.router)
 
 # Thread pool for blocking operations
 executor = ThreadPoolExecutor(max_workers=10)

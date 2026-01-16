@@ -7,7 +7,7 @@ import {
   Play, Sparkles, GitBranch, Database, Globe,
   MessageSquare, GitMerge, FileJson, UserCog, Send,
   Search, ChevronDown, ChevronRight, Layers,
-  Brain, Thermometer
+  Brain, Thermometer, ShoppingCart
 } from 'lucide-react';
 
 const icons: Record<string, typeof Play> = {
@@ -22,7 +22,8 @@ const icons: Record<string, typeof Play> = {
   UserCog,
   Send,
   Brain,
-  Thermometer
+  Thermometer,
+  ShoppingCart
 };
 
 interface NodeLibraryProps {
@@ -186,7 +187,8 @@ const nodeTranslationKeys: Record<NodeType, { label: string; desc: string }> = {
   human: { label: 'nodeHuman', desc: 'nodeHumanDesc' },
   response: { label: 'nodeResponse', desc: 'nodeResponseDesc' },
   memoryStore: { label: 'nodeMemoryStore', desc: 'nodeMemoryStoreDesc' },
-  leadScoring: { label: 'nodeLeadScoring', desc: 'nodeLeadScoringDesc' }
+  leadScoring: { label: 'nodeLeadScoring', desc: 'nodeLeadScoringDesc' },
+  orderCollector: { label: 'nodeOrderCollector', desc: 'nodeOrderCollectorDesc' }
 };
 
 function NodeItem({

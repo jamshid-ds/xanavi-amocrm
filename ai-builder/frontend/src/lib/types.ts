@@ -66,7 +66,8 @@ export type NodeType =
   | 'human'
   | 'response'
   | 'memoryStore'
-  | 'leadScoring';
+  | 'leadScoring'
+  | 'orderCollector';
 
 // Node data types
 export interface BaseNodeData {
@@ -186,6 +187,31 @@ export interface LeadScoringNodeData extends BaseNodeData {
   scoreVariable: string; // e.g., "lead_temperature" -> "hot" | "warm" | "cold"
 }
 
+// Order Collector Node - collects order data and sends to Telegram channel
+export interface OrderCollectorNodeData extends BaseNodeData {
+  // Variable names for order data (e.g., "{{client_name}}")
+  customerNameVar: string;     // Variable containing customer name
+  customerPhoneVar: string;    // Variable containing customer phone
+  deliveryAddressVar: string;  // Variable containing delivery address
+  productNameVar: string;      // Variable containing product name
+  productQuantityVar: string;  // Variable containing quantity (default: 1)
+  productPriceVar: string;     // Variable containing product price
+
+  // Telegram channel configuration
+  telegramChannelId: string;   // Channel ID to send notifications (e.g., "-1001234567890")
+  telegramBotToken?: string;   // Optional: custom bot token (uses env default if not set)
+
+  // Payment configuration
+  requirePaymentForRegion: boolean;  // If true, require prepayment for region delivery
+
+  // Output variables
+  orderIdVar: string;          // Variable to store created order ID
+  deliveryTypeVar: string;     // Variable to store detected delivery type
+  deliveryPriceVar: string;    // Variable to store delivery price
+  totalPriceVar: string;       // Variable to store total price
+  paymentRequiredVar: string;  // Variable to store if payment is required (boolean)
+}
+
 export type NodeData =
   | StartNodeData
   | LLMNodeData
@@ -198,7 +224,8 @@ export type NodeData =
   | HumanNodeData
   | ResponseNodeData
   | MemoryStoreNodeData
-  | LeadScoringNodeData;
+  | LeadScoringNodeData
+  | OrderCollectorNodeData;
 
 // Knowledge Base types
 export interface KnowledgeBase {
@@ -419,5 +446,13 @@ export const NODE_LIBRARY: NodeLibraryItem[] = [
     icon: 'Thermometer',
     color: '#f43f5e',
     category: 'flow'
+  },
+  {
+    type: 'orderCollector',
+    label: 'Order Collector',
+    description: 'Collect order & send to channel',
+    icon: 'ShoppingCart',
+    color: '#10b981',
+    category: 'interaction'
   }
 ];

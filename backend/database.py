@@ -559,6 +559,107 @@ def init_database():
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_insta_sessions_user ON instagram_sessions(user_id)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_insta_sessions_status ON instagram_sessions(status)")
 
+        # ============================================
+        # PAYMENTS: Orders and Payment Transactions
+        # ============================================
+
+        # PAY.1: Orders table - Customer orders
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS orders (
+                id TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                bot_id TEXT NOT NULL,
+
+                -- Customer info
+                telegram_user_id TEXT NOT NULL,
+                telegram_username TEXT,
+                customer_name TEXT,
+                customer_phone TEXT,
+
+                -- Order details
+                product_name TEXT,
+                product_quantity INTEGER DEFAULT 1,
+                delivery_address TEXT,
+
+                -- Payment
+                amount INTEGER NOT NULL,  -- in tiyin/cents
+                currency TEXT DEFAULT 'UZS',
+
+                -- Status: pending, awaiting_confirmation, paid, cancelled, refunded, delivered
+                status TEXT DEFAULT 'pending',
+
+                -- Payment provider: payme, click, manual
+                payment_provider TEXT,
+                payment_id TEXT,  -- Transaction ID from provider
+
+                -- Manual payment confirmation fields
+                card_last4 TEXT,  -- Last 4 digits of payer's card
+                payer_name TEXT,  -- Optional payer name
+                payment_reported_at TIMESTAMP,  -- When customer reported payment
+
+                -- Timestamps
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                paid_at TIMESTAMP,
+                delivered_at TIMESTAMP,
+
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (bot_id) REFERENCES bots(id) ON DELETE CASCADE
+            )
+        """)
+
+        # PAY.2: Payment transactions - Webhook logs
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS payment_transactions (
+                id TEXT PRIMARY KEY,
+                order_id TEXT NOT NULL,
+
+                -- Provider info
+                provider TEXT NOT NULL,  -- payme, click
+                provider_transaction_id TEXT,
+
+                -- Transaction details
+                amount INTEGER NOT NULL,
+                state INTEGER,  -- Provider-specific state
+
+                -- Request/Response logging
+                request_data TEXT,  -- JSON
+                response_data TEXT,  -- JSON
+
+                -- Status: pending, confirmed, cancelled
+                status TEXT DEFAULT 'pending',
+
+                -- Timestamps
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                performed_at TIMESTAMP,
+                cancelled_at TIMESTAMP,
+
+                FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
+            )
+        """)
+
+        # PAY: Indexes
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_orders_telegram_user ON orders(telegram_user_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_orders_bot ON orders(bot_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_payment_trans_order ON payment_transactions(order_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_payment_trans_provider ON payment_transactions(provider, provider_transaction_id)")
+
+        # PAY: Migrations - Add new columns to existing orders table
+        try:
+            cursor.execute("ALTER TABLE orders ADD COLUMN card_last4 TEXT")
+        except sqlite3.OperationalError:
+            pass  # Column already exists
+
+        try:
+            cursor.execute("ALTER TABLE orders ADD COLUMN payer_name TEXT")
+        except sqlite3.OperationalError:
+            pass  # Column already exists
+
+        try:
+            cursor.execute("ALTER TABLE orders ADD COLUMN payment_reported_at TIMESTAMP")
+        except sqlite3.OperationalError:
+            pass  # Column already exists
+
         conn.commit()
         print("✅ Database initialized successfully")
 

@@ -161,9 +161,10 @@ const RulesList = ({ onEdit, onRefresh, onCreate }) => {
   const fetchRules = async () => {
     try {
       const data = await getRules();
-      setRules(data);
+      setRules(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error('Failed to fetch rules:', error);
+      setRules([]);
       showNotification({
         title: t('common.error', 'Error'),
         message: t('rules.fetchError', 'Failed to load rules'),

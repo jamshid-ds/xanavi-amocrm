@@ -3,7 +3,7 @@
 import { memo } from 'react';
 import { Node } from '@xyflow/react';
 import { X, Trash2, Settings, Tag, AlertTriangle, Plus } from 'lucide-react';
-import { NodeData, NodeType, LLMNodeData, RouterNodeData, KnowledgeNodeData, APINodeData, InputNodeData, LogicNodeData, ExtractorNodeData, HumanNodeData, ResponseNodeData, StartNodeData, MemoryStoreNodeData, LeadScoringNodeData, NODE_LIBRARY } from '@/lib/types';
+import { NodeData, NodeType, LLMNodeData, RouterNodeData, KnowledgeNodeData, APINodeData, InputNodeData, LogicNodeData, ExtractorNodeData, HumanNodeData, ResponseNodeData, StartNodeData, MemoryStoreNodeData, LeadScoringNodeData, OrderCollectorNodeData, NODE_LIBRARY } from '@/lib/types';
 import { useFlowStore } from '@/lib/store';
 import { useLanguage } from '@/lib/LanguageContext';
 import { v4 as uuid } from 'uuid';
@@ -26,7 +26,8 @@ const nodeDescKeys: Record<NodeType, string> = {
   human: 'nodeHumanDesc',
   response: 'nodeResponseDesc',
   memoryStore: 'nodeMemoryStoreDesc',
-  leadScoring: 'nodeLeadScoringDesc'
+  leadScoring: 'nodeLeadScoringDesc',
+  orderCollector: 'nodeOrderCollectorDesc'
 };
 
 function NodeConfigPanel({ node, onClose }: NodeConfigPanelProps) {
@@ -73,6 +74,8 @@ function NodeConfigPanel({ node, onClose }: NodeConfigPanelProps) {
         return <MemoryStoreConfig data={node.data as MemoryStoreNodeData} onUpdate={handleUpdate} t={t} />;
       case 'leadScoring':
         return <LeadScoringConfig data={node.data as LeadScoringNodeData} onUpdate={handleUpdate} t={t} />;
+      case 'orderCollector':
+        return <OrderCollectorConfig data={node.data as OrderCollectorNodeData} onUpdate={handleUpdate} t={t} />;
       default:
         return <div>{t('errorUnknown')}</div>;
     }
@@ -1012,6 +1015,221 @@ function LeadScoringConfig({ data, onUpdate, t }: { data: LeadScoringNodeData; o
           style={{ borderRadius: '10px' }}
         />
       </FormSection>
+    </div>
+  );
+}
+
+function OrderCollectorConfig({ data, onUpdate, t }: { data: OrderCollectorNodeData; onUpdate: (d: Partial<OrderCollectorNodeData>) => void; t: TFunc }) {
+  return (
+    <div className="space-y-4">
+      {/* Telegram Channel ID */}
+      <FormSection
+        label={t('orderChannelId' as any) || 'Telegram kanal ID'}
+        hint={t('orderChannelIdHint' as any) || 'Masalan: -1001234567890 yoki @kanal_nomi'}
+      >
+        <input
+          type="text"
+          value={data.telegramChannelId ?? ''}
+          onChange={(e) => onUpdate({ telegramChannelId: e.target.value })}
+          placeholder="-1001234567890"
+          style={{ borderRadius: '10px' }}
+        />
+      </FormSection>
+
+      {/* Customer data variables */}
+      <div
+        className="p-3 rounded-xl"
+        style={{ background: 'var(--background)', border: '1px solid var(--border)' }}
+      >
+        <div className="text-sm font-medium mb-3">{t('orderCustomerVars' as any) || 'Mijoz ma\'lumotlari'}</div>
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <span className="text-xs w-20" style={{ color: 'var(--muted)' }}>Ism:</span>
+            <input
+              type="text"
+              value={data.customerNameVar ?? 'client_name'}
+              onChange={(e) => onUpdate({ customerNameVar: e.target.value })}
+              placeholder="client_name"
+              className="flex-1"
+              style={{ borderRadius: '8px', fontSize: '12px' }}
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs w-20" style={{ color: 'var(--muted)' }}>Telefon:</span>
+            <input
+              type="text"
+              value={data.customerPhoneVar ?? 'client_phone'}
+              onChange={(e) => onUpdate({ customerPhoneVar: e.target.value })}
+              placeholder="client_phone"
+              className="flex-1"
+              style={{ borderRadius: '8px', fontSize: '12px' }}
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs w-20" style={{ color: 'var(--muted)' }}>Manzil:</span>
+            <input
+              type="text"
+              value={data.deliveryAddressVar ?? 'delivery_address'}
+              onChange={(e) => onUpdate({ deliveryAddressVar: e.target.value })}
+              placeholder="delivery_address"
+              className="flex-1"
+              style={{ borderRadius: '8px', fontSize: '12px' }}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Product data variables */}
+      <div
+        className="p-3 rounded-xl"
+        style={{ background: 'var(--background)', border: '1px solid var(--border)' }}
+      >
+        <div className="text-sm font-medium mb-3">{t('orderProductVars' as any) || 'Mahsulot ma\'lumotlari'}</div>
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <span className="text-xs w-20" style={{ color: 'var(--muted)' }}>Nomi:</span>
+            <input
+              type="text"
+              value={data.productNameVar ?? 'product_name'}
+              onChange={(e) => onUpdate({ productNameVar: e.target.value })}
+              placeholder="product_name"
+              className="flex-1"
+              style={{ borderRadius: '8px', fontSize: '12px' }}
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs w-20" style={{ color: 'var(--muted)' }}>Miqdor:</span>
+            <input
+              type="text"
+              value={data.productQuantityVar ?? 'product_quantity'}
+              onChange={(e) => onUpdate({ productQuantityVar: e.target.value })}
+              placeholder="product_quantity"
+              className="flex-1"
+              style={{ borderRadius: '8px', fontSize: '12px' }}
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs w-20" style={{ color: 'var(--muted)' }}>Narx:</span>
+            <input
+              type="text"
+              value={data.productPriceVar ?? 'product_price'}
+              onChange={(e) => onUpdate({ productPriceVar: e.target.value })}
+              placeholder="product_price"
+              className="flex-1"
+              style={{ borderRadius: '8px', fontSize: '12px' }}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Delivery pricing info */}
+      <div
+        className="p-3 rounded-xl"
+        style={{ background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.3)' }}
+      >
+        <div className="text-sm font-medium mb-2" style={{ color: '#10b981' }}>
+          {t('orderDeliveryPrices' as any) || 'Yetkazib berish narxlari'}
+        </div>
+        <div className="space-y-1 text-xs" style={{ color: 'var(--muted)' }}>
+          <div className="flex justify-between">
+            <span>Toshkent:</span>
+            <span>25,000 so'm</span>
+          </div>
+          <div className="flex justify-between">
+            <span>Viloyat (pochtaga):</span>
+            <span>25,000 so'm</span>
+          </div>
+          <div className="flex justify-between">
+            <span>Viloyat (uyga):</span>
+            <span>50,000 so'm</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Payment requirement toggle */}
+      <div
+        className="flex items-center justify-between p-3 rounded-xl"
+        style={{ background: 'var(--background)', border: '1px solid var(--border)' }}
+      >
+        <div>
+          <label className="text-sm font-medium">{t('orderRequirePayment' as any) || 'Viloyat uchun to\'lov'}</label>
+          <p className="text-xs text-muted">{t('orderRequirePaymentHint' as any) || 'Viloyat buyurtmalarida oldindan to\'lov talab qilinsin'}</p>
+        </div>
+        <label className="relative inline-flex items-center cursor-pointer">
+          <input
+            type="checkbox"
+            checked={data.requirePaymentForRegion ?? true}
+            onChange={(e) => onUpdate({ requirePaymentForRegion: e.target.checked })}
+            className="sr-only peer"
+          />
+          <div
+            className="w-11 h-6 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:rounded-full after:h-5 after:w-5 after:transition-all"
+            style={{
+              background: (data.requirePaymentForRegion ?? true) ? 'var(--primary)' : 'var(--border)',
+            }}
+          >
+            <div
+              className="absolute top-[2px] rounded-full h-5 w-5 transition-all"
+              style={{
+                background: 'white',
+                left: (data.requirePaymentForRegion ?? true) ? '22px' : '2px'
+              }}
+            />
+          </div>
+        </label>
+      </div>
+
+      {/* Output variables */}
+      <div
+        className="p-3 rounded-xl"
+        style={{ background: 'var(--background)', border: '1px solid var(--border)' }}
+      >
+        <div className="text-sm font-medium mb-3">{t('orderOutputVars' as any) || 'Chiqish o\'zgaruvchilari'}</div>
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <span className="text-xs w-24" style={{ color: 'var(--muted)' }}>Order ID:</span>
+            <input
+              type="text"
+              value={data.orderIdVar ?? 'order_id'}
+              onChange={(e) => onUpdate({ orderIdVar: e.target.value })}
+              placeholder="order_id"
+              className="flex-1"
+              style={{ borderRadius: '8px', fontSize: '12px' }}
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs w-24" style={{ color: 'var(--muted)' }}>Jami narx:</span>
+            <input
+              type="text"
+              value={data.totalPriceVar ?? 'total_price'}
+              onChange={(e) => onUpdate({ totalPriceVar: e.target.value })}
+              placeholder="total_price"
+              className="flex-1"
+              style={{ borderRadius: '8px', fontSize: '12px' }}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Routing info */}
+      <div
+        className="p-3 rounded-xl text-xs"
+        style={{ background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.3)' }}
+      >
+        <div className="font-medium mb-2" style={{ color: '#f59e0b' }}>
+          {t('orderRouting' as any) || 'Yo\'naltiriladi'}
+        </div>
+        <div className="space-y-1" style={{ color: 'var(--muted)' }}>
+          <div className="flex items-center gap-2">
+            <span className="w-3 h-3 rounded-full" style={{ background: '#10b981' }} />
+            <span>success - Toshkent (to'lovsiz)</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="w-3 h-3 rounded-full" style={{ background: '#f59e0b' }} />
+            <span>payment_required - Viloyat (to'lov kerak)</span>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

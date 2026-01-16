@@ -52,9 +52,11 @@ const EditRuleModal = ({ show, onHide, rule, onSuccess }) => {
   const fetchOperators = async () => {
     try {
       const data = await getRuleOperators();
-      setOperators(data.map(op => ({ value: op.id, label: op.name })));
+      const arr = Array.isArray(data) ? data : [];
+      setOperators(arr.map(op => ({ value: op.id, label: op.name })));
     } catch (error) {
       console.error('Failed to fetch operators:', error);
+      setOperators([]);
     }
   };
 

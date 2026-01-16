@@ -233,9 +233,10 @@ const OperatorsTable = () => {
   const fetchColumns = async () => {
     try {
       const data = await getColumns();
-      setColumns(data);
+      setColumns(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error('Error fetching columns:', error);
+      setColumns([]);
     }
   };
 

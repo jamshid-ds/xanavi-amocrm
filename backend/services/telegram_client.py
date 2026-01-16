@@ -97,6 +97,9 @@ class TelegramUserClient:
         # Stop flag
         self._running = False
 
+        # Auth in progress flag (prevents race condition with check_session)
+        self._auth_in_progress = False
+
     def log(self, message: str):
         """Log message with callback"""
         timestamp = datetime.now().strftime('%H:%M:%S')
@@ -149,6 +152,22 @@ class TelegramUserClient:
         First tries session_string file, then regular session file.
         Automatically deletes invalid/expired sessions.
         """
+        # IMPORTANT: If auth is in progress, skip session check to prevent race condition
+        if self._auth_in_progress:
+            print("[DEBUG] check_session: SKIPPING - auth in progress")
+            self.log("Auth in progress, skipping session check")
+            return False
+
+        # If client is already connected, we're in the middle of auth
+        if self.client:
+            print(f"[DEBUG] check_session: self.client exists, is_connected={self.client.is_connected}")
+            if self.client.is_connected:
+                self.log("Client already connected, skipping session check")
+                print("[DEBUG] check_session: SKIPPING - client is connected")
+                return False  # Not fully authorized yet, still in verification
+        else:
+            print("[DEBUG] check_session: self.client is None")
+
         session_string_file = f"{self.session_name}.session_string"
         session_file = f"{self.session_name}.session"
 
@@ -206,15 +225,17 @@ class TelegramUserClient:
                 api_id=self.api_id,
                 api_hash=self.api_hash
             )
-            await self.client.start()
+            # Use connect() instead of start() to avoid interactive prompt
+            await self.client.connect()
 
+            # Check if authorized by trying to get user info
             me = await self.client.get_me()
             self.state['is_authorized'] = True
             self.state['username'] = me.username
             self.state['phone'] = me.phone_number
             self.log(f"Session valid: @{me.username}")
 
-            await self.client.stop()
+            await self.client.disconnect()
             return True
         except Exception as e:
             error_msg = str(e).upper()
@@ -254,6 +275,13 @@ class TelegramUserClient:
         Send verification code to phone number
         Creates file-based session and keeps client connected for verification
         """
+        # Normalize phone number (ensure it starts with +)
+        phone = phone.strip()
+        if not phone.startswith('+'):
+            phone = '+' + phone
+
+        print(f"[DEBUG] send_code START: phone={phone}, self.client={self.client}")
+        self._auth_in_progress = True  # Set flag to prevent race condition
         self.log(f"Sending code to {phone}...")
         self.update_state(current_step='Sending verification code...')
         self._phone = phone
@@ -276,53 +304,146 @@ class TelegramUserClient:
                     except:
                         pass
 
-            # Create file-based client - session will be saved automatically after auth
+            # Create file-based client with realistic device info
+            # This helps avoid Telegram flagging the login as suspicious
+            print(f"[DEBUG] send_code: Creating Client with session_name={self.session_name}")
             self.client = Client(
                 name=self.session_name,
                 api_id=self.api_id,
-                api_hash=self.api_hash
+                api_hash=self.api_hash,
+                device_model="Samsung Galaxy S23",
+                system_version="Android 14",
+                app_version="10.6.2",
+                lang_code="uz"
             )
+            print(f"[DEBUG] send_code: Connecting...")
             await self.client.connect()
+            print(f"[DEBUG] send_code: Connected! is_connected={self.client.is_connected}")
 
             sent_code = await self.client.send_code(phone)
             self._phone_code_hash = sent_code.phone_code_hash
 
-            self.log(f"Code sent to {phone}")
+            # Log detailed info about the sent code
+            # Get actual type name from the enum/object
+            if sent_code.type:
+                code_type = str(sent_code.type)
+                # Also try to get the name attribute if available
+                if hasattr(sent_code.type, 'name'):
+                    code_type = sent_code.type.name
+                elif hasattr(sent_code.type, 'value'):
+                    code_type = f"{sent_code.type.__class__.__name__}({sent_code.type.value})"
+            else:
+                code_type = "Unknown"
+
+            if sent_code.next_type:
+                next_type = str(sent_code.next_type)
+                if hasattr(sent_code.next_type, 'name'):
+                    next_type = sent_code.next_type.name
+            else:
+                next_type = "None"
+
+            timeout = getattr(sent_code, 'timeout', None)
+
+            self.log(f"✅ Code sent to {phone}")
+            self.log(f"   Type: {code_type}")
+            self.log(f"   Next type: {next_type}")
+            self.log(f"   Timeout: {timeout}s" if timeout else "   Timeout: N/A")
+            self.log(f"   Hash: {sent_code.phone_code_hash[:8]}...")
+
+            # Print full object for debugging
+            print(f"[DEBUG] send_code FULL RESPONSE:")
+            print(f"  - sent_code object: {sent_code}")
+            print(f"  - sent_code.type: {sent_code.type}")
+            print(f"  - sent_code.type repr: {repr(sent_code.type)}")
+            print(f"  - type parsed: {code_type}")
+            print(f"  - next_type: {next_type}")
+            print(f"  - timeout: {timeout}")
+            print(f"  - phone_code_hash: {sent_code.phone_code_hash}")
+            print(f"  - is_connected: {self.client.is_connected}")
             self.update_state(current_step='Waiting for code...')
 
             # IMPORTANT: Keep client connected for verify_code step!
             return {
                 'success': True,
-                'phone_code_hash': sent_code.phone_code_hash
+                'phone_code_hash': sent_code.phone_code_hash,
+                'code_type': code_type,
+                'next_type': next_type,
+                'timeout': timeout
             }
         except FloodWait as e:
+            self._auth_in_progress = False  # Clear flag on error
             self.log(f"Flood wait: {e.value} seconds")
             return {
                 'success': False,
                 'error': f'Please wait {e.value} seconds before trying again'
             }
         except Exception as e:
+            self._auth_in_progress = False  # Clear flag on error
             self.log(f"Failed to send code: {e}")
+            print(f"[DEBUG] send_code ERROR: {type(e).__name__}: {e}")
+            import traceback
+            traceback.print_exc()
             return {
                 'success': False,
                 'error': str(e)
             }
+
+    async def resend_code(self, phone: str, phone_code_hash: str) -> Dict[str, Any]:
+        """
+        Resend verification code via next available method (usually SMS)
+        Call this if user didn't receive the first code
+        """
+        self.log(f"Resending code to {phone} via SMS...")
+
+        try:
+            if not self.client or not self.client.is_connected:
+                return {'success': False, 'error': 'Client not connected. Send code first.'}
+
+            sent_code = await self.client.resend_code(phone, phone_code_hash)
+            self._phone_code_hash = sent_code.phone_code_hash
+
+            code_type = sent_code.type.__class__.__name__ if sent_code.type else "Unknown"
+            next_type = sent_code.next_type.__class__.__name__ if sent_code.next_type else "None"
+            timeout = getattr(sent_code, 'timeout', 'N/A')
+
+            self.log(f"✅ Code resent to {phone}")
+            self.log(f"   Type: {code_type}")
+            self.log(f"   Next type: {next_type}")
+
+            return {
+                'success': True,
+                'phone_code_hash': sent_code.phone_code_hash,
+                'code_type': code_type,
+                'next_type': next_type,
+                'timeout': timeout
+            }
+        except FloodWait as e:
+            self.log(f"Flood wait: {e.value} seconds")
+            return {'success': False, 'error': f'Please wait {e.value} seconds before trying again'}
+        except Exception as e:
+            self.log(f"Failed to resend code: {e}")
+            return {'success': False, 'error': str(e)}
 
     async def verify_code(self, phone: str, code: str, phone_code_hash: str) -> Dict[str, Any]:
         """
         Verify the code sent to phone
         Uses connected client from send_code
         """
+        print(f"[DEBUG] verify_code START: self.client={self.client}")
+        if self.client:
+            print(f"[DEBUG] verify_code: is_connected={self.client.is_connected}")
         self.log(f"Verifying code...")
         self.update_state(current_step='Verifying code...')
 
         try:
             # Check if we have a connected client from send_code
             if not self.client:
+                print("[DEBUG] verify_code: ERROR - self.client is None!")
                 self.log("No client found - please send code again")
                 return {'success': False, 'error': 'Session expired. Please request a new code.'}
 
             if not self.client.is_connected:
+                print("[DEBUG] verify_code: ERROR - client is NOT connected!")
                 self.log("Client disconnected - please send code again")
                 return {'success': False, 'error': 'Session expired. Please request a new code.'}
 
@@ -339,6 +460,7 @@ class TelegramUserClient:
                     self.state['is_authorized'] = True
                     self.state['username'] = me.username
                     self.state['phone'] = me.phone_number
+                    self._auth_in_progress = False  # Clear flag on success
 
                     self.log(f"Authorized as @{me.username}")
                     self.update_state(current_step='Authorized')
@@ -360,23 +482,27 @@ class TelegramUserClient:
 
         except PhoneCodeInvalid:
             self.log("Invalid code")
+            # Don't clear flag - user can try again with correct code
             return {
                 'success': False,
                 'error': 'Invalid verification code'
             }
         except PhoneCodeExpired:
             self.log("Code expired")
+            self._auth_in_progress = False  # Clear flag - need to resend code
             return {
                 'success': False,
                 'error': 'Verification code expired. Please request a new one.'
             }
         except Exception as e:
             self.log(f"Verification failed: {e}")
+            self._auth_in_progress = False  # Clear flag on error
             return {
                 'success': False,
                 'error': str(e)
             }
 
+        self._auth_in_progress = False  # Clear flag
         return {'success': False, 'error': 'Unknown error'}
 
     async def _save_session_string(self):
@@ -428,6 +554,7 @@ class TelegramUserClient:
             self.state['is_authorized'] = True
             self.state['username'] = me.username
             self.state['phone'] = me.phone_number
+            self._auth_in_progress = False  # Clear flag on success
 
             self.log(f"2FA verified - logged in as @{me.username}")
             self.update_state(current_step='Authorized')
@@ -1112,18 +1239,28 @@ Ovozli xabardan foydalanuvchi nimani aytdi/so'radi:"""
         Logout and delete session
         """
         self.log("Logging out...")
+        self._auth_in_progress = False  # Clear auth flag
 
         try:
             if self.client:
                 await self.client.stop()
         except:
             pass
+        self.client = None
 
-        # Delete session file
-        session_file = f"{self.session_name}.session"
-        if os.path.exists(session_file):
-            os.remove(session_file)
-            self.log("Session deleted")
+        # Delete all session files
+        session_files = [
+            f"{self.session_name}.session",
+            f"{self.session_name}.session-journal",
+            f"{self.session_name}.session_string"
+        ]
+        for f in session_files:
+            if os.path.exists(f):
+                try:
+                    os.remove(f)
+                    self.log(f"Deleted: {f}")
+                except:
+                    pass
 
         self.state = {
             'is_authorized': False,
@@ -1149,7 +1286,9 @@ def get_telegram_client(
     **kwargs
 ) -> TelegramUserClient:
     """Get or create Telegram client for user"""
+    print(f"[DEBUG] get_telegram_client: user_id={user_id}, _telegram_clients keys={list(_telegram_clients.keys())}")
     if user_id not in _telegram_clients:
+        print(f"[DEBUG] get_telegram_client: Creating NEW TelegramUserClient for user_id={user_id}")
         _telegram_clients[user_id] = TelegramUserClient(
             user_id=user_id,
             bot_id=bot_id,
@@ -1159,6 +1298,7 @@ def get_telegram_client(
         )
     else:
         # Update callbacks if provided (important for bot start)
+        print(f"[DEBUG] get_telegram_client: REUSING existing client for user_id={user_id}, client.client={_telegram_clients[user_id].client}")
         client = _telegram_clients[user_id]
         if 'on_log' in kwargs:
             client.on_log = kwargs['on_log']

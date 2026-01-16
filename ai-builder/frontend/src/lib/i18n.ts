@@ -75,6 +75,8 @@ export const translations = {
     nodeMemoryStoreDesc: 'Kontekst saqlash/yuklash',
     nodeLeadScoring: 'Lid Baholash',
     nodeLeadScoringDesc: 'Issiq/iliq/sovuq klassifikatsiya',
+    nodeOrderCollector: 'Buyurtma Yig\'ish',
+    nodeOrderCollectorDesc: 'Buyurtma yig\'ib kanalga yuborish',
 
     // Memory Store config
     memoryAction: 'Amal',
@@ -491,6 +493,8 @@ export const translations = {
     nodeMemoryStoreDesc: 'Save/load client context',
     nodeLeadScoring: 'Lead Scoring',
     nodeLeadScoringDesc: 'Hot/warm/cold classification',
+    nodeOrderCollector: 'Order Collector',
+    nodeOrderCollectorDesc: 'Collect order & send to channel',
 
     // Memory Store config
     memoryAction: 'Action',
@@ -908,6 +912,8 @@ export const translations = {
     nodeMemoryStoreDesc: 'Сохранить/загрузить контекст',
     nodeLeadScoring: 'Квалификация лида',
     nodeLeadScoringDesc: 'Горячий/тёплый/холодный',
+    nodeOrderCollector: 'Сбор заказов',
+    nodeOrderCollectorDesc: 'Собрать заказ и отправить в канал',
 
     // Memory Store config
     memoryAction: 'Действие',

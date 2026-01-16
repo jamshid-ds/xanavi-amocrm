@@ -354,18 +354,21 @@ const CallsTable = () => {
   const fetchColumns = async () => {
     try {
       const columnsData = await getColumns();
-      setColumns(columnsData.filter(col => col.is_active));
+      const arr = Array.isArray(columnsData) ? columnsData : [];
+      setColumns(arr.filter(col => col.is_active));
     } catch (error) {
       console.error('Error fetching columns:', error);
+      setColumns([]);
     }
   };
 
   const fetchOperators = async () => {
     try {
       const operatorsData = await getOperators();
-      setOperators(operatorsData);
+      setOperators(Array.isArray(operatorsData) ? operatorsData : []);
     } catch (error) {
       console.error('Error fetching operators:', error);
+      setOperators([]);
     }
   };
 

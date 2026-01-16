@@ -10,6 +10,7 @@ import HumanNode from './HumanNode';
 import ResponseNode from './ResponseNode';
 import MemoryStoreNode from './MemoryStoreNode';
 import LeadScoringNode from './LeadScoringNode';
+import OrderCollectorNode from './OrderCollectorNode';
 
 export const nodeTypes = {
   start: StartNode,
@@ -24,6 +25,7 @@ export const nodeTypes = {
   response: ResponseNode,
   memoryStore: MemoryStoreNode,
   leadScoring: LeadScoringNode,
+  orderCollector: OrderCollectorNode,
 };
 
 export {
@@ -39,4 +41,5 @@ export {
   ResponseNode,
   MemoryStoreNode,
   LeadScoringNode,
+  OrderCollectorNode,
 };

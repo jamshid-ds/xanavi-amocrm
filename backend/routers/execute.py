@@ -49,77 +49,6 @@ SUMMARIZE_AFTER_MESSAGES = 15  # Summarize conversation after this many messages
 
 
 # ============================================
-# Gender Detection Helper
-# ============================================
-
-async def detect_gender_from_name(name: str) -> str:
-    """
-    Detect gender from name/username using Gemini Flash (cheap & fast).
-    Returns: "male", "female", or "unknown"
-    """
-    if not name or len(name.strip()) < 2:
-        return "unknown"
-
-    # Clean the name - remove @, _, numbers, extra spaces
-    import re
-    clean_name = name.strip()
-    clean_name = clean_name.replace("@", "").replace("_", " ")
-    clean_name = re.sub(r'\d+', '', clean_name)  # Remove numbers
-    clean_name = re.sub(r'\s+', ' ', clean_name).strip()  # Normalize spaces
-
-    # Extract first word (likely the actual name)
-    first_name = clean_name.split()[0] if clean_name else ""
-
-    if len(first_name) < 2:
-        return "unknown"
-
-    try:
-        import google.genai as genai
-
-        api_key = os.getenv("GEMINI_API_KEY")
-        if not api_key:
-            return "unknown"
-
-        client = genai.Client(api_key=api_key)
-
-        response = client.models.generate_content(
-            model="gemini-2.0-flash",
-            contents=f"What is the gender of a person named '{first_name}'? This is an Uzbek/Russian name. Reply with ONLY one word: male, female, or unknown",
-            config={
-                "temperature": 0,
-                "max_output_tokens": 10
-            }
-        )
-
-        result = response.text.strip().lower()
-        print(f"  🔍 Gender detection: '{first_name}' -> {result}")
-
-        if "male" in result and "female" not in result:
-            return "male"
-        elif "female" in result:
-            return "female"
-        else:
-            return "unknown"
-
-    except Exception as e:
-        print(f"  ⚠️ Gender detection error: {e}")
-        return "unknown"
-
-
-def get_consultant_for_gender(gender: str) -> tuple:
-    """
-    Get consultant name based on detected gender.
-    Returns (consultant_name, consultant_gender)
-    - Male client → Timur (same gender for comfort)
-    - Female/Unknown → Lola (default)
-    """
-    if gender == "male":
-        return ("Timur", "male")
-    else:  # female or unknown → default to Lola
-        return ("Lola", "female")
-
-
-# ============================================
 # Conversation Summarization
 # ============================================
 
@@ -370,6 +299,9 @@ class FlowExecutor:
                 elif node_type == "leadScoring":
                     # Lead scoring returns "hot", "warm", or "cold"
                     next_nodes.extend(self.get_next_nodes(node_id, result))
+                elif node_type == "orderCollector":
+                    # Order collector returns "success" or "payment_required"
+                    next_nodes.extend(self.get_next_nodes(node_id, result))
                 elif node_type == "human":
                     # Human takeover - stop execution
                     final_response = result
@@ -425,6 +357,9 @@ class FlowExecutor:
 
         elif node_type == "leadScoring":
             return self._execute_lead_scoring(data)
+
+        elif node_type == "orderCollector":
+            return await self._execute_order_collector(data)
 
         return ""
 
@@ -969,17 +904,9 @@ Use the chat history above to maintain context and provide coherent responses.""
                             self.variables[variable] = field.get("defaultValue", "")
                         print(f"  ℹ️  No memory found, using defaults")
 
-                    # Auto-detect consultant if not set
-                    consultant_name = self.variables.get("consultant_name", "")
-                    if not consultant_name:
-                        # Try to detect gender from telegram_username
-                        username = self.variables.get("telegram_username", "")
-                        if username:
-                            print(f"  🔍 Detecting gender from username: {username}")
-                            gender = await detect_gender_from_name(username)
-                            consultant_name, consultant_gender = get_consultant_for_gender(gender)
-                            self.variables["consultant_name"] = consultant_name
-                            print(f"  👤 Auto-assigned consultant: {consultant_name} (detected: {gender})")
+                    # Default consultant is Timur
+                    if not self.variables.get("consultant_name"):
+                        self.variables["consultant_name"] = "Timur"
 
                     return "loaded"
 
@@ -1043,20 +970,19 @@ Use the chat history above to maintain context and provide coherent responses.""
                                     existing_context["conversation_summary"] = summary
                                     logger.info(f"📝 Auto-summarized conversation for {session_key}")
 
-                    # Auto-detect consultant selection from user input
-                    current_consultant = existing_context.get("consultant_name", "")
-                    if not current_consultant or current_consultant == "unknown":
-                        user_input = self.variables.get("user_input", "").lower()
-                        # Check for male consultant selection
-                        male_keywords = ["мужчина", "мужчин", "тимур", "timur", "erkak", "парень", "мальчик"]
-                        female_keywords = ["женщина", "женщин", "лола", "lola", "ayol", "девушка", "девочка"]
+                    # Detect consultant selection from user input
+                    user_input = self.variables.get("user_input", "").lower()
+                    male_keywords = ["мужчин", "тимур", "timur", "erkak", "парен", "мальчик", "male", "man"]
+                    female_keywords = ["женщин", "лола", "lola", "ayol", "девушк", "девочк", "female", "woman", "girl"]
 
-                        if any(kw in user_input for kw in male_keywords):
-                            existing_context["consultant_name"] = "Timur"
-                            print(f"  👤 User selected consultant: Timur")
-                        elif any(kw in user_input for kw in female_keywords):
-                            existing_context["consultant_name"] = "Lola"
-                            print(f"  👤 User selected consultant: Lola")
+                    if any(kw in user_input for kw in male_keywords):
+                        existing_context["consultant_name"] = "Timur"
+                        print(f"  👤 User selected: Timur")
+                    elif any(kw in user_input for kw in female_keywords):
+                        existing_context["consultant_name"] = "Lola"
+                        print(f"  👤 User selected: Lola")
+                    elif not existing_context.get("consultant_name"):
+                        existing_context["consultant_name"] = "Timur"  # Default
 
                     now = datetime.now().isoformat()
 
@@ -1181,6 +1107,153 @@ Use the chat history above to maintain context and provide coherent responses.""
             return bool(self.variables.get(value, False))
 
         return False
+
+    async def _execute_order_collector(self, data: dict) -> str:
+        """
+        Execute order collector node.
+
+        Collects order data from variables, calculates delivery,
+        creates order, and sends notification to Telegram channel.
+
+        Returns "success" or "payment_required" for routing.
+        """
+        from backend.services.order_notification_service import (
+            get_order_notification_service,
+            OrderData,
+            DeliveryType
+        )
+        from backend.services.payment_service import get_payment_service
+
+        try:
+            # Get order notification service
+            notification_service = get_order_notification_service()
+            payment_service = get_payment_service()
+
+            # Get variable values
+            customer_name = str(self.variables.get(
+                data.get("customerNameVar", "client_name"), ""
+            ))
+            customer_phone = str(self.variables.get(
+                data.get("customerPhoneVar", "client_phone"), ""
+            ))
+            delivery_address = str(self.variables.get(
+                data.get("deliveryAddressVar", "delivery_address"), ""
+            ))
+            product_name = str(self.variables.get(
+                data.get("productNameVar", "product_name"), ""
+            ))
+            product_quantity = int(self.variables.get(
+                data.get("productQuantityVar", "product_quantity"), 1
+            ) or 1)
+            product_price = int(self.variables.get(
+                data.get("productPriceVar", "product_price"), 0
+            ) or 0)
+
+            # Telegram config
+            channel_id = data.get("telegramChannelId", "")
+            bot_token = data.get("telegramBotToken", "")
+
+            # Determine delivery type from address
+            delivery_type = notification_service.determine_delivery_type(delivery_address)
+
+            # Calculate delivery price
+            delivery_price = notification_service.calculate_delivery_price(delivery_type)
+
+            # Total price
+            total_price = (product_price * product_quantity) + delivery_price
+
+            # Check if payment is required (region deliveries require prepayment)
+            require_payment = data.get("requirePaymentForRegion", True)
+            payment_required = require_payment and notification_service.is_payment_required(delivery_type)
+
+            # Get Telegram user info from variables
+            telegram_user_id = str(self.variables.get("telegram_user_id", self.variables.get("chat_id", "")))
+            telegram_username = str(self.variables.get("telegram_username", ""))
+
+            # Create order in database
+            order_id = None
+            if self.user_id and self.bot_id:
+                try:
+                    order_id = payment_service.create_order(
+                        user_id=self.user_id,
+                        bot_id=self.bot_id,
+                        telegram_user_id=telegram_user_id,
+                        amount=total_price,
+                        telegram_username=telegram_username,
+                        customer_name=customer_name,
+                        customer_phone=customer_phone,
+                        product_name=product_name,
+                        product_quantity=product_quantity,
+                        delivery_address=delivery_address,
+                    )
+                    print(f"  📦 Order created: {order_id}")
+                except Exception as e:
+                    print(f"  ⚠️ Failed to create order in DB: {e}")
+
+            # Create OrderData object
+            order = OrderData(
+                customer_name=customer_name,
+                customer_phone=customer_phone,
+                delivery_address=delivery_address,
+                delivery_type=delivery_type,
+                product_name=product_name,
+                product_quantity=product_quantity,
+                product_price=product_price,
+                delivery_price=delivery_price,
+                total_price=total_price,
+                payment_required=payment_required,
+                order_id=order_id,
+                payment_status="pending" if payment_required else "not_required",
+                telegram_user_id=telegram_user_id,
+                telegram_username=telegram_username,
+            )
+
+            # Send notification to Telegram channel
+            if channel_id:
+                result = await notification_service.send_to_channel(
+                    order=order,
+                    channel_id=channel_id,
+                    bot_token=bot_token if bot_token else None
+                )
+                if result.get("success"):
+                    print(f"  ✅ Order notification sent to channel {channel_id}")
+                else:
+                    print(f"  ⚠️ Failed to send notification: {result.get('error')}")
+            else:
+                print("  ⚠️ No Telegram channel configured, skipping notification")
+
+            # Set output variables
+            if data.get("orderIdVar"):
+                self.variables[data["orderIdVar"]] = order_id or ""
+            if data.get("deliveryTypeVar"):
+                self.variables[data["deliveryTypeVar"]] = delivery_type.value
+            if data.get("deliveryPriceVar"):
+                self.variables[data["deliveryPriceVar"]] = delivery_price
+            if data.get("totalPriceVar"):
+                self.variables[data["totalPriceVar"]] = total_price
+            if data.get("paymentRequiredVar"):
+                self.variables[data["paymentRequiredVar"]] = payment_required
+
+            # Generate payment link if needed
+            if payment_required and order_id:
+                payment_links = payment_service.generate_payment_links(
+                    order_id=order_id,
+                    amount_som=total_price
+                )
+                self.variables["payment_link_payme"] = payment_links.get("payme", "")
+                self.variables["payment_link_click"] = payment_links.get("click", "")
+                self.variables["order_id"] = order_id
+                print(f"  💳 Payment links generated for order {order_id}")
+
+            print(f"  🛒 Order collected: {customer_name}, {product_name}, delivery={delivery_type.value}, payment_required={payment_required}")
+
+            # Return handle for routing
+            return "payment_required" if payment_required else "success"
+
+        except Exception as e:
+            logger.error(f"Order collector error: {e}")
+            print(f"  ❌ Order collector error: {e}")
+            return "success"  # Default to success on error
 
     def _replace_variables(self, text: str) -> str:
         """Replace {{variable}} placeholders with actual values"""

@@ -205,9 +205,11 @@ const DashboardPage = () => {
   const fetchColumns = async () => {
     try {
       const data = await getColumns();
-      setColumns(data.filter((c) => c.is_active));
+      const arr = Array.isArray(data) ? data : [];
+      setColumns(arr.filter((c) => c.is_active));
     } catch (error) {
       console.error("Error fetching columns:", error);
+      setColumns([]);
     }
   };
 
