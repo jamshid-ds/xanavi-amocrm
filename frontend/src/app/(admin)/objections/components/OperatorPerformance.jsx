@@ -467,7 +467,7 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = false }) 
               operator_name,
               category: category_name,
               limit: 50
-            }).then(response => ({ key, data: response || [] }))
+            }).then(response => ({ key, data: Array.isArray(response?.data) ? response.data : [] }))
           );
 
           const results = await Promise.all(promises);
@@ -626,6 +626,10 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = false }) 
 
   // Use appropriate rows based on sort state
   const displayRows = isSortActive ? sortedFlatRows : groupedRows;
+  console.log('displayRows:', displayRows);
+  console.log('groupedRows:', groupedRows);
+  console.log('groupedByOperator:', groupedByOperator);
+  console.log('isSortActive:', isSortActive);
 
   // Fetch ALL instances when sorting becomes active
   React.useEffect(() => {
@@ -643,7 +647,7 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = false }) 
             operator_name: row.operator_name,
             category: row.category_name,
             limit: 100
-          }).then(response => ({ key, data: response || [], row }));
+          }).then(response => ({ key, data: Array.isArray(response?.data) ? response.data : [], row }));
         });
 
         const results = await Promise.all(fetchPromises);
@@ -753,7 +757,7 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = false }) 
           });
           setCategoryInstances(prev => ({
             ...prev,
-            [key]: response || []
+            [key]: Array.isArray(response?.data) ? response.data : []
           }));
         } catch (error) {
           console.error('Error loading objection instances:', error);
@@ -800,7 +804,12 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = false }) 
     navigate(url);
   }, [navigate]);
 
+  console.log('OperatorPerformance data:', data);
+  console.log('OperatorPerformance data.data:', data?.data);
+  console.log('OperatorPerformance data.data.length:', data?.data?.length);
+
   if (!data || !data.data || data.data.length === 0) {
+    console.log('OperatorPerformance: showing no data message');
     return (
       <div className="text-center py-5 text-muted">
         {t('objections.noData', 'Ma\'lumot topilmadi')}
