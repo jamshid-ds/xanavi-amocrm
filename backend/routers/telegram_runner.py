@@ -415,6 +415,8 @@ async def get_ai_response(bot_id: str, user_id: int, message: str, username: str
 
         # Add context to variables
         variables["telegram_username"] = username
+        variables["telegram_user_id"] = telegram_user_id
+        variables["chat_id"] = telegram_user_id  # CRITICAL: unique per user for memory isolation
         variables["chat_history"] = chat_history
 
         executor = FlowExecutor(nodes, edges, variables, bot_id=bot_id)
