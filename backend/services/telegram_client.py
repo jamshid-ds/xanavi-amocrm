@@ -860,24 +860,29 @@ Transkripsiya: {text}"""
 {bot_keywords}
 """
 
-            system_prompt = f"""Sen ovozli xabarlarni tinglaydigan va tushunuvchi yordamchisan.
+            system_prompt = f"""You are a voice message transcription assistant.
 
 {context_section}
 {keywords_section}
 
-VAZIFANG:
-1. Ovozli xabarni DIQQAT BILAN tingla
-2. Foydalanuvchi NIMANI SO'RAYOTGANINI tushun (faqat so'zlarni emas, MAQSADNI)
-3. Agar oldingi suhbat konteksti bo'lsa, unga mos ravishda tushun
-4. Noaniq bo'lsa, eng mantiqiy talqinni qil
+YOUR TASK:
+1. Listen to the voice message CAREFULLY
+2. Understand what the user is ASKING/SAYING (not just words, but INTENT)
+3. If there's previous conversation context, understand accordingly
+4. If unclear, make the most logical interpretation
 
-QOIDALAR:
-- Faqat foydalanuvchi aytgan/so'ragan narsani yoz
-- O'zingdan javob qo'shma
-- Agar tushunarsiz bo'lsa: "Tushunarsiz: [eshitgan narsa]" deb yoz
-- Narxlar, mahsulot nomlari, brendlarni TO'G'RI yoz
+⚠️ CRITICAL LANGUAGE RULE:
+- Write transcription in THE SAME LANGUAGE as the speaker
+- ANY language: Russian, Uzbek, English, Korean, Spanish, etc.
+- PRESERVE the original language! Do NOT translate!
 
-Ovozli xabardan foydalanuvchi nimani aytdi/so'radi:"""
+RULES:
+- Write ONLY what the user said/asked
+- Do NOT add your own response
+- If unclear: "[unclear audio]"
+- Write prices, product names, brands CORRECTLY
+
+What did the user say in this voice message:"""
 
             # Create content with audio
             response = client.models.generate_content(
@@ -1025,8 +1030,10 @@ Ovozli xabardan foydalanuvchi nimani aytdi/so'radi:"""
                 return
 
             # 9. Skip very short meaningless messages (like single characters)
+            # BUT allow single digits (1-9) as they are valid quantity responses
             if text and len(text.strip()) < 2 and not message.voice:
-                return
+                if not text.strip().isdigit():  # Allow single digits
+                    return
 
             # ============================================
             # MESSAGE DEDUPLICATION
@@ -1174,7 +1181,8 @@ Ovozli xabardan foydalanuvchi nimani aytdi/so'radi:"""
                             pass
 
                 if not text:
-                    await message.reply("Kechirasiz, ovozli xabarni tushunolmadim. Iltimos, matn yozing yoki qayta aytib ko'ring.")
+                    # Bilingual message - Russian first (most common), then Uzbek
+                    await message.reply("Извините, не удалось распознать голосовое сообщение. Пожалуйста, напишите текстом или попробуйте записать ещё раз.\n\nKechirasiz, ovozli xabarni tushunolmadim. Iltimos, matn yozing yoki qayta aytib ko'ring.")
                     return
 
             if not text:
@@ -1189,18 +1197,41 @@ Ovozli xabardan foydalanuvchi nimani aytdi/so'radi:"""
                     response = await self.generate_response(text, username, telegram_user_id)
 
                     if response:
-                        # Show typing indicator
-                        await message.reply_chat_action(ChatAction.TYPING)
+                        # Check for [SPLIT] marker - send multiple messages with pause
+                        if '[SPLIT]' in response:
+                            parts = response.split('[SPLIT]')
+                            for i, part in enumerate(parts):
+                                part = part.strip()
+                                if not part:
+                                    continue
 
-                        # Calculate typing time based on response length
-                        typing_time = min(max(len(response) / 50, 2), 8)
-                        await asyncio.sleep(typing_time)
+                                # Show typing indicator
+                                await message.reply_chat_action(ChatAction.TYPING)
 
-                        # Send response
-                        await message.reply(response)
+                                # Calculate typing time
+                                typing_time = min(max(len(part) / 50, 1.5), 5)
+                                await asyncio.sleep(typing_time)
+
+                                # Send this part
+                                await message.reply(part)
+                                self.log(f"Replied part {i+1} to @{username}: {part[:30]}...")
+
+                                # Pause between messages (except after last one)
+                                if i < len(parts) - 1:
+                                    await asyncio.sleep(2)  # 2 second pause
+                        else:
+                            # Show typing indicator
+                            await message.reply_chat_action(ChatAction.TYPING)
+
+                            # Calculate typing time based on response length
+                            typing_time = min(max(len(response) / 50, 2), 8)
+                            await asyncio.sleep(typing_time)
+
+                            # Send response
+                            await message.reply(response)
+                            self.log(f"Replied to @{username}: {response[:50]}...")
 
                         self.state['messages_sent'] += 1
-                        self.log(f"Replied to @{username}: {response[:50]}...")
                         self.update_state(current_step='Listening for messages...')
                 except Exception as e:
                     self.log(f"Failed to generate response: {e}")
