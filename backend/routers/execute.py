@@ -49,6 +49,105 @@ SUMMARIZE_AFTER_MESSAGES = 15  # Summarize conversation after this many messages
 
 
 # ============================================
+# Payment Marker Processing (for test chat)
+# ============================================
+import re
+
+async def process_payment_markers(response: str, bot_id: str, user_id: int, conversation_id: str = None) -> str:
+    """
+    Process [PAYMENT:product:amount] markers in response and replace with actual payment links.
+    Format: [PAYMENT:product_name:amount_in_som]
+    Example: [PAYMENT:SOFT Spray:115000] -> actual Payme/Click links
+    """
+    import os
+    pattern = r'\[PAYMENT:([^:]+):(\d+)\]'
+    matches = re.findall(pattern, response)
+
+    print(f"[PAYMENT] Processing response, found {len(matches)} markers")
+
+    if not matches:
+        return response
+
+    try:
+        from backend.routers.payments import create_order_for_bot
+        print(f"[PAYMENT] Import successful")
+
+        for product_name, amount_str in matches:
+            amount = int(amount_str)
+            marker = f"[PAYMENT:{product_name}:{amount_str}]"
+            print(f"[PAYMENT] Processing marker: {marker}")
+
+            try:
+                print(f"[PAYMENT] Creating order: user_id={user_id}, bot_id={bot_id}, amount={amount}")
+                print(f"[PAYMENT] PAYME_MERCHANT_ID set: {bool(os.getenv('PAYME_MERCHANT_ID'))}")
+
+                # Create order and get payment links
+                order_data = await create_order_for_bot(
+                    user_id=user_id,
+                    bot_id=bot_id,
+                    telegram_user_id=conversation_id or "test_chat",
+                    telegram_username="test_user",
+                    amount=amount,
+                    product_name=product_name.strip()
+                )
+                print(f"[PAYMENT] Order created: {order_data}")
+
+                # Format payment links
+                payme_link = order_data["payment_links"].get("payme", "")
+                click_link = order_data["payment_links"].get("click", "")
+                order_id = order_data['order_id']
+                order_ref = order_id[-8:]
+
+                # Detect language from response (check for Cyrillic = Russian)
+                has_cyrillic = any('\u0400' <= c <= '\u04ff' for c in response)
+
+                if has_cyrillic:
+                    payment_text = f"""💳 Ссылки для оплаты:
+
+🔵 Payme: {payme_link}
+
+🟢 Click: {click_link}
+
+📋 Заказ: #{order_ref}
+💰 Сумма: {amount:,} сум
+
+✅ После оплаты отправьте последние 4 цифры вашей карты."""
+                else:
+                    payment_text = f"""💳 To'lov havolalari:
+
+🔵 Payme: {payme_link}
+
+🟢 Click: {click_link}
+
+📋 Buyurtma: #{order_ref}
+💰 Summa: {amount:,} so'm
+
+✅ To'lovdan keyin kartangizning oxirgi 4 raqamini yuboring."""
+
+                response = response.replace(marker, payment_text)
+                print(f"[PAYMENT] Created order #{order_id} for {product_name}: {amount} so'm")
+
+            except Exception as e:
+                print(f"[PAYMENT] Error creating order: {e}")
+                import traceback
+                traceback.print_exc()
+                # Fallback: show card info if payment link generation fails
+                fallback_text = f"""💳 To'lov ma'lumotlari:
+
+Karta: 8600 3329 8199 9059
+Egasi: KHOJIEV ALISHER
+Summa: {amount:,} so'm
+
+✅ To'lovdan keyin screenshot'ni @soft_manager_telegram ga yuboring."""
+                response = response.replace(marker, fallback_text)
+
+    except Exception as e:
+        print(f"[PAYMENT] Import error: {e}")
+
+    return response
+
+
+# ============================================
 # Conversation Summarization
 # ============================================
 
@@ -381,6 +480,8 @@ class FlowExecutor:
 
     async def _execute_llm_internal(self, data: dict) -> str:
         """Internal LLM execution (called with timeout wrapper)"""
+        import time
+        llm_start = time.time()
         try:
             provider = data.get("provider", "gemini")
             model = data.get("model", "gemini-2.5-flash")
@@ -423,11 +524,13 @@ RECENT MESSAGES:
 Use the summary and recent messages above to maintain context."""
                 print(f"  📝 Using conversation summary + recent history")
             elif chat_history:
+                # Limit chat history to last 1000 chars for faster response
+                limited_history = chat_history[-1000:] if len(chat_history) > 1000 else chat_history
                 system_prompt = f"""{system_prompt}
 
-{chat_history}
-Use the chat history above to maintain context and provide coherent responses."""
-                print(f"  💬 Using chat history")
+{limited_history}
+Use the chat history above to maintain context."""
+                print(f"  💬 Using chat history ({len(limited_history)} chars)")
 
             # Get enabled tool IDs
             enabled_tools = tool_ids if enable_tools and tool_ids else None
@@ -504,6 +607,8 @@ Use the chat history above to maintain context and provide coherent responses.""
             if data.get("outputVariable"):
                 self.variables[data["outputVariable"]] = result
 
+            llm_time = time.time() - llm_start
+            print(f"  ⏱️ LLM total time: {llm_time:.2f}s (tokens: {total_input_tokens}+{total_output_tokens})")
             return result
         except Exception as e:
             import traceback
@@ -618,6 +723,8 @@ Use the chat history above to maintain context and provide coherent responses.""
         Automatically search bot's documents for relevant context.
         Called by LLM node if bot has documents.
         """
+        import time
+        rag_start = time.time()
         try:
             from backend.vector_db import get_vector_db
             from backend.database import get_db
@@ -625,7 +732,6 @@ Use the chat history above to maintain context and provide coherent responses.""
             import os
 
             user_id = self.variables.get("user_id", 0)
-            print(f"  🔍 Auto-RAG: bot_id={self.bot_id}, user_id={user_id}")
 
             # Check if bot has any documents
             with get_db() as conn:
@@ -654,10 +760,21 @@ Use the chat history above to maintain context and provide coherent responses.""
 
             print(f"  🔍 Auto-RAG: Searching {doc_count} documents for: {user_query[:50]}...")
 
+            # Expand query with price keywords when products are mentioned
+            # This helps BM25 find price-related chunks
+            query_lower = user_query.lower()
+            product_keywords = ['spray', 'спрей', 'lubricant', 'лубрикант', 'virgin', 'виржин',
+                               'vibra', 'вибра', 'love', 'презерватив', 'fresh', 'sensitive', 'soap', 'совун']
+            expanded_query = user_query
+            if any(kw in query_lower for kw in product_keywords):
+                # Add price keywords to help find pricing info
+                expanded_query = f"{user_query} нархи сўм price qancha turadi"
+                print(f"  💰 Query expanded with price keywords")
+
             # Generate embedding for semantic search
             result = client.models.embed_content(
                 model="text-embedding-004",
-                contents=user_query
+                contents=user_query  # Use original for embedding
             )
             query_embedding = result.embeddings[0].values
 
@@ -667,8 +784,8 @@ Use the chat history above to maintain context and provide coherent responses.""
             chunks = vdb.search_documents_by_bot(
                 query_embedding=query_embedding,
                 bot_id=self.bot_id,
-                n_results=5,
-                query_text=user_query  # Pass query for keyword matching
+                n_results=3,  # Need enough chunks to include price info
+                query_text=expanded_query  # Use expanded query for BM25 keyword matching
             )
 
             if not chunks:
@@ -689,29 +806,31 @@ Use the chat history above to maintain context and provide coherent responses.""
                 relevant_chunks = chunks
                 print(f"  ⚠️  Using all {len(chunks)} chunks anyway")
 
-            # Format context
+            # Format context with size limit
             context_parts = []
+            total_chars = 0
+            MAX_CONTEXT_CHARS = 4000  # ~1300 tokens, allows 3 chunks with prices
+
             for chunk in relevant_chunks:
                 source = chunk.get('metadata', {}).get('source', 'Unknown')
-                print(f"  📄 Using chunk from: {source}")
                 text = chunk.get('text', '')
+
+                # Limit each chunk to 1500 chars
+                if len(text) > 1500:
+                    text = text[:1500] + "..."
+
+                # Stop if we've exceeded total limit
+                if total_chars + len(text) > MAX_CONTEXT_CHARS:
+                    print(f"  ⚠️ Context limit reached ({total_chars} chars), stopping")
+                    break
+
+                print(f"  📄 Using chunk from: {source}")
                 context_parts.append(f"[Document: {source}]\n{text}")
+                total_chars += len(text)
 
             context = "\n\n---\n\n".join(context_parts)
-            print(f"  ✅ Auto-RAG: Found {len(relevant_chunks)} relevant chunks")
-
-            # Log RAG usage
-            try:
-                from backend.services.usage_tracker import get_usage_tracker
-                tracker = get_usage_tracker()
-                tracker.log_rag_search(
-                    user_id=user_id,
-                    bot_id=self.bot_id,
-                    query_length=len(user_query),
-                    chunks_found=len(relevant_chunks)
-                )
-            except Exception as e:
-                print(f"  ⚠️ RAG usage tracking error: {e}")
+            rag_time = time.time() - rag_start
+            print(f"  ✅ Auto-RAG: {len(relevant_chunks)} chunks, {len(context)} chars in {rag_time:.2f}s")
 
             return context
 
@@ -904,9 +1023,9 @@ Use the chat history above to maintain context and provide coherent responses.""
                             self.variables[variable] = field.get("defaultValue", "")
                         print(f"  ℹ️  No memory found, using defaults")
 
-                    # Default consultant is Timur
+                    # Default consultant is Sitora
                     if not self.variables.get("consultant_name"):
-                        self.variables["consultant_name"] = "Timur"
+                        self.variables["consultant_name"] = "Sitora"
 
                     return "loaded"
 
@@ -973,16 +1092,16 @@ Use the chat history above to maintain context and provide coherent responses.""
                     # Detect consultant selection from user input
                     user_input = self.variables.get("user_input", "").lower()
                     male_keywords = ["мужчин", "тимур", "timur", "erkak", "парен", "мальчик", "male", "man"]
-                    female_keywords = ["женщин", "лола", "lola", "ayol", "девушк", "девочк", "female", "woman", "girl"]
+                    female_keywords = ["женщин", "ситора", "sitora", "ayol", "девушк", "девочк", "female", "woman", "girl"]
 
                     if any(kw in user_input for kw in male_keywords):
                         existing_context["consultant_name"] = "Timur"
                         print(f"  👤 User selected: Timur")
                     elif any(kw in user_input for kw in female_keywords):
-                        existing_context["consultant_name"] = "Lola"
-                        print(f"  👤 User selected: Lola")
+                        existing_context["consultant_name"] = "Sitora"
+                        print(f"  👤 User selected: Sitora")
                     elif not existing_context.get("consultant_name"):
-                        existing_context["consultant_name"] = "Timur"  # Default
+                        existing_context["consultant_name"] = "Sitora"  # Default
 
                     now = datetime.now().isoformat()
 
@@ -1313,6 +1432,8 @@ async def test_bot(bot_id: str, data: TestRequest, user: dict = Depends(get_curr
 @router.post("/{bot_id}/chat", response_model=ChatResponse)
 async def chat_with_bot(bot_id: str, data: ChatRequest, user: dict = Depends(get_current_user)):
     """Chat with a published bot"""
+
+    # PHASE 1: Read data and save user message (short transaction)
     with get_db() as conn:
         cursor = conn.cursor()
 
@@ -1343,13 +1464,48 @@ async def chat_with_bot(bot_id: str, data: ChatRequest, user: dict = Depends(get
             VALUES (?, 'user', ?, ?)
         """, (conversation_id, data.message, datetime.now().isoformat()))
 
-        # Execute flow
+        # Load chat history from previous messages
+        cursor.execute("""
+            SELECT role, content FROM bot_messages
+            WHERE conversation_id = ?
+            ORDER BY created_at ASC
+        """, (conversation_id,))
+        messages = cursor.fetchall()
+
+        # Extract data before closing connection
         nodes = json.loads(flow["nodes"] or "[]")
         edges = json.loads(flow["edges"] or "[]")
         variables = json.loads(flow["variables"]) if flow["variables"] else {}
 
-        executor = FlowExecutor(nodes, edges, variables, bot_id=bot_id)
-        response = await executor.execute(data.message, user["id"])
+        # Build chat_history string
+        chat_history_lines = []
+        for msg in messages:
+            role = "User" if msg["role"] == "user" else "Assistant"
+            chat_history_lines.append(f"{role}: {msg['content']}")
+        chat_history = "\n".join(chat_history_lines)
+
+        conn.commit()
+    # Connection closed here - DB lock released
+
+    # PHASE 2: Execute flow and process payments (no DB lock)
+    variables["chat_history"] = chat_history
+    variables["chat_id"] = conversation_id
+
+    executor = FlowExecutor(nodes, edges, variables, bot_id=bot_id)
+    response = await executor.execute(data.message, user["id"])
+
+    # Process payment markers [PAYMENT:product:amount] -> actual links
+    if response and "[PAYMENT:" in response:
+        response = await process_payment_markers(
+            response=response,
+            bot_id=bot_id,
+            user_id=user["id"],
+            conversation_id=conversation_id
+        )
+
+    # PHASE 3: Save assistant response (short transaction)
+    with get_db() as conn:
+        cursor = conn.cursor()
 
         # Save assistant message
         cursor.execute("""
@@ -1364,10 +1520,10 @@ async def chat_with_bot(bot_id: str, data: ChatRequest, user: dict = Depends(get
 
         conn.commit()
 
-        return {
-            "response": response,
-            "conversation_id": conversation_id
-        }
+    return {
+        "response": response,
+        "conversation_id": conversation_id
+    }
 
 
 @router.get("/{bot_id}/conversations")
