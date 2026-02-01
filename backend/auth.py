@@ -467,6 +467,35 @@ def verify_jwt(token: str) -> Dict:
         raise ValueError("Invalid token")
 
 
+def decode_token(token: str) -> Dict:
+    """
+    Decode and verify JWT token, return user dict.
+
+    Used by WebSocket authentication where we need user info.
+
+    Returns:
+        Dict with 'id', 'username', and other user info
+
+    Raises:
+        ValueError: If token is invalid or expired
+    """
+    payload = verify_jwt(token)
+    user_id = payload.get('user_id')
+
+    if not user_id:
+        raise ValueError("Invalid token: no user_id")
+
+    # Get full user info
+    user = get_user_by_id(user_id)
+    if not user:
+        raise ValueError("User not found")
+
+    if not user.get('is_active', True):
+        raise ValueError("User account is disabled")
+
+    return user
+
+
 def invalidate_user_cache(user_id: Optional[int] = None):
     """
     Invalidate user cache

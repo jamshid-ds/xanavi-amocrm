@@ -292,9 +292,11 @@ const ObjectionsView = () => {
         params.column_filters = columnFiltersParam;
       }
       const data = await getObjectionsByOperator(params);
-      setOperatorData(data);
+      console.log('Operator data received:', data);
+      setOperatorData(data || { data: [], operators: [], categories: [] });
     } catch (error) {
       console.error('Error fetching operator data:', error);
+      setOperatorData({ data: [], operators: [], categories: [] });
     }
   }, [getTimeRangeParam, selectedCategories, columnFiltersParam, i18n.language]);
 
@@ -716,6 +718,7 @@ const ObjectionsView = () => {
         </div>
 
         {/* Content */}
+        {console.log('ObjectionsView render - loading:', loading, 'activeTab:', activeTab, 'operatorData:', !!operatorData)}
         {loading ? (
           <div className="text-center py-5">
             <div className="spinner-border text-primary" role="status">
@@ -729,6 +732,9 @@ const ObjectionsView = () => {
             )}
             {activeTab === 'operators' && operatorData && (
               <OperatorPerformance data={operatorData} hiddenColumns={hiddenColumns} allExpanded={allExpanded} />
+            )}
+            {activeTab === 'operators' && !operatorData && (
+              <div className="text-center py-5 text-danger">DEBUG: operatorData is null/undefined</div>
             )}
           </>
         )}

@@ -4,6 +4,10 @@ FastAPI Backend - Call Analysis System
 Single-user version (multi-user qo'shiladi keyinchalik)
 """
 
+# Load environment variables from .env file
+from dotenv import load_dotenv
+load_dotenv()
+
 from fastapi import FastAPI, HTTPException, BackgroundTasks, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
@@ -66,7 +70,7 @@ app.add_middleware(
 )
 
 # P2.1: Include routers (modular structure)
-from backend.routers import auth, documents, objections, rules, billing, dify_api, chat_ai, bots, execute, instagram_runner, telegram_runner, usage, payments
+from backend.routers import auth, documents, objections, rules, billing, dify_api, chat_ai, bots, execute, instagram_runner, telegram_runner, usage, payments, livekit, voice_commands
 app.include_router(auth.router)
 app.include_router(documents.router)
 app.include_router(objections.router)
@@ -80,6 +84,20 @@ app.include_router(instagram_runner.router)
 app.include_router(telegram_runner.router)
 app.include_router(usage.router)
 app.include_router(payments.router)
+app.include_router(livekit.router)
+app.include_router(voice_commands.router)
+
+# Instagram API (new - no device needed)
+from backend.services.instagram_api.router import router as instagram_api_router
+app.include_router(instagram_api_router)
+
+# Instagram Graph API (Official Meta API - webhook-based)
+from backend.routers.instagram_graph import router as instagram_graph_router
+app.include_router(instagram_graph_router)
+
+# Instagram Hybrid Bot (instagrapi - fast polling)
+from backend.routers.instagram_hybrid import router as instagram_hybrid_router
+app.include_router(instagram_hybrid_router)
 
 # Thread pool for blocking operations
 executor = ThreadPoolExecutor(max_workers=10)

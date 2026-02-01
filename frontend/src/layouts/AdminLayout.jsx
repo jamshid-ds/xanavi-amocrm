@@ -6,6 +6,7 @@ import { useSidebarContext } from '@/context/useSidebarContext';
 import ChatButton from '@/components/chat/ChatButton';
 import ChatModal from '@/components/chat/ChatModal';
 import MobileBottomNav from '@/components/layout/MobileBottomNav/MobileBottomNav';
+import { VoiceButton } from '@/components/VoiceChat';
 const TopNavigationBar = lazy(() => import('@/components/layout/TopNavigationBar/page'));
 const VerticalNavigationBar = lazy(() => import('@/components/layout/VerticalNavigationBar/page'));
 const AdminLayout = ({
@@ -31,6 +32,9 @@ const AdminLayout = ({
       {/* AI Chat Components */}
       <ChatButton onClick={() => setShowChat(prev => !prev)} />
       <ChatModal show={showChat} onHide={() => setShowChat(false)} />
+
+      {/* Voice Autopilot Button */}
+      <VoiceButton />
     </div>;
 };
 export default AdminLayout;

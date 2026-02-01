@@ -282,7 +282,7 @@ class VectorDB:
             return True
 
         except Exception as e:
-            print(f"❌ Error adding call {call_id} to vector DB: {e}")
+            # Silently fail - vector indexing is optional for calls
             return False
 
     def search(

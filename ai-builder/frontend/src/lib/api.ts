@@ -45,6 +45,20 @@ class ApiClient {
       throw new Error(error.detail || `HTTP ${response.status}: An error occurred`);
     }
 
+    // Handle empty responses (e.g., DELETE requests)
+    const contentLength = response.headers.get('content-length');
+    if (response.status === 204 || contentLength === '0' || contentLength === null) {
+      const text = await response.text();
+      if (!text) {
+        return undefined as T;
+      }
+      try {
+        return JSON.parse(text);
+      } catch {
+        return undefined as T;
+      }
+    }
+
     return response.json();
   }
 
@@ -398,6 +412,146 @@ class ApiClient {
 
   async clearTelegramLogs(): Promise<{ success: boolean }> {
     return this.request('/api/telegram/logs/clear', {
+      method: 'POST',
+    });
+  }
+
+  // Instagram API (server-side, no device needed)
+  async instagramAPITestLogin(username: string, password: string, proxy?: string): Promise<{
+    success: boolean;
+    username?: string;
+    full_name?: string;
+    error?: string;
+    requires_2fa?: boolean;
+  }> {
+    return this.request('/api/instagram-api/test-login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password, proxy: proxy || undefined }),
+    });
+  }
+
+  async instagramAPIVerify2FA(username: string, password: string, verificationCode: string, proxy?: string): Promise<{
+    success: boolean;
+    username?: string;
+    full_name?: string;
+    error?: string;
+  }> {
+    return this.request('/api/instagram-api/verify-2fa', {
+      method: 'POST',
+      body: JSON.stringify({
+        username,
+        password,
+        verification_code: verificationCode,
+        proxy: proxy || undefined
+      }),
+    });
+  }
+
+  async instagramAPILoginSession(sessionId: string, proxy?: string): Promise<{
+    success: boolean;
+    username?: string;
+    full_name?: string;
+    error?: string;
+  }> {
+    return this.request('/api/instagram-api/login-session', {
+      method: 'POST',
+      body: JSON.stringify({
+        session_id: sessionId,
+        proxy: proxy || undefined
+      }),
+    });
+  }
+
+  async instagramAPIStart(botId: string, username: string, password: string, proxy?: string): Promise<{
+    status: string;
+    bot_id: string;
+    bot_name: string;
+    message: string;
+  }> {
+    return this.request('/api/instagram-api/start', {
+      method: 'POST',
+      body: JSON.stringify({ bot_id: botId, username, password, proxy: proxy || undefined }),
+    });
+  }
+
+  async instagramAPIStop(): Promise<{
+    status: string;
+    message: string;
+  }> {
+    return this.request('/api/instagram-api/stop', {
+      method: 'POST',
+    });
+  }
+
+  async instagramAPIStatus(): Promise<{
+    is_running: boolean;
+    bot_id?: string;
+    status: string;
+    messages_sent: number;
+    current_cycle: number;
+    current_step?: string;
+    error?: string;
+    started_at?: string;
+  }> {
+    return this.request('/api/instagram-api/status');
+  }
+  // Instagram Graph API (Official Meta API - webhook-based)
+  async instagramGraphConfigure(config: {
+    page_id: string;
+    page_access_token: string;
+    instagram_account_id: string;
+    app_secret: string;
+    verify_token: string;
+  }): Promise<{ status: string; message: string }> {
+    return this.request('/api/instagram-graph/configure', {
+      method: 'POST',
+      body: JSON.stringify(config),
+    });
+  }
+
+  async instagramGraphGetConfig(): Promise<{
+    is_configured: boolean;
+    config: {
+      page_id: string;
+      instagram_account_id: string;
+      access_token_preview: string;
+      verify_token: string;
+    } | null;
+  }> {
+    return this.request('/api/instagram-graph/config');
+  }
+
+  async instagramGraphStart(botId: string): Promise<{ status: string; message: string }> {
+    return this.request('/api/instagram-graph/start', {
+      method: 'POST',
+      body: JSON.stringify({ bot_id: botId }),
+    });
+  }
+
+  async instagramGraphStop(): Promise<{ status: string }> {
+    return this.request('/api/instagram-graph/stop', {
+      method: 'POST',
+    });
+  }
+
+  async instagramGraphStatus(): Promise<{
+    is_configured: boolean;
+    is_active: boolean;
+    bot_id: string | null;
+    messages_received: number;
+    messages_sent: number;
+    started_at: string | null;
+    error: string | null;
+  }> {
+    return this.request('/api/instagram-graph/status');
+  }
+
+  async instagramGraphTestConfig(): Promise<{
+    status: string;
+    message: string;
+    conversations_found: number;
+  }> {
+    return this.request('/api/instagram-graph/test-config', {
       method: 'POST',
     });
   }

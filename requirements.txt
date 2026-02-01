@@ -11,6 +11,7 @@ google-genai  # NEW SDK with thinking_budget support
 
 # HTTP & API
 requests==2.31.0
+aiohttp>=3.9.0
 
 # CORS
 fastapi-cors==0.0.6
@@ -23,3 +24,10 @@ python-dotenv==1.0.0
 # typing - built-in
 # json - built-in
 # sqlite3 - built-in
+
+# Instagram API
+instagrapi>=2.0.0
+
+# LiveKit (Voice AI)
+livekit-api>=0.7.0
+websockets>=12.0

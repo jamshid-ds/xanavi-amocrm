@@ -95,6 +95,8 @@ class PaymentService:
         Create a new order in database.
         Returns order_id.
         """
+        import time
+        import sqlite3
         from backend.database import get_db
 
         # Validation
@@ -112,20 +114,30 @@ class PaymentService:
         order_id = str(uuid.uuid4())
         amount_tiyin = int(amount) * 100  # Convert to tiyin
 
-        with get_db() as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
-                INSERT INTO orders (
-                    id, user_id, bot_id, telegram_user_id, telegram_username,
-                    customer_name, customer_phone, product_name, product_quantity,
-                    delivery_address, amount, status
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
-            """, (
-                order_id, user_id, bot_id, telegram_user_id, telegram_username,
-                customer_name, customer_phone, product_name, product_quantity,
-                delivery_address, amount_tiyin
-            ))
-            conn.commit()
+        # Retry logic for database locks
+        max_retries = 5
+        for attempt in range(max_retries):
+            try:
+                with get_db() as conn:
+                    cursor = conn.cursor()
+                    cursor.execute("""
+                        INSERT INTO orders (
+                            id, user_id, bot_id, telegram_user_id, telegram_username,
+                            customer_name, customer_phone, product_name, product_quantity,
+                            delivery_address, amount, status
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+                    """, (
+                        order_id, user_id, bot_id, telegram_user_id, telegram_username,
+                        customer_name, customer_phone, product_name, product_quantity,
+                        delivery_address, amount_tiyin
+                    ))
+                    conn.commit()
+                return order_id
+            except sqlite3.OperationalError as e:
+                if "database is locked" in str(e) and attempt < max_retries - 1:
+                    time.sleep(0.1 * (attempt + 1))  # Exponential backoff
+                    continue
+                raise
 
         return order_id
 

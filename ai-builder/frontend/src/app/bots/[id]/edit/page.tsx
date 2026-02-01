@@ -28,6 +28,7 @@ export default function BotEditPage() {
   const [showDocuments, setShowDocuments] = useState(false);
   const [testMessage, setTestMessage] = useState('');
   const [testMessages, setTestMessages] = useState<Array<{ role: string; content: string }>>([]);
+  const [conversationId, setConversationId] = useState<string | undefined>(undefined);
 
   // Bot settings
   const [priorityMode, setPriorityMode] = useState<'priority' | 'sequential'>('priority');
@@ -174,8 +175,13 @@ export default function BotEditPage() {
     setTesting(true);
 
     try {
-      const result = await api.testBot(botId, testMessage);
+      // Use chatWithBot to maintain conversation history
+      const result = await api.chatWithBot(botId, testMessage, conversationId);
       setTestMessages(prev => [...prev, { role: 'assistant', content: result.response }]);
+      // Save conversation_id for next messages
+      if (result.conversation_id) {
+        setConversationId(result.conversation_id);
+      }
     } catch (error) {
       setTestMessages(prev => [...prev, { role: 'assistant', content: t('testError') }]);
     } finally {
@@ -185,6 +191,7 @@ export default function BotEditPage() {
 
   const clearChat = () => {
     setTestMessages([]);
+    setConversationId(undefined);
   };
 
   // Document functions

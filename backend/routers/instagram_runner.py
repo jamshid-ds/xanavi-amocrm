@@ -115,7 +115,8 @@ async def run_instagram_bot_loop(user_id: int, bot_id: str, device_serial: str, 
     print(f"\n🚀 Instagram bot loop started for user {user_id}, bot {bot_id}")
 
     # Add path for imports
-    amocrm_path = "/Users/jamshid/Desktop/xanavi/amocrm"
+    import os
+    amocrm_path = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     if amocrm_path not in sys.path:
         sys.path.insert(0, amocrm_path)
 

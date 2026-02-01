@@ -13,6 +13,7 @@ import {
   findByTextContains,
   findClickableWithText,
   parseCheckboxes,
+  parseAllChats,
   parseUnreadChats,
   readChatMessages,
   type ChatItem,
@@ -21,6 +22,21 @@ import type { BotState, BotStatus, UIElement, DeviceInfo } from './types';
 import { botLogger } from './logger';
 
 const INSTAGRAM_PACKAGE = 'com.instagram.android';
+
+// ==================== SCREEN STATE ENUM ====================
+type ScreenState =
+  | 'home'
+  | 'dm_osnovnie'
+  | 'dm_obshie'
+  | 'dm_scrolled'
+  | 'chat'
+  | 'chat_request'
+  | 'zaprosie'
+  | 'zaprosie_select'
+  | 'zaprosie_dialog'
+  | 'zaprosie_empty'
+  | 'reels'
+  | 'unexpected';
 
 export interface InstagramBotConfig {
   botId: string;
@@ -50,6 +66,9 @@ export class InstagramBot {
 
   // Track users we've responded to (for priority mode)
   private respondedUsers: Set<string> = new Set();
+
+  // State tracking
+  private lastDmTab: ScreenState = 'dm_osnovnie';
 
   constructor(connection: WebAdbConnection, config: InstagramBotConfig) {
     this.conn = connection;
@@ -109,6 +128,233 @@ export class InstagramBot {
     if (!this.shouldRun) {
       throw new Error('Bot stopped by user');
     }
+  }
+
+  // ==================== SCREEN STATE IDENTIFICATION ====================
+
+  /**
+   * Identify current screen state from XML dump.
+   * Architecture-based: uses tab_bar selected state as primary signal.
+   *
+   * Tab bar structure:
+   *   feed_tab    → HOME     (selected=false always on home, detect by content)
+   *   clips_tab   → REELS
+   *   direct_tab  → DM pages (selected=true when on DM)
+   *   search_tab  → Search
+   *   profile_tab → Profile
+   *
+   * Full-screen views (CHAT, ZAPROSIE) have NO tab_bar.
+   * ViewPager WARNING: DM elements remain in XML on other tabs.
+   */
+  private identifyState(xml: string): ScreenState {
+    if (!xml.includes('com.instagram.android')) {
+      this.log('[STATE] Instagram not in XML → unexpected');
+      return 'unexpected';
+    }
+
+    // Collect all resource-ids (short form)
+    const rids = new Set<string>();
+    const ridRegex = /resource-id="([^"]*)"/g;
+    let match: RegExpExecArray | null;
+    while ((match = ridRegex.exec(xml)) !== null) {
+      const rid = match[1];
+      if (rid) {
+        const short = rid.includes('/') ? rid.split('/').pop()! : rid;
+        rids.add(short);
+      }
+    }
+
+    const has = (name: string) => rids.has(name);
+
+    // Detect tab bar and which tab is selected
+    const hasTabBar = has('tab_bar');
+    let selectedTab: string | null = null;
+
+    if (hasTabBar) {
+      const tabNames = ['feed_tab', 'clips_tab', 'direct_tab', 'search_tab', 'profile_tab'];
+      // Parse elements to check selected attribute on tab elements
+      const elements = parseElements(xml);
+      for (const el of elements) {
+        const short = el.resourceId.includes('/') ? el.resourceId.split('/').pop()! : el.resourceId;
+        if (tabNames.includes(short) && el.selected) {
+          selectedTab = short.replace('_tab', '');
+          break;
+        }
+      }
+    }
+
+    this.log(`[STATE] tab_bar=${hasTabBar}, selected_tab=${selectedTab}`);
+
+    // LAYER 2: Full-screen overlays
+    if (has('dialog_container')) {
+      if (has('igds_alert_dialog_headline') || has('igds_alert_dialog_primary_button') || has('igds_alert_dialog_secondary_button')) {
+        return 'zaprosie_dialog';
+      }
+    }
+
+    // LAYER 3: Full-screen views (NO tab_bar)
+    if (!hasTabBar) {
+      if (has('thread_fragment_container')) {
+        if (has('message_composer_bar') || has('row_thread_composer_edittext')) return 'chat';
+        if (has('banner_container') || has('disabled_composer_text_container')) return 'chat_request';
+        return 'chat';
+      }
+      if (has('empty_state_view_root')) return 'zaprosie_empty';
+      if (has('toggle_redesign')) return 'zaprosie_select';
+
+      // Check for zaprosie text directly (attribute order in XML varies:
+      // sometimes text="..." comes before resource-id="...", breaking regex)
+      // Use content-desc which is always present alongside text
+      if (xml.includes('Запросы на переписку')) {
+        this.log('[STATE] Found "Запросы на переписку" text → zaprosie');
+        return 'zaprosie';
+      }
+      if (xml.includes('text="Выбрано:')) {
+        this.log('[STATE] Found "Выбрано:" text → zaprosie_select');
+        return 'zaprosie_select';
+      }
+
+      // Check action_bar_container as fallback (any Instagram full-screen page)
+      if (has('action_bar_container') || has('action_bar_title')) {
+        // Extract title text using parseElements (order-independent)
+        const elements = parseElements(xml);
+        for (const el of elements) {
+          const rid = el.resourceId.includes('/') ? el.resourceId.split('/').pop()! : el.resourceId;
+          if (rid === 'action_bar_title' && el.text) {
+            this.log(`[STATE] action_bar_title text="${el.text}"`);
+            if (el.text.includes('Запрос') || el.text.includes('запрос')) return 'zaprosie';
+            if (el.text.includes('Выбрано')) return 'zaprosie_select';
+          }
+        }
+      }
+
+      this.log(`[STATE] No tab_bar, no known pattern → unexpected`);
+      return 'unexpected';
+    }
+
+    // LAYER 4: Tab-based views
+    if (selectedTab === 'direct') {
+      // Detect pill tab
+      const pill = this.detectDmPill(xml);
+      if (pill === 'obshie') return 'dm_obshie';
+      if (pill === 'osnovnie') return 'dm_osnovnie';
+      // Scrolled — use last known
+      if (this.lastDmTab === 'dm_obshie' || this.lastDmTab === 'dm_osnovnie') {
+        return this.lastDmTab;
+      }
+      return 'dm_scrolled';
+    }
+
+    // HOME: feed_tab never gets selected=true
+    if (selectedTab === null) {
+      if (has('title_logo') || has('main_feed_action_bar') ||
+          has('reels_tray_container') || has('row_feed_view_group_buttons')) {
+        return 'home';
+      }
+      if (has('feed_tab')) return 'home';
+    }
+    if (selectedTab === 'feed') return 'home';
+
+    // REELS
+    if (selectedTab === 'clips') return 'reels';
+    if (has('clips_viewer') || has('reel_viewer')) return 'reels';
+
+    // Other tabs (search, profile) → unexpected
+    this.log(`[STATE] tab=${selectedTab} → unexpected`);
+    return 'unexpected';
+  }
+
+  /**
+   * Detect which DM pill tab is selected (Основные/Общие)
+   */
+  private detectDmPill(xml: string): string | null {
+    // Use parseElements for attribute-order-independent detection
+    const elements = parseElements(xml);
+    for (const el of elements) {
+      const rid = el.resourceId.includes('/') ? el.resourceId.split('/').pop()! : el.resourceId;
+      if (rid === 'inbox_header_pill_text' && el.selected && el.text) {
+        const text = el.text.toLowerCase();
+        this.log(`[STATE] pill selected: "${el.text}"`);
+        if (text.includes('общ') || text.includes('general')) return 'obshie';
+        if (text.includes('основн') || text.includes('primary')) return 'osnovnie';
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Verify current state matches expected. Returns [ok, xml].
+   */
+  private async expectState(expected: ScreenState, xml?: string): Promise<[boolean, string]> {
+    if (!xml) xml = await this.dumpUI();
+    const current = this.identifyState(xml);
+
+    if (current === expected) {
+      this.log(`✓ STATE=${current}`);
+      return [true, xml];
+    }
+
+    // DM scrolled → accept if tracked tab matches
+    if (current === 'dm_scrolled' && (expected === 'dm_obshie' || expected === 'dm_osnovnie')) {
+      if (this.lastDmTab === expected) {
+        this.log(`✓ STATE=${current} (tracked=${expected})`);
+        return [true, xml];
+      }
+    }
+
+    this.log(`✗ STATE MISMATCH: expected=${expected}, actual=${current}`);
+    return [false, xml];
+  }
+
+  /**
+   * Verify state, retry once, then hard restart if needed.
+   */
+  private async expectOrRecover(expected: ScreenState): Promise<[boolean, string]> {
+    let [ok, xml] = await this.expectState(expected);
+    if (ok) return [true, xml];
+
+    // Retry after 2 sec (loading/transition)
+    this.log('⏳ Retrying after 2 sec...');
+    await this.delay(2000);
+    [ok, xml] = await this.expectState(expected);
+    if (ok) return [true, xml];
+
+    // Hard restart
+    this.log('🔄 Restarting Instagram...');
+    await this.cmd.stopApp(INSTAGRAM_PACKAGE);
+    await this.delay(2000);
+    await this.cmd.startApp(INSTAGRAM_PACKAGE);
+    await this.delay(4000);
+
+    // Navigate to expected state
+    if (expected === 'home') {
+      return this.expectState('home');
+    }
+
+    // For DM states: go HOME → tap DM tab
+    const homeXml = await this.dumpUI();
+    const homeElements = parseElements(homeXml);
+    const dmTab = this.findMessagesIcon(homeElements);
+    if (dmTab) {
+      await this.tapElement(dmTab, 2000);
+      this.lastDmTab = 'dm_osnovnie';
+    }
+
+    [ok, xml] = await this.expectState(expected);
+    if (ok) return [true, xml];
+
+    // Accept any DM state if we wanted a DM state
+    const dmStates: ScreenState[] = ['dm_osnovnie', 'dm_obshie', 'dm_scrolled'];
+    if (dmStates.includes(expected)) {
+      const current = this.identifyState(xml);
+      if (dmStates.includes(current)) {
+        this.log(`✓ Accepted ${current} instead of ${expected}`);
+        return [true, xml];
+      }
+    }
+
+    this.log('❌ Recovery failed!');
+    return [false, xml];
   }
 
   // ==================== APP MANAGEMENT ====================
@@ -413,7 +659,6 @@ export class InstagramBot {
       return false;
     }
 
-    // Create new abort controller for this run
     this.abortController = new AbortController();
     this.shouldRun = true;
 
@@ -424,8 +669,10 @@ export class InstagramBot {
       currentCycle: 0,
     });
 
+    this.log('[v4-arch] State management enabled');
+
     try {
-      // STEP 1: Open Instagram & Tap Messages
+      // ==================== STEP 1: Open Instagram ====================
       this.checkShouldRun();
       this.log('STEP 1: Open Instagram & Tap Messages');
       this.updateState({ currentStep: 'Opening Instagram...' });
@@ -447,13 +694,21 @@ export class InstagramBot {
 
       this.checkShouldRun();
       await this.tapElement(messagesIcon, 2000);
+      this.lastDmTab = 'dm_osnovnie';
 
-      // STEP 2: Find & Tap Requests
+      // ==================== STEP 2: Navigate to Requests ====================
       this.checkShouldRun();
-      this.log('STEP 2: Find & Tap Requests');
+      this.log('STEP 2: Navigate to Requests');
       this.updateState({ currentStep: 'Checking requests...' });
 
-      xml = await this.dumpUI();
+      // STATE CHECK: Must be on DM list
+      let [ok, stateXml] = await this.expectOrRecover('dm_osnovnie');
+      if (!ok) {
+        this.log('FAILED: Cannot reach DM list');
+        throw new Error('Cannot reach DM list');
+      }
+
+      xml = stateXml;
       elements = parseElements(xml);
       const requestsBtn = this.findRequestsButton(elements);
 
@@ -461,106 +716,202 @@ export class InstagramBot {
         this.checkShouldRun();
         await this.tapElement(requestsBtn, 2000);
 
-        // STEP 3: Find & Tap Select Button
+        // ==================== STEP 3: Select Mode ====================
         this.checkShouldRun();
-        this.log('STEP 3: Find & Tap Select Button');
-        xml = await this.dumpUI();
-        elements = parseElements(xml);
-        const selectBtn = this.findSelectButton(elements);
+        this.log('STEP 3: Enter Select Mode');
 
-        if (selectBtn) {
-          this.checkShouldRun();
-          await this.tapElement(selectBtn, 1000);
-
-          // STEP 4: Select All Checkboxes
-          this.checkShouldRun();
-          this.log('STEP 4: Select All Checkboxes');
-          await this.selectAllCheckboxes();
-
-          // STEP 5: Accept All
-          this.checkShouldRun();
-          this.log('STEP 5: Accept All Selected Requests');
-          xml = await this.dumpUI();
-          elements = parseElements(xml);
-          const acceptBtn = this.findAcceptButton(elements);
-
-          if (acceptBtn) {
-            this.checkShouldRun();
-            await this.tapElement(acceptBtn, 2000);
-
-            // STEP 6: Select "Общие" folder
-            this.checkShouldRun();
-            this.log('STEP 6: Select Общие folder');
-            xml = await this.dumpUI();
-            elements = parseElements(xml);
-            const obshiyBtn = this.findObshiyButton(elements);
-
-            if (obshiyBtn) {
-              await this.tapElement(obshiyBtn, 2000);
-            }
+        let [zapOk, zapXml] = await this.expectState('zaprosie');
+        if (!zapOk) {
+          // Maybe empty or unexpected
+          const state = this.identifyState(zapXml);
+          if (state === 'zaprosie_empty') {
+            this.log('No requests — empty');
+            await this.cmd.pressBack();
+            await this.delay(2000);
+          } else {
+            this.log(`Unexpected after requests tap: ${state}`);
+            await this.cmd.pressBack();
+            await this.delay(2000);
           }
-
-          // STEP 7: Go Back
-          this.checkShouldRun();
-          this.log('STEP 7: Go Back to Messages List');
-          await this.cmd.pressBack();
-          await this.delay(2000);
         } else {
-          this.log('No requests found, skipping...');
-          await this.cmd.pressBack();
-          await this.delay(2000);
+          elements = parseElements(zapXml);
+          const selectBtn = this.findSelectButton(elements);
+
+          if (selectBtn) {
+            this.checkShouldRun();
+            await this.tapElement(selectBtn, 1000);
+
+            // ==================== STEP 4: Select All ====================
+            this.checkShouldRun();
+            this.log('STEP 4: Select All Checkboxes');
+
+            let [selOk] = await this.expectState('zaprosie_select');
+            if (selOk) {
+              await this.selectAllCheckboxes();
+
+              // ==================== STEP 5: Accept ====================
+              this.checkShouldRun();
+              this.log('STEP 5: Accept All');
+              xml = await this.dumpUI();
+              elements = parseElements(xml);
+              const acceptBtn = this.findAcceptButton(elements);
+
+              if (acceptBtn) {
+                this.checkShouldRun();
+                await this.tapElement(acceptBtn, 2000);
+
+                // ==================== STEP 6: Choose folder ====================
+                this.checkShouldRun();
+                this.log('STEP 6: Select Общие folder');
+
+                let [dlgOk, dlgXml] = await this.expectState('zaprosie_dialog');
+                if (dlgOk) {
+                  elements = parseElements(dlgXml);
+                  const obshiyBtn = this.findObshiyButton(elements);
+                  if (obshiyBtn) {
+                    await this.tapElement(obshiyBtn, 2000);
+                  }
+                } else {
+                  this.log('Dialog not found — may have auto-accepted');
+                }
+              }
+            }
+
+            // ==================== STEP 7: Go Back ====================
+            this.checkShouldRun();
+            this.log('STEP 7: Go Back to DM List');
+            await this.cmd.pressBack();
+            await this.delay(2000);
+          } else {
+            this.log('No select button — going back');
+            await this.cmd.pressBack();
+            await this.delay(2000);
+          }
         }
       }
 
-      // STEP 8: Open Общие Tab
+      // ==================== STEP 8: Open Общие Tab ====================
       this.checkShouldRun();
       this.log('STEP 8: Open Общие Tab');
       this.updateState({ currentStep: 'Opening Общие tab...' });
 
+      // STATE CHECK: Must be on DM list
+      [ok, stateXml] = await this.expectOrRecover('dm_osnovnie');
+      if (!ok) {
+        this.log('FAILED: Cannot reach DM list for Общие');
+        throw new Error('Cannot reach DM list');
+      }
+
+      // Verify state BEFORE tapping
       xml = await this.dumpUI();
+      let state = this.identifyState(xml);
+      this.log(`Step 8 state: ${state}`);
+
+      const dmStates: ScreenState[] = ['dm_osnovnie', 'dm_obshie', 'dm_scrolled'];
+      if (!dmStates.includes(state)) {
+        this.log(`FAILED: Wrong state for Общие: ${state}`);
+        throw new Error(`Wrong state for Общие: ${state}`);
+      }
+
       elements = parseElements(xml);
       const obshiyTab = this.findObshiyTab(elements);
 
       if (obshiyTab) {
+        this.log(`Tapping Общие tab...`);
         await this.tapElement(obshiyTab, 2000);
+        this.lastDmTab = 'dm_obshie';
       }
 
-      // STEP 9: Process Unread Chats
+      // ==================== STEP 9: Process Accepted Users ====================
       this.checkShouldRun();
-      this.log('STEP 9: Process ALL Unread Chats');
-      this.updateState({ currentStep: 'Processing unread messages...' });
+      const acceptedCount = this.newlyAcceptedUsers.size;
+      this.log(`STEP 9: Process Accepted Users (${acceptedCount} users to find)`);
+      this.updateState({ currentStep: `Finding ${acceptedCount} accepted users...` });
 
       let processedCount = 0;
       let scrollAttempts = 0;
       const processedUsernames = new Set<string>();
+      const remainingUsers = new Set(this.newlyAcceptedUsers);
+      let noNewFoundCount = 0;
 
       while (scrollAttempts < this.config.maxScrollAttempts! && this.shouldRun) {
         this.checkShouldRun();
         scrollAttempts++;
 
-        xml = await this.dumpUI();
-        const { unread, reachedOld } = parseUnreadChats(xml, this.config.maxDays!);
-        const newUnread = unread.filter((c) => !processedUsernames.has(c.username));
+        // Stop if all accepted users have been processed
+        if (remainingUsers.size === 0) {
+          this.log(`✓ All ${acceptedCount} accepted users processed!`);
+          break;
+        }
 
-        if (newUnread.length === 0) {
-          if (reachedOld) {
-            this.log(`Reached messages older than ${this.config.maxDays} days. Stopping.`);
+        xml = await this.dumpUI();
+
+        // STATE CHECK at every iteration
+        state = this.identifyState(xml);
+        this.log(`Iteration ${scrollAttempts}: state=${state}, remaining=${remainingUsers.size}`);
+
+        if (!dmStates.includes(state)) {
+          this.log(`✗ Not on DM list (state=${state}), recovering...`);
+          [ok, xml] = await this.expectOrRecover('dm_obshie');
+          if (!ok) {
+            this.log('❌ Cannot recover to DM list, STOPPING');
             break;
+          }
+          xml = await this.dumpUI();
+          state = this.identifyState(xml);
+          if (!dmStates.includes(state)) {
+            this.log(`❌ Still not on DM list, STOPPING`);
+            break;
+          }
+        }
+
+        // Parse ALL chats on screen (no time filter — accepted users can be old)
+        const allChats = parseAllChats(xml);
+        // Only pick chats that are in our accepted users list and not yet processed
+        const targetChats = allChats.filter(
+          (c) => remainingUsers.has(c.username) && !processedUsernames.has(c.username)
+        );
+
+        if (targetChats.length === 0) {
+          noNewFoundCount++;
+          if (noNewFoundCount >= 3) {
+            this.log(`No accepted users found in ${noNewFoundCount} scrolls. Stopping.`);
+            break;
+          }
+          if (!dmStates.includes(state)) {
+            this.log('Wrong state for scroll, skipping');
+            continue;
           }
           await this.cmd.scrollDown();
           await this.delay(1000);
           continue;
         }
 
+        noNewFoundCount = 0;
+        const newUnread = targetChats;
+
+        let needRescan = false;
         for (const chat of newUnread) {
           this.checkShouldRun();
 
           const username = chat.username;
-          this.log(`\n========================================`);
-          this.log(`📱 CHAT: @${username}`);
-          this.log(`========================================`);
-          this.updateState({ currentStep: `Processing: ${username}` });
+          this.log(`\n── CHAT: @${username} (accepted user) ──`);
+          this.updateState({ currentStep: `Processing: ${username} (${remainingUsers.size} left)` });
           processedUsernames.add(username);
+          remainingUsers.delete(username);
+
+          // Pre-tap state check (after first chat)
+          if (processedCount > 0 || newUnread.indexOf(chat) > 0) {
+            const preXml = await this.dumpUI();
+            const preState = this.identifyState(preXml);
+            if (!dmStates.includes(preState)) {
+              this.log(`Not on DM before tap (state=${preState}), recovering...`);
+              [ok] = await this.expectOrRecover('dm_obshie');
+              if (!ok) { needRescan = true; break; }
+              needRescan = true;
+              break; // re-scan with fresh coords
+            }
+          }
 
           // Open chat
           botLogger.logChatOpened(username);
@@ -569,81 +920,92 @@ export class InstagramBot {
 
           this.checkShouldRun();
 
-          // Read messages
+          // STATE CHECK: Must be in chat
           const chatXml = await this.dumpUI();
-          const messages = readChatMessages(chatXml);
+          const chatState = this.identifyState(chatXml);
 
-          this.log(`📨 Xabarlar soni: ${messages.length}`);
+          if (chatState === 'chat_request') {
+            this.log('Request chat (not accepted) — skipping');
+            await this.cmd.pressBack();
+            await this.delay(2000);
+            continue;
+          }
+
+          if (chatState !== 'chat') {
+            this.log(`Not in chat (state=${chatState}), recovering...`);
+            [ok] = await this.expectOrRecover('dm_obshie');
+            needRescan = true;
+            break;
+          }
+
+          // Read messages
+          const messages = readChatMessages(chatXml);
+          this.log(`Messages: ${messages.length}`);
 
           if (messages.length > 0) {
-            // Log all recent messages for context
             const recentMessages = messages.slice(-3);
-            this.log(`📜 So'nggi xabarlar:`);
-            recentMessages.forEach((msg, i) => {
-              const prefix = msg.isFromMe ? '  ⬅️ Men:' : '  ➡️ User:';
-              this.log(`${prefix} "${msg.text.substring(0, 100)}${msg.text.length > 100 ? '...' : ''}"`);
+            recentMessages.forEach((msg) => {
+              const prefix = msg.isFromMe ? '  ← Me:' : '  → User:';
+              this.log(`${prefix} "${msg.text.substring(0, 80)}"`);
             });
 
             const lastMessage = messages[messages.length - 1];
 
-            // Only respond if last message is from user (not from us)
             if (!lastMessage.isFromMe && this.config.generateResponse) {
-              this.log(`\n💬 KELGAN XABAR: "${lastMessage.text}"`);
+              this.log(`Incoming: "${lastMessage.text}"`);
               botLogger.logMessageReceived(username, lastMessage.text);
 
               this.checkShouldRun();
 
-              // Generate AI response
-              this.log(`🤖 AI javob generatsiya qilmoqda...`);
               const startTime = Date.now();
               const response = await this.config.generateResponse(lastMessage.text, username);
               const duration = Date.now() - startTime;
 
               if (response) {
-                this.log(`✅ AI JAVOBI (${duration}ms): "${response}"`);
+                this.log(`AI response (${duration}ms): "${response}"`);
                 botLogger.logAiResponse(username, lastMessage.text, response, duration);
                 this.checkShouldRun();
 
-                this.log(`📤 Xabar yuborilmoqda...`);
                 await this.sendMessage(response, username);
-                this.log(`✅ YUBORILDI: @${username} ga "${response}"`);
-
-                // Track this user for priority mode
                 this.respondedUsers.add(username);
-
                 processedCount++;
                 this.updateState({ messagesSent: this.state.messagesSent + 1 });
               } else {
-                this.log(`⚠️ AI javob bermadi`);
+                this.log('AI returned no response');
               }
             } else if (lastMessage.isFromMe) {
-              this.log(`⏭️ Oxirgi xabar bizdan - o'tkazib yuborildi`);
+              this.log('Last message is ours — skipping');
             }
-          } else {
-            this.log(`⚠️ Xabarlar topilmadi`);
           }
 
-          // Go back
-          this.log(`⬅️ Orqaga qaytish...`);
+          // Go back — press back, check if keyboard closed, press again if needed
+          this.log('Going back...');
           botLogger.logChatClosed(username);
           await this.cmd.pressBack();
           await this.delay(1500);
 
-          // Priority Mode: Check if any responded users have new messages
+          // Check if still in chat (keyboard might have closed)
+          const afterBackXml = await this.dumpUI();
+          const afterBackState = this.identifyState(afterBackXml);
+          if (afterBackState === 'chat') {
+            this.log('Still in chat (keyboard closed), pressing back again...');
+            await this.cmd.pressBack();
+            await this.delay(1500);
+          }
+
+          // Priority mode check
           if (this.config.priorityMode === 'priority' && this.respondedUsers.size > 0) {
             const priorityChat = await this.findPriorityChat();
             if (priorityChat) {
-              this.log(`\n⚡ PRIORITY: @${priorityChat.username} qaytib yozdi!`);
+              this.log(`⚡ PRIORITY: @${priorityChat.username}`);
               this.updateState({ currentStep: `Priority: ${priorityChat.username}` });
 
-              // Process this user immediately
               botLogger.logChatOpened(priorityChat.username);
               await this.cmd.tap(priorityChat.coords.x, priorityChat.coords.y);
               await this.delay(2000);
 
               this.checkShouldRun();
 
-              // Read and respond to their message
               const priorityXml = await this.dumpUI();
               const priorityMessages = readChatMessages(priorityXml);
 
@@ -651,40 +1013,39 @@ export class InstagramBot {
                 const lastMsg = priorityMessages[priorityMessages.length - 1];
 
                 if (!lastMsg.isFromMe && this.config.generateResponse) {
-                  this.log(`💬 Priority xabar: "${lastMsg.text}"`);
                   botLogger.logMessageReceived(priorityChat.username, lastMsg.text);
-
                   const response = await this.config.generateResponse(lastMsg.text, priorityChat.username);
 
                   if (response) {
-                    this.log(`📤 Priority javob yuborilmoqda...`);
                     await this.sendMessage(response, priorityChat.username);
-                    this.log(`✅ PRIORITY YUBORILDI: @${priorityChat.username}`);
-
                     processedCount++;
                     this.updateState({ messagesSent: this.state.messagesSent + 1 });
                   }
                 }
               }
 
-              // Go back and continue
               await this.cmd.pressBack();
               await this.delay(1500);
             }
           }
         }
 
-        await this.cmd.scrollDown();
-        await this.delay(1000);
+        // Only scroll if we processed all visible chats normally
+        if (!needRescan) {
+          await this.cmd.scrollDown();
+          await this.delay(1000);
+        }
       }
 
-      this.log(`SUCCESS! Processed ${processedCount} unread chats.`);
-      botLogger.logInfo('Cycle completed', { processedCount });
+      this.log(`Done! Processed ${processedCount}/${acceptedCount} accepted users.`);
+      if (remainingUsers.size > 0) {
+        this.log(`⚠ ${remainingUsers.size} users not found: ${[...remainingUsers].join(', ')}`);
+      }
+      botLogger.logInfo('Cycle completed', { processedCount, acceptedCount, notFound: remainingUsers.size });
       return true;
     } catch (error) {
       const errorMsg = error instanceof Error ? error.message : String(error);
 
-      // Don't log as error if stopped by user
       if (errorMsg.includes('stopped')) {
         this.log('Bot stopped by user.');
         this.updateState({ status: 'stopped', currentStep: 'Stopped' });
