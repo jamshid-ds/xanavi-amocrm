@@ -70,7 +70,7 @@ app.add_middleware(
 )
 
 # P2.1: Include routers (modular structure)
-from backend.routers import auth, documents, objections, rules, billing, dify_api, chat_ai, bots, execute, instagram_runner, telegram_runner, usage, payments, livekit, voice_commands
+from backend.routers import auth, documents, objections, rules, billing, dify_api, chat_ai, bots, execute, instagram_runner, telegram_runner, usage, payments
 app.include_router(auth.router)
 app.include_router(documents.router)
 app.include_router(objections.router)
@@ -84,8 +84,6 @@ app.include_router(instagram_runner.router)
 app.include_router(telegram_runner.router)
 app.include_router(usage.router)
 app.include_router(payments.router)
-app.include_router(livekit.router)
-app.include_router(voice_commands.router)
 
 # Instagram API (new - no device needed)
 from backend.services.instagram_api.router import router as instagram_api_router
