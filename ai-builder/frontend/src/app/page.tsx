@@ -10,8 +10,6 @@ import api from '@/lib/api';
 import { Bot as BotType } from '@/lib/types';
 import { useLanguage, LanguageToggle } from '@/lib/LanguageContext';
 import { InstagramRunner } from '@/components/InstagramRunner';
-import { InstagramAPIRunner } from '@/components/InstagramAPIRunner';
-import { InstagramGraphRunner } from '@/components/InstagramGraphRunner';
 import { TelegramRunner } from '@/components/TelegramRunner';
 import { UsageStats } from '@/components/UsageStats';
 import { UsageIndicator } from '@/components/UsageIndicator';
@@ -36,13 +34,6 @@ export default function Dashboard() {
   const [showTelegramRunner, setShowTelegramRunner] = useState(false);
   const [selectedBotForTelegram, setSelectedBotForTelegram] = useState<BotType | null>(null);
 
-  // Instagram API Runner state (server-side, no device)
-  const [showInstagramAPI, setShowInstagramAPI] = useState(false);
-  const [selectedBotForInstagramAPI, setSelectedBotForInstagramAPI] = useState<BotType | null>(null);
-
-  // Instagram Graph API Runner state (official Meta API)
-  const [showInstagramGraph, setShowInstagramGraph] = useState(false);
-  const [selectedBotForInstagramGraph, setSelectedBotForInstagramGraph] = useState<BotType | null>(null);
 
   // Usage Stats modal
   const [showUsageStats, setShowUsageStats] = useState(false);
@@ -348,32 +339,6 @@ export default function Dashboard() {
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
-                            setSelectedBotForInstagramAPI(bot);
-                            setShowInstagramAPI(true);
-                            setMenuOpen(null);
-                          }}
-                          className="dropdown-item"
-                          style={{ color: '#E1306C' }}
-                        >
-                          <Zap className="w-[18px] h-[18px]" />
-                          Instagram (API)
-                        </button>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedBotForInstagramGraph(bot);
-                            setShowInstagramGraph(true);
-                            setMenuOpen(null);
-                          }}
-                          className="dropdown-item"
-                          style={{ color: '#833AB4' }}
-                        >
-                          <Globe className="w-[18px] h-[18px]" />
-                          Instagram (Graph API)
-                        </button>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
                             setSelectedBotForWebAdb(bot);
                             setShowWebAdbRunner(true);
                             setMenuOpen(null);
@@ -543,29 +508,6 @@ export default function Dashboard() {
         />
       )}
 
-      {/* Instagram API Runner (server-side) */}
-      {showInstagramAPI && selectedBotForInstagramAPI && (
-        <InstagramAPIRunner
-          botId={selectedBotForInstagramAPI.id}
-          botName={selectedBotForInstagramAPI.name}
-          onClose={() => {
-            setShowInstagramAPI(false);
-            setSelectedBotForInstagramAPI(null);
-          }}
-        />
-      )}
-
-      {/* Instagram Graph API Runner (Official Meta API) */}
-      {showInstagramGraph && selectedBotForInstagramGraph && (
-        <InstagramGraphRunner
-          botId={selectedBotForInstagramGraph.id}
-          botName={selectedBotForInstagramGraph.name}
-          onClose={() => {
-            setShowInstagramGraph(false);
-            setSelectedBotForInstagramGraph(null);
-          }}
-        />
-      )}
 
       {/* Usage Stats Modal */}
       {showUsageStats && (
