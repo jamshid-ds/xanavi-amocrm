@@ -85,17 +85,6 @@ app.include_router(telegram_runner.router)
 app.include_router(usage.router)
 app.include_router(payments.router)
 
-# Instagram API (new - no device needed)
-from backend.services.instagram_api.router import router as instagram_api_router
-app.include_router(instagram_api_router)
-
-# Instagram Graph API (Official Meta API - webhook-based)
-from backend.routers.instagram_graph import router as instagram_graph_router
-app.include_router(instagram_graph_router)
-
-# Instagram Hybrid Bot (instagrapi - fast polling)
-from backend.routers.instagram_hybrid import router as instagram_hybrid_router
-app.include_router(instagram_hybrid_router)
 
 # Thread pool for blocking operations
 executor = ThreadPoolExecutor(max_workers=10)
