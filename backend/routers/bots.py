@@ -9,6 +9,7 @@ import os
 from datetime import datetime
 from typing import Optional, List
 from fastapi import APIRouter, HTTPException, Depends, UploadFile, File, BackgroundTasks
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from backend.database import get_db
@@ -668,6 +669,35 @@ async def get_bot_document(bot_id: str, doc_id: int, user: dict = Depends(get_cu
             "num_tokens": row[9],
             "upload_date": str(row[10])
         }
+
+
+@router.get("/{bot_id}/documents/{doc_id}/download")
+async def download_bot_document(bot_id: str, doc_id: int, user: dict = Depends(get_current_user)):
+    """Download a document file"""
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT d.file_path, d.original_filename
+            FROM documents d
+            JOIN bots b ON d.bot_id = b.id
+            WHERE d.id = ? AND d.bot_id = ? AND b.user_id = ?
+        """, (doc_id, bot_id, user["id"]))
+
+        row = cursor.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Document not found")
+
+        file_path = row[0]
+        original_filename = row[1]
+
+        if not file_path or not os.path.exists(file_path):
+            raise HTTPException(status_code=404, detail="File not found on disk")
+
+        return FileResponse(
+            path=file_path,
+            filename=original_filename,
+            media_type="application/octet-stream"
+        )
 
 
 # ============================================

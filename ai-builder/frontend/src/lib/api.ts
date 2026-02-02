@@ -314,6 +314,21 @@ class ApiClient {
     });
   }
 
+  async downloadBotDocument(botId: string, docId: number, filename: string): Promise<void> {
+    const token = this.getToken();
+    const res = await fetch(`${API_BASE}/api/bots/${botId}/documents/${docId}/download`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) throw new Error('Download failed');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   // Telegram API
   async getTelegramConfig(): Promise<{
     is_configured: boolean;

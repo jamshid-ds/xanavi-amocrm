@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import {
-  ArrowLeft, Save, Play, Rocket, MessageSquare, X,
+  ArrowLeft, Save, Play, Rocket, MessageSquare, X, Download,
   Zap, Send, Trash2, Sparkles, Bot, Settings, Users, ListOrdered, Keyboard,
   FileText, Upload, File, CheckCircle, AlertCircle, Loader2
 } from 'lucide-react';
@@ -870,6 +870,13 @@ export default function BotEditPage() {
                           </p>
                         )}
                       </div>
+                      <button
+                        onClick={() => api.downloadBotDocument(botId, doc.id, doc.original_filename)}
+                        className="icon-btn flex-shrink-0"
+                        title="Download"
+                      >
+                        <Download className="w-4 h-4" />
+                      </button>
                       <button
                         onClick={() => deleteDocument(doc.id)}
                         className="icon-btn flex-shrink-0"
