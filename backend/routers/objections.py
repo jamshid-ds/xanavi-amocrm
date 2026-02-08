@@ -40,9 +40,9 @@ class ObjectionCategoryResponse(BaseModel):
 
     # Stats
     total_count: int = 0
-    avg_score: float = 0
-    success_rate: float = 0  # % of was_resolved
-    ignored_rate: float = 0  # % of was_ignored
+    avg_score: Optional[float] = 0
+    success_rate: Optional[float] = 0  # % of was_resolved
+    ignored_rate: Optional[float] = 0  # % of was_ignored
 
 
 class ObjectionInstanceResponse(BaseModel):

@@ -559,6 +559,40 @@ def init_database():
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_insta_sessions_user ON instagram_sessions(user_id)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_insta_sessions_status ON instagram_sessions(status)")
 
+        # INSTA.2: Instagram bot users - track unique Instagram users per bot
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS instagram_bot_users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                bot_id TEXT NOT NULL,
+                instagram_username TEXT NOT NULL,
+                conversation_id TEXT,
+
+                -- Tracking
+                first_seen_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                last_message_at TIMESTAMP,
+                last_message_from TEXT,
+                message_count INTEGER DEFAULT 0,
+
+                -- DM Slide
+                slide_sent_at TIMESTAMP,
+                slide_type TEXT,
+
+                notes TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (bot_id) REFERENCES bots(id) ON DELETE CASCADE,
+                UNIQUE(user_id, bot_id, instagram_username)
+            )
+        """)
+
+        # INSTA.2: Indexes
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_ibu_user_bot ON instagram_bot_users(user_id, bot_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_ibu_username ON instagram_bot_users(instagram_username)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_ibu_last_message ON instagram_bot_users(last_message_at)")
+
         # ============================================
         # PAYMENTS: Orders and Payment Transactions
         # ============================================

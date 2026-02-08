@@ -1,14 +1,16 @@
 """
 Instagram Runner Router - Run Instagram bots via ADB
 Continuous loop with 15-minute pause between cycles
++ Instagram user tracking and DM Slide message generation
 """
 
 import uuid
+import json
 import asyncio
 import subprocess
 from datetime import datetime
-from typing import Optional, Dict, Any
-from fastapi import APIRouter, HTTPException, Depends
+from typing import Optional, Dict, Any, List
+from fastapi import APIRouter, HTTPException, Depends, Query
 from pydantic import BaseModel
 
 from backend.database import get_db
@@ -466,3 +468,245 @@ async def get_sessions(user: dict = Depends(get_current_user), limit: int = 20):
             "sessions": [dict(s) for s in sessions],
             "count": len(sessions)
         }
+
+
+# ============================================
+# Instagram User Tracking & DM Slide
+# ============================================
+
+class TrackUserRequest(BaseModel):
+    bot_id: str
+    instagram_username: str
+    last_message_from: Optional[str] = None  # 'user' or 'bot'
+    conversation_id: Optional[str] = None
+
+
+class SlideSentRequest(BaseModel):
+    bot_id: str
+    instagram_username: str
+    slide_type: str  # 'bought' or 'inquired'
+
+
+class SlideMessageRequest(BaseModel):
+    messages: List[Dict[str, Any]]  # [{text: str, is_from_me: bool}]
+    username: str
+
+
+class CheckSlideRequest(BaseModel):
+    bot_id: str
+    instagram_username: str
+
+
+@router.post("/users/track")
+async def track_instagram_user(data: TrackUserRequest, user: dict = Depends(get_current_user)):
+    """Track or update an Instagram user for a bot"""
+    user_id = user["id"]
+    now = datetime.now().isoformat()
+
+    with get_db() as conn:
+        cursor = conn.cursor()
+
+        # Upsert: insert or update
+        cursor.execute("""
+            INSERT INTO instagram_bot_users
+            (user_id, bot_id, instagram_username, conversation_id, last_message_at, last_message_from, message_count, first_seen_at, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+            ON CONFLICT(user_id, bot_id, instagram_username) DO UPDATE SET
+                last_message_at = excluded.last_message_at,
+                last_message_from = COALESCE(excluded.last_message_from, last_message_from),
+                conversation_id = COALESCE(excluded.conversation_id, conversation_id),
+                message_count = message_count + 1,
+                updated_at = excluded.updated_at
+        """, (
+            user_id, data.bot_id, data.instagram_username,
+            data.conversation_id, now, data.last_message_from,
+            now, now, now
+        ))
+        conn.commit()
+
+    return {"status": "ok", "username": data.instagram_username}
+
+
+@router.get("/users")
+async def get_instagram_users(
+    bot_id: str = Query(...),
+    user: dict = Depends(get_current_user)
+):
+    """Get all tracked Instagram users for a bot"""
+    user_id = user["id"]
+
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT * FROM instagram_bot_users
+            WHERE user_id = ? AND bot_id = ?
+            ORDER BY last_message_at DESC
+        """, (user_id, bot_id))
+
+        users = cursor.fetchall()
+        return {
+            "users": [dict(u) for u in users],
+            "count": len(users)
+        }
+
+
+@router.post("/users/check-slide")
+async def check_slide_sent(data: CheckSlideRequest, user: dict = Depends(get_current_user)):
+    """Check if a DM slide was already sent to this user"""
+    user_id = user["id"]
+
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT slide_sent_at, slide_type FROM instagram_bot_users
+            WHERE user_id = ? AND bot_id = ? AND instagram_username = ?
+        """, (user_id, data.bot_id, data.instagram_username))
+
+        row = cursor.fetchone()
+        if row and row['slide_sent_at']:
+            return {"sent": True, "sent_at": row['slide_sent_at'], "slide_type": row['slide_type']}
+        return {"sent": False}
+
+
+@router.post("/users/slide-sent")
+async def mark_slide_sent(data: SlideSentRequest, user: dict = Depends(get_current_user)):
+    """Mark that a DM slide was sent to this user"""
+    user_id = user["id"]
+    now = datetime.now().isoformat()
+
+    with get_db() as conn:
+        cursor = conn.cursor()
+
+        # First ensure user exists
+        cursor.execute("""
+            INSERT INTO instagram_bot_users
+            (user_id, bot_id, instagram_username, slide_sent_at, slide_type, first_seen_at, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id, bot_id, instagram_username) DO UPDATE SET
+                slide_sent_at = excluded.slide_sent_at,
+                slide_type = excluded.slide_type,
+                updated_at = excluded.updated_at
+        """, (
+            user_id, data.bot_id, data.instagram_username,
+            now, data.slide_type, now, now, now
+        ))
+        conn.commit()
+
+    return {"status": "ok", "username": data.instagram_username, "slide_type": data.slide_type}
+
+
+@router.post("/slide/generate-message")
+async def generate_slide_message(data: SlideMessageRequest, user: dict = Depends(get_current_user)):
+    """
+    Analyze chat history and generate a personalized DM slide message.
+    AI determines if user bought or just inquired, then generates appropriate message.
+    """
+    try:
+        from backend.services.llm_service import LLMService
+    except ImportError:
+        raise HTTPException(status_code=500, detail="LLM service not available")
+
+    # Format messages for AI
+    formatted = []
+    for msg in data.messages:
+        sender = "Bot" if msg.get("is_from_me") else "User"
+        formatted.append(f"{sender}: {msg.get('text', '')}")
+
+    chat_history = "\n".join(formatted)
+
+    prompt = f"""Ты — аналитик переписок Instagram для бренда SOFT (интимные лубриканты, смазки, гели).
+
+Имя клиента в Instagram: {data.username}
+
+История переписки (Bot = наш менеджер/бот, User = клиент):
+{chat_history}
+
+ЗАДАЧА: Определи категорию клиента и сгенерируй ТОЧНОЕ сообщение по шаблону.
+
+АНАЛИЗ — определи:
+1. slide_type: "bought" если клиент ОФОРМИЛ заказ (отправил адрес/оплату/получил товар/подтвердил заказ). "inquired" если клиент только СПРАШИВАЛ (интересовался ценой/наличием, но заказ не оформил).
+2. customer_name: реальное имя клиента если он представился в переписке (НЕ Instagram username). Если не представился — null.
+3. product_name: конкретный товар если можно определить из переписки. Если неясно — null.
+
+ШАБЛОНЫ — используй ТОЧНО, без отклонений:
+
+Если slide_type = "bought":
+Здравствуйте [ИМЯ]. Вы покупали у нас [ТОВАР]. Видим, что с даты последней покупки уже прошло достаточно времени, так что пора обновить запасы 😊 А так как вы уже были нашим клиентом, предлагаем вам личную скидку 25% на покупку от 100к сум. Хотите оформить заказ?
+
+Если slide_type = "inquired":
+Здравствуйте [ИМЯ]. Видим, что вас интересовала наша продукция, но заказ так и не удалось оформить. Мы бы очень хотели, чтобы у вас была возможность попробовать нашу продукцию 😊 поэтому предлагаем вам личную скидку 25% на покупку от 100к сум. Хотите оформить заказ?
+
+ПРАВИЛА подстановки:
+- [ИМЯ] → реальное имя если известно. Если нет — убери "Здравствуйте [ИМЯ]." и начни с "Здравствуйте! Вы покупали..." или "Здравствуйте! Видим..."
+- [ТОВАР] → конкретное название если известно, иначе "нашу продукцию"
+- НЕ добавляй лишний текст, НЕ меняй формулировки, НЕ добавляй свои идеи
+- Скидка ВСЕГДА 25% на покупку от 100к сум — это фиксировано
+
+Ответь ТОЛЬКО JSON (без markdown):
+{{"slide_type": "bought" или "inquired", "message": "готовый текст сообщения", "customer_name": "имя или null", "product_name": "товар или null"}}"""
+
+    try:
+        llm = LLMService(provider="gemini", model="gemini-2.5-flash")
+        result = await llm.chat([
+            {"role": "user", "content": prompt}
+        ])
+
+        if result.get("type") == "text":
+            content = result["content"].strip()
+            # Clean markdown code blocks if present
+            if content.startswith("```"):
+                content = content.split("\n", 1)[1] if "\n" in content else content[3:]
+            if content.endswith("```"):
+                content = content[:-3]
+            content = content.strip()
+            if content.startswith("json"):
+                content = content[4:].strip()
+
+            try:
+                parsed = json.loads(content)
+                return {
+                    "message": parsed.get("message", ""),
+                    "slide_type": parsed.get("slide_type", "inquired"),
+                    "customer_name": parsed.get("customer_name"),
+                    "product_name": parsed.get("product_name")
+                }
+            except json.JSONDecodeError:
+                # If AI didn't return valid JSON, use the raw text as message
+                return {
+                    "message": content,
+                    "slide_type": "inquired",
+                    "customer_name": None,
+                    "product_name": None
+                }
+        else:
+            raise HTTPException(status_code=500, detail=f"LLM error: {result.get('content', 'Unknown')}")
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to generate message: {str(e)}")
+
+
+@router.post("/adb/kill-server")
+async def kill_adb_server(user: dict = Depends(get_current_user)):
+    """
+    Kill ADB server to release USB device.
+    Called automatically by frontend when device is busy.
+    """
+    try:
+        result = subprocess.run(
+            ["adb", "kill-server"],
+            capture_output=True, text=True, timeout=10
+        )
+        return {
+            "status": "ok",
+            "stdout": result.stdout.strip(),
+            "stderr": result.stderr.strip(),
+            "returncode": result.returncode
+        }
+    except FileNotFoundError:
+        return {"status": "ok", "message": "adb not found on server (using WebUSB only)"}
+    except subprocess.TimeoutExpired:
+        return {"status": "error", "message": "adb kill-server timed out"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to kill ADB server: {str(e)}")

@@ -58,6 +58,12 @@ const SignIn = () => {
                   Sign Up
                 </Link>
               </p>
+              <p className="text-center text-white text-opacity-50">
+                <Link to="/auth/demo-sign-up" className="text-decoration-none text-warning fw-bold">
+                  Try Demo Mode
+                </Link>
+                &nbsp;(No AmoCRM required)
+              </p>
             </Col>
           </Row>
         </div>

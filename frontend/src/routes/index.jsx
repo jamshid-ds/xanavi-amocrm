@@ -57,6 +57,7 @@ const SolarIcons = lazy(() => import('@/app/(admin)/icons/solaricons/page'));
 // Auth Routes
 const AuthSignIn = lazy(() => import('@/app/(other)/auth/sign-in/page'));
 const AuthSignUp = lazy(() => import('@/app/(other)/auth/sign-up/page'));
+const DemoSignUp = lazy(() => import('@/app/(other)/auth/demo-sign-up/page'));
 const Error404 = lazy(() => import('@/app/(other)/error-pages/pages-404/page'));
 const ErrorAlt = lazy(() => import('@/app/(admin)/pages-404-alt/page'));
 
@@ -125,6 +126,10 @@ export const authRoutes = [{
   name: 'Sign Up',
   path: '/auth/sign-up',
   element: <AuthSignUp />
+}, {
+  name: 'Demo Sign Up',
+  path: '/auth/demo-sign-up',
+  element: <DemoSignUp />
 }, {
   name: '404 Error',
   path: '/error-pages/pages-404',

@@ -53,8 +53,20 @@ class AmoCRMClient:
             raise ValueError(f"User {user_id} not found")
 
         self.user_id = user_id
-        self.domain = user.get('amocrm_domain')
         self.token = get_user_token(user_id)
+
+        # Check for DEMO_MODE - skip AmoCRM setup
+        if self.token == "DEMO_MODE":
+            print(f"🎭 Demo mode detected for user {user_id} - skipping AmoCRM setup")
+            self.is_demo = True
+            self.domain = None
+            self.base_url = None
+            self.headers = {}
+            self._operator_names_cache = {}
+            return
+
+        self.is_demo = False
+        self.domain = user.get('amocrm_domain')
 
         if not self.domain:
             raise ValueError(f"User {user_id} has no AmoCRM domain configured")
@@ -76,6 +88,10 @@ class AmoCRMClient:
         Fetch operator names from AmoCRM users
         Returns: Dict mapping user_id to name
         """
+        # Skip for demo mode
+        if getattr(self, 'is_demo', False):
+            return {}
+
         if self._operator_names_cache:
             return self._operator_names_cache
 
@@ -112,6 +128,10 @@ class AmoCRMClient:
         Returns:
             List of call notes from all pages
         """
+        # Skip for demo mode
+        if getattr(self, 'is_demo', False):
+            return []
+
         all_notes = []
         url = f"{self.base_url}/leads/notes"
         params = {
@@ -1767,12 +1787,12 @@ async def run_multi_user_updater():
                 print(f"⏸️  Auto-analysis DISABLED, skipping...")
                 await asyncio.sleep(UPDATE_INTERVAL)
                 continue
-            # Get all active users
+            # Get all active users (include token for demo check)
             import sqlite3
             conn = sqlite3.connect("main.db")
             conn.row_factory = sqlite3.Row
             cursor = conn.cursor()
-            cursor.execute("SELECT id, username FROM users WHERE is_active = 1")
+            cursor.execute("SELECT id, username, amocrm_token FROM users WHERE is_active = 1")
             users = cursor.fetchall()
             conn.close()
 
@@ -1787,6 +1807,7 @@ async def run_multi_user_updater():
                 for user in users:
                     user_id = user['id']
                     username = user['username']
+                    amocrm_token = user['amocrm_token']
 
                     # Skip disallowed usernames (from .env)
                     disallowed = os.getenv("DISALLOWED_USERNAMES", "").split(",")
@@ -1795,6 +1816,10 @@ async def run_multi_user_updater():
                         print(f"⏭️  Skipping auto-update for '{username}' (in DISALLOWED_USERNAMES)")
                         continue
 
+                    # Check if user is demo mode - skip AmoCRM sync
+                    if amocrm_token == 'DEMO_MODE':
+                        print(f"🎭 Skipping demo user '{username}' (ID: {user_id}) - no AmoCRM sync needed")
+                        continue
 
                     try:
                         print(f"\n{'='*60}")

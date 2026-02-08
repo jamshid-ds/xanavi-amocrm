@@ -206,11 +206,27 @@ class RegisterRequest(BaseModel):
     amocrm_token: str
 
 
+class DemoRegisterRequest(BaseModel):
+    """Demo user registration - local folder instead of AmoCRM"""
+    username: str
+    password: str
+    folder_path: str  # Path to audio files folder
+
+
 class RegisterResponse(BaseModel):
     """Registration response"""
     user_id: int
     username: str
     token: str
+
+
+class DemoRegisterResponse(BaseModel):
+    """Demo registration response"""
+    user_id: int
+    username: str
+    token: str
+    total_files: int
+    message: str
 
 
 class LoginRequest(BaseModel):

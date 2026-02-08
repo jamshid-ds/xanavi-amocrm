@@ -10,8 +10,8 @@ from fastapi import APIRouter, HTTPException, Depends
 import asyncio
 import threading
 
-from backend.schemas import RegisterRequest, RegisterResponse, LoginRequest, LoginResponse, UserResponse
-from backend.auth import register_user, login_user
+from backend.schemas import RegisterRequest, RegisterResponse, LoginRequest, LoginResponse, UserResponse, DemoRegisterRequest, DemoRegisterResponse
+from backend.auth import register_user, login_user, register_demo_user
 from backend.dependencies import get_current_user
 
 
@@ -83,6 +83,66 @@ async def register(request: RegisterRequest):
         import traceback
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Registration failed: {str(e)}")
+
+
+async def demo_import_for_new_user(user_id: int, username: str, folder_path: str):
+    """
+    Background task: Import audio files from local folder for demo user
+    """
+    try:
+        print(f"\n{'='*80}")
+        print(f"🎭 Demo Import Started for User: {username} (ID: {user_id})")
+        print(f"📁 Folder: {folder_path}")
+        print(f"{'='*80}\n")
+
+        from backend.demo_importer import run_demo_import
+
+        stats = await run_demo_import(user_id, folder_path)
+
+        print(f"\n{'='*80}")
+        print(f"✅ Demo Import Completed for User: {username}")
+        print(f"   Processed: {stats['processed']}, Failed: {stats['failed']}")
+        print(f"{'='*80}\n")
+
+    except Exception as e:
+        print(f"❌ Demo import failed for user {username}: {e}")
+        import traceback
+        traceback.print_exc()
+
+
+@router.post("/demo-register", response_model=DemoRegisterResponse)
+async def demo_register(request: DemoRegisterRequest):
+    """Register demo user with local folder instead of AmoCRM"""
+    try:
+        user_id, jwt_token, total_files = register_demo_user(
+            username=request.username,
+            password=request.password,
+            folder_path=request.folder_path
+        )
+
+        # Start demo import in SEPARATE THREAD
+        def run_import():
+            asyncio.run(demo_import_for_new_user(user_id, request.username, request.folder_path))
+
+        import_thread = threading.Thread(target=run_import, daemon=True)
+        import_thread.start()
+
+        return DemoRegisterResponse(
+            user_id=user_id,
+            username=request.username,
+            token=jwt_token,
+            total_files=total_files,
+            message=f"Demo account created. Importing {total_files} audio files in background..."
+        )
+
+    except ValueError as e:
+        print(f"❌ Demo registration failed: {str(e)}")
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        print(f"❌ Demo registration error: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Demo registration failed: {str(e)}")
 
 
 @router.post("/login", response_model=LoginResponse)

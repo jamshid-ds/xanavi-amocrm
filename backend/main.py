@@ -70,7 +70,7 @@ app.add_middleware(
 )
 
 # P2.1: Include routers (modular structure)
-from backend.routers import auth, documents, objections, rules, billing, dify_api, chat_ai, bots, execute, instagram_runner, telegram_runner, usage, payments
+from backend.routers import auth, documents, objections, rules, billing, dify_api, chat_ai, bots, execute, instagram_runner, telegram_runner, usage, payments, lms
 app.include_router(auth.router)
 app.include_router(documents.router)
 app.include_router(objections.router)
@@ -84,6 +84,7 @@ app.include_router(instagram_runner.router)
 app.include_router(telegram_runner.router)
 app.include_router(usage.router)
 app.include_router(payments.router)
+app.include_router(lms.router)  # LMS - Course generation from objections
 
 
 # Thread pool for blocking operations
@@ -104,10 +105,10 @@ async def run_instagram_sync_job():
     print(f"{'='*80}\n")
 
     try:
-        # Get all active users
+        # Get all active users (include token for demo check)
         with get_db() as conn:
             cursor = conn.cursor()
-            cursor.execute("SELECT id, username FROM users WHERE is_active = 1")
+            cursor.execute("SELECT id, username, amocrm_token FROM users WHERE is_active = 1")
             users = cursor.fetchall()
 
         if not users:
@@ -120,12 +121,18 @@ async def run_instagram_sync_job():
         for user in users:
             user_id = user['id']
             username = user['username']
+            amocrm_token = user['amocrm_token']
 
             # Skip disallowed usernames (from .env)
             disallowed = os.getenv("DISALLOWED_USERNAMES", "").split(",")
             disallowed = [u.strip() for u in disallowed if u.strip()]
             if username in disallowed:
                 print(f"⏭️  Skipping Instagram sync for '{username}' (in DISALLOWED_USERNAMES)")
+                continue
+
+            # Skip demo users - no Instagram sync needed
+            if amocrm_token == 'DEMO_MODE':
+                print(f"🎭 Skipping demo user '{username}' (ID: {user_id}) - no Instagram sync needed")
                 continue
 
             try:
@@ -2377,7 +2384,30 @@ async def get_call_audio(
             print(f"❌ Call {call_id} has no audio URL")
             raise HTTPException(status_code=404, detail="Audio URL not found")
 
-    # Download audio to temp file
+    # LOCAL FILE: Demo mode - serve directly from disk
+    if audio_url.startswith('/'):
+        import os
+        if not os.path.exists(audio_url):
+            raise HTTPException(status_code=404, detail="Audio file not found on disk")
+
+        ext = os.path.splitext(audio_url)[1].lower()
+        mime_map = {
+            '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.wav': 'audio/wav',
+            '.ogg': 'audio/ogg', '.webm': 'audio/webm'
+        }
+        content_type = mime_map.get(ext, 'audio/mpeg')
+
+        return FileResponse(
+            audio_url,
+            media_type=content_type,
+            headers={
+                "Accept-Ranges": "bytes",
+                "Cache-Control": "no-cache",
+                "Access-Control-Allow-Origin": "*",
+            }
+        )
+
+    # REMOTE URL: AmoCRM - download and proxy
     print(f"🎵 Downloading audio for call {call_id} from: {audio_url[:50]}...")
     try:
         response = requests.get(audio_url, stream=True, timeout=30)

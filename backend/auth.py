@@ -339,6 +339,97 @@ def register_user(username: str, password: str, amocrm_token: str) -> Tuple[int,
     return user_id, jwt_token
 
 
+def register_demo_user(username: str, password: str, folder_path: str) -> Tuple[int, str, int]:
+    """
+    Register demo user with local folder instead of AmoCRM
+
+    Args:
+        username: Username (min 3 chars)
+        password: Password (min 6 chars)
+        folder_path: Path to audio files folder
+
+    Returns:
+        (user_id, jwt_token, total_files)
+
+    Raises:
+        ValueError: If validation fails
+    """
+    import os
+    from pathlib import Path
+
+    # Validate
+    if not username or len(username) < 3:
+        raise ValueError("Username must be at least 3 characters")
+
+    if not password or len(password) < 6:
+        raise ValueError("Password must be at least 6 characters")
+
+    if not folder_path:
+        raise ValueError("Folder path is required")
+
+    # Check folder exists
+    folder = Path(folder_path)
+    if not folder.exists():
+        raise ValueError(f"Folder not found: {folder_path}")
+
+    # Count audio files
+    audio_extensions = {'.mp3', '.m4a', '.wav', '.ogg', '.webm'}
+    audio_files = [f for f in folder.iterdir() if f.suffix.lower() in audio_extensions]
+    total_files = len(audio_files)
+
+    if total_files == 0:
+        raise ValueError(f"No audio files found in: {folder_path}")
+
+    print(f"📁 Demo folder: {folder_path}")
+    print(f"🎵 Audio files: {total_files}")
+
+    with get_db() as conn:
+        cursor = conn.cursor()
+
+        # Check if username exists
+        cursor.execute("SELECT id FROM users WHERE username = ?", (username,))
+        if cursor.fetchone():
+            raise ValueError("Username already exists")
+
+        # Insert demo user (with special "DEMO" token and folder path as domain)
+        cursor.execute("""
+            INSERT INTO users (
+                username, password_hash, amocrm_token,
+                amocrm_domain, amocrm_account_id, amocrm_user_id,
+                created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """, (
+            username,
+            password,
+            "DEMO_MODE",  # Special marker for demo mode
+            folder_path,  # Store folder path in domain field
+            0,  # No account ID
+            0,  # No user ID
+            int(datetime.now().timestamp())
+        ))
+
+        user_id = cursor.lastrowid
+        conn.commit()
+
+        print(f"✅ Demo user registered: {username} (ID: {user_id})")
+
+    # Create default quality columns for the new user
+    create_quality_columns_for_user(user_id, username)
+
+    # Create default objection categories for the new user
+    try:
+        from backend.migrations.add_objection_tables import seed_default_categories
+        seed_default_categories(user_id)
+        print(f"✅ Objection categories seeded for demo user {user_id}")
+    except Exception as e:
+        print(f"⚠️ Failed to seed objection categories: {e}")
+
+    # Generate JWT
+    jwt_token = generate_jwt(user_id, username)
+    return user_id, jwt_token, total_files
+
+
 def login_user(username: str, password: str) -> Tuple[Dict, str]:
     """
     Login user with username and password
@@ -376,6 +467,24 @@ def login_user(username: str, password: str) -> Tuple[Dict, str]:
         # Check password (plain text comparison)
         if user['password_hash'] != password:
             raise ValueError("Invalid username or password")
+
+        # Skip AmoCRM refresh for demo users
+        if user['amocrm_token'] == 'DEMO_MODE':
+            print(f"🎭 Demo user login: {username}")
+            cursor.execute("""
+                UPDATE users SET last_login = ? WHERE id = ?
+            """, (int(datetime.now().timestamp()), user['id']))
+            conn.commit()
+
+            user_dict = {
+                'id': user['id'],
+                'username': user['username'],
+                'amocrm_domain': user['amocrm_domain'],
+                'amocrm_account_id': user['amocrm_account_id'],
+                'is_demo': True
+            }
+            jwt_token = generate_jwt(user['id'], user['username'])
+            return user_dict, jwt_token
 
         # Refresh AmoCRM account info on login (username = subdomain)
         try:
