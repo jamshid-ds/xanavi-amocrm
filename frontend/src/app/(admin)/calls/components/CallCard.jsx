@@ -21,8 +21,8 @@ const CallCard = ({ call, columns, activeFilters, onCallClick }) => {
 
   // Format contact based on source type
   const contactDisplay = call.source_type === 'instagram'
-    ? (call.phone_number ? `@${call.phone_number}` : 'N/A')
-    : (call.phone_number || 'N/A');
+    ? (call.phone_number ? `@${call.phone_number}` : '-')
+    : (call.phone_number || '-');
 
   // Get source type icon
   const getSourceIcon = () => {
@@ -122,6 +122,7 @@ const CallCard = ({ call, columns, activeFilters, onCallClick }) => {
             if (value === null || value === undefined) return null;
 
             const score = parseFloat(value);
+            if (isNaN(score)) return null;
             const percentage = (score / colInfo.maxScore) * 100;
             return (
               <div key={colName} className="call-card-field">

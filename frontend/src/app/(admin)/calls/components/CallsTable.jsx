@@ -375,8 +375,8 @@ const CallsTable = () => {
   // Handle row click to show transcription chat
   const handleRowClick = useCallback((call) => {
     const contactDisplay = call.source_type === 'instagram'
-      ? (call.phone_number ? `@${call.phone_number}` : 'N/A')
-      : (call.phone_number || 'N/A');
+      ? (call.phone_number ? `@${call.phone_number}` : '-')
+      : (call.phone_number || '-');
 
     setModalContent({
       title: `${t('calls.transcription')} - ${contactDisplay}`,
@@ -911,8 +911,8 @@ const CallsTable = () => {
 
       if (call) {
         const contactDisplay = call.source_type === 'instagram'
-          ? (call.phone_number ? `@${call.phone_number}` : 'N/A')
-          : (call.phone_number || 'N/A');
+          ? (call.phone_number ? `@${call.phone_number}` : '-')
+          : (call.phone_number || '-');
 
         setModalContent({
           title: `${t('calls.transcription')} - ${contactDisplay}`,
@@ -1023,8 +1023,8 @@ const CallsTable = () => {
 
         // Format contact based on source type
         const contactDisplay = call.source_type === 'instagram'
-          ? (call.phone_number ? `@${call.phone_number}` : 'N/A')
-          : (call.phone_number || 'N/A');
+          ? (call.phone_number ? `@${call.phone_number}` : '-')
+          : (call.phone_number || '-');
 
         const row = [
           call.id,
@@ -2018,6 +2018,7 @@ const CallsTable = () => {
               if (maxScore) {
                 // Quality column - convert score to percentage (score/maxScore*100)
                 const score = parseFloat(cell);
+                if (isNaN(score)) return h('div', { className: 'cell-truncate' }, '-');
                 const percentage = (score / maxScore) * 100;
                 const formatted = `${percentage.toFixed(0)}%`;
                 return h('div', {
@@ -2027,6 +2028,7 @@ const CallsTable = () => {
               } else if (column.column_name === 'total_score') {
                 // Total score - convert score to percentage (score/100*100 = score itself)
                 const score = parseFloat(cell);
+                if (isNaN(score)) return h('div', { className: 'cell-truncate' }, '-');
                 const percentage = score; // total_score max is 100, so score itself is percentage
                 const formatted = `${percentage.toFixed(0)}%`;
                 return h('div', {
@@ -2210,8 +2212,8 @@ const CallsTable = () => {
 
     // Format contact based on source type
     const contactDisplay = call.source_type === 'instagram'
-      ? (call.phone_number ? `@${call.phone_number}` : 'N/A')
-      : (call.phone_number || 'N/A');
+      ? (call.phone_number ? `@${call.phone_number}` : '-')
+      : (call.phone_number || '-');
 
     // Create date cell with tooltip
     const dateCell = h('span', {
@@ -2966,7 +2968,7 @@ const CallsTable = () => {
                 fontWeight: 'var(--font-weight-medium)',
                 color: 'var(--bs-body-color)'
               }}>
-                Instagram - {modalContent.contact || 'N/A'}
+                Instagram - {modalContent.contact || '-'}
               </div>
 
               {/* Action Buttons for Instagram */}
@@ -3101,8 +3103,8 @@ const CallsTable = () => {
                   color: 'var(--bs-body-color)'
                 }}>
                   {modalContent.sourceType === 'instagram'
-                    ? `Instagram - ${modalContent.contact || 'N/A'}`
-                    : `${t('calls.recording')} - ${modalContent.contact || 'N/A'}`
+                    ? `Instagram - ${modalContent.contact || '-'}`
+                    : `${t('calls.recording')} - ${modalContent.contact || '-'}`
                   }
                 </div>
 

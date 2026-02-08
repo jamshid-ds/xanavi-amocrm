@@ -639,7 +639,7 @@ const DashboardPage = () => {
           cardType="total_score"
           title={getColumnTitle(col, t, i18n.language)}
           subtitle={metricData.label}
-          value={totalValue.toFixed(1)}
+          value={isNaN(totalValue) ? '-' : totalValue.toFixed(1)}
           trend={metricData.trend}
           iconSrc={columnIcons[col.column_name]}
           iconName={col.icon}
@@ -665,8 +665,9 @@ const DashboardPage = () => {
     let mainValue;
     if (isQualityColumn) {
       let value = metricData.value;
-      if (value !== null && value !== undefined && value !== "-") {
-        mainValue = parseFloat(value).toFixed(0);
+      if (value !== null && value !== undefined && value !== "-" && value !== "—") {
+        const parsed = parseFloat(value);
+        mainValue = isNaN(parsed) ? "-" : parsed.toFixed(0);
       } else {
         mainValue = "-";
       }
@@ -2459,7 +2460,7 @@ const DashboardPage = () => {
                   const isClickable = opt ? true : false;
 
                   const trendValue = opt?.trend;
-                  const isPositiveTrend = parseFloat(trendValue) >= 0;
+                  const isPositiveTrend = !isNaN(parseFloat(trendValue)) && parseFloat(trendValue) >= 0;
 
                   const isHovered =
                     hoverState.colName === col.column_name &&

@@ -588,9 +588,12 @@ const OperatorsTable = () => {
               // Find column metadata for formatting
               const columnMeta = columns.find(c => c.column_name === metric.column_name);
 
-              if (typeof cell === 'number') {
-                // Number (average) - apply number_format if available
-                if (columnMeta && columnMeta.number_format) {
+              if (cell === null || cell === undefined || cell === '' || cell === '—') {
+                displayValue = '-';
+              } else if (typeof cell === 'number') {
+                if (isNaN(cell)) {
+                  displayValue = '-';
+                } else if (columnMeta && columnMeta.number_format) {
                   const numberFormat = columnMeta.number_format;
                   if (numberFormat === 'plain' && Math.abs(cell) >= 1000) {
                     displayValue = formatNumberAbbreviated(cell);
@@ -602,14 +605,18 @@ const OperatorsTable = () => {
                 } else {
                   displayValue = cell.toFixed(1);
                 }
-                style = { fontWeight: '600', color: '#28a745' };
+                if (displayValue !== '-') style = { fontWeight: '600', color: '#28a745' };
               } else if (typeof cell === 'string' && cell.includes('%')) {
                 // Percentage
                 const percentage = parseInt(cell);
-                style = {
-                  fontWeight: '600',
-                  color: percentage >= 80 ? '#28a745' : percentage >= 50 ? '#ffc107' : '#dc3545'
-                };
+                if (isNaN(percentage)) {
+                  displayValue = '-';
+                } else {
+                  style = {
+                    fontWeight: '600',
+                    color: percentage >= 80 ? '#28a745' : percentage >= 50 ? '#ffc107' : '#dc3545'
+                  };
+                }
               }
 
               return h('div', {
@@ -661,9 +668,14 @@ const OperatorsTable = () => {
         const maxScore = qualityColumnsMaxScores[metric.column_name];
 
         if (maxScore) {
-            if (value !== null && value !== undefined && value !== '-') {
-                const percentage = (parseFloat(value) / maxScore) * 100;
-                value = `${percentage.toFixed(0)}% (${parseFloat(value).toFixed(0)}/${maxScore})`;
+            if (value !== null && value !== undefined && value !== '-' && value !== '—') {
+                const parsed = parseFloat(value);
+                if (!isNaN(parsed)) {
+                  const percentage = (parsed / maxScore) * 100;
+                  value = `${percentage.toFixed(0)}% (${parsed.toFixed(0)}/${maxScore})`;
+                } else {
+                  value = '-';
+                }
             }
         } else if (metric.column_name === 'total_score') {
           const qualityColumns = ['opening_score', 'discovery_score', 'presentation_score', 'objection_score', 'closing_score'];

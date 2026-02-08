@@ -79,6 +79,7 @@ const OperatorCard = ({ operator, activeFilters }) => {
 
               const maxScore = qualityColumnsMaxScores[metric.column_name];
               const score = parseFloat(value);
+              if (isNaN(score)) return null;
               const percentage = (score / maxScore) * 100;
               return (
                 <div key={metric.column_name} className="operator-card-field">

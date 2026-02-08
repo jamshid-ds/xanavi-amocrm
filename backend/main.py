@@ -1347,23 +1347,24 @@ def _get_dashboard_data(user_id: int, start_date: Optional[int], end_date: Optio
 @app.get("/api/operators", response_model=List[OperatorResponse])
 async def get_operators(current_user: dict = Depends(get_current_user)):
     """
-    Get all operators (users) from calls table - unique responsible_user_id values
+    Get all operators (users) from calls table - unique operator names
     """
     user_id = current_user['id']
 
     with get_db() as conn:
         cursor = conn.cursor()
 
-        # Get unique operators from calls table with real names (only conversational)
+        # Get unique operators - group by operator_name to handle demo mode
+        # where all calls share the same responsible_user_id
         cursor.execute("""
             SELECT
-                responsible_user_id,
-                MAX(operator_name) as operator_name,
+                MIN(responsible_user_id) as operator_id,
+                COALESCE(operator_name, 'Operator ' || responsible_user_id) as op_name,
                 COUNT(*) as call_count
             FROM calls
             WHERE user_id = ? AND responsible_user_id IS NOT NULL
             AND (is_conversational IS NULL OR is_conversational = 1)
-            GROUP BY responsible_user_id
+            GROUP BY COALESCE(operator_name, 'Operator ' || responsible_user_id)
             ORDER BY call_count DESC
         """, (user_id,))
 
@@ -1416,22 +1417,21 @@ async def get_operators_analytics(
     with get_db() as conn:
         cursor = conn.cursor()
 
-        # Get unique operators from calls table with real names (only conversational)
+        # Get unique operators - group by operator_name to handle demo mode
+        # where all calls share the same responsible_user_id
         cursor.execute("""
             SELECT
-                responsible_user_id,
-                MAX(operator_name) as operator_name,
+                COALESCE(operator_name, 'Operator ' || responsible_user_id) as op_name,
+                MIN(responsible_user_id) as operator_id,
                 COUNT(*) as call_count
             FROM calls
             WHERE user_id = ? AND responsible_user_id IS NOT NULL
             AND (is_conversational IS NULL OR is_conversational = 1)
-            GROUP BY responsible_user_id
+            GROUP BY COALESCE(operator_name, 'Operator ' || responsible_user_id)
             ORDER BY call_count DESC
         """, (user_id,))
 
         operators_data = cursor.fetchall()
-        # P1.2: Removed verbose logging
-        # print(f"📋 Found {len(operators_data)} operators for analytics")
 
         # Get all active columns
         cursor.execute("""
@@ -1451,12 +1451,12 @@ async def get_operators_analytics(
         result_operators = []
 
         for op_row in operators_data:
-            operator_id = op_row[0]
-            operator_name = op_row[1] or f"Operator {operator_id}"
+            operator_name = op_row[0]
+            operator_id = op_row[1]
 
-            # Build WHERE clause for date filter and user isolation (only conversational)
-            where_clauses = ["user_id = ?", "responsible_user_id = ?", "(is_conversational IS NULL OR is_conversational = 1)"]
-            params = [user_id, operator_id]
+            # Build WHERE clause - filter by operator_name for correct grouping
+            where_clauses = ["user_id = ?", "COALESCE(operator_name, 'Operator ' || responsible_user_id) = ?", "(is_conversational IS NULL OR is_conversational = 1)"]
+            params = [user_id, operator_name]
 
             if start_date is not None and end_date is not None and start_date > 0 and end_date > 0:
                 where_clauses.append("(call_created_at >= ? AND call_created_at <= ?)")
@@ -3801,13 +3801,13 @@ def fetch_dataframes_for_chat(user_id: int, data_requirements: dict) -> dict:
         # Fetch operators list (only conversational calls)
         if "operators" in data_requirements:
             query = """
-                SELECT responsible_user_id as operator_id,
-                       MAX(operator_name) as operator_name,
+                SELECT MIN(responsible_user_id) as operator_id,
+                       COALESCE(operator_name, 'Operator ' || responsible_user_id) as operator_name,
                        COUNT(*) as total_calls
                 FROM calls
                 WHERE user_id = ? AND responsible_user_id IS NOT NULL
                 AND (is_conversational IS NULL OR is_conversational = 1)
-                GROUP BY responsible_user_id
+                GROUP BY COALESCE(operator_name, 'Operator ' || responsible_user_id)
             """
             dataframes["operators"] = pd.read_sql_query(query, conn, params=[user_id])
 
