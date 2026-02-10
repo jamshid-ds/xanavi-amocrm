@@ -271,9 +271,11 @@ class DocumentProcessor:
             # Retry logic for embedding generation
             for attempt in range(self.max_retries):
                 try:
+                    from google.genai import types as genai_types
                     result = self.client.models.embed_content(
-                        model="text-embedding-004",
-                        contents=text
+                        model="gemini-embedding-001",
+                        contents=text,
+                        config=genai_types.EmbedContentConfig(output_dimensionality=768)
                     )
                     embedding = result.embeddings[0].values
                     break  # Success - exit retry loop
@@ -306,33 +308,37 @@ class DocumentProcessor:
     def extract_keywords(self, text: str) -> str:
         """
         Extract keywords from document text using Gemini.
-        Returns comma-separated list of keywords for speech recognition hints.
-
-        Categories:
-        - Brand names (Bestune, BYD, Chery, etc.)
-        - Model names (T77, Seal, Tiggo, etc.)
-        - Product variants (Comfort, Luxury, Premium)
-        - Prices and numbers
-        - Technical terms
+        Returns comma-separated list of keywords for Auto-RAG query matching.
         """
         try:
-            # Truncate text if too long (use first 5000 chars for keyword extraction)
-            sample_text = text[:5000] if len(text) > 5000 else text
+            # Use representative samples from different parts of the document
+            # to capture keywords from beginning, middle, and end
+            text_len = len(text)
+            if text_len > 8000:
+                # Take 3000 from start, 3000 from middle, 2000 from end
+                mid_start = text_len // 2 - 1500
+                sample_text = (
+                    text[:3000] + "\n...\n" +
+                    text[mid_start:mid_start + 3000] + "\n...\n" +
+                    text[-2000:]
+                )
+            else:
+                sample_text = text
 
-            prompt = """Quyidagi matndan FAQAT kalit so'zlarni ajratib ber.
+            prompt = """Quyidagi matndan kalit so'zlarni ajratib ber.
 
-Kategoriyalar:
-1. Brand nomlari (masalan: Bestune, BYD, Chery, Toyota)
-2. Model nomlari (masalan: T77, T90, Seal, Tiggo 7)
-3. Komplektatsiya/variant (masalan: Comfort, Luxury, Premium)
-4. Narxlar (masalan: 280 million, 350 ming dollar)
-5. Texnik terminlar (masalan: turbo, DCT, sedan, krossover)
+MUHIM QOIDALAR:
+- FAQAT matnda HAQIQATDA MAVJUD bo'lgan so'zlarni qaytar
+- O'zingdan hech narsa qo'shma
+- Matnda yo'q bo'lgan so'zni YOZMA
 
-MUHIM:
-- Faqat kalit so'zlarni vergul bilan ajratib qaytar
-- Har bir so'zni bir marta yoz
-- Izohsiz, faqat so'zlar
-- Maksimum 50 ta so'z
+Nimalarni ajrat:
+- Brand va mahsulot nomlari
+- Mahsulot turlari va variantlari
+- Texnik terminlar
+- Xizmat turlari
+
+Format: vergul bilan ajratilgan so'zlar, maksimum 50 ta
 
 Matn:
 """ + sample_text + """

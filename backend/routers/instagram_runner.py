@@ -621,14 +621,17 @@ async def generate_slide_message(data: SlideMessageRequest, user: dict = Depends
 История переписки (Bot = наш менеджер/бот, User = клиент):
 {chat_history}
 
-ЗАДАЧА: Определи категорию клиента и сгенерируй ТОЧНОЕ сообщение по шаблону.
+ЗАДАЧА: Определи категорию клиента, ЯЗЫК переписки, и сгенерируй ТОЧНОЕ сообщение по шаблону НА ЯЗЫКЕ КЛИЕНТА.
 
 АНАЛИЗ — определи:
-1. slide_type: "bought" если клиент ОФОРМИЛ заказ (отправил адрес/оплату/получил товар/подтвердил заказ). "inquired" если клиент только СПРАШИВАЛ (интересовался ценой/наличием, но заказ не оформил).
-2. customer_name: реальное имя клиента если он представился в переписке (НЕ Instagram username). Если не представился — null.
-3. product_name: конкретный товар если можно определить из переписки. Если неясно — null.
+1. language: определи основной язык User-а в переписке. "ru" = русский, "uz" = узбекский, "en" = английский. Если смесь — выбери тот, на котором User писал БОЛЬШЕ.
+2. slide_type: "bought" если клиент ОФОРМИЛ заказ (отправил адрес/оплату/получил товар/подтвердил заказ). "inquired" если клиент только СПРАШИВАЛ (интересовался ценой/наличием, но заказ не оформил).
+3. customer_name: реальное имя клиента если он представился в переписке (НЕ Instagram username). Если не представился — null.
+4. product_name: конкретный товар если можно определить из переписки. Если неясно — null.
 
-ШАБЛОНЫ — используй ТОЧНО, без отклонений:
+ШАБЛОНЫ — используй ТОЧНО, без отклонений. Выбери шаблон на ЯЗЫКЕ КЛИЕНТА:
+
+=== РУССКИЙ (language = "ru") ===
 
 Если slide_type = "bought":
 Здравствуйте [ИМЯ]. Вы покупали у нас [ТОВАР]. Видим, что с даты последней покупки уже прошло достаточно времени, так что пора обновить запасы 😊 А так как вы уже были нашим клиентом, предлагаем вам личную скидку 25% на покупку от 100к сум. Хотите оформить заказ?
@@ -636,14 +639,31 @@ async def generate_slide_message(data: SlideMessageRequest, user: dict = Depends
 Если slide_type = "inquired":
 Здравствуйте [ИМЯ]. Видим, что вас интересовала наша продукция, но заказ так и не удалось оформить. Мы бы очень хотели, чтобы у вас была возможность попробовать нашу продукцию 😊 поэтому предлагаем вам личную скидку 25% на покупку от 100к сум. Хотите оформить заказ?
 
+=== УЗБЕКСКИЙ (language = "uz") ===
+
+Если slide_type = "bought":
+Assalomu alaykum [ИМЯ]. Siz bizdan [ТОВАР] sotib olgan edingiz. Oxirgi xaridingizdan beri ancha vaqt o'tganini ko'ryapmiz, zaxiralarni yangilash vaqti keldi 😊 Siz bizning doimiy mijozimiz bo'lganingiz uchun 100 ming so'mdan boshlab xaridga shaxsiy 25% chegirma taklif qilamiz. Buyurtma bermoqchimisiz?
+
+Если slide_type = "inquired":
+Assalomu alaykum [ИМЯ]. Sizni mahsulotlarimiz qiziqtirganini ko'rdik, lekin buyurtma rasmiylashtirilmadi. Biz sizga mahsulotlarimizni sinab ko'rish imkoniyatini bermoqchimiz 😊 shuning uchun 100 ming so'mdan boshlab xaridga shaxsiy 25% chegirma taklif qilamiz. Buyurtma bermoqchimisiz?
+
+=== АНГЛИЙСКИЙ (language = "en") ===
+
+Если slide_type = "bought":
+Hello [ИМЯ]. You previously purchased [ТОВАР] from us. We noticed it's been a while since your last order, so it might be time to restock 😊 As a returning customer, we'd like to offer you a personal 25% discount on orders from 100k sum. Would you like to place an order?
+
+Если slide_type = "inquired":
+Hello [ИМЯ]. We noticed you were interested in our products but didn't get a chance to place an order. We'd love for you to try our products 😊 so we're offering you a personal 25% discount on orders from 100k sum. Would you like to place an order?
+
 ПРАВИЛА подстановки:
-- [ИМЯ] → реальное имя если известно. Если нет — убери "Здравствуйте [ИМЯ]." и начни с "Здравствуйте! Вы покупали..." или "Здравствуйте! Видим..."
-- [ТОВАР] → конкретное название если известно, иначе "нашу продукцию"
+- [ИМЯ] → реальное имя если известно. Если нет — убери приветствие с именем и начни с "Здравствуйте! Вы..." / "Assalomu alaykum! Siz..." / "Hello! You..."
+- [ТОВАР] → конкретное название если известно, иначе "нашу продукцию" / "mahsulotlarimizni" / "our products"
 - НЕ добавляй лишний текст, НЕ меняй формулировки, НЕ добавляй свои идеи
 - Скидка ВСЕГДА 25% на покупку от 100к сум — это фиксировано
+- КРИТИЧНО: сообщение ДОЛЖНО быть на языке клиента!
 
 Ответь ТОЛЬКО JSON (без markdown):
-{{"slide_type": "bought" или "inquired", "message": "готовый текст сообщения", "customer_name": "имя или null", "product_name": "товар или null"}}"""
+{{"slide_type": "bought" или "inquired", "language": "ru" или "uz" или "en", "message": "готовый текст сообщения НА ЯЗЫКЕ КЛИЕНТА", "customer_name": "имя или null", "product_name": "товар или null"}}"""
 
     try:
         llm = LLMService(provider="gemini", model="gemini-2.5-flash")
@@ -667,13 +687,15 @@ async def generate_slide_message(data: SlideMessageRequest, user: dict = Depends
                 return {
                     "message": parsed.get("message", ""),
                     "slide_type": parsed.get("slide_type", "inquired"),
+                    "language": parsed.get("language", "ru"),
                     "customer_name": parsed.get("customer_name"),
                     "product_name": parsed.get("product_name")
                 }
             except json.JSONDecodeError:
-                # If AI didn't return valid JSON, use the raw text as message
+                # AI didn't return valid JSON — skip this user, don't send raw AI text to customer
+                print(f"[Slide] AI returned invalid JSON, skipping. Raw: {content[:200]}")
                 return {
-                    "message": content,
+                    "message": "",
                     "slide_type": "inquired",
                     "customer_name": None,
                     "product_name": None

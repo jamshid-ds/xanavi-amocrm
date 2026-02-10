@@ -302,9 +302,11 @@ Your answer (value only):"""
             # Generate query embedding from transcription
             # Use the transcription as the search query (truncate if too long)
             query_text = transcription[:2000]  # Limit to 2000 chars for embedding
+            from google.genai import types as genai_types
             query_embedding_result = self.client.models.embed_content( # type: ignore
-                model="text-embedding-004",
-                contents=query_text
+                model="gemini-embedding-001",
+                contents=query_text,
+                config=genai_types.EmbedContentConfig(output_dimensionality=768)
             )
             query_embedding = query_embedding_result.embeddings[0].values
 

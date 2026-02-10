@@ -158,33 +158,83 @@ export function findClickableWithText(
  * - "X нед." = X weeks → X * 24 * 7 hours
  */
 export function parseTimeFromDesc(contentDesc: string): number | null {
-  // Seconds
-  if (/\d+\s*(с\.|сек\.)/.test(contentDesc)) {
+  // "сейчас" / "только что" (just now) → 0
+  if (/сейчас|только\s*что/i.test(contentDesc)) {
     return 0;
   }
 
-  // Minutes
-  if (/\d+\s*мин\./.test(contentDesc)) {
+  // Seconds: "N с." / "N сек." / "N секунд(у/ы/а)"
+  if (/\d+\s*(с\.|сек|секунд)/i.test(contentDesc)) {
     return 0;
   }
 
-  // Hours
-  const hoursMatch = contentDesc.match(/(\d+)\s*ч\./);
+  // Minutes: "N мин." / "N минут(у/ы/а)"
+  if (/\d+\s*мин/i.test(contentDesc)) {
+    return 0;
+  }
+
+  // Hours: "N ч." / "N час(а/ов)"
+  const hoursMatch = contentDesc.match(/(\d+)\s*(ч\.|час)/i);
   if (hoursMatch) {
     return parseInt(hoursMatch[1], 10);
   }
 
-  // Days
-  const daysMatch = contentDesc.match(/(\d+)\s*дн\./);
+  // Days: "N дн." / "N д." / "N день" / "N дня" / "N дней"
+  const daysMatch = contentDesc.match(/(\d+)\s*(дн|день|дня|дней)/i);
   if (daysMatch) {
     return parseInt(daysMatch[1], 10) * 24;
   }
 
-  // Weeks
-  const weeksMatch = contentDesc.match(/(\d+)\s*нед\./);
+  // Weeks: "N нед." / "N недел(ь/и/ю/ей)"
+  const weeksMatch = contentDesc.match(/(\d+)\s*нед/i);
   if (weeksMatch) {
     return parseInt(weeksMatch[1], 10) * 24 * 7;
   }
+
+  // Months: "N мес." / "N месяц(а/ев)"
+  const monthsMatch = contentDesc.match(/(\d+)\s*мес/i);
+  if (monthsMatch) {
+    return parseInt(monthsMatch[1], 10) * 30 * 24;
+  }
+
+  // "вчера" (yesterday) → ~36 hours
+  if (/вчера/i.test(contentDesc)) {
+    return 36;
+  }
+
+  // "на прошлой неделе" (last week) → ~10 days
+  if (/прошл\w*\s+недел/i.test(contentDesc)) {
+    return 10 * 24;
+  }
+
+  // Weekday names → calculate actual days ago based on current day
+  // Instagram shows weekday names for 2-6 days ago (this week)
+  // JS getDay(): 0=Sun, 1=Mon, 2=Tue, 3=Wed, 4=Thu, 5=Fri, 6=Sat
+  const dayNameToNum: Record<string, number> = {
+    'воскресен': 0, 'понедельник': 1, 'вторник': 2, 'сред': 3,
+    'четверг': 4, 'пятниц': 5, 'суббот': 6,
+  };
+  const lower = contentDesc.toLowerCase();
+  const currentDay = new Date().getDay();
+  for (const [name, dayNum] of Object.entries(dayNameToNum)) {
+    if (lower.includes(name)) {
+      let daysAgo = currentDay - dayNum;
+      if (daysAgo <= 0) daysAgo += 7; // last week
+      return daysAgo * 24;
+    }
+  }
+
+  // English fallback: "N hour(s) ago", "N day(s) ago", "N week(s) ago", "N minute(s) ago"
+  if (/\d+\s*min/i.test(contentDesc)) return 0;
+
+  const engHoursMatch = contentDesc.match(/(\d+)\s*hours?\s*ago/i);
+  if (engHoursMatch) return parseInt(engHoursMatch[1], 10);
+
+  const engDaysMatch = contentDesc.match(/(\d+)\s*days?\s*ago/i);
+  if (engDaysMatch) return parseInt(engDaysMatch[1], 10) * 24;
+
+  const engWeeksMatch = contentDesc.match(/(\d+)\s*weeks?\s*ago/i);
+  if (engWeeksMatch) return parseInt(engWeeksMatch[1], 10) * 7 * 24;
 
   return null;
 }
@@ -326,16 +376,45 @@ export interface ChatMessage {
  * - Messages from "me" are typically right-aligned (higher x1 coordinate)
  * - Messages from others are left-aligned (lower x1 coordinate)
  * - We use screen center as threshold (messages starting after center = from me)
+ * - Captures text messages, expandable messages, media indicators, and date separators
  */
 export function readChatMessages(xmlContent: string): ChatMessage[] {
   const messages: ChatMessage[] = [];
   const elements = parseElements(xmlContent);
 
-  // Find all message elements
+  // Find all message elements (text + expandable text)
   const messageElements: UIElement[] = [];
   for (const el of elements) {
-    if (el.resourceId.includes('direct_text_message_text_view') && el.text) {
+    if (el.text && (
+      el.resourceId.includes('direct_text_message_text_view') ||
+      el.resourceId.includes('direct_expandable_text_message_text_view')
+    )) {
       messageElements.push(el);
+    }
+  }
+
+  // Also capture media indicators from content-desc
+  // (voice messages, shared reels, photos sent within chat)
+  for (const el of elements) {
+    if (el.contentDesc && el.resourceId.includes('message_content')) {
+      const cd = el.contentDesc.toLowerCase();
+      if (cd.includes('голосов') || cd.includes('видео') || cd.includes('фото') ||
+          cd.includes('стикер') || cd.includes('reel') || cd.includes('gif')) {
+        messageElements.push({
+          ...el,
+          text: `[${el.contentDesc}]`,
+        });
+      }
+    }
+  }
+
+  // Capture action logs (e.g. "replied to an ad")
+  for (const el of elements) {
+    if (el.resourceId.includes('message_action_log') && el.text) {
+      messageElements.push({
+        ...el,
+        text: `[${el.text}]`,
+      });
     }
   }
 
@@ -343,23 +422,18 @@ export function readChatMessages(xmlContent: string): ChatMessage[] {
     return messages;
   }
 
-  // Calculate screen width from bounds
-  // Find the maximum x2 value to estimate screen width
+  // Sort by y-position for correct order
+  messageElements.sort((a, b) => a.bounds.y1 - b.bounds.y1);
+
+  // Calculate screen width for left/right detection
   let maxX = 0;
   for (const el of messageElements) {
-    if (el.bounds.x2 > maxX) {
-      maxX = el.bounds.x2;
-    }
+    if (el.bounds.x2 > maxX) maxX = el.bounds.x2;
   }
-
-  // Messages starting after 40% of screen width are likely "from me"
-  // (Instagram typically shows sent messages on the right side)
   const threshold = maxX * 0.4;
 
   for (const el of messageElements) {
-    // If message starts after threshold, it's from "me" (right-aligned)
     const isFromMe = el.bounds.x1 > threshold;
-
     messages.push({
       text: el.text,
       resourceId: el.resourceId,
@@ -369,6 +443,127 @@ export function readChatMessages(xmlContent: string): ChatMessage[] {
   }
 
   return messages;
+}
+
+// ==================== IN-CHAT DATE SEPARATORS ====================
+
+/**
+ * Date separator found inside a chat conversation
+ */
+export interface ChatDateSeparator {
+  text: string;
+  date: Date | null;
+  bounds: UIElement['bounds'];
+}
+
+/**
+ * Parse a Russian date string from chat date separator
+ * Formats: "29 янв., 21:17" | "Сегодня, 14:30" | "Вчера, 18:45"
+ */
+export function parseRussianDate(text: string): Date | null {
+  const trimmed = text.trim();
+
+  // "Сегодня, HH:MM"
+  const todayMatch = trimmed.match(/сегодня[,\s]+(\d{1,2}):(\d{2})/i);
+  if (todayMatch) {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate(),
+      parseInt(todayMatch[1], 10), parseInt(todayMatch[2], 10));
+  }
+
+  // "Вчера, HH:MM"
+  const yesterdayMatch = trimmed.match(/вчера[,\s]+(\d{1,2}):(\d{2})/i);
+  if (yesterdayMatch) {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1,
+      parseInt(yesterdayMatch[1], 10), parseInt(yesterdayMatch[2], 10));
+  }
+
+  // "DD mon., HH:MM" — e.g. "29 янв., 21:17"
+  const russianMonths: Record<string, number> = {
+    'янв': 0, 'фев': 1, 'мар': 2, 'апр': 3, 'мая': 4, 'май': 4, 'июн': 5,
+    'июл': 6, 'авг': 7, 'сен': 8, 'окт': 9, 'ноя': 10, 'дек': 11,
+  };
+
+  const dateMatch = trimmed.match(/(\d{1,2})\s+([а-яё]+)\.?[,\s]+(\d{1,2}):(\d{2})/i);
+  if (dateMatch) {
+    const day = parseInt(dateMatch[1], 10);
+    const monthStr = dateMatch[2].toLowerCase().substring(0, 3);
+    const hour = parseInt(dateMatch[3], 10);
+    const minute = parseInt(dateMatch[4], 10);
+    const month = russianMonths[monthStr];
+
+    if (month !== undefined) {
+      const now = new Date();
+      let year = now.getFullYear();
+      const result = new Date(year, month, day, hour, minute);
+      // If date is in the future, it's probably from last year
+      if (result > now) {
+        year--;
+        return new Date(year, month, day, hour, minute);
+      }
+      return result;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Read date separator elements from inside a chat.
+ * Date separators are full-width TextViews with no resource-id, containing date text.
+ * Example: text="29 янв., 21:17", bounds="[0,1115][1080,1204]"
+ */
+export function readChatDateSeparators(xmlContent: string): ChatDateSeparator[] {
+  const separators: ChatDateSeparator[] = [];
+  const elements = parseElements(xmlContent);
+
+  // Date pattern: "DD mon., HH:MM" or "Сегодня, HH:MM" or "Вчера, HH:MM"
+  const datePattern = /(\d{1,2}\s+[а-яё]+\.?\s*,\s*\d{1,2}:\d{2}|сегодня\s*,\s*\d{1,2}:\d{2}|вчера\s*,\s*\d{1,2}:\d{2})/i;
+
+  for (const el of elements) {
+    // Date separators: full-width (x1 === 0), no resource-id, has text matching date pattern
+    if (
+      el.bounds.x1 === 0 &&
+      !el.resourceId &&
+      el.text &&
+      datePattern.test(el.text) &&
+      el.className === 'android.widget.TextView'
+    ) {
+      separators.push({
+        text: el.text,
+        date: parseRussianDate(el.text),
+        bounds: el.bounds,
+      });
+    }
+  }
+
+  return separators;
+}
+
+/**
+ * Extract the @username from an open chat's header.
+ * Uses `header_subtitle` content-desc (most reliable) or `network_attribution` text.
+ * Returns null if not inside a chat or username can't be extracted.
+ */
+export function getOpenChatUsername(xmlContent: string): string | null {
+  const elements = parseElements(xmlContent);
+
+  // Primary: header_subtitle content-desc (always the full @username)
+  for (const el of elements) {
+    if (el.resourceId.includes('header_subtitle') && el.contentDesc) {
+      return el.contentDesc.trim();
+    }
+  }
+
+  // Fallback: network_attribution text (shown in chat intro area)
+  for (const el of elements) {
+    if (el.resourceId.includes('network_attribution') && el.text) {
+      return el.text.trim();
+    }
+  }
+
+  return null;
 }
 
 /**

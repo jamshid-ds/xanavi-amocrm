@@ -312,6 +312,17 @@ export const translations = {
     webUsbNotSupported: 'WebUSB qo\'llab-quvvatlanmaydi',
     webUsbNotSupportedDesc: 'Bu funksiya faqat Chrome yoki Edge browserlarida ishlaydi. Iltimos, Chrome browser ishlatib ko\'ring.',
 
+    // Bot Modes
+    selectMode: 'Rejimni tanlang',
+    modeRealtime: 'Real-time',
+    modeRealtimeDesc: 'Yangi xabarlarga javob berish',
+    modeDmSlide: 'DM Slide',
+    modeDmSlideDesc: 'Eski userlarga taklif yuborish',
+    startRealtime: 'Real-time boshlash',
+    startSlide: 'DM Slide boshlash',
+    dateFrom: 'Dan',
+    dateTo: 'Gacha',
+
     // Telegram Runner
     telegramRunner: 'Telegram Runner',
     telegramNotConfigured: 'Telegram API sozlanmagan',
@@ -729,6 +740,17 @@ export const translations = {
     disconnect: 'Disconnect',
     webUsbNotSupported: 'WebUSB not supported',
     webUsbNotSupportedDesc: 'This feature only works in Chrome or Edge browsers. Please try using Chrome.',
+
+    // Bot Modes
+    selectMode: 'Select mode',
+    modeRealtime: 'Real-time',
+    modeRealtimeDesc: 'Respond to new messages',
+    modeDmSlide: 'DM Slide',
+    modeDmSlideDesc: 'Send offers to old users',
+    startRealtime: 'Start Real-time',
+    startSlide: 'Start DM Slide',
+    dateFrom: 'From',
+    dateTo: 'To',
 
     // Telegram Runner
     telegramRunner: 'Telegram Runner',
@@ -1148,6 +1170,17 @@ export const translations = {
     disconnect: 'Отключить',
     webUsbNotSupported: 'WebUSB не поддерживается',
     webUsbNotSupportedDesc: 'Эта функция работает только в браузерах Chrome или Edge. Попробуйте использовать Chrome.',
+
+    // Bot Modes
+    selectMode: 'Выберите режим',
+    modeRealtime: 'Real-time',
+    modeRealtimeDesc: 'Отвечать на новые сообщения',
+    modeDmSlide: 'DM Slide',
+    modeDmSlideDesc: 'Отправить предложения старым пользователям',
+    startRealtime: 'Запустить Real-time',
+    startSlide: 'Запустить DM Slide',
+    dateFrom: 'С',
+    dateTo: 'До',
 
     // Telegram Runner
     telegramRunner: 'Telegram Runner',

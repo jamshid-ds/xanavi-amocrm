@@ -733,7 +733,7 @@ Use the chat history above to maintain context."""
 
             user_id = self.variables.get("user_id", 0)
 
-            # Check if bot has any documents
+            # Check if bot has any documents and load their keywords
             with get_db() as conn:
                 cursor = conn.cursor()
                 cursor.execute("""
@@ -741,6 +741,19 @@ Use the chat history above to maintain context."""
                     WHERE bot_id = ? AND processing_status = 'completed'
                 """, (self.bot_id,))
                 doc_count = cursor.fetchone()[0]
+
+                # Load document keywords for dynamic query expansion
+                doc_keywords = set()
+                if doc_count > 0:
+                    cursor.execute("""
+                        SELECT keywords FROM documents
+                        WHERE bot_id = ? AND processing_status = 'completed' AND keywords IS NOT NULL
+                    """, (self.bot_id,))
+                    for row in cursor.fetchall():
+                        for kw in row[0].split(','):
+                            kw = kw.strip().lower()
+                            if len(kw) > 2:
+                                doc_keywords.add(kw)
 
             if doc_count == 0:
                 print(f"  ⚠️ Auto-RAG: No documents found for bot_id={self.bot_id}")
@@ -760,21 +773,20 @@ Use the chat history above to maintain context."""
 
             print(f"  🔍 Auto-RAG: Searching {doc_count} documents for: {user_query[:50]}...")
 
-            # Expand query with price keywords when products are mentioned
-            # This helps BM25 find price-related chunks
+            # Dynamic query expansion: when user mentions a product keyword from documents,
+            # expand with price-related terms to help BM25 find pricing chunks
             query_lower = user_query.lower()
-            product_keywords = ['spray', 'спрей', 'lubricant', 'лубрикант', 'virgin', 'виржин',
-                               'vibra', 'вибра', 'love', 'презерватив', 'fresh', 'sensitive', 'soap', 'совун']
             expanded_query = user_query
-            if any(kw in query_lower for kw in product_keywords):
-                # Add price keywords to help find pricing info
+            if doc_keywords and any(kw in query_lower for kw in doc_keywords):
                 expanded_query = f"{user_query} нархи сўм price qancha turadi"
-                print(f"  💰 Query expanded with price keywords")
+                print(f"  💰 Query expanded with price keywords (matched document keywords)")
 
             # Generate embedding for semantic search
+            from google.genai import types as genai_types
             result = client.models.embed_content(
-                model="text-embedding-004",
-                contents=user_query  # Use original for embedding
+                model="gemini-embedding-001",
+                contents=user_query,  # Use original for embedding
+                config=genai_types.EmbedContentConfig(output_dimensionality=768)
             )
             query_embedding = result.embeddings[0].values
 
@@ -784,7 +796,7 @@ Use the chat history above to maintain context."""
             chunks = vdb.search_documents_by_bot(
                 query_embedding=query_embedding,
                 bot_id=self.bot_id,
-                n_results=3,  # Need enough chunks to include price info
+                n_results=5,  # 5 chunks for better coverage across products
                 query_text=expanded_query  # Use expanded query for BM25 keyword matching
             )
 
@@ -809,7 +821,7 @@ Use the chat history above to maintain context."""
             # Format context with size limit
             context_parts = []
             total_chars = 0
-            MAX_CONTEXT_CHARS = 4000  # ~1300 tokens, allows 3 chunks with prices
+            MAX_CONTEXT_CHARS = 6000  # ~2000 tokens, allows 5 chunks for full product coverage
 
             for chunk in relevant_chunks:
                 source = chunk.get('metadata', {}).get('source', 'Unknown')
@@ -835,7 +847,9 @@ Use the chat history above to maintain context."""
             return context
 
         except Exception as e:
-            print(f"  ⚠️  Auto-RAG error: {e}")
+            import traceback
+            print(f"  ❌ Auto-RAG ERROR: {e}")
+            traceback.print_exc()
             return ""
 
     async def _execute_knowledge(self, data: dict) -> str:
@@ -873,9 +887,11 @@ Use the chat history above to maintain context."""
 
             print(f"  🔍 Searching knowledge base for: {user_query[:50]}...")
 
+            from google.genai import types as genai_types
             result = client.models.embed_content(
-                model="text-embedding-004",
-                contents=user_query
+                model="gemini-embedding-001",
+                contents=user_query,
+                config=genai_types.EmbedContentConfig(output_dimensionality=768)
             )
             query_embedding = result.embeddings[0].values
 

@@ -59,3 +59,22 @@ export interface BotState {
   startedAt?: Date;
   lastActivity?: Date;
 }
+
+// ==================== Bot Modes ====================
+
+export type BotMode = 'realtime' | 'dm_slide';
+
+export interface SlideConfig {
+  dateFrom: string; // ISO date "2025-01-01"
+  dateTo: string;   // ISO date "2025-06-01"
+}
+
+export interface DeviceAssignment {
+  serial: string;
+  deviceInfo: DeviceInfo;
+  botId?: string;
+  botName?: string;
+  mode?: BotMode;
+  slideConfig?: SlideConfig;
+  status: 'idle' | 'running' | 'error';
+}

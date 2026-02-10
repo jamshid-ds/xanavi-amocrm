@@ -3,7 +3,9 @@
 /**
  * Instagram Runner Component
  *
- * Browser-based Instagram bot control using WebADB
+ * Browser-based Instagram bot control using WebADB.
+ * Supports two modes: Real-time (respond to new messages) and DM Slide (outreach to old users).
+ * Supports multi-device connections.
  */
 
 import { useEffect, useRef } from 'react';
@@ -20,9 +22,13 @@ import {
   CheckCircle,
   Pause,
   Terminal,
+  Radio,
+  Send,
+  Calendar,
 } from 'lucide-react';
 import { useInstagramBot } from '@/lib/hooks/useInstagramBot';
 import { useLanguage } from '@/lib/LanguageContext';
+import type { BotMode } from '@/lib/webadb/types';
 
 interface InstagramRunnerProps {
   botId: string;
@@ -37,10 +43,15 @@ export function InstagramRunner({ botId, botName, onClose }: InstagramRunnerProp
   const {
     isSupported,
     isConnected,
+    isConnecting,
     deviceInfo,
     connectionError,
     botState,
     logs,
+    mode,
+    setMode,
+    slideConfig,
+    setSlideConfig,
     connect,
     disconnect,
     startBot,
@@ -52,6 +63,8 @@ export function InstagramRunner({ botId, botName, onClose }: InstagramRunnerProp
   useEffect(() => {
     logsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [logs]);
+
+  const isRunning = botState.status === 'running' || botState.status === 'paused';
 
   // Status color and icon
   const getStatusColor = () => {
@@ -101,6 +114,13 @@ export function InstagramRunner({ botId, botName, onClose }: InstagramRunnerProp
     }
   };
 
+  const canStart = () => {
+    if (!isConnected) return false;
+    if (isRunning) return false;
+    if (mode === 'dm_slide' && (!slideConfig.dateFrom || !slideConfig.dateTo)) return false;
+    return true;
+  };
+
   return (
     <div
       className="modal-overlay"
@@ -111,8 +131,8 @@ export function InstagramRunner({ botId, botName, onClose }: InstagramRunnerProp
         style={{
           background: 'var(--background-secondary)',
           border: '3px double var(--border)',
-          maxWidth: '600px',
-          maxHeight: '80vh',
+          maxWidth: '640px',
+          maxHeight: '85vh',
           display: 'flex',
           flexDirection: 'column',
         }}
@@ -189,14 +209,20 @@ export function InstagramRunner({ botId, botName, onClose }: InstagramRunnerProp
 
             <button
               onClick={connect}
+              disabled={isConnecting}
               className="btn btn-primary"
               style={{
                 background: 'linear-gradient(135deg, #E1306C 0%, #F77737 100%)',
                 border: 'none',
+                opacity: isConnecting ? 0.7 : 1,
               }}
             >
-              <Usb className="w-5 h-5" />
-              {t('connectToPhone')}
+              {isConnecting ? (
+                <Loader2 className="w-5 h-5 animate-spin" />
+              ) : (
+                <Usb className="w-5 h-5" />
+              )}
+              {isConnecting ? 'Connecting...' : t('connectToPhone')}
             </button>
 
             <p className="text-xs text-muted mt-4">
@@ -205,7 +231,7 @@ export function InstagramRunner({ botId, botName, onClose }: InstagramRunnerProp
           </div>
         )}
 
-        {/* Connected - Device Info & Status */}
+        {/* Connected - Device Info & Controls */}
         {isConnected && deviceInfo && (
           <>
             {/* Device Info */}
@@ -228,11 +254,84 @@ export function InstagramRunner({ botId, botName, onClose }: InstagramRunnerProp
                 <button
                   onClick={disconnect}
                   className="text-sm text-red-500 hover:underline"
+                  disabled={isRunning}
                 >
                   {t('disconnect')}
                 </button>
               </div>
             </div>
+
+            {/* Mode Selection */}
+            {!isRunning && (
+              <div
+                style={{
+                  background: 'var(--background)',
+                  borderRadius: 'var(--radius-lg)',
+                  padding: 'var(--spacer)',
+                  marginBottom: 'var(--spacer)',
+                }}
+              >
+                <p className="text-sm font-medium mb-3" style={{ color: 'var(--text-secondary)' }}>
+                  {t('selectMode') || 'Rejimni tanlang'}
+                </p>
+                <div className="flex gap-2">
+                  <ModeButton
+                    active={mode === 'realtime'}
+                    onClick={() => setMode('realtime')}
+                    icon={<Radio className="w-4 h-4" />}
+                    label={t('modeRealtime') || 'Real-time'}
+                    description={t('modeRealtimeDesc') || 'Yangi xabarlarga javob berish'}
+                  />
+                  <ModeButton
+                    active={mode === 'dm_slide'}
+                    onClick={() => setMode('dm_slide')}
+                    icon={<Send className="w-4 h-4" />}
+                    label={t('modeDmSlide') || 'DM Slide'}
+                    description={t('modeDmSlideDesc') || 'Eski userlarga taklif yuborish'}
+                  />
+                </div>
+
+                {/* DM Slide Date Range */}
+                {mode === 'dm_slide' && (
+                  <div className="mt-3 flex gap-3">
+                    <div className="flex-1">
+                      <label className="text-xs text-muted block mb-1">
+                        <Calendar className="w-3 h-3 inline mr-1" />
+                        {t('dateFrom') || 'Dan'}
+                      </label>
+                      <input
+                        type="date"
+                        value={slideConfig.dateFrom}
+                        onChange={(e) => setSlideConfig({ ...slideConfig, dateFrom: e.target.value })}
+                        className="w-full px-3 py-2 rounded-lg text-sm"
+                        style={{
+                          background: 'var(--background-secondary)',
+                          border: '1px solid var(--border)',
+                          color: 'var(--text)',
+                        }}
+                      />
+                    </div>
+                    <div className="flex-1">
+                      <label className="text-xs text-muted block mb-1">
+                        <Calendar className="w-3 h-3 inline mr-1" />
+                        {t('dateTo') || 'Gacha'}
+                      </label>
+                      <input
+                        type="date"
+                        value={slideConfig.dateTo}
+                        onChange={(e) => setSlideConfig({ ...slideConfig, dateTo: e.target.value })}
+                        className="w-full px-3 py-2 rounded-lg text-sm"
+                        style={{
+                          background: 'var(--background-secondary)',
+                          border: '1px solid var(--border)',
+                          color: 'var(--text)',
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Status Banner */}
             <div
@@ -255,6 +354,11 @@ export function InstagramRunner({ botId, botName, onClose }: InstagramRunnerProp
                   <div>
                     <span className="font-medium" style={{ color: getStatusColor() }}>
                       {getStatusText()}
+                      {isRunning && (
+                        <span className="text-xs ml-2" style={{ opacity: 0.7 }}>
+                          ({mode === 'realtime' ? 'Real-time' : 'DM Slide'})
+                        </span>
+                      )}
                     </span>
                     {botState.currentStep && (
                       <p className="text-xs text-muted mt-0.5">{botState.currentStep}</p>
@@ -265,7 +369,7 @@ export function InstagramRunner({ botId, botName, onClose }: InstagramRunnerProp
               </div>
 
               {/* Stats */}
-              {(botState.status === 'running' || botState.status === 'paused') && (
+              {isRunning && (
                 <div className="grid grid-cols-2 gap-4 mt-4">
                   <div className="flex items-center gap-2">
                     <MessageCircle className="w-4 h-4 text-muted" />
@@ -273,29 +377,38 @@ export function InstagramRunner({ botId, botName, onClose }: InstagramRunnerProp
                       {t('messagesSentShort')}: <strong>{botState.messagesSent}</strong>
                     </span>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <RefreshCw className="w-4 h-4 text-muted" />
-                    <span className="text-sm">
-                      {t('cycleShort')}: <strong>{botState.currentCycle}</strong>
-                    </span>
-                  </div>
+                  {mode === 'realtime' && (
+                    <div className="flex items-center gap-2">
+                      <RefreshCw className="w-4 h-4 text-muted" />
+                      <span className="text-sm">
+                        {t('cycleShort')}: <strong>{botState.currentCycle}</strong>
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
 
             {/* Control Buttons */}
             <div className="flex gap-2" style={{ marginBottom: 'var(--spacer)' }}>
-              {botState.status !== 'running' && botState.status !== 'paused' ? (
+              {!isRunning ? (
                 <button
                   onClick={startBot}
+                  disabled={!canStart()}
                   className="btn btn-primary flex-1"
                   style={{
-                    background: 'linear-gradient(135deg, #E1306C 0%, #F77737 100%)',
+                    background: canStart()
+                      ? 'linear-gradient(135deg, #E1306C 0%, #F77737 100%)'
+                      : 'var(--background)',
                     border: 'none',
+                    opacity: canStart() ? 1 : 0.5,
                   }}
                 >
                   <Play className="w-5 h-5" />
-                  {t('startBot')}
+                  {mode === 'realtime'
+                    ? (t('startRealtime') || 'Start Real-time')
+                    : (t('startSlide') || 'Start DM Slide')
+                  }
                 </button>
               ) : (
                 <button
@@ -361,5 +474,40 @@ export function InstagramRunner({ botId, botName, onClose }: InstagramRunnerProp
         </div>
       </div>
     </div>
+  );
+}
+
+// ==================== Sub-components ====================
+
+function ModeButton({
+  active,
+  onClick,
+  icon,
+  label,
+  description,
+}: {
+  active: boolean;
+  onClick: () => void;
+  icon: React.ReactNode;
+  label: string;
+  description: string;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className="flex-1 text-left p-3 rounded-lg transition-all"
+      style={{
+        background: active ? 'rgba(225, 48, 108, 0.1)' : 'var(--background-secondary)',
+        border: active ? '2px solid #E1306C' : '2px solid var(--border)',
+      }}
+    >
+      <div className="flex items-center gap-2 mb-1">
+        <span style={{ color: active ? '#E1306C' : 'var(--text-secondary)' }}>{icon}</span>
+        <span className="text-sm font-medium" style={{ color: active ? '#E1306C' : 'var(--text)' }}>
+          {label}
+        </span>
+      </div>
+      <p className="text-xs text-muted">{description}</p>
+    </button>
   );
 }

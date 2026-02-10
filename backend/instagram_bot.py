@@ -849,12 +849,28 @@ class InstagramAutomation:
                     VALUES (?, 'user', ?, ?)
                 """, (conversation_id, combined_message, datetime.now().isoformat()))
 
+                # Load chat history from previous messages (parity with /api/bots/{id}/chat)
+                cursor.execute("""
+                    SELECT role, content FROM bot_messages
+                    WHERE conversation_id = ?
+                    ORDER BY created_at ASC
+                """, (conversation_id,))
+                history_msgs = cursor.fetchall()
+
+                chat_history_lines = []
+                for msg in history_msgs:
+                    role = "User" if msg["role"] == "user" else "Assistant"
+                    chat_history_lines.append(f"{role}: {msg['content']}")
+                chat_history = "\n".join(chat_history_lines)
+
                 nodes = json.loads(flow["nodes"] or "[]")
                 edges = json.loads(flow["edges"] or "[]")
                 variables = json.loads(flow["variables"]) if flow["variables"] else {}
                 variables["username"] = username
+                variables["chat_history"] = chat_history
+                variables["chat_id"] = conversation_id
 
-                executor = FlowExecutor(nodes, edges, variables)
+                executor = FlowExecutor(nodes, edges, variables, bot_id=self.config.bot_id)
                 response = await executor.execute(combined_message, self.config.user_id)
 
                 cursor.execute("""

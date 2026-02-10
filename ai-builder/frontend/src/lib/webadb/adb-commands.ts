@@ -112,13 +112,24 @@ export class AdbCommands {
   // ==================== UI HIERARCHY ====================
 
   /**
-   * Dump UI hierarchy XML
+   * Dump UI hierarchy XML with retry and validation
    */
   async dumpHierarchy(): Promise<string> {
-    // Dump to temp file, then read it
-    await this.conn.shell('uiautomator dump /data/local/tmp/ui.xml');
-    const xml = await this.conn.shell('cat /data/local/tmp/ui.xml');
-    return xml;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        await this.conn.shell('uiautomator dump /data/local/tmp/ui.xml');
+        const xml = await this.conn.shell('cat /data/local/tmp/ui.xml');
+        if (xml && xml.includes('<hierarchy') && xml.includes('</hierarchy>')) {
+          return xml;
+        }
+        console.log(`[ADB] Invalid XML on attempt ${attempt}, retrying...`);
+      } catch (e) {
+        console.log(`[ADB] dumpHierarchy attempt ${attempt} failed:`, e instanceof Error ? e.message : e);
+        if (attempt === 3) throw e;
+      }
+      await this.delay(1000);
+    }
+    throw new Error('Failed to dump UI hierarchy after 3 attempts');
   }
 
   // ==================== INPUT EVENTS ====================
@@ -160,11 +171,21 @@ export class AdbCommands {
   async scrollDown(): Promise<void> {
     const { width, height } = this.screenSize;
     const centerX = width / 2;
-    // ~30% of screen
     const startY = height * 0.65;
     const endY = height * 0.35;
-    // 400ms
-    await this.swipe(centerX, startY, centerX, endY, 400);
+    await this.swipe(centerX, startY, centerX, endY, 300);
+  }
+
+  /**
+   * Swipe tab bar left to reveal hidden tabs (e.g. Общие on business accounts)
+   * tabBarY should be passed dynamically from UI element detection
+   */
+  async swipeTabsLeft(tabBarY?: number): Promise<void> {
+    const { width, height } = this.screenSize;
+    const y = tabBarY ?? Math.round(height * 0.39);
+    const startX = Math.round(width * 0.8);
+    const endX = Math.round(width * 0.2);
+    await this.swipe(startX, y, endX, y, 300);
   }
 
   /**
@@ -394,75 +415,90 @@ export class AdbCommands {
 
   /**
    * Type Unicode text (Cyrillic, etc.)
-   * Requires ADBKeyboard to be installed on device
+   * Auto-enables ADBKeyboard as active IME, types text, then restores original IME.
    */
   private async typeTextUnicode(text: string): Promise<void> {
     console.log('[ADB] typeTextUnicode called, text length:', text.length);
 
-    // Method 1: ADBKeyboard with BASE64 encoding (most reliable)
-    const base64Text = this.textToBase64(text);
-    console.log('[ADB] Base64:', base64Text.substring(0, 40) + '...');
+    const ADB_KB_ID = 'com.android.adbkeyboard/.AdbIME';
 
-    try {
-      const cmd = `am broadcast -a ADB_INPUT_B64 --es msg "${base64Text}"`;
-      console.log('[ADB] Trying ADB_INPUT_B64...');
-      const result = await this.conn.shell(cmd);
-      console.log('[ADB] B64 result:', result);
-
-      // Check if ADBKeyboard responded
-      if (result && result.includes('result=0')) {
-        console.log('[ADB] ✅ Sent via ADBKeyboard (base64)');
-        return;
-      }
-    } catch (e) {
-      console.log('[ADB] ADB_INPUT_B64 error:', e);
+    // Step 1: Check if ADBKeyboard is installed
+    const installed = await this.conn.shell('pm list packages com.android.adbkeyboard');
+    if (!installed.includes('com.android.adbkeyboard')) {
+      console.error('[ADB] ADBKeyboard not installed!');
+      throw new Error('ADBKeyboard o\'rnatilmagan. Telefonga ADBKeyboard.apk o\'rnating.');
     }
 
-    // Method 2: ADBKeyboard with direct TEXT
-    try {
-      const shellEscaped = text
-        .replace(/\\/g, '\\\\')
-        .replace(/"/g, '\\"')
-        .replace(/\$/g, '\\$')
-        .replace(/`/g, '\\`');
+    // Step 2: Save current IME and switch to ADBKeyboard
+    const originalIme = (await this.conn.shell('settings get secure default_input_method')).trim();
+    console.log('[ADB] Current IME:', originalIme);
 
-      const cmd = `am broadcast -a ADB_INPUT_TEXT --es msg "${shellEscaped}"`;
-      console.log('[ADB] Trying ADB_INPUT_TEXT...');
-      const result = await this.conn.shell(cmd);
-      console.log('[ADB] TEXT result:', result);
-
-      if (result && result.includes('result=0')) {
-        console.log('[ADB] ✅ Sent via ADBKeyboard (text)');
-        return;
-      }
-    } catch (e) {
-      console.log('[ADB] ADB_INPUT_TEXT error:', e);
+    if (originalIme !== ADB_KB_ID) {
+      console.log('[ADB] Switching to ADBKeyboard...');
+      await this.conn.shell(`ime enable ${ADB_KB_ID}`);
+      await this.conn.shell(`ime set ${ADB_KB_ID}`);
+      await this.delay(500);
     }
 
-    // Method 3: Try ADB_CLEAR first then ADB_INPUT_CHARS
-    try {
-      const cmd = `am broadcast -a ADB_INPUT_CHARS --es chars "${base64Text}"`;
-      console.log('[ADB] Trying ADB_INPUT_CHARS...');
-      const result = await this.conn.shell(cmd);
-      console.log('[ADB] CHARS result:', result);
+    let typed = false;
 
-      if (result && result.includes('result=0')) {
-        console.log('[ADB] ✅ Sent via ADBKeyboard (chars)');
-        return;
+    // Method 1: ADB_INPUT_CHARS — most reliable for Unicode/Cyrillic
+    // Sends Unicode code points as integer array, avoids all encoding issues
+    try {
+      const chars = Array.from(text);
+      const CHUNK_SIZE = 50;
+
+      for (let i = 0; i < chars.length; i += CHUNK_SIZE) {
+        const chunk = chars.slice(i, i + CHUNK_SIZE);
+        const charCodes = chunk.map(c => c.codePointAt(0)).join(',');
+        const result = await this.conn.shell(
+          `am broadcast -a ADB_INPUT_CHARS --eia chars '${charCodes}'`
+        );
+        console.log(`[ADB] CHARS chunk ${Math.floor(i / CHUNK_SIZE) + 1} result:`, result?.substring(0, 80));
+        if (!result || !result.includes('result=0')) {
+          throw new Error('ADB_INPUT_CHARS failed');
+        }
+        if (i + CHUNK_SIZE < chars.length) {
+          await this.delay(50);
+        }
       }
+      typed = true;
+      console.log('[ADB] Sent via ADBKeyboard (CHARS method)');
     } catch (e) {
       console.log('[ADB] ADB_INPUT_CHARS error:', e);
     }
 
-    // If we get here, ADBKeyboard is not installed
-    console.error('[ADB] ❌ ADBKeyboard not installed!');
-    console.error('[ADB] ❌ Cyrillic text cannot be typed without ADBKeyboard');
-    console.error('[ADB] ❌ Please install: https://github.com/senzhk/ADBKeyBoard');
-    console.error('[ADB] ❌ APK: https://github.com/senzhk/ADBKeyBoard/raw/master/ADBKeyboard.apk');
+    // Method 2 fallback: ADB_INPUT_B64 — no quotes around base64!
+    if (!typed) {
+      try {
+        const base64Text = this.textToBase64(text);
+        console.log('[ADB] Trying B64 fallback:', base64Text.substring(0, 40) + '...');
+        const result = await this.conn.shell(
+          `am broadcast -a ADB_INPUT_B64 --es msg ${base64Text}`
+        );
+        console.log('[ADB] B64 result:', result);
+        if (result && result.includes('result=0')) {
+          typed = true;
+          console.log('[ADB] Sent via ADBKeyboard (B64 method)');
+        }
+      } catch (e) {
+        console.log('[ADB] ADB_INPUT_B64 error:', e);
+      }
+    }
 
-    // DO NOT transliterate - just log error
-    // The user needs to install ADBKeyboard for Cyrillic support
-    throw new Error('ADBKeyboard not installed. Install it for Cyrillic text support.');
+    // Step 4: Restore original IME (wrapped in try/catch to not lose typed status)
+    if (originalIme && originalIme !== ADB_KB_ID && originalIme !== 'null') {
+      try {
+        console.log('[ADB] Restoring original IME:', originalIme);
+        await this.conn.shell(`ime set ${originalIme}`);
+      } catch (e) {
+        console.log('[ADB] Failed to restore IME (ADBKeyboard may stay active):', e);
+      }
+    }
+
+    if (!typed) {
+      throw new Error('ADBKeyboard broadcast failed — text not typed');
+    }
   }
 
   /**

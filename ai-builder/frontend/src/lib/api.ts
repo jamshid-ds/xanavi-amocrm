@@ -267,6 +267,84 @@ class ApiClient {
     return this.request(`/api/instagram/sessions?limit=${limit}`);
   }
 
+  // Instagram User Tracking & DM Slide
+  async trackInstagramUser(botId: string, username: string, data: {
+    lastMessageFrom?: 'user' | 'bot';
+    conversationId?: string;
+  } = {}): Promise<{ status: string; username: string }> {
+    return this.request('/api/instagram/users/track', {
+      method: 'POST',
+      body: JSON.stringify({
+        bot_id: botId,
+        instagram_username: username,
+        last_message_from: data.lastMessageFrom,
+        conversation_id: data.conversationId,
+      }),
+    });
+  }
+
+  async getInstagramUsers(botId: string): Promise<{
+    users: Array<{
+      id: number;
+      instagram_username: string;
+      conversation_id?: string;
+      first_seen_at: string;
+      last_message_at?: string;
+      last_message_from?: string;
+      message_count: number;
+      slide_sent_at?: string;
+      slide_type?: string;
+    }>;
+    count: number;
+  }> {
+    return this.request(`/api/instagram/users?bot_id=${botId}`);
+  }
+
+  async checkSlideSent(botId: string, username: string): Promise<{
+    sent: boolean;
+    sent_at?: string;
+    slide_type?: string;
+  }> {
+    return this.request('/api/instagram/users/check-slide', {
+      method: 'POST',
+      body: JSON.stringify({ bot_id: botId, instagram_username: username }),
+    });
+  }
+
+  async markSlideSent(botId: string, username: string, slideType: string): Promise<{
+    status: string;
+    username: string;
+    slide_type: string;
+  }> {
+    return this.request('/api/instagram/users/slide-sent', {
+      method: 'POST',
+      body: JSON.stringify({
+        bot_id: botId,
+        instagram_username: username,
+        slide_type: slideType,
+      }),
+    });
+  }
+
+  async generateSlideMessage(messages: Array<{ text: string; is_from_me: boolean }>, username: string): Promise<{
+    message: string;
+    slide_type: 'bought' | 'inquired';
+    language?: string;
+    customer_name?: string;
+    product_name?: string;
+  }> {
+    return this.request('/api/instagram/slide/generate-message', {
+      method: 'POST',
+      body: JSON.stringify({ messages, username }),
+    });
+  }
+
+  async killAdbServer(): Promise<{ status: string; message?: string }> {
+    return this.request('/api/instagram/adb/kill-server', {
+      method: 'POST',
+    });
+  }
+
   // Bot Documents (RAG)
   async getBotDocuments(botId: string): Promise<Array<{
     id: number;
