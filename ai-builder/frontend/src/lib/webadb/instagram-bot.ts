@@ -456,18 +456,28 @@ export class InstagramBot {
   private findMessagesIcon(elements: UIElement[]): UIElement | undefined {
     // 1. By resource ID
     let found = findByResourceId(elements, 'inbox');
-    if (found) return found;
+    if (found) {
+      this.log(`[NAV] Found DM icon by rid=inbox @ (${found.bounds.centerX},${found.bounds.centerY})`);
+      return found;
+    }
 
     found = findByResourceId(elements, 'direct_tab');
-    if (found) return found;
+    if (found) {
+      this.log(`[NAV] Found DM icon by rid=direct_tab @ (${found.bounds.centerX},${found.bounds.centerY})`);
+      return found;
+    }
 
     // 2. By content-desc
     const keywords = ['сообщен', 'message', 'direct', 'inbox', 'непрочитан'];
     for (const kw of keywords) {
       found = findByTextContains(elements, kw);
-      if (found) return found;
+      if (found) {
+        this.log(`[NAV] Found DM icon by keyword="${kw}" @ (${found.bounds.centerX},${found.bounds.centerY}) desc="${found.contentDesc}"`);
+        return found;
+      }
     }
 
+    this.log(`[NAV] DM icon NOT FOUND among ${elements.length} elements`);
     return undefined;
   }
 
@@ -621,6 +631,7 @@ export class InstagramBot {
 
   private async tapElement(element: UIElement, delayMs: number = 1000, elementName?: string): Promise<void> {
     const name = elementName || element.resourceId || element.text || 'unknown';
+    this.log(`TAP: ${name} @ (${element.bounds.centerX}, ${element.bounds.centerY}) [${element.bounds.x1},${element.bounds.y1}-${element.bounds.x2},${element.bounds.y2}]`);
     botLogger.logTap(name, element.bounds.centerX, element.bounds.centerY);
     await this.cmd.tap(element.bounds.centerX, element.bounds.centerY);
     await this.delay(delayMs);
@@ -849,16 +860,43 @@ export class InstagramBot {
     // Step 2: Load known users from DB (including conversationIds for slide follow-ups)
     await this.refreshUsersFromDb();
 
-    // Step 3: Navigate to DM
-    let xml = await this.dumpUI();
-    let elements = parseElements(xml);
-    const messagesIcon = this.findMessagesIcon(elements);
-    if (!messagesIcon) throw new Error('Messages icon not found');
-    await this.tapElement(messagesIcon, 2000);
-    this.lastDmTab = 'dm_osnovnie';
+    // Step 3: Navigate to DM (with retry — sometimes first tap doesn't register)
+    let navigatedToDm = false;
+    for (let navAttempt = 1; navAttempt <= 3 && !navigatedToDm; navAttempt++) {
+      this.checkShouldRun();
+      let xml = await this.dumpUI();
+      let state = this.identifyState(xml);
 
-    const [dmOk] = await this.expectOrRecover('dm_osnovnie');
-    if (!dmOk) throw new Error('Cannot reach DM list');
+      // Already on DM?
+      if (state === 'dm_osnovnie' || state === 'dm_obshie' || state === 'dm_scrolled') {
+        this.log(`Already on DM (${state})`);
+        this.lastDmTab = state === 'dm_obshie' ? 'dm_obshie' : 'dm_osnovnie';
+        navigatedToDm = true;
+        break;
+      }
+
+      let elements = parseElements(xml);
+      const messagesIcon = this.findMessagesIcon(elements);
+      if (!messagesIcon) {
+        this.log(`DM icon not found (attempt ${navAttempt}/3), waiting...`);
+        await this.delay(3000);
+        continue;
+      }
+      await this.tapElement(messagesIcon, 3000, 'messages_icon');
+
+      // Check if we arrived
+      xml = await this.dumpUI();
+      state = this.identifyState(xml);
+      if (state === 'dm_osnovnie' || state === 'dm_obshie' || state === 'dm_scrolled') {
+        this.lastDmTab = state === 'dm_obshie' ? 'dm_obshie' : 'dm_osnovnie';
+        navigatedToDm = true;
+      } else {
+        this.log(`Tap didn't navigate to DM (state=${state}), retry ${navAttempt}/3...`);
+      }
+    }
+    if (!navigatedToDm) {
+      throw new Error('Cannot reach DM list after 3 attempts');
+    }
 
     // Main loop
     const REQUEST_CHECK_INTERVAL = 10 * 60 * 1000; // 10 minutes
@@ -906,7 +944,7 @@ export class InstagramBot {
       await this.scrollToTop();
       await this.delay(1000);
 
-      xml = await this.dumpUI();
+      let xml = await this.dumpUI();
       const state = this.identifyState(xml);
       const dmStates: ScreenState[] = ['dm_obshie', 'dm_osnovnie', 'dm_scrolled'];
 
@@ -918,7 +956,7 @@ export class InstagramBot {
           await this.startInstagram();
           await this.delay(3000);
           xml = await this.dumpUI();
-          elements = parseElements(xml);
+          const elements = parseElements(xml);
           const dmTab = this.findMessagesIcon(elements);
           if (dmTab) {
             await this.tapElement(dmTab, 2000);
@@ -1388,21 +1426,39 @@ export class InstagramBot {
     }
     await this.delay(2000);
 
-    // Step 2: Navigate to DM → Общие tab
-    let xml = await this.dumpUI();
-    let elements = parseElements(xml);
-    const messagesIcon = this.findMessagesIcon(elements);
+    // Step 2: Navigate to DM → Общие tab (with retry)
+    let navigatedToDm = false;
+    for (let navAttempt = 1; navAttempt <= 3 && !navigatedToDm; navAttempt++) {
+      this.checkShouldRun();
+      let xml = await this.dumpUI();
+      let state = this.identifyState(xml);
 
-    if (!messagesIcon) {
-      throw new Error('Messages icon not found');
+      if (state === 'dm_osnovnie' || state === 'dm_obshie' || state === 'dm_scrolled') {
+        this.log(`Already on DM (${state})`);
+        this.lastDmTab = state === 'dm_obshie' ? 'dm_obshie' : 'dm_osnovnie';
+        navigatedToDm = true;
+        break;
+      }
+
+      let elements = parseElements(xml);
+      const messagesIcon = this.findMessagesIcon(elements);
+      if (!messagesIcon) {
+        this.log(`DM icon not found (attempt ${navAttempt}/3), waiting...`);
+        await this.delay(3000);
+        continue;
+      }
+      await this.tapElement(messagesIcon, 3000, 'messages_icon');
+
+      xml = await this.dumpUI();
+      state = this.identifyState(xml);
+      if (state === 'dm_osnovnie' || state === 'dm_obshie' || state === 'dm_scrolled') {
+        this.lastDmTab = state === 'dm_obshie' ? 'dm_obshie' : 'dm_osnovnie';
+        navigatedToDm = true;
+      } else {
+        this.log(`Tap didn't navigate to DM (state=${state}), retry ${navAttempt}/3...`);
+      }
     }
-
-    await this.tapElement(messagesIcon, 2000);
-    this.lastDmTab = 'dm_osnovnie';
-
-    // Wait for DM list
-    const [dmOk] = await this.expectOrRecover('dm_osnovnie');
-    if (!dmOk) throw new Error('Cannot reach DM list');
+    if (!navigatedToDm) throw new Error('Cannot reach DM list after 3 attempts');
 
     // Switch to Общие (with swipe retry for business accounts)
     await this.navigateToObshiyTab();
@@ -1421,7 +1477,7 @@ export class InstagramBot {
       this.checkShouldRun();
       scrollAttempts++;
 
-      xml = await this.dumpUI();
+      let xml = await this.dumpUI();
       const state = this.identifyState(xml);
       const dmStates: ScreenState[] = ['dm_obshie', 'dm_osnovnie', 'dm_scrolled'];
 
