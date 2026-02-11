@@ -243,7 +243,7 @@ export class WebAdbConnection {
    * 2. USB connect (5s timeout) + ADB auth (30s timeout — user must tap "Allow" on phone)
    * 3. If fails → kill adb-server, fresh handle, retry once
    */
-  async connect(): Promise<DeviceInfo> {
+  async connect(excludeSerials?: string[]): Promise<DeviceInfo> {
     if (this._connecting) {
       throw new Error('Connection already in progress');
     }
@@ -256,8 +256,8 @@ export class WebAdbConnection {
         this.adb = null;
       }
 
-      // Release USB interface on all stale device handles
-      await this.releaseAllStaleDevices();
+      // Release USB interface on stale device handles (skip already-connected ones)
+      await this.releaseAllStaleDevices(excludeSerials);
       await this.sleep(300);
       this.registerCleanup();
 
@@ -266,21 +266,28 @@ export class WebAdbConnection {
       // === Step 1: Get device handle IMMEDIATELY (before gesture expires) ===
       let device: AdbDaemonWebUsbDevice | undefined;
 
-      // Try cached device first (no picker needed)
+      // Try cached device first (no picker needed), skip already-connected serials
       try {
         const existing = await manager.getDevices();
-        if (existing.length > 0) {
-          device = existing[0];
+        const available = excludeSerials?.length
+          ? existing.filter(d => !excludeSerials.includes(d.serial))
+          : existing;
+        if (available.length > 0) {
+          device = available[0];
           console.log('[WebADB] Found cached device:', device.serial);
         }
       } catch {}
 
-      // No cached device → show picker NOW (user gesture still valid)
+      // No available cached device → show picker NOW (user gesture still valid)
       if (!device) {
         console.log('[WebADB] No cached device, showing picker...');
         device = await requestDevice();
         if (!device) {
           throw new Error('No device selected');
+        }
+        // If picked device is already connected, reject
+        if (excludeSerials?.includes(device.serial)) {
+          throw new Error('Bu qurilma allaqachon ulangan. Boshqa qurilma tanlang.');
         }
       }
 
@@ -294,11 +301,14 @@ export class WebAdbConnection {
       try { await api.killAdbServer(); } catch {}
       await this.sleep(2000);
 
-      // Get fresh device handle
+      // Get fresh device handle (skip already-connected serials)
       try {
         const fresh = await manager.getDevices();
-        if (fresh.length > 0) {
-          device = fresh[0];
+        const available = excludeSerials?.length
+          ? fresh.filter(d => !excludeSerials.includes(d.serial))
+          : fresh;
+        if (available.length > 0) {
+          device = available[0];
           console.log('[WebADB] Got fresh handle:', device.serial);
         }
       } catch {}
@@ -342,11 +352,16 @@ export class WebAdbConnection {
   /**
    * Release all stale device handles (free USB exclusive lock)
    */
-  private async releaseAllStaleDevices(): Promise<void> {
+  private async releaseAllStaleDevices(excludeSerials?: string[]): Promise<void> {
     try {
       const manager = getDeviceManager();
-      const staleDevices = await manager.getDevices();
-      for (const d of staleDevices) {
+      const allDevices = await manager.getDevices();
+      for (const d of allDevices) {
+        // Don't release devices that are actively connected by other instances
+        if (excludeSerials?.includes(d.serial)) {
+          console.log(`[WebADB] Skipping release of active device: ${d.serial}`);
+          continue;
+        }
         await this.releaseDevice(d);
       }
     } catch {}

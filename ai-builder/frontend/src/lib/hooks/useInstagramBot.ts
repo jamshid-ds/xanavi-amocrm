@@ -22,6 +22,7 @@ import api from '../api';
 export interface UseInstagramBotOptions {
   botId: string;
   botName?: string;
+  deviceSerial?: string; // If provided, use existing registry connection (no picker)
   onLog?: (message: string) => void;
 }
 
@@ -55,7 +56,7 @@ export interface UseInstagramBotResult {
 }
 
 export function useInstagramBot(options: UseInstagramBotOptions): UseInstagramBotResult {
-  const { botId, botName, onLog } = options;
+  const { botId, botName, deviceSerial: externalSerial, onLog } = options;
 
   // Connection state
   const [isConnected, setIsConnected] = useState(false);
@@ -102,6 +103,27 @@ export function useInstagramBot(options: UseInstagramBotOptions): UseInstagramBo
     return unsubscribe;
   }, []);
 
+  // Auto-connect when externalSerial is provided (device already connected via registry)
+  useEffect(() => {
+    if (!externalSerial) return;
+    const conn = deviceRegistry.getConnection(externalSerial);
+    const assignment = deviceRegistry.getAssignment(externalSerial);
+    if (conn && assignment) {
+      connectionRef.current = conn;
+      deviceSerialRef.current = externalSerial;
+      setDeviceInfo(assignment.deviceInfo);
+      setIsConnected(true);
+      setBotState(prev => ({ ...prev, status: 'connected' }));
+
+      conn.onDisconnect(() => {
+        setIsConnected(false);
+      });
+      conn.onReconnect(() => {
+        setIsConnected(true);
+      });
+    }
+  }, [externalSerial]);
+
   // Log handler
   const addLog = useCallback(
     (message: string) => {
@@ -114,7 +136,11 @@ export function useInstagramBot(options: UseInstagramBotOptions): UseInstagramBo
   );
 
   // Connect to device via registry (with lock to prevent parallel attempts)
+  // If externalSerial is set, the device is already connected — skip picker
   const connect = useCallback(async () => {
+    // If externalSerial provided, device is already connected via auto-connect useEffect
+    if (externalSerial) return;
+
     if (!isSupported) {
       setConnectionError('WebUSB is not supported in this browser');
       return;
@@ -158,7 +184,7 @@ export function useInstagramBot(options: UseInstagramBotOptions): UseInstagramBo
       connectingRef.current = false;
       setIsConnecting(false);
     }
-  }, [isSupported, addLog]);
+  }, [isSupported, externalSerial, addLog]);
 
   // Disconnect from device
   const disconnect = useCallback(async () => {
@@ -190,11 +216,13 @@ export function useInstagramBot(options: UseInstagramBotOptions): UseInstagramBo
   }, [addLog]);
 
   // Generate AI response via API (with conversation memory per username)
+  // conversationId can be passed by the bot (e.g. from slide conversation seed in DB)
   const generateResponse = useCallback(
-    async (message: string, username: string): Promise<string | null> => {
+    async (message: string, username: string, conversationId?: string): Promise<string | null> => {
       try {
         addLog(`Generating response for ${username}...`);
-        const existingConvId = conversationMapRef.current.get(username);
+        // Priority: explicit conversationId (from bot/DB) > in-memory map
+        const existingConvId = conversationId || conversationMapRef.current.get(username);
         const result = await api.chatWithBot(botId, message, existingConvId);
 
         // Store conversationId for future messages from this user

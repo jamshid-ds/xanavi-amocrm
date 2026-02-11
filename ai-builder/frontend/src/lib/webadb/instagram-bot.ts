@@ -62,7 +62,7 @@ export interface InstagramBotConfig {
 
   onStatusChange?: (state: BotState) => void;
   onLog?: (message: string) => void;
-  generateResponse?: (message: string, username: string) => Promise<string | null>;
+  generateResponse?: (message: string, username: string, conversationId?: string) => Promise<string | null>;
 }
 
 export class InstagramBot {
@@ -76,6 +76,8 @@ export class InstagramBot {
 
   // Track users we've responded to (for priority mode)
   private respondedUsers: Set<string> = new Set();
+  // Track username → conversationId (loaded from DB, includes slide conversations)
+  private userConversationIds: Map<string, string> = new Map();
 
   // State tracking
   private lastDmTab: ScreenState = 'dm_osnovnie';
@@ -844,16 +846,8 @@ export class InstagramBot {
     }
     await this.delay(2000);
 
-    // Step 2: Load known users from DB
-    try {
-      const result = await api.getInstagramUsers(this.config.botId);
-      for (const u of result.users) {
-        this.respondedUsers.add(u.instagram_username);
-      }
-      this.log(`Loaded ${this.respondedUsers.size} known users from DB`);
-    } catch (e) {
-      this.log(`Failed to load users from DB: ${e}`);
-    }
+    // Step 2: Load known users from DB (including conversationIds for slide follow-ups)
+    await this.refreshUsersFromDb();
 
     // Step 3: Navigate to DM
     let xml = await this.dumpUI();
@@ -868,7 +862,9 @@ export class InstagramBot {
 
     // Main loop
     const REQUEST_CHECK_INTERVAL = 10 * 60 * 1000; // 10 minutes
+    const USER_REFRESH_INTERVAL = 2 * 60 * 1000;   // 2 minutes — pick up new slide recipients
     let lastRequestCheck = 0; // 0 forces first check immediately
+    let lastUserRefresh = Date.now(); // just loaded above
     let cycle = 0;
 
     while (this.shouldRun) {
@@ -896,6 +892,12 @@ export class InstagramBot {
             await this.respondToUserInObshie(username);
           }
         }
+      }
+
+      // Periodic DB refresh — pick up new slide recipients from parallel DM Slide device
+      if (now - lastUserRefresh >= USER_REFRESH_INTERVAL) {
+        lastUserRefresh = now;
+        await this.refreshUsersFromDb();
       }
 
       // === PHASE C: Poll Общие for unread from ALL known users ===
@@ -954,6 +956,30 @@ export class InstagramBot {
   }
 
   // ==================== REALTIME HELPERS ====================
+
+  /**
+   * Load/refresh known users from DB (respondedUsers + conversationIds).
+   * Called at startup and periodically to pick up new slide recipients.
+   */
+  private async refreshUsersFromDb(): Promise<void> {
+    try {
+      const result = await api.getInstagramUsers(this.config.botId);
+      let newCount = 0;
+      for (const u of result.users) {
+        if (!this.respondedUsers.has(u.instagram_username)) {
+          newCount++;
+        }
+        this.respondedUsers.add(u.instagram_username);
+        // Load conversation_id (may have been created by slide mode)
+        if (u.conversation_id) {
+          this.userConversationIds.set(u.instagram_username, u.conversation_id);
+        }
+      }
+      this.log(`DB refresh: ${this.respondedUsers.size} users, ${this.userConversationIds.size} conversations${newCount > 0 ? ` (+${newCount} new)` : ''}`);
+    } catch (e) {
+      this.log(`Failed to load users from DB: ${e}`);
+    }
+  }
 
   /**
    * Phase A: Navigate to Основные → Запросы → select all → accept → Общие
@@ -1264,8 +1290,10 @@ export class InstagramBot {
 
         this.checkShouldRun();
 
+        // Pass conversationId if available (e.g. from slide conversation seed)
+        const existingConvId = this.userConversationIds.get(username);
         const startTime = Date.now();
-        const response = await this.config.generateResponse(userText, username);
+        const response = await this.config.generateResponse(userText, username, existingConvId);
         const duration = Date.now() - startTime;
 
         if (response) {
@@ -1661,10 +1689,17 @@ export class InstagramBot {
       const sent = await this.sendMessage(slideResult.message, username);
 
       if (sent) {
-        // Mark slide as sent in DB
+        // Mark slide as sent in DB + seed conversation for realtime follow-up
         try {
-          await api.markSlideSent(this.config.botId, username, slideResult.slide_type);
+          const markResult = await api.markSlideSent(
+            this.config.botId, username, slideResult.slide_type, slideResult.message
+          );
           this.log(`Slide sent and tracked: @${username} (${slideResult.slide_type})`);
+          // Store conversationId so realtime mode can continue this chat
+          if (markResult.conversation_id) {
+            this.userConversationIds.set(username, markResult.conversation_id);
+            this.log(`Conversation seeded: ${markResult.conversation_id}`);
+          }
         } catch (e) {
           this.log(`Failed to mark slide: ${e}`);
         }

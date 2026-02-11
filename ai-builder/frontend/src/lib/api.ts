@@ -311,10 +311,11 @@ class ApiClient {
     });
   }
 
-  async markSlideSent(botId: string, username: string, slideType: string): Promise<{
+  async markSlideSent(botId: string, username: string, slideType: string, slideMessage?: string): Promise<{
     status: string;
     username: string;
     slide_type: string;
+    conversation_id?: string;
   }> {
     return this.request('/api/instagram/users/slide-sent', {
       method: 'POST',
@@ -322,6 +323,7 @@ class ApiClient {
         bot_id: botId,
         instagram_username: username,
         slide_type: slideType,
+        slide_message: slideMessage,
       }),
     });
   }

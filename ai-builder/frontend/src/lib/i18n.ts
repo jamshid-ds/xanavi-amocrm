@@ -322,6 +322,10 @@ export const translations = {
     startSlide: 'DM Slide boshlash',
     dateFrom: 'Dan',
     dateTo: 'Gacha',
+    addDevice: 'Qurilma qo\'shish',
+    disconnectDevice: 'Qurilmani uzish',
+    noDevicesConnected: 'Qurilma ulanmagan',
+    connectFirstDevice: 'Birinchi telefonni ulang',
 
     // Telegram Runner
     telegramRunner: 'Telegram Runner',
@@ -751,6 +755,10 @@ export const translations = {
     startSlide: 'Start DM Slide',
     dateFrom: 'From',
     dateTo: 'To',
+    addDevice: 'Add device',
+    disconnectDevice: 'Disconnect device',
+    noDevicesConnected: 'No devices connected',
+    connectFirstDevice: 'Connect your first phone',
 
     // Telegram Runner
     telegramRunner: 'Telegram Runner',
@@ -1181,6 +1189,10 @@ export const translations = {
     startSlide: 'Запустить DM Slide',
     dateFrom: 'С',
     dateTo: 'До',
+    addDevice: 'Добавить устройство',
+    disconnectDevice: 'Отключить устройство',
+    noDevicesConnected: 'Устройства не подключены',
+    connectFirstDevice: 'Подключите первый телефон',
 
     // Telegram Runner
     telegramRunner: 'Telegram Runner',

@@ -19,7 +19,9 @@ export class DeviceRegistry {
    */
   async connectDevice(): Promise<{ serial: string; info: DeviceInfo; connection: WebAdbConnection }> {
     const conn = new WebAdbConnection();
-    const info = await conn.connect();
+    // Pass already-connected serials so connect() skips them and picks a new device
+    const existingSerials = Array.from(this.connections.keys());
+    const info = await conn.connect(existingSerials);
 
     this.connections.set(info.serial, conn);
     this.deviceInfoMap.set(info.serial, info);

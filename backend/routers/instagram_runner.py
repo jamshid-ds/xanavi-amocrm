@@ -485,6 +485,7 @@ class SlideSentRequest(BaseModel):
     bot_id: str
     instagram_username: str
     slide_type: str  # 'bought' or 'inquired'
+    slide_message: Optional[str] = None  # The actual message sent (for conversation seeding)
 
 
 class SlideMessageRequest(BaseModel):
@@ -570,29 +571,54 @@ async def check_slide_sent(data: CheckSlideRequest, user: dict = Depends(get_cur
 
 @router.post("/users/slide-sent")
 async def mark_slide_sent(data: SlideSentRequest, user: dict = Depends(get_current_user)):
-    """Mark that a DM slide was sent to this user"""
+    """Mark that a DM slide was sent to this user.
+    If slide_message is provided, also creates a conversation so that
+    realtime mode can continue the chat with full context."""
     user_id = user["id"]
     now = datetime.now().isoformat()
+    conversation_id = None
 
     with get_db() as conn:
         cursor = conn.cursor()
 
-        # First ensure user exists
+        # If slide message provided, seed a conversation for context continuity
+        if data.slide_message:
+            conversation_id = str(uuid.uuid4())
+
+            # Create conversation
+            cursor.execute("""
+                INSERT INTO bot_conversations (id, bot_id, user_id, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+            """, (conversation_id, data.bot_id, user_id, now, now))
+
+            # Save slide message as assistant message (bot sent it)
+            cursor.execute("""
+                INSERT INTO bot_messages (conversation_id, role, content, created_at)
+                VALUES (?, 'assistant', ?, ?)
+            """, (conversation_id, data.slide_message, now))
+
+        # Upsert user record with slide info + conversation_id
         cursor.execute("""
             INSERT INTO instagram_bot_users
-            (user_id, bot_id, instagram_username, slide_sent_at, slide_type, first_seen_at, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            (user_id, bot_id, instagram_username, slide_sent_at, slide_type, conversation_id, first_seen_at, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(user_id, bot_id, instagram_username) DO UPDATE SET
                 slide_sent_at = excluded.slide_sent_at,
                 slide_type = excluded.slide_type,
+                conversation_id = COALESCE(excluded.conversation_id, conversation_id),
                 updated_at = excluded.updated_at
         """, (
             user_id, data.bot_id, data.instagram_username,
-            now, data.slide_type, now, now, now
+            now, data.slide_type, conversation_id, now, now, now
         ))
         conn.commit()
 
-    return {"status": "ok", "username": data.instagram_username, "slide_type": data.slide_type}
+    return {
+        "status": "ok",
+        "username": data.instagram_username,
+        "slide_type": data.slide_type,
+        "conversation_id": conversation_id,
+    }
 
 
 @router.post("/slide/generate-message")
