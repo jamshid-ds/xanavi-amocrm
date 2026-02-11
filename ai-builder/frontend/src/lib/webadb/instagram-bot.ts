@@ -1265,8 +1265,17 @@ export class InstagramBot {
       username = headerUsername;
     }
 
-    // Read messages
-    const messages = readChatMessages(chatXml);
+    // Read messages (retry if 0 — chat content may still be loading)
+    let messages = readChatMessages(chatXml);
+    if (messages.length === 0) {
+      for (let retry = 1; retry <= 3; retry++) {
+        this.log(`Messages visible: 0, waiting for chat to load (retry ${retry}/3)...`);
+        await this.delay(2000);
+        const retryXml = await this.dumpUI();
+        messages = readChatMessages(retryXml);
+        if (messages.length > 0) break;
+      }
+    }
     this.log(`Messages visible: ${messages.length}`);
 
     if (messages.length > 0) {

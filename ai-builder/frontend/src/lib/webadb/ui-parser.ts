@@ -267,13 +267,33 @@ export function parseAllChats(xmlContent: string): ChatItem[] {
   const chats: ChatItem[] = [];
   const elements = parseElements(xmlContent);
 
+  // Also collect row_inbox_username elements to get display names by y-position
+  const usernameElements: { text: string; y1: number; y2: number }[] = [];
+  for (const el of elements) {
+    if (el.resourceId.includes('row_inbox_username') && el.text) {
+      usernameElements.push({ text: el.text, y1: el.bounds.y1, y2: el.bounds.y2 });
+    }
+  }
+
   for (const el of elements) {
     if (
       el.resourceId.includes('row_inbox_container') &&
       el.clickable &&
       el.contentDesc
     ) {
-      const username = el.contentDesc.split(',')[0].trim();
+      // Try content-desc first (skip empty parts from leading commas)
+      let username = el.contentDesc.split(',').find(s => s.trim() && !s.trim().toLowerCase().includes('не прочитано'))?.trim() || '';
+
+      // Fallback: find matching row_inbox_username element by y-position overlap
+      if (!username) {
+        const match = usernameElements.find(u =>
+          u.y1 >= el.bounds.y1 && u.y2 <= el.bounds.y2
+        );
+        if (match) username = match.text;
+      }
+
+      if (!username) continue; // Skip if still no name
+
       const hours = parseTimeFromDesc(el.contentDesc);
       const isUnread = el.contentDesc.toLowerCase().includes('не прочитано');
 
@@ -346,7 +366,7 @@ export function parseCheckboxes(xmlContent: string): CheckboxItem[] {
       el.resourceId.includes('row_inbox_container') &&
       el.checkable
     ) {
-      const username = el.contentDesc.split(',')[0] || 'Unknown';
+      const username = el.contentDesc.split(',').find(s => s.trim())?.trim() || 'Unknown';
       checkboxes.push({
         username,
         checked: el.checked,
