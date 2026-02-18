@@ -404,6 +404,8 @@ export function readChatMessages(xmlContent: string): ChatMessage[] {
 
   // Find all message elements (text + expandable text)
   const messageElements: UIElement[] = [];
+
+  // Method 1: By resource-id (Samsung / older Instagram versions)
   for (const el of elements) {
     if (el.text && (
       el.resourceId.includes('direct_text_message_text_view') ||
@@ -413,13 +415,53 @@ export function readChatMessages(xmlContent: string): ChatMessage[] {
     }
   }
 
+  // Method 2: Fallback for devices without resource-ids (Redmi / newer Instagram)
+  // Find TextViews with text inside the message_list area, excluding UI elements
+  if (messageElements.length === 0 && xmlContent.includes('message_list')) {
+    // Patterns to exclude from message detection
+    const excludePatterns = [
+      /^сообщение/i,        // "Сообщение..." composer placeholder
+      /коснитесь/i,         // "Коснитесь дважды..." heart hint
+      /нажмите/i,           // "Нажмите..." UI hint
+      /^\d{1,2}:\d{2}$/,    // Pure time "11:01"
+      /^(сегодня|вчера|today|yesterday)/i,  // Date separators (standalone)
+    ];
+
+    // Find the composer Y position to exclude elements below it
+    let composerY = Infinity;
+    for (const el of elements) {
+      if (el.resourceId.includes('row_thread_composer')) {
+        composerY = el.bounds.y1;
+        break;
+      }
+    }
+
+    for (const el of elements) {
+      if (
+        el.className === 'android.widget.TextView' &&
+        el.text &&
+        el.text.length > 0 &&
+        !el.resourceId &&                    // No resource-id (not a UI element)
+        el.bounds.x1 > 0 &&                  // Not full-width (excludes date separators)
+        el.bounds.y1 < composerY &&           // Above the composer
+        !excludePatterns.some(p => p.test(el.text))
+      ) {
+        messageElements.push(el);
+      }
+    }
+  }
+
   // Also capture media indicators from content-desc
   // (voice messages, shared reels, photos sent within chat)
   for (const el of elements) {
     if (el.contentDesc && el.resourceId.includes('message_content')) {
       const cd = el.contentDesc.toLowerCase();
+      // Detect media in Russian, English, and Uzbek
       if (cd.includes('голосов') || cd.includes('видео') || cd.includes('фото') ||
-          cd.includes('стикер') || cd.includes('reel') || cd.includes('gif')) {
+          cd.includes('стикер') || cd.includes('reel') || cd.includes('gif') ||
+          cd.includes('voice') || cd.includes('video') || cd.includes('photo') ||
+          cd.includes('sticker') || cd.includes('audio') || cd.includes('image') ||
+          cd.includes('ovozli') || cd.includes('rasm') || cd.includes('shared')) {
         messageElements.push({
           ...el,
           text: `[${el.contentDesc}]`,

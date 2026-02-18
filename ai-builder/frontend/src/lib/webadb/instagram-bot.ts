@@ -33,6 +33,7 @@ type ScreenState =
   | 'home'
   | 'dm_osnovnie'
   | 'dm_obshie'
+  | 'dm_iz_reklamiy'
   | 'dm_scrolled'
   | 'chat'
   | 'chat_request'
@@ -60,9 +61,15 @@ export interface InstagramBotConfig {
   slideConfig?: SlideConfig; // date range for DM slide
   pollingInterval?: number;  // ms between polling (default 20000)
 
+  // Rate limiting (Instagram safety)
+  maxMessagesPerDay?: number;    // max messages in 24h (default 50)
+  maxMessagesPerHour?: number;   // max messages per hour (default 12)
+  minDelayBetweenMessages?: number;  // min seconds between msgs to different users (default 10)
+  maxDelayBetweenMessages?: number;  // max seconds between msgs to different users (default 30)
+
   onStatusChange?: (state: BotState) => void;
   onLog?: (message: string) => void;
-  generateResponse?: (message: string, username: string, conversationId?: string) => Promise<string | null>;
+  generateResponse?: (message: string, username: string, conversationId?: string) => Promise<{ response: string; conversationId?: string } | string | null>;
 }
 
 export class InstagramBot {
@@ -82,6 +89,10 @@ export class InstagramBot {
   // State tracking
   private lastDmTab: ScreenState = 'dm_osnovnie';
 
+  // Rate limiting
+  private messageSendTimestamps: number[] = []; // timestamps of sent messages (for daily/hourly limits)
+  private lastMessageSentAt: number = 0; // timestamp of last sent message (for inter-message delay)
+
   constructor(connection: WebAdbConnection, config: InstagramBotConfig) {
     this.conn = connection;
     this.cmd = new AdbCommands(connection);
@@ -93,6 +104,10 @@ export class InstagramBot {
       simulateTyping: true,
       mode: 'realtime',
       pollingInterval: 20000,
+      maxMessagesPerDay: 50,
+      maxMessagesPerHour: 12,
+      minDelayBetweenMessages: 10,
+      maxDelayBetweenMessages: 30,
       ...config,
     };
     this.state = {
@@ -142,6 +157,96 @@ export class InstagramBot {
     if (!this.shouldRun) {
       throw new Error('Bot stopped by user');
     }
+  }
+
+  // ==================== RATE LIMITING ====================
+
+  /**
+   * Clean up old timestamps (older than 24h) from messageSendTimestamps
+   */
+  private cleanupMessageTimestamps(): void {
+    const now = Date.now();
+    const dayAgo = now - 24 * 60 * 60 * 1000;
+    this.messageSendTimestamps = this.messageSendTimestamps.filter(t => t > dayAgo);
+  }
+
+  /**
+   * Get count of messages sent in last N milliseconds
+   */
+  private getMessageCountInWindow(windowMs: number): number {
+    const cutoff = Date.now() - windowMs;
+    return this.messageSendTimestamps.filter(t => t > cutoff).length;
+  }
+
+  /**
+   * Check if we can send a message (rate limit check).
+   * Returns { allowed: true } or { allowed: false, reason: string, waitMs: number }
+   */
+  private checkRateLimit(): { allowed: boolean; reason?: string; waitMs?: number } {
+    this.cleanupMessageTimestamps();
+
+    const maxDaily = this.config.maxMessagesPerDay!;
+    const maxHourly = this.config.maxMessagesPerHour!;
+
+    // Check daily limit
+    const dailyCount = this.getMessageCountInWindow(24 * 60 * 60 * 1000);
+    if (dailyCount >= maxDaily) {
+      const oldestInDay = this.messageSendTimestamps[0];
+      const waitMs = oldestInDay + 24 * 60 * 60 * 1000 - Date.now();
+      return { allowed: false, reason: `Daily limit reached (${dailyCount}/${maxDaily})`, waitMs };
+    }
+
+    // Check hourly limit
+    const hourlyCount = this.getMessageCountInWindow(60 * 60 * 1000);
+    if (hourlyCount >= maxHourly) {
+      const hourAgo = Date.now() - 60 * 60 * 1000;
+      const oldestInHour = this.messageSendTimestamps.find(t => t > hourAgo)!;
+      const waitMs = oldestInHour + 60 * 60 * 1000 - Date.now();
+      return { allowed: false, reason: `Hourly limit reached (${hourlyCount}/${maxHourly})`, waitMs };
+    }
+
+    return { allowed: true };
+  }
+
+  /**
+   * Record that a message was sent (for rate limiting)
+   */
+  private recordMessageSent(): void {
+    const now = Date.now();
+    this.messageSendTimestamps.push(now);
+    this.lastMessageSentAt = now;
+  }
+
+  /**
+   * Wait a random delay between messages (human-like behavior).
+   * Only waits if the previous message was sent recently.
+   */
+  private async waitInterMessageDelay(): Promise<void> {
+    if (this.lastMessageSentAt === 0) return; // first message, no delay needed
+
+    const minDelay = this.config.minDelayBetweenMessages! * 1000;
+    const maxDelay = this.config.maxDelayBetweenMessages! * 1000;
+    const randomDelay = minDelay + Math.random() * (maxDelay - minDelay);
+
+    const elapsed = Date.now() - this.lastMessageSentAt;
+    const remainingDelay = randomDelay - elapsed;
+
+    if (remainingDelay > 0) {
+      const delaySec = Math.round(remainingDelay / 1000);
+      this.log(`⏱ Rate limit: waiting ${delaySec}s before next message (random ${Math.round(minDelay/1000)}-${Math.round(maxDelay/1000)}s)`);
+      this.updateState({ currentStep: `Rate limit pause: ${delaySec}s...` });
+      await this.delay(remainingDelay);
+    }
+  }
+
+  /**
+   * Get rate limit status summary for logging
+   */
+  private getRateLimitStatus(): string {
+    this.cleanupMessageTimestamps();
+    const daily = this.getMessageCountInWindow(24 * 60 * 60 * 1000);
+    const hourly = this.getMessageCountInWindow(60 * 60 * 1000);
+    return `[Rate: ${daily}/${this.config.maxMessagesPerDay}/day, ${hourly}/${this.config.maxMessagesPerHour}/hr]`;
   }
 
   // ==================== SCREEN STATE IDENTIFICATION ====================
@@ -252,8 +357,9 @@ export class InstagramBot {
       const pill = this.detectDmPill(xml);
       if (pill === 'obshie') return 'dm_obshie';
       if (pill === 'osnovnie') return 'dm_osnovnie';
+      if (pill === 'iz_reklamiy') return 'dm_iz_reklamiy';
       // Scrolled — use last known
-      if (this.lastDmTab === 'dm_obshie' || this.lastDmTab === 'dm_osnovnie') {
+      if (this.lastDmTab === 'dm_obshie' || this.lastDmTab === 'dm_osnovnie' || this.lastDmTab === 'dm_iz_reklamiy') {
         return this.lastDmTab;
       }
       return 'dm_scrolled';
@@ -291,6 +397,7 @@ export class InstagramBot {
         this.log(`[STATE] pill selected: "${el.text}"`);
         if (text.includes('общ') || text.includes('general')) return 'obshie';
         if (text.includes('основн') || text.includes('primary')) return 'osnovnie';
+        if (text.includes('рекламы') || text.includes('advertising')) return 'iz_reklamiy';
       }
     }
     return null;
@@ -358,7 +465,7 @@ export class InstagramBot {
     if (ok) return [true, xml];
 
     // Accept any DM state if we wanted a DM state
-    const dmStates: ScreenState[] = ['dm_osnovnie', 'dm_obshie', 'dm_scrolled'];
+    const dmStates: ScreenState[] = ['dm_osnovnie', 'dm_obshie', 'dm_iz_reklamiy', 'dm_scrolled'];
     if (dmStates.includes(expected)) {
       const current = this.identifyState(xml);
       if (dmStates.includes(current)) {
@@ -548,6 +655,58 @@ export class InstagramBot {
     return undefined;
   }
 
+  private findIzReklamiyTab(elements: UIElement[]): UIElement | undefined {
+    for (const el of elements) {
+      if (el.resourceId.includes('inbox_header_pill')) {
+        const text = (el.text + el.contentDesc).toLowerCase();
+        if (text.includes('рекламы') || text.includes('advertising')) {
+          return el;
+        }
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * Navigate to "Из рекламы" tab.
+   * Located between Основные and Запросы — may need swipe left to reveal.
+   */
+  private async navigateToIzReklamiyTab(): Promise<boolean> {
+    for (let attempt = 0; attempt <= 3; attempt++) {
+      const xml = await this.dumpUI();
+      const elements = parseElements(xml);
+      const tab = this.findIzReklamiyTab(elements);
+
+      if (tab) {
+        this.log('Tapping "Из рекламы" tab...');
+        await this.tapElement(tab, 2000, 'iz_reklamiy_tab');
+        this.lastDmTab = 'dm_iz_reklamiy';
+        return true;
+      }
+
+      if (attempt < 3) {
+        let tabBarY = this.detectTabBarY(elements);
+        if (tabBarY === null) {
+          this.log('Tab pills not visible, scrolling to top...');
+          await this.scrollToTop();
+          await this.delay(500);
+          const freshXml = await this.dumpUI();
+          tabBarY = this.detectTabBarY(parseElements(freshXml));
+          if (tabBarY === null) {
+            this.log('Tab pills still not found after scrollToTop');
+            continue;
+          }
+        }
+        this.log(`"Из рекламы" not found, swiping tabs left (${attempt + 1}/3) at y=${tabBarY}...`);
+        await this.cmd.swipeTabsLeft(tabBarY);
+        await this.delay(1000);
+      }
+    }
+
+    this.log('WARNING: "Из рекламы" tab not found — may not exist on this account');
+    return false;
+  }
+
   /**
    * Navigate to Общие tab, swiping tab bar left if it's off-screen
    * (business accounts have extra "Из рекламы" tab pushing Общие off-screen)
@@ -566,8 +725,18 @@ export class InstagramBot {
       }
 
       if (attempt < 3) {
-        // Detect tab bar Y dynamically from any visible pill tab element
-        const tabBarY = this.detectTabBarY(elements);
+        let tabBarY = this.detectTabBarY(elements);
+        if (tabBarY === null) {
+          this.log('Tab pills not visible, scrolling to top...');
+          await this.scrollToTop();
+          await this.delay(500);
+          const freshXml = await this.dumpUI();
+          tabBarY = this.detectTabBarY(parseElements(freshXml));
+          if (tabBarY === null) {
+            this.log('Tab pills still not found after scrollToTop');
+            continue;
+          }
+        }
         this.log(`Общие not found, swiping tabs left (${attempt + 1}/3) at y=${tabBarY}...`);
         await this.cmd.swipeTabsLeft(tabBarY);
         await this.delay(1000);
@@ -581,18 +750,17 @@ export class InstagramBot {
   /**
    * Detect tab bar Y position dynamically from UI elements.
    * Looks for inbox_header_pill elements and returns their centerY.
-   * Falls back to percentage-based calculation if not found.
+   * Returns null if tab pills are not visible (scrolled off-screen).
    */
-  private detectTabBarY(elements: UIElement[]): number {
+  private detectTabBarY(elements: UIElement[]): number | null {
     // Look for any inbox_header_pill (Основные, Общие, Из рекламы tabs)
     for (const el of elements) {
       if (el.resourceId.includes('inbox_header_pill')) {
         return el.bounds.centerY;
       }
     }
-    // Fallback: tab bar is typically ~39% from top on Instagram DM screen
-    const height = this.cmd.screenSize.height;
-    return Math.round(height * 0.39);
+    // No tab pills visible (scrolled down) — caller must scrollToTop first
+    return null;
   }
 
   private findTextInput(elements: UIElement[]): UIElement | undefined {
@@ -841,41 +1009,25 @@ export class InstagramBot {
   }
 
   /**
-   * Real-time mode: Instagram opens ONCE, then loops:
-   *   Phase A (every 10 min): Accept requests → track in DB
-   *   Phase B: Respond to newly accepted users in Общие
-   *   Phase C: Poll Общие for unread from ALL known users (every 20s)
+   * Navigate from any state to DM list (with retry).
    */
-  private async runRealtimeMode(): Promise<void> {
-    this.log('=== REALTIME MODE ===');
-    this.updateState({ status: 'running', currentStep: 'Starting realtime mode...' });
+  private async navigateToDm(): Promise<void> {
+    const dmStates: ScreenState[] = ['dm_osnovnie', 'dm_obshie', 'dm_iz_reklamiy', 'dm_scrolled'];
 
-    // Step 1: Open Instagram (ONCE for the entire session)
-    this.checkShouldRun();
-    if (!(await this.startInstagram())) {
-      throw new Error('Failed to open Instagram');
-    }
-    await this.delay(2000);
-
-    // Step 2: Load known users from DB (including conversationIds for slide follow-ups)
-    await this.refreshUsersFromDb();
-
-    // Step 3: Navigate to DM (with retry — sometimes first tap doesn't register)
-    let navigatedToDm = false;
-    for (let navAttempt = 1; navAttempt <= 3 && !navigatedToDm; navAttempt++) {
+    for (let navAttempt = 1; navAttempt <= 3; navAttempt++) {
       this.checkShouldRun();
       let xml = await this.dumpUI();
       let state = this.identifyState(xml);
 
-      // Already on DM?
-      if (state === 'dm_osnovnie' || state === 'dm_obshie' || state === 'dm_scrolled') {
+      if (dmStates.includes(state)) {
         this.log(`Already on DM (${state})`);
-        this.lastDmTab = state === 'dm_obshie' ? 'dm_obshie' : 'dm_osnovnie';
-        navigatedToDm = true;
-        break;
+        if (state === 'dm_obshie') this.lastDmTab = 'dm_obshie';
+        else if (state === 'dm_iz_reklamiy') this.lastDmTab = 'dm_iz_reklamiy';
+        else this.lastDmTab = 'dm_osnovnie';
+        return;
       }
 
-      let elements = parseElements(xml);
+      const elements = parseElements(xml);
       const messagesIcon = this.findMessagesIcon(elements);
       if (!messagesIcon) {
         this.log(`DM icon not found (attempt ${navAttempt}/3), waiting...`);
@@ -884,26 +1036,64 @@ export class InstagramBot {
       }
       await this.tapElement(messagesIcon, 3000, 'messages_icon');
 
-      // Check if we arrived
       xml = await this.dumpUI();
       state = this.identifyState(xml);
-      if (state === 'dm_osnovnie' || state === 'dm_obshie' || state === 'dm_scrolled') {
-        this.lastDmTab = state === 'dm_obshie' ? 'dm_obshie' : 'dm_osnovnie';
-        navigatedToDm = true;
-      } else {
-        this.log(`Tap didn't navigate to DM (state=${state}), retry ${navAttempt}/3...`);
+      if (dmStates.includes(state)) {
+        if (state === 'dm_obshie') this.lastDmTab = 'dm_obshie';
+        else if (state === 'dm_iz_reklamiy') this.lastDmTab = 'dm_iz_reklamiy';
+        else this.lastDmTab = 'dm_osnovnie';
+        return;
       }
-    }
-    if (!navigatedToDm) {
-      throw new Error('Cannot reach DM list after 3 attempts');
+
+      this.log(`Tap didn't navigate to DM (state=${state}), retry ${navAttempt}/3...`);
     }
 
-    // Main loop
+    throw new Error('Cannot reach DM list after 3 attempts');
+  }
+
+  /**
+   * Real-time mode v2:
+   *   - Every 10 min: restart Instagram + accept requests
+   *   - Poll ALL tabs (Основные → Из рекламы → Общие) for ANY unread
+   *   - 3 consecutive empty scrolls per tab → next tab
+   */
+  private async runRealtimeMode(): Promise<void> {
+    this.log('=== REALTIME MODE v2 ===');
+    this.updateState({ status: 'running', currentStep: 'Starting realtime mode...' });
+
+    // Load known users from DB for conversation memory
+    await this.refreshUsersFromDb();
+
     const REQUEST_CHECK_INTERVAL = 10 * 60 * 1000; // 10 minutes
-    const USER_REFRESH_INTERVAL = 2 * 60 * 1000;   // 2 minutes — pick up new slide recipients
+    const USER_REFRESH_INTERVAL = 2 * 60 * 1000;   // 2 minutes
     let lastRequestCheck = 0; // 0 forces first check immediately
-    let lastUserRefresh = Date.now(); // just loaded above
+    let lastUserRefresh = Date.now();
     let cycle = 0;
+
+    // Initial Instagram open (once, no close/reopen)
+    this.checkShouldRun();
+    if (!(await this.startInstagram())) {
+      throw new Error('Failed to open Instagram');
+    }
+    await this.delay(2000);
+    await this.navigateToDm();
+
+    // Initial request check right after opening (no close/reopen needed)
+    {
+      this.log(`\n=== Initial request check ===`);
+      const newUsers = await this.checkAndAcceptRequests();
+      if (newUsers.length > 0) {
+        this.log(`\n=== Respond to ${newUsers.length} new users ===`);
+        await this.ensureOnObshie();
+        await this.scrollToTop();
+        await this.delay(1000);
+        for (const username of newUsers) {
+          this.checkShouldRun();
+          await this.respondToUserInObshie(username);
+        }
+      }
+      lastRequestCheck = Date.now();
+    }
 
     while (this.shouldRun) {
       cycle++;
@@ -911,14 +1101,34 @@ export class InstagramBot {
       this.updateState({ currentCycle: cycle });
       const now = Date.now();
 
-      // === PHASE A: Accept new requests (every 10 min) ===
+      // === PHASE A: Every 10 min — restart Instagram + accept requests ===
       if (now - lastRequestCheck >= REQUEST_CHECK_INTERVAL) {
         lastRequestCheck = now;
-        this.log(`\n=== PHASE A: Check requests (cycle ${cycle}) ===`);
+        this.log(`\n=== PHASE A: Restart & check requests (cycle ${cycle}) ===`);
 
+        await this.closeInstagram();
+        await this.delay(2000);
+        this.checkShouldRun();
+
+        // Retry opening Instagram up to 3 times before giving up
+        let reopened = false;
+        for (let retry = 1; retry <= 3; retry++) {
+          if (await this.startInstagram()) {
+            reopened = true;
+            break;
+          }
+          this.log(`⚠️ Instagram reopen failed (attempt ${retry}/3), retrying in 5s...`);
+          await this.delay(5000);
+        }
+        if (!reopened) {
+          throw new Error('Failed to reopen Instagram after 3 retries');
+        }
+        await this.delay(2000);
+        await this.navigateToDm();
+
+        // Accept requests
         const newUsers = await this.checkAndAcceptRequests();
 
-        // === PHASE B: Respond to newly accepted users ===
         if (newUsers.length > 0) {
           this.log(`\n=== PHASE B: Respond to ${newUsers.length} new users ===`);
           await this.ensureOnObshie();
@@ -932,59 +1142,37 @@ export class InstagramBot {
         }
       }
 
-      // Periodic DB refresh — pick up new slide recipients from parallel DM Slide device
+      // Periodic DB refresh for conversation memory
       if (now - lastUserRefresh >= USER_REFRESH_INTERVAL) {
         lastUserRefresh = now;
         await this.refreshUsersFromDb();
       }
 
-      // === PHASE C: Poll Общие for unread from ALL known users ===
-      this.log(`\n--- Poll ${cycle} ---`);
-      await this.ensureOnObshie();
-      await this.scrollToTop();
-      await this.delay(1000);
+      // === PHASE C: Poll ALL tabs for unread ===
+      this.log(`\n--- Poll cycle ${cycle} ---`);
+      const tabOrder = ['Основные', 'Из рекламы', 'Общие'];
+      let totalProcessed = 0;
 
-      let xml = await this.dumpUI();
-      const state = this.identifyState(xml);
-      const dmStates: ScreenState[] = ['dm_obshie', 'dm_osnovnie', 'dm_scrolled'];
+      for (const tabName of tabOrder) {
+        this.checkShouldRun();
 
-      if (!dmStates.includes(state)) {
-        this.log(`[POLL] Not on DM list (state=${state}), recovering...`);
-        const [ok] = await this.expectOrRecover('dm_obshie');
-        if (!ok) {
-          this.log('[POLL] Recovery failed, restarting Instagram...');
-          await this.startInstagram();
-          await this.delay(3000);
-          xml = await this.dumpUI();
-          const elements = parseElements(xml);
-          const dmTab = this.findMessagesIcon(elements);
-          if (dmTab) {
-            await this.tapElement(dmTab, 2000);
-            this.lastDmTab = 'dm_osnovnie';
-          }
+        const navigated = await this.navigateToTab(tabName);
+        if (!navigated) {
+          this.log(`Skipping ${tabName} (navigation failed)`);
           continue;
         }
-        xml = await this.dumpUI();
+        await this.scrollToTop();
+        await this.delay(1000);
+
+        const count = await this.processTabUnreads(tabName);
+        totalProcessed += count;
       }
 
-      const allChats = parseAllChats(xml);
-      const unreadChats = allChats.filter(c =>
-        c.isUnread && this.respondedUsers.has(c.username)
-      );
-
-      if (unreadChats.length > 0) {
-        this.log(`[POLL] ${unreadChats.length} unread from known users`);
-        for (const chat of unreadChats) {
-          this.checkShouldRun();
-          await this.processUnreadChat(chat);
-        }
-      } else {
-        this.log('[POLL] No unread messages');
-      }
+      this.log(`[POLL] Total: ${totalProcessed} chats processed this cycle ${this.getRateLimitStatus()}`);
 
       // Wait before next poll
       const pollMs = this.config.pollingInterval || 20_000;
-      this.updateState({ currentStep: `Monitoring... (next check in ${pollMs / 1000}s)` });
+      this.updateState({ currentStep: `Monitoring... (next in ${pollMs / 1000}s)` });
       try {
         await this.interruptibleWait(pollMs);
       } catch {
@@ -1017,6 +1205,115 @@ export class InstagramBot {
     } catch (e) {
       this.log(`Failed to load users from DB: ${e}`);
     }
+  }
+
+  /**
+   * Map tab name to ScreenState
+   */
+  private tabNameToState(tabName: string): ScreenState {
+    switch (tabName) {
+      case 'Основные': return 'dm_osnovnie';
+      case 'Из рекламы': return 'dm_iz_reklamiy';
+      case 'Общие': return 'dm_obshie';
+      default: return 'dm_osnovnie';
+    }
+  }
+
+  /**
+   * Navigate to a DM tab by name.
+   * Always scrolls to top first so tab pills are visible on screen.
+   */
+  private async navigateToTab(tabName: string): Promise<boolean> {
+    // Scroll to top so tab pills are visible (they hide when scrolled down)
+    await this.scrollToTop();
+    await this.delay(500);
+
+    switch (tabName) {
+      case 'Основные': return this.navigateToOsnovnieTab();
+      case 'Из рекламы': return this.navigateToIzReklamiyTab();
+      case 'Общие': return this.navigateToObshiyTab();
+      default: return false;
+    }
+  }
+
+  /**
+   * Process all unread chats in the current tab.
+   * Scrolls down looking for unread; stops after 3 consecutive scrolls with no new unread.
+   */
+  private async processTabUnreads(tabName: string): Promise<number> {
+    this.log(`\n=== Processing: ${tabName} ===`);
+    this.updateState({ currentStep: `Scanning ${tabName}...` });
+
+    // Skip entire tab if daily limit reached
+    const rateCheck = this.checkRateLimit();
+    if (!rateCheck.allowed) {
+      this.log(`⛔ ${rateCheck.reason} — skipping tab ${tabName}`);
+      return 0;
+    }
+
+    let processedCount = 0;
+    let consecutiveEmptyScrolls = 0;
+    const processedUsernames = new Set<string>();
+    let scrollCount = 0;
+    const MAX_SCROLLS = 30;
+
+    while (consecutiveEmptyScrolls < 3 && scrollCount < MAX_SCROLLS && this.shouldRun) {
+      this.checkShouldRun();
+
+      // Inter-message delay BEFORE dumping UI — so coordinates are always fresh when we tap
+      await this.waitInterMessageDelay();
+
+      const xml = await this.dumpUI();
+      const allChats = parseAllChats(xml);
+      const unreadChats = allChats.filter(c =>
+        c.isUnread && !processedUsernames.has(c.username)
+      );
+
+      if (unreadChats.length > 0) {
+        consecutiveEmptyScrolls = 0;
+        this.log(`[${tabName}] ${unreadChats.length} unread found`);
+
+        // Process only FIRST unread, then continue → re-dump fresh coords for next
+        const chat = unreadChats[0];
+        this.checkShouldRun();
+        processedUsernames.add(chat.username);
+        await this.processUnreadChat(chat);
+        processedCount++;
+
+        // Verify we're still on the correct tab after returning from chat
+        const verifyXml = await this.dumpUI();
+        const verifyState = this.identifyState(verifyXml);
+        const expectedState = this.tabNameToState(tabName);
+        const dmStates: ScreenState[] = ['dm_osnovnie', 'dm_obshie', 'dm_iz_reklamiy', 'dm_scrolled'];
+
+        if (!dmStates.includes(verifyState)) {
+          this.log(`[${tabName}] Lost DM (state=${verifyState}), re-navigating...`);
+          await this.navigateToDm();
+          await this.navigateToTab(tabName);
+        } else if (verifyState !== expectedState && verifyState !== 'dm_scrolled') {
+          this.log(`[${tabName}] On wrong tab (${verifyState}), switching back...`);
+          await this.navigateToTab(tabName);
+        }
+
+        // Do NOT scroll — loop back to re-dump same view for remaining unreads
+        continue;
+      }
+
+      // No unreads visible → scroll down to look for more
+      consecutiveEmptyScrolls++;
+      this.log(`[${tabName}] No unread (empty scroll ${consecutiveEmptyScrolls}/3)`);
+
+      if (consecutiveEmptyScrolls < 3 && scrollCount < MAX_SCROLLS - 1) {
+        scrollCount++;
+        await this.cmd.scrollDown();
+        await this.delay(1500);
+      } else {
+        break;
+      }
+    }
+
+    this.log(`[${tabName}] Done: ${processedCount} chats processed`);
+    return processedCount;
   }
 
   /**
@@ -1176,10 +1473,20 @@ export class InstagramBot {
       }
     }
 
-    // If on Общие or scrolled, swipe tabs right to reveal Основные
-    const dmStates: ScreenState[] = ['dm_obshie', 'dm_scrolled'];
+    // If on Общие, Из рекламы, or scrolled, swipe tabs right to reveal Основные
+    const dmStates: ScreenState[] = ['dm_obshie', 'dm_iz_reklamiy', 'dm_scrolled'];
     if (dmStates.includes(state)) {
-      const tabBarY = this.detectTabBarY(elements);
+      let tabBarY = this.detectTabBarY(elements);
+      if (tabBarY === null) {
+        await this.scrollToTop();
+        await this.delay(500);
+        const freshXml = await this.dumpUI();
+        tabBarY = this.detectTabBarY(parseElements(freshXml));
+        if (tabBarY === null) {
+          this.log('Tab pills not found for Основные swipe');
+          return false;
+        }
+      }
       const { width } = this.cmd.screenSize;
       // Swipe right (opposite direction of swipeTabsLeft)
       await this.cmd.swipe(Math.round(width * 0.2), tabBarY, Math.round(width * 0.8), tabBarY, 300);
@@ -1218,7 +1525,7 @@ export class InstagramBot {
 
     if (state === 'dm_obshie') return;
 
-    const dmStates: ScreenState[] = ['dm_osnovnie', 'dm_scrolled'];
+    const dmStates: ScreenState[] = ['dm_osnovnie', 'dm_iz_reklamiy', 'dm_scrolled'];
     if (dmStates.includes(state)) {
       await this.navigateToObshiyTab();
       return;
@@ -1269,12 +1576,25 @@ export class InstagramBot {
   private async processUnreadChat(chat: ChatItem): Promise<void> {
     let username = chat.username;
     this.log(`\n── UNREAD: @${username} ──`);
+
+    // Rate limit check — skip if daily/hourly limit reached
+    const rateCheck = this.checkRateLimit();
+    if (!rateCheck.allowed) {
+      this.log(`⛔ ${rateCheck.reason} — skipping @${username}`);
+      this.updateState({ currentStep: `Rate limited: ${rateCheck.reason}` });
+      return;
+    }
+
+    // NOTE: inter-message delay is in processTabUnreads() BEFORE the UI dump,
+    // so coordinates are always fresh when we get here. No delay needed.
+
+    this.log(this.getRateLimitStatus());
     this.updateState({ currentStep: `Responding to: ${username}` });
 
-    // Open chat
+    // Open chat (coordinates are fresh — dumped right before this call)
     botLogger.logChatOpened(username);
     await this.cmd.tap(chat.coords.x, chat.coords.y);
-    await this.delay(2000);
+    await this.delay(3000); // 3s for chat + messages to fully load
 
     this.checkShouldRun();
 
@@ -1296,32 +1616,131 @@ export class InstagramBot {
       return;
     }
 
-    // Verify username from chat header (protection against list reorder)
+    // Use header username if available (more reliable @username vs display name)
     const headerUsername = getOpenChatUsername(chatXml);
-    if (headerUsername && headerUsername !== username) {
-      this.log(`⚠️ USERNAME MISMATCH: expected @${username}, got @${headerUsername} — using actual`);
+    if (headerUsername) {
       username = headerUsername;
     }
 
-    // Read messages (retry if 0 — chat content may still be loading)
+    // Read messages: scroll UP to load older history (operator messages), then collect all
     let messages = readChatMessages(chatXml);
+    const hasTextView = chatXml.includes('direct_text_message_text_view');
+    const hasExpandable = chatXml.includes('direct_expandable_text_message');
+    const hasComposer = chatXml.includes('row_thread_composer_edittext');
+    this.log(`Initial messages read: ${messages.length} (text_view: ${hasTextView}, expandable: ${hasExpandable}, composer: ${hasComposer})`);
+
     if (messages.length === 0) {
-      for (let retry = 1; retry <= 3; retry++) {
-        this.log(`Messages visible: 0, waiting for chat to load (retry ${retry}/3)...`);
+      // Log XML resource-ids for debugging (find what elements exist in this chat)
+      const resourceIds = chatXml.match(/resource-id="[^"]*"/g) || [];
+      const uniqueIds = [...new Set(resourceIds)].filter(r => r.includes('direct_') || r.includes('message'));
+      this.log(`DEBUG: message-related resource-ids: ${uniqueIds.slice(0, 10).join(', ')}`);
+
+      // Dump ALL text-bearing elements in the chat for structure analysis
+      const els = parseElements(chatXml);
+      const textEls = els.filter(e => e.text && e.text.length > 1 && !e.text.includes('instagram'));
+      this.log(`DEBUG: ${textEls.length} text elements in chat:`);
+      for (const e of textEls.slice(0, 15)) {
+        this.log(`  [${e.className.split('.').pop()}] text="${e.text.substring(0, 60)}" rid="${e.resourceId.split('/').pop()}" x1=${e.bounds.x1}`);
+      }
+
+      // Wait for chat content to load (may be slow on first open)
+      for (let retry = 1; retry <= 4; retry++) {
+        this.log(`Messages visible: 0, waiting for chat to load (retry ${retry}/4)...`);
         await this.delay(2000);
         const retryXml = await this.dumpUI();
         messages = readChatMessages(retryXml);
-        if (messages.length > 0) break;
+        if (messages.length > 0) {
+          this.log(`Messages appeared after retry ${retry}: ${messages.length}`);
+          break;
+        }
+      }
+
+      if (messages.length === 0) {
+        this.log(`⚠️ No text messages found in chat with @${username} — media-only or failed to load. Skipping.`);
+        await this.cmd.pressBack();
+        await this.delay(1500);
+        return;
       }
     }
-    this.log(`Messages visible: ${messages.length}`);
+
+    // Scroll up to load older messages (operator conversation history)
+    // Keep original bottom-view messages — they are the authoritative "last message" source
+    const originalBottomMessages = [...messages];
+
+    if (messages.length > 0) {
+      const seenKeys = new Set(messages.map(m => `${m.isFromMe}:${m.text}`));
+      // olderMessages collects all unique messages found above current view
+      const olderMessages: ChatMessage[] = [];
+      let actualScrollUps = 0;
+
+      for (let scrollUp = 0; scrollUp < 3; scrollUp++) {
+        await this.cmd.scrollUp();
+        await this.delay(1500 + Math.random() * 1500); // 1.5-3s random delay (human-like)
+        const scrollXml = await this.dumpUI();
+        const scrollMsgs = readChatMessages(scrollXml);
+
+        let newCount = 0;
+        for (const m of scrollMsgs) {
+          const key = `${m.isFromMe}:${m.text}`;
+          if (!seenKeys.has(key)) {
+            seenKeys.add(key);
+            olderMessages.push(m);
+            newCount++;
+          }
+        }
+
+        actualScrollUps++;
+
+        if (newCount === 0) {
+          this.log(`Scroll up ${scrollUp + 1}: no new messages — top reached`);
+          break;
+        }
+        this.log(`Scroll up ${scrollUp + 1}: +${newCount} older messages`);
+      }
+
+      // Scroll back down: at least as many times as we scrolled up + 1 to ensure bottom
+      const scrollDownCount = actualScrollUps + 1;
+      for (let i = 0; i < scrollDownCount; i++) {
+        await this.cmd.scrollDown();
+        await this.delay(1000 + Math.random() * 1000);
+      }
+      await this.delay(500);
+
+      // Re-read after scrolling down — this is the authoritative "current" view
+      const finalXml = await this.dumpUI();
+      const currentMessages = readChatMessages(finalXml);
+
+      // Build final ordered list: older (from scroll up) + current view + original bottom
+      // Merge all three sources, older first → current → original bottom (as fallback)
+      const allSources = [...olderMessages, ...currentMessages, ...originalBottomMessages];
+
+      // Deduplicate while preserving order (older first)
+      const finalSeen = new Set<string>();
+      messages = allSources.filter(m => {
+        const key = `${m.isFromMe}:${m.text}`;
+        if (finalSeen.has(key)) return false;
+        finalSeen.add(key);
+        return true;
+      });
+    }
+
+    this.log(`Messages total (with history): ${messages.length}`);
 
     if (messages.length > 0) {
       const lastMessage = messages[messages.length - 1];
+      this.log(`Last message: [${lastMessage.isFromMe ? 'ME' : 'THEM'}] "${lastMessage.text.substring(0, 80)}" (x1=${lastMessage.bounds.x1})`);
 
       if (!lastMessage.isFromMe && this.config.generateResponse) {
-        // Collect ALL user messages after bot's last response
-        // This prevents losing context when user sends multiple messages (e.g. "Dostavka qancha" + "?")
+        // Build conversation context: format ALL messages as history for AI
+        // This includes operator messages so AI can continue naturally
+        const historyLines: string[] = [];
+        for (const m of messages) {
+          const sender = m.isFromMe ? 'assistant' : 'user';
+          historyLines.push(`[${sender}]: ${m.text}`);
+        }
+        const conversationHistory = historyLines.join('\n');
+
+        // Collect unread user messages (after last bot/operator response) for the main query
         let lastBotIdx = -1;
         for (let i = messages.length - 1; i >= 0; i--) {
           if (messages[i].isFromMe) {
@@ -1333,29 +1752,61 @@ export class InstagramBot {
         const userText = unreadUserMsgs.map(m => m.text).join('\n');
 
         this.log(`Incoming (${unreadUserMsgs.length} msgs): "${userText.substring(0, 120)}"`);
+        this.log(`Chat history: ${messages.length} messages total`);
         botLogger.logMessageReceived(username, userText);
 
         this.checkShouldRun();
 
-        // Pass conversationId if available (e.g. from slide conversation seed)
+        // Build message for AI:
+        // - If we have a conversationId (bot already talked to this user): send ONLY clean user text
+        //   Backend has full chat_history from bot_messages table, no need to duplicate
+        // - If NO conversationId (first bot message, operator may have chatted before):
+        //   send [SUHBAT TARIXI] with screen-scraped operator context
         const existingConvId = this.userConversationIds.get(username);
+        let messageForAi = userText;
+
+        if (!existingConvId && messages.length > unreadUserMsgs.length + 1) {
+          // First bot message + operator history exists on screen
+          // Backend will parse this: save clean text to DB, pass operator context separately
+          messageForAi = `[SUHBAT TARIXI - oldingi xabarlar kontekst uchun]\n${conversationHistory}\n\n[YANGI XABAR - shunga javob ber]\n${userText}`;
+          this.log(`First message: sending operator context (${messages.length} msgs history)`);
+        } else if (existingConvId) {
+          this.log(`Continuing conversation ${existingConvId.substring(0, 8)}... (backend has history)`);
+        }
         const startTime = Date.now();
-        const response = await this.config.generateResponse(userText, username, existingConvId);
+        const rawResult = await this.config.generateResponse(messageForAi, username, existingConvId);
         const duration = Date.now() - startTime;
 
-        if (response) {
-          this.log(`AI response (${duration}ms): "${response.substring(0, 80)}"`);
-          botLogger.logAiResponse(username, userText, response, duration);
+        // Parse response: supports both string and {response, conversationId} format
+        let responseText: string | null = null;
+        let newConversationId: string | undefined;
+        if (rawResult && typeof rawResult === 'object' && 'response' in rawResult) {
+          responseText = rawResult.response;
+          newConversationId = rawResult.conversationId;
+        } else {
+          responseText = rawResult as string | null;
+        }
+
+        // Store conversationId for future messages (so next time we skip [SUHBAT TARIXI])
+        if (newConversationId) {
+          this.userConversationIds.set(username, newConversationId);
+        }
+
+        if (responseText) {
+          this.log(`AI response (${duration}ms): "${responseText.substring(0, 80)}"`);
+          botLogger.logAiResponse(username, userText, responseText, duration);
 
           this.checkShouldRun();
-          await this.sendMessage(response, username);
+          await this.sendMessage(responseText, username);
           this.respondedUsers.add(username);
+          this.recordMessageSent();
           this.updateState({ messagesSent: this.state.messagesSent + 1 });
 
-          // Track user in DB
+          // Track user in DB (with conversationId for future lookup)
           try {
             await api.trackInstagramUser(this.config.botId, username, {
               lastMessageFrom: 'bot',
+              conversationId: newConversationId,
             });
           } catch (e) {
             this.log(`[TRACK] Failed to track user: ${e}`);
@@ -1426,39 +1877,8 @@ export class InstagramBot {
     }
     await this.delay(2000);
 
-    // Step 2: Navigate to DM → Общие tab (with retry)
-    let navigatedToDm = false;
-    for (let navAttempt = 1; navAttempt <= 3 && !navigatedToDm; navAttempt++) {
-      this.checkShouldRun();
-      let xml = await this.dumpUI();
-      let state = this.identifyState(xml);
-
-      if (state === 'dm_osnovnie' || state === 'dm_obshie' || state === 'dm_scrolled') {
-        this.log(`Already on DM (${state})`);
-        this.lastDmTab = state === 'dm_obshie' ? 'dm_obshie' : 'dm_osnovnie';
-        navigatedToDm = true;
-        break;
-      }
-
-      let elements = parseElements(xml);
-      const messagesIcon = this.findMessagesIcon(elements);
-      if (!messagesIcon) {
-        this.log(`DM icon not found (attempt ${navAttempt}/3), waiting...`);
-        await this.delay(3000);
-        continue;
-      }
-      await this.tapElement(messagesIcon, 3000, 'messages_icon');
-
-      xml = await this.dumpUI();
-      state = this.identifyState(xml);
-      if (state === 'dm_osnovnie' || state === 'dm_obshie' || state === 'dm_scrolled') {
-        this.lastDmTab = state === 'dm_obshie' ? 'dm_obshie' : 'dm_osnovnie';
-        navigatedToDm = true;
-      } else {
-        this.log(`Tap didn't navigate to DM (state=${state}), retry ${navAttempt}/3...`);
-      }
-    }
-    if (!navigatedToDm) throw new Error('Cannot reach DM list after 3 attempts');
+    // Step 2: Navigate to DM → Общие tab
+    await this.navigateToDm();
 
     // Switch to Общие (with swipe retry for business accounts)
     await this.navigateToObshiyTab();
@@ -1479,7 +1899,7 @@ export class InstagramBot {
 
       let xml = await this.dumpUI();
       const state = this.identifyState(xml);
-      const dmStates: ScreenState[] = ['dm_obshie', 'dm_osnovnie', 'dm_scrolled'];
+      const dmStates: ScreenState[] = ['dm_obshie', 'dm_osnovnie', 'dm_iz_reklamiy', 'dm_scrolled'];
 
       if (!dmStates.includes(state)) {
         this.log(`Wrong state: ${state}, recovering...`);
@@ -1554,12 +1974,21 @@ export class InstagramBot {
           this.log(`Failed to check slide status: ${e}`);
         }
 
+        // Rate limit check before processing slide
+        const slideRateCheck = this.checkRateLimit();
+        if (!slideRateCheck.allowed) {
+          this.log(`⛔ ${slideRateCheck.reason} — stopping slide mode`);
+          break;
+        }
+        await this.waitInterMessageDelay();
+
         // Process this user
         this.checkShouldRun();
         const sent = await this.processSlideChat(chat, dateFrom, dateTo);
 
         if (sent) {
           slideCount++;
+          this.recordMessageSent();
           this.updateState({ messagesSent: this.state.messagesSent + 1 });
         }
       }

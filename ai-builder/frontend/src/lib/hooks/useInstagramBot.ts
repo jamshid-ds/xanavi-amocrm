@@ -218,7 +218,7 @@ export function useInstagramBot(options: UseInstagramBotOptions): UseInstagramBo
   // Generate AI response via API (with conversation memory per username)
   // conversationId can be passed by the bot (e.g. from slide conversation seed in DB)
   const generateResponse = useCallback(
-    async (message: string, username: string, conversationId?: string): Promise<string | null> => {
+    async (message: string, username: string, conversationId?: string): Promise<{ response: string; conversationId?: string } | null> => {
       try {
         addLog(`Generating response for ${username}...`);
         // Priority: explicit conversationId (from bot/DB) > in-memory map
@@ -231,7 +231,7 @@ export function useInstagramBot(options: UseInstagramBotOptions): UseInstagramBo
         }
 
         addLog(`Response generated: ${result.response.substring(0, 50)}...`);
-        return result.response;
+        return { response: result.response, conversationId: result.conversation_id };
       } catch (error) {
         addLog(`Failed to generate response: ${error}`);
         return null;

@@ -542,7 +542,7 @@ Reply with ONLY one character:
                 contents=prompt,
                 config=genai_types.GenerateContentConfig(
                     temperature=0,
-                    max_output_tokens=1
+                    max_output_tokens=10  # Was 1, but Gemini 2.5 uses thinking tokens which eat into output limit
                 )
             )
 

@@ -507,9 +507,21 @@ KNOWLEDGE BASE CONTEXT (use this information to answer questions):
 IMPORTANT: Base your answers on the knowledge base context above. If the answer is in the context, use that information."""
                 print(f"  📚 Using knowledge context ({len(knowledge_context)} chars)")
 
-            # Add conversation context (summary or full history)
+            # Add conversation context
             conversation_summary = self.variables.get("conversation_summary", "")
             chat_history = self.variables.get("chat_history", "")
+            instagram_context = self.variables.get("instagram_context", "")
+
+            # Instagram operator context: when bot takes over from human operator
+            # This contains the screen-scraped chat history (operator + user messages)
+            if instagram_context:
+                system_prompt = f"""{system_prompt}
+
+OPERATOR CONVERSATION HISTORY (before you joined):
+{instagram_context[-2000:]}
+
+IMPORTANT: An operator was chatting with this customer before you. Continue the conversation naturally. Do NOT repeat what the operator already said or asked. Pick up where they left off."""
+                print(f"  📱 Using Instagram operator context ({len(instagram_context)} chars)")
 
             if conversation_summary:
                 # Use summary for older context + recent history
@@ -524,12 +536,14 @@ RECENT MESSAGES:
 Use the summary and recent messages above to maintain context."""
                 print(f"  📝 Using conversation summary + recent history")
             elif chat_history:
-                # Limit chat history to last 1000 chars for faster response
-                limited_history = chat_history[-1000:] if len(chat_history) > 1000 else chat_history
+                # Limit chat history to last 2000 chars for better context
+                limited_history = chat_history[-2000:] if len(chat_history) > 2000 else chat_history
                 system_prompt = f"""{system_prompt}
 
+CHAT HISTORY:
 {limited_history}
-Use the chat history above to maintain context."""
+
+Continue the conversation based on the history above."""
                 print(f"  💬 Using chat history ({len(limited_history)} chars)")
 
             # Get enabled tool IDs
@@ -764,6 +778,10 @@ Use the chat history above to maintain context."""
             if not user_query:
                 return ""
 
+            # user_input is now always clean text (parsed in chat_with_bot)
+            # No need to strip [SUHBAT TARIXI] — it's handled at API level
+            print(f"  🔍 Auto-RAG: query = \"{user_query[:80]}\"")
+
             # Generate embedding for the query
             api_key = os.getenv("GEMINI_API_KEY")
             if not api_key:
@@ -771,7 +789,7 @@ Use the chat history above to maintain context."""
 
             client = genai.Client(api_key=api_key)
 
-            print(f"  🔍 Auto-RAG: Searching {doc_count} documents for: {user_query[:50]}...")
+            print(f"  🔍 Auto-RAG: Searching {doc_count} documents...")
 
             # Dynamic query expansion: when user mentions a product keyword from documents,
             # expand with price-related terms to help BM25 find pricing chunks
@@ -1449,6 +1467,23 @@ async def test_bot(bot_id: str, data: TestRequest, user: dict = Depends(get_curr
 async def chat_with_bot(bot_id: str, data: ChatRequest, user: dict = Depends(get_current_user)):
     """Chat with a published bot"""
 
+    # Parse Instagram context: extract clean user text and operator history
+    raw_message = data.message
+    clean_user_text = raw_message
+    instagram_context = ""
+
+    if "[YANGI XABAR" in raw_message:
+        # Instagram bot sent: [SUHBAT TARIXI]\n...\n[YANGI XABAR]\n{actual text}
+        parts = raw_message.split("[YANGI XABAR")
+        instagram_context = parts[0].strip()  # operator/chat history from Instagram screen
+        after_marker = parts[1] if len(parts) > 1 else ""
+        # Remove the closing part of the marker (e.g. " - shunga javob ber]")
+        if "]" in after_marker:
+            clean_user_text = after_marker.split("]", 1)[1].strip()
+        else:
+            clean_user_text = after_marker.strip()
+        print(f"  📱 Instagram context: {len(instagram_context)} chars, clean text: {clean_user_text[:80]}")
+
     # PHASE 1: Read data and save user message (short transaction)
     with get_db() as conn:
         cursor = conn.cursor()
@@ -1467,18 +1502,20 @@ async def chat_with_bot(bot_id: str, data: ChatRequest, user: dict = Depends(get
 
         # Get or create conversation
         conversation_id = data.conversation_id
+        is_new_conversation = False
         if not conversation_id:
+            is_new_conversation = True
             conversation_id = str(uuid.uuid4())
             cursor.execute("""
                 INSERT INTO bot_conversations (id, bot_id, user_id, created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?)
             """, (conversation_id, bot_id, user["id"], datetime.now().isoformat(), datetime.now().isoformat()))
 
-        # Save user message
+        # Save CLEAN user message (not the full [SUHBAT TARIXI] blob)
         cursor.execute("""
             INSERT INTO bot_messages (conversation_id, role, content, created_at)
             VALUES (?, 'user', ?, ?)
-        """, (conversation_id, data.message, datetime.now().isoformat()))
+        """, (conversation_id, clean_user_text, datetime.now().isoformat()))
 
         # Load chat history from previous messages
         cursor.execute("""
@@ -1507,8 +1544,12 @@ async def chat_with_bot(bot_id: str, data: ChatRequest, user: dict = Depends(get
     variables["chat_history"] = chat_history
     variables["chat_id"] = conversation_id
 
+    # Pass Instagram operator context separately (for first message when bot takes over)
+    if instagram_context:
+        variables["instagram_context"] = instagram_context
+
     executor = FlowExecutor(nodes, edges, variables, bot_id=bot_id)
-    response = await executor.execute(data.message, user["id"])
+    response = await executor.execute(clean_user_text, user["id"])
 
     # Process payment markers [PAYMENT:product:amount] -> actual links
     if response and "[PAYMENT:" in response:
