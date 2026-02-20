@@ -362,6 +362,89 @@ Kalit so'zlar:"""
             print(f"  ⚠️ Keyword extraction failed: {e}")
             return ""
 
+    def extract_variables(self, text: str) -> dict:
+        """
+        Extract structured variables (prices, contacts, delivery, etc.) from document.
+        Returns a dict with categories: products, delivery, contacts, promotions, rules.
+        These are injected into every chat request so the bot never gets critical facts wrong.
+        """
+        try:
+            import json as json_mod
+
+            # Gemini Flash handles up to 1M tokens — 100K chars (~30K tokens) is safe
+            text_len = len(text)
+            if text_len > 100000:
+                # For very long docs, take 5 sections
+                section = text_len // 5
+                sample_text = (
+                    text[:20000] + "\n...\n" +
+                    text[section:section + 15000] + "\n...\n" +
+                    text[section*2:section*2 + 15000] + "\n...\n" +
+                    text[section*3:section*3 + 15000] + "\n...\n" +
+                    text[-15000:]
+                )
+            else:
+                sample_text = text
+
+            prompt = """Quyidagi hujjatdan FAQAT aniq faktlarni JSON formatda ajrat.
+O'zingdan HECH NARSA qo'shma — faqat hujjatda HAQIQATDA yozilgan ma'lumotlarni qaytar.
+Agar biror kategoriyada ma'lumot bo'lmasa, bo'sh array [] qaytar.
+
+JSON format:
+{
+  "products": [{"name": "mahsulot nomi", "price": "narxi so'm da", "description": "qisqa tavsif"}],
+  "delivery": [{"region": "hudud", "price": "narxi", "time": "vaqti", "payment": "to'lov usuli"}],
+  "contacts": [{"type": "phone/telegram/card/link/email", "value": "qiymat", "note": "izoh"}],
+  "promotions": [{"condition": "shart", "offer": "taklif"}],
+  "rules": ["muhim qoida yoki cheklov matni"]
+}
+
+MUHIM:
+- products: FAQAT narxi bor mahsulotlarni qo'sh. Narxni aniq yoz (masalan "120,000 so'm")
+- delivery: yetkazib berish shartlari — hudud, narx, vaqt, to'lov usuli
+- contacts: telefon, telegram, karta raqam, to'lov link, email
+- promotions: aksiya sharti va taklifi
+- rules: muhim cheklovlar, ogohlantirishlar (masalan "filiallar yo'q", "faqat 1 xil spray")
+- Maksimum 30 ta element jami (barcha kategoriyalar bo'yicha)
+- FAQAT JSON qaytar, boshqa hech narsa yozma!
+
+Hujjat:
+""" + sample_text
+
+            response = self.client.models.generate_content(
+                model="gemini-2.0-flash",
+                contents=prompt
+            )
+
+            result_text = response.text.strip()
+
+            # Clean markdown code block if present
+            if result_text.startswith("```"):
+                result_text = result_text.split("\n", 1)[1] if "\n" in result_text else result_text[3:]
+                if result_text.endswith("```"):
+                    result_text = result_text[:-3].strip()
+
+            variables = json_mod.loads(result_text)
+
+            # Validate structure
+            valid_keys = {"products", "delivery", "contacts", "promotions", "rules"}
+            variables = {k: v for k, v in variables.items() if k in valid_keys and isinstance(v, list)}
+
+            # Ensure all categories exist
+            for key in valid_keys:
+                if key not in variables:
+                    variables[key] = []
+
+            total_items = sum(len(v) for v in variables.values())
+            print(f"  📋 Extracted variables: {total_items} items ({', '.join(f'{k}:{len(v)}' for k, v in variables.items() if v)})")
+            return variables
+
+        except Exception as e:
+            print(f"  ⚠️ Variable extraction failed: {e}")
+            import traceback
+            traceback.print_exc()
+            return {}
+
     async def process_document(self, document_id: int):
         """
         Main processing pipeline:
@@ -452,7 +535,26 @@ Kalit so'zlar:"""
                         metadatas=[metadata]
                     )
 
-                # 6. Update database - mark as completed with keywords
+                # 6. Extract structured variables (prices, contacts, etc.)
+                variables = {}
+                if bot_id:
+                    print(f"  📋 Extracting variables for bot {bot_id}...")
+                    variables = self.extract_variables(text)
+
+                    if variables:
+                        import json as json_mod
+                        # Save variables to bots table
+                        try:
+                            cursor.execute("ALTER TABLE bots ADD COLUMN variables TEXT")
+                        except Exception:
+                            pass  # Column already exists
+                        cursor.execute(
+                            "UPDATE bots SET variables = ? WHERE id = ?",
+                            (json_mod.dumps(variables, ensure_ascii=False), bot_id)
+                        )
+                        print(f"  ✅ Variables saved to bot {bot_id}")
+
+                # 7. Update database - mark as completed with keywords
                 token_count = self.count_tokens(text)
                 cursor.execute("""
                     UPDATE documents

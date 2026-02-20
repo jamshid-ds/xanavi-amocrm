@@ -490,6 +490,15 @@ class FlowExecutor:
             enable_tools = data.get("enableTools", False)
             tool_ids = data.get("tools", [])
 
+            # INJECT BOT VARIABLES: Critical facts (prices, contacts, etc.) always present
+            if self.bot_id:
+                bot_vars_text = self._load_and_format_bot_variables()
+                if bot_vars_text:
+                    system_prompt = f"""{system_prompt}
+
+{bot_vars_text}"""
+                    print(f"  📋 Injected bot variables ({len(bot_vars_text)} chars)")
+
             # AUTO-RAG: If bot has documents, automatically search them
             knowledge_context = self.variables.get("knowledge_context", "")
             if not knowledge_context and self.bot_id:
@@ -731,6 +740,94 @@ Continue the conversation based on the history above."""
         except Exception as e:
             logger.error(f"API error for {url[:50]}: {e}")
             return f"API Error: {str(e)}"
+
+    def _load_and_format_bot_variables(self) -> str:
+        """Load bot variables from DB and format as human-readable text for system prompt."""
+        try:
+            import json as json_mod
+            from backend.database import get_db
+
+            with get_db() as conn:
+                cursor = conn.cursor()
+                cursor.execute("SELECT variables FROM bots WHERE id = ?", (self.bot_id,))
+                row = cursor.fetchone()
+
+            if not row or not row[0]:
+                return ""
+
+            variables = json_mod.loads(row[0])
+            if not variables:
+                return ""
+
+            lines = ["=== MUHIM MA'LUMOTLAR (aniq faktlar — har doim shu ma'lumotlarga asoslaning!) ==="]
+
+            # Products
+            products = variables.get("products", [])
+            if products:
+                lines.append("\n📦 MAHSULOTLAR VA NARXLAR:")
+                for p in products:
+                    name = p.get("name", "")
+                    price = p.get("price", "")
+                    desc = p.get("description", "")
+                    line = f"• {name}"
+                    if price:
+                        line += f" — {price}"
+                    if desc:
+                        line += f" ({desc})"
+                    lines.append(line)
+
+            # Delivery
+            delivery = variables.get("delivery", [])
+            if delivery:
+                lines.append("\n🚚 YETKAZIB BERISH:")
+                for d in delivery:
+                    region = d.get("region", "")
+                    price = d.get("price", "")
+                    time_ = d.get("time", "")
+                    payment = d.get("payment", "")
+                    parts = [region, price, time_, payment]
+                    lines.append(f"• {', '.join(p for p in parts if p)}")
+
+            # Contacts
+            contacts = variables.get("contacts", [])
+            if contacts:
+                lines.append("\n📞 KONTAKTLAR:")
+                for c in contacts:
+                    ctype = c.get("type", "")
+                    value = c.get("value", "")
+                    note = c.get("note", "")
+                    line = f"• {ctype}: {value}"
+                    if note:
+                        line += f" ({note})"
+                    lines.append(line)
+
+            # Promotions
+            promotions = variables.get("promotions", [])
+            if promotions:
+                lines.append("\n🎁 AKSIYALAR:")
+                for p in promotions:
+                    cond = p.get("condition", "")
+                    offer = p.get("offer", "")
+                    lines.append(f"• {cond} → {offer}")
+
+            # Rules
+            rules = variables.get("rules", [])
+            if rules:
+                lines.append("\n⚠️ MUHIM QOIDALAR:")
+                for r in rules:
+                    lines.append(f"• {r}")
+
+            result = "\n".join(lines)
+
+            # Cap at ~2000 chars to stay within token budget
+            if len(result) > 2000:
+                result = result[:2000] + "\n..."
+
+            return result
+
+        except Exception as e:
+            print(f"  ⚠️ Failed to load bot variables: {e}")
+            return ""
 
     async def _auto_rag_search(self) -> str:
         """

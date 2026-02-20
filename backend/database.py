@@ -434,6 +434,7 @@ def init_database():
                 status TEXT DEFAULT 'draft',
                 version TEXT DEFAULT '1.0.0',
                 settings TEXT,
+                variables TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 published_at TIMESTAMP,
@@ -524,6 +525,12 @@ def init_database():
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_bot_docs_kb ON bot_knowledge_documents(kb_id)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_bot_convs_bot ON bot_conversations(bot_id)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_bot_msgs_conv ON bot_messages(conversation_id)")
+
+        # BOT migrations: add variables column
+        try:
+            cursor.execute("ALTER TABLE bots ADD COLUMN variables TEXT")
+        except sqlite3.OperationalError:
+            pass  # Column already exists
 
         # ============================================
         # Instagram Runner Tables
