@@ -34,6 +34,7 @@ class BotUpdate(BaseModel):
     description: Optional[str] = None
     icon: Optional[str] = None
     settings: Optional[dict] = None
+    variables: Optional[dict] = None
 
 
 class FlowUpdate(BaseModel):
@@ -51,6 +52,7 @@ class BotResponse(BaseModel):
     status: str
     version: str
     settings: Optional[dict]
+    variables: Optional[dict] = None
     created_at: str
     updated_at: str
     published_at: Optional[str]
@@ -251,6 +253,9 @@ async def update_bot(bot_id: str, data: BotUpdate, user: dict = Depends(get_curr
         if data.settings is not None:
             updates.append("settings = ?")
             values.append(json.dumps(data.settings))
+        if data.variables is not None:
+            updates.append("variables = ?")
+            values.append(json.dumps(data.variables, ensure_ascii=False))
 
         updates.append("updated_at = ?")
         values.append(datetime.now().isoformat())
@@ -477,6 +482,49 @@ async def validate_flow(bot_id: str, user: dict = Depends(get_current_user)):
             "valid": len(errors) == 0,
             "errors": errors
         }
+
+
+# ============================================
+# Variables Endpoints
+# ============================================
+
+@router.post("/{bot_id}/reextract-variables")
+async def reextract_variables(bot_id: str, user: dict = Depends(get_current_user)):
+    """Re-extract variables from bot's latest document"""
+    with get_db() as conn:
+        cursor = conn.cursor()
+
+        # Check bot ownership
+        cursor.execute("SELECT id FROM bots WHERE id = ? AND user_id = ?", (bot_id, user["id"]))
+        if not cursor.fetchone():
+            raise HTTPException(status_code=404, detail="Bot not found")
+
+        # Get latest completed document for this bot
+        cursor.execute("""
+            SELECT extracted_text FROM documents
+            WHERE bot_id = ? AND processing_status = 'completed' AND extracted_text IS NOT NULL
+            ORDER BY upload_date DESC LIMIT 1
+        """, (bot_id,))
+        doc = cursor.fetchone()
+        if not doc or not doc[0]:
+            raise HTTPException(status_code=404, detail="No processed document found for this bot")
+
+        # Run extraction
+        from backend.document_processor import get_document_processor
+        dp = get_document_processor()
+        variables = dp.extract_variables(doc[0])
+
+        if not variables:
+            raise HTTPException(status_code=500, detail="Variable extraction failed")
+
+        # Save to DB
+        cursor.execute(
+            "UPDATE bots SET variables = ?, updated_at = ? WHERE id = ?",
+            (json.dumps(variables, ensure_ascii=False), datetime.now().isoformat(), bot_id)
+        )
+        conn.commit()
+
+        return {"variables": variables}
 
 
 # ============================================
@@ -715,6 +763,7 @@ def _bot_to_dict(bot) -> dict:
         "status": bot["status"],
         "version": bot["version"],
         "settings": json.loads(bot["settings"]) if bot["settings"] else None,
+        "variables": json.loads(bot["variables"]) if bot["variables"] else None,
         "created_at": bot["created_at"],
         "updated_at": bot["updated_at"],
         "published_at": bot["published_at"]

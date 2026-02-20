@@ -12,6 +12,48 @@ export interface BotSettings {
   [key: string]: unknown;
 }
 
+// Bot Variables (extracted from documents)
+export interface BotVariableProduct {
+  name: string;
+  price: string;
+  description: string;
+  enabled?: boolean;
+}
+
+export interface BotVariableDelivery {
+  region: string;
+  price: string;
+  time: string;
+  payment: string;
+  enabled?: boolean;
+}
+
+export interface BotVariableContact {
+  type: string;
+  value: string;
+  note: string;
+  enabled?: boolean;
+}
+
+export interface BotVariablePromotion {
+  condition: string;
+  offer: string;
+  enabled?: boolean;
+}
+
+export interface BotVariableRule {
+  text: string;
+  enabled?: boolean;
+}
+
+export interface BotVariables {
+  products?: BotVariableProduct[];
+  delivery?: BotVariableDelivery[];
+  contacts?: BotVariableContact[];
+  promotions?: BotVariablePromotion[];
+  rules?: (string | BotVariableRule)[];
+}
+
 // Bot types
 export interface Bot {
   id: string;
@@ -22,6 +64,7 @@ export interface Bot {
   status: 'draft' | 'published' | 'archived';
   version: string;
   settings?: BotSettings;
+  variables?: BotVariables;
   created_at: string;
   updated_at: string;
   published_at?: string;

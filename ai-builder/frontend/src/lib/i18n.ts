@@ -403,6 +403,23 @@ export const translations = {
     typingDurationNote: 'Xabar uzunligiga qarab 2-15 sekund "typing..." ko\'rsatadi',
     settingsSaveNote: 'Sozlamalar flow bilan birga saqlanadi va bot ishga tushganda avtomatik yuklanadi',
 
+    // Variables
+    variables: 'O\'zgaruvchilar',
+    variablesDesc: 'Hujjatdan ajratilgan muhim ma\'lumotlar',
+    products: 'Mahsulotlar va narxlar',
+    delivery: 'Yetkazib berish',
+    contacts: 'Kontaktlar',
+    promotions: 'Aksiyalar',
+    rules: 'Qoidalar',
+    reExtract: 'Qayta ajratish',
+    reExtracting: 'Ajratilmoqda...',
+    noVariables: 'O\'zgaruvchilar yo\'q',
+    noVariablesDesc: 'Hujjat yuklang — narxlar, kontaktlar avtomatik ajratiladi',
+    variablesSaved: 'Saqlandi',
+    editVariable: 'Tahrirlash',
+    saveVariable: 'Saqlash',
+    cancelEdit: 'Bekor qilish',
+
     // Usage Analytics
     usageAnalytics: 'Statistika',
     usageDesc: 'Token va xarajatlar',
@@ -837,6 +854,23 @@ export const translations = {
     typingDurationNote: 'Shows "typing..." for 2-15 seconds based on message length',
     settingsSaveNote: 'Settings are saved with the flow and loaded automatically when the bot starts',
 
+    // Variables
+    variables: 'Variables',
+    variablesDesc: 'Key facts extracted from documents',
+    products: 'Products & Prices',
+    delivery: 'Delivery',
+    contacts: 'Contacts',
+    promotions: 'Promotions',
+    rules: 'Rules',
+    reExtract: 'Re-extract',
+    reExtracting: 'Extracting...',
+    noVariables: 'No variables',
+    noVariablesDesc: 'Upload a document — prices, contacts will be extracted automatically',
+    variablesSaved: 'Saved',
+    editVariable: 'Edit',
+    saveVariable: 'Save',
+    cancelEdit: 'Cancel',
+
     // Usage Analytics
     usageAnalytics: 'Usage Analytics',
     usageDesc: 'Token usage and costs',
@@ -1270,6 +1304,23 @@ export const translations = {
     humanLikeTypingDesc: 'Естественная симуляция печати',
     typingDurationNote: 'Показывает "печатает..." 2-15 секунд в зависимости от длины сообщения',
     settingsSaveNote: 'Настройки сохраняются вместе с flow и загружаются автоматически при запуске бота',
+
+    // Variables
+    variables: 'Переменные',
+    variablesDesc: 'Ключевые факты из документов',
+    products: 'Товары и цены',
+    delivery: 'Доставка',
+    contacts: 'Контакты',
+    promotions: 'Акции',
+    rules: 'Правила',
+    reExtract: 'Пере-извлечь',
+    reExtracting: 'Извлечение...',
+    noVariables: 'Нет переменных',
+    noVariablesDesc: 'Загрузите документ — цены, контакты будут извлечены автоматически',
+    variablesSaved: 'Сохранено',
+    editVariable: 'Редактировать',
+    saveVariable: 'Сохранить',
+    cancelEdit: 'Отмена',
 
     // Usage Analytics
     usageAnalytics: 'Статистика',

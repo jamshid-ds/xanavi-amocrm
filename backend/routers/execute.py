@@ -762,7 +762,7 @@ Continue the conversation based on the history above."""
             lines = ["=== MUHIM MA'LUMOTLAR (aniq faktlar — har doim shu ma'lumotlarga asoslaning!) ==="]
 
             # Products
-            products = variables.get("products", [])
+            products = [p for p in variables.get("products", []) if p.get("enabled", True) is not False]
             if products:
                 lines.append("\n📦 MAHSULOTLAR VA NARXLAR:")
                 for p in products:
@@ -777,7 +777,7 @@ Continue the conversation based on the history above."""
                     lines.append(line)
 
             # Delivery
-            delivery = variables.get("delivery", [])
+            delivery = [d for d in variables.get("delivery", []) if d.get("enabled", True) is not False]
             if delivery:
                 lines.append("\n🚚 YETKAZIB BERISH:")
                 for d in delivery:
@@ -789,7 +789,7 @@ Continue the conversation based on the history above."""
                     lines.append(f"• {', '.join(p for p in parts if p)}")
 
             # Contacts
-            contacts = variables.get("contacts", [])
+            contacts = [c for c in variables.get("contacts", []) if c.get("enabled", True) is not False]
             if contacts:
                 lines.append("\n📞 KONTAKTLAR:")
                 for c in contacts:
@@ -802,7 +802,7 @@ Continue the conversation based on the history above."""
                     lines.append(line)
 
             # Promotions
-            promotions = variables.get("promotions", [])
+            promotions = [p for p in variables.get("promotions", []) if p.get("enabled", True) is not False]
             if promotions:
                 lines.append("\n🎁 AKSIYALAR:")
                 for p in promotions:
@@ -810,8 +810,14 @@ Continue the conversation based on the history above."""
                     offer = p.get("offer", "")
                     lines.append(f"• {cond} → {offer}")
 
-            # Rules
-            rules = variables.get("rules", [])
+            # Rules — support both string[] (legacy) and {text, enabled}[] formats
+            raw_rules = variables.get("rules", [])
+            rules = []
+            for r in raw_rules:
+                if isinstance(r, str):
+                    rules.append(r)
+                elif isinstance(r, dict) and r.get("enabled", True) is not False:
+                    rules.append(r.get("text", ""))
             if rules:
                 lines.append("\n⚠️ MUHIM QOIDALAR:")
                 for r in rules:

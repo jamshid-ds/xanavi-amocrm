@@ -113,6 +113,12 @@ class ApiClient {
     });
   }
 
+  async reExtractVariables(botId: string): Promise<{ variables: Record<string, unknown> }> {
+    return this.request<{ variables: Record<string, unknown> }>(`/api/bots/${botId}/reextract-variables`, {
+      method: 'POST',
+    });
+  }
+
   // Flows
   async getFlow(botId: string): Promise<BotFlow> {
     return this.request<BotFlow>(`/api/bots/${botId}/flow`);

@@ -5,12 +5,113 @@ import { useParams, useRouter } from 'next/navigation';
 import {
   ArrowLeft, Save, Play, Rocket, MessageSquare, X, Download,
   Zap, Send, Trash2, Sparkles, Bot, Settings, Users, ListOrdered, Keyboard,
-  FileText, Upload, File, CheckCircle, AlertCircle, Loader2
+  FileText, Upload, File, CheckCircle, AlertCircle, Loader2,
+  Database, ChevronDown, ChevronRight, Pencil, Check, RefreshCw,
+  Package, Truck, Phone, Gift, ShieldAlert
 } from 'lucide-react';
+import type { BotVariables } from '@/lib/types';
 import { FlowEditorWithProvider } from '@/components/flow/FlowEditor';
 import { useFlowStore } from '@/lib/store';
 import { useLanguage, LanguageToggle } from '@/lib/LanguageContext';
 import api from '@/lib/api';
+
+// --- Variable Panel Helper Components ---
+
+function VariableCategory({ icon, title, count, expanded, onToggle, children }: {
+  icon: React.ReactNode;
+  title: string;
+  count: number;
+  expanded: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-xl" style={{ background: 'var(--background)', border: '1px solid var(--border)' }}>
+      <button
+        onClick={onToggle}
+        className="w-full flex items-center gap-2 p-3 text-left"
+      >
+        {expanded ? <ChevronDown className="w-3.5 h-3.5 text-muted" /> : <ChevronRight className="w-3.5 h-3.5 text-muted" />}
+        <span className="text-primary">{icon}</span>
+        <span className="font-medium text-sm flex-1">{title}</span>
+        <span className="text-xs text-muted bg-transparent px-1.5 py-0.5 rounded-full" style={{ background: 'var(--card)' }}>{count}</span>
+      </button>
+      {expanded && <div className="px-3 pb-3 space-y-1.5">{children}</div>}
+    </div>
+  );
+}
+
+function VariableItem({ enabled, onToggle, editing, onEdit, onSave, onCancel, editForm, setEditForm, fields, display }: {
+  enabled: boolean;
+  onToggle: () => void;
+  editing: boolean;
+  onEdit: () => void;
+  onSave: () => void;
+  onCancel: () => void;
+  editForm: Record<string, string>;
+  setEditForm: (form: Record<string, string>) => void;
+  fields: { key: string; label: string }[];
+  display: React.ReactNode;
+}) {
+  if (editing) {
+    return (
+      <div className="rounded-lg p-2.5 space-y-2" style={{ background: 'var(--card)', border: '1px solid var(--primary)' }}>
+        {fields.map(f => (
+          <input
+            key={f.key}
+            type="text"
+            value={editForm[f.key] || ''}
+            onChange={(e) => setEditForm({ ...editForm, [f.key]: e.target.value })}
+            placeholder={f.label}
+            className="w-full px-2 py-1.5 text-xs rounded-md"
+            style={{ background: 'var(--background)', border: '1px solid var(--border)', color: 'var(--foreground)' }}
+          />
+        ))}
+        <div className="flex gap-1.5 justify-end">
+          <button onClick={onCancel} className="px-2 py-1 text-xs rounded-md" style={{ background: 'var(--background)', border: '1px solid var(--border)' }}>
+            <X className="w-3 h-3" />
+          </button>
+          <button onClick={onSave} className="px-2 py-1 text-xs rounded-md text-white" style={{ background: 'var(--primary)' }}>
+            <Check className="w-3 h-3" />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="flex items-center gap-2 rounded-lg p-2 group"
+      style={{ background: 'var(--card)', opacity: enabled ? 1 : 0.5 }}
+    >
+      {/* Checkbox */}
+      <button
+        onClick={onToggle}
+        className="w-4 h-4 rounded border flex-shrink-0 flex items-center justify-center"
+        style={{
+          background: enabled ? 'var(--primary)' : 'transparent',
+          borderColor: enabled ? 'var(--primary)' : 'var(--border)',
+        }}
+      >
+        {enabled && <Check className="w-3 h-3 text-white" />}
+      </button>
+
+      {/* Content */}
+      <div className="flex-1 text-xs leading-relaxed truncate">{display}</div>
+
+      {/* Edit button */}
+      <button
+        onClick={onEdit}
+        className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded"
+        style={{ background: 'var(--background)' }}
+      >
+        <Pencil className="w-3 h-3 text-muted" />
+      </button>
+    </div>
+  );
+}
+
+// --- Main Page Component ---
 
 export default function BotEditPage() {
   const params = useParams();
@@ -33,6 +134,17 @@ export default function BotEditPage() {
   // Bot settings
   const [priorityMode, setPriorityMode] = useState<'priority' | 'sequential'>('priority');
   const [simulateTyping, setSimulateTyping] = useState(true);
+
+  // Variables
+  const [showVariables, setShowVariables] = useState(false);
+  const [botVariables, setBotVariables] = useState<BotVariables | null>(null);
+  const [savingVars, setSavingVars] = useState(false);
+  const [reExtracting, setReExtracting] = useState(false);
+  const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({
+    products: true, delivery: true, contacts: true, promotions: true, rules: true
+  });
+  const [editingItem, setEditingItem] = useState<{ category: string; index: number } | null>(null);
+  const [editForm, setEditForm] = useState<Record<string, string>>({});
 
   // Documents (RAG)
   const [documents, setDocuments] = useState<Array<{
@@ -75,6 +187,11 @@ export default function BotEditPage() {
       if (botData.settings) {
         setPriorityMode(botData.settings.priorityMode || 'priority');
         setSimulateTyping(botData.settings.simulateTyping !== false);
+      }
+
+      // Load variables
+      if (botData.variables) {
+        setBotVariables(botData.variables);
       }
 
       if (flowData) {
@@ -128,6 +245,18 @@ export default function BotEditPage() {
       setSaving(false);
     }
   }, [botId, nodes, edges, saving, setDirty, bot?.settings, priorityMode, simulateTyping]);
+
+  // Save variables to backend
+  const saveVariables = useCallback(async (vars: BotVariables) => {
+    setSavingVars(true);
+    try {
+      await api.updateBot(botId, { variables: vars } as any);
+    } catch (err) {
+      console.error('Failed to save variables:', err);
+    } finally {
+      setSavingVars(false);
+    }
+  }, [botId]);
 
   // Auto-save when nodes or edges change (debounced)
   useEffect(() => {
@@ -343,7 +472,7 @@ export default function BotEditPage() {
         {/* Right side - Actions */}
         <div className="flex items-center gap-2">
           <button
-            onClick={() => { setShowDocuments(!showDocuments); setShowSettings(false); setShowTestChat(false); }}
+            onClick={() => { setShowDocuments(!showDocuments); setShowSettings(false); setShowTestChat(false); setShowVariables(false); }}
             className={`btn ${showDocuments ? 'btn-primary' : 'btn-secondary'}`}
           >
             <FileText className="w-4 h-4" />
@@ -351,7 +480,15 @@ export default function BotEditPage() {
           </button>
 
           <button
-            onClick={() => { setShowSettings(!showSettings); setShowDocuments(false); setShowTestChat(false); }}
+            onClick={() => { setShowVariables(!showVariables); setShowDocuments(false); setShowSettings(false); setShowTestChat(false); }}
+            className={`btn ${showVariables ? 'btn-primary' : 'btn-secondary'}`}
+          >
+            <Database className="w-4 h-4" />
+            <span className="hidden sm:inline">{t('variables')}</span>
+          </button>
+
+          <button
+            onClick={() => { setShowSettings(!showSettings); setShowDocuments(false); setShowTestChat(false); setShowVariables(false); }}
             className={`btn ${showSettings ? 'btn-primary' : 'btn-secondary'}`}
           >
             <Settings className="w-4 h-4" />
@@ -359,7 +496,7 @@ export default function BotEditPage() {
           </button>
 
           <button
-            onClick={() => { setShowTestChat(!showTestChat); setShowDocuments(false); setShowSettings(false); }}
+            onClick={() => { setShowTestChat(!showTestChat); setShowDocuments(false); setShowSettings(false); setShowVariables(false); }}
             className={`btn ${showTestChat ? 'btn-primary' : 'btn-secondary'}`}
           >
             <MessageSquare className="w-4 h-4" />
@@ -535,6 +672,303 @@ export default function BotEditPage() {
                 </button>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* Variables Panel */}
+        {showVariables && (
+          <div
+            className="w-96 flex flex-col animate-slide-in-right"
+            style={{
+              background: 'var(--card)',
+              borderLeft: '1px solid var(--border)',
+            }}
+          >
+            {/* Header */}
+            <div className="p-4 flex items-center justify-between" style={{ borderBottom: '1px solid var(--border)' }}>
+              <div>
+                <div className="flex items-center gap-2">
+                  <Database className="w-5 h-5 text-primary" />
+                  <span className="font-semibold">{t('variables')}</span>
+                </div>
+                <p className="text-xs text-muted mt-1">{t('variablesDesc')}</p>
+              </div>
+              <button onClick={() => setShowVariables(false)} className="btn-icon">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Content */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-3">
+              {!botVariables || Object.values(botVariables).every(arr => !arr || (arr as unknown[]).length === 0) ? (
+                <div className="text-center py-12">
+                  <Database className="w-12 h-12 mx-auto mb-3 text-muted opacity-50" />
+                  <p className="text-sm font-medium text-muted">{t('noVariables')}</p>
+                  <p className="text-xs text-muted mt-1">{t('noVariablesDesc')}</p>
+                </div>
+              ) : (
+                <>
+                  {/* Products */}
+                  {botVariables.products && botVariables.products.length > 0 && (
+                    <VariableCategory
+                      icon={<Package className="w-4 h-4" />}
+                      title={t('products')}
+                      count={botVariables.products.length}
+                      expanded={expandedCategories.products}
+                      onToggle={() => setExpandedCategories(prev => ({ ...prev, products: !prev.products }))}
+                    >
+                      {botVariables.products.map((item, idx) => (
+                        <VariableItem
+                          key={idx}
+                          enabled={item.enabled !== false}
+                          onToggle={() => {
+                            const updated = { ...botVariables };
+                            updated.products = [...updated.products!];
+                            updated.products[idx] = { ...updated.products[idx], enabled: item.enabled === false };
+                            setBotVariables(updated);
+                            saveVariables(updated);
+                          }}
+                          editing={editingItem?.category === 'products' && editingItem?.index === idx}
+                          onEdit={() => {
+                            setEditingItem({ category: 'products', index: idx });
+                            setEditForm({ name: item.name, price: item.price, description: item.description });
+                          }}
+                          onSave={() => {
+                            const updated = { ...botVariables };
+                            updated.products = [...updated.products!];
+                            updated.products[idx] = { ...updated.products[idx], ...editForm };
+                            setBotVariables(updated);
+                            saveVariables(updated);
+                            setEditingItem(null);
+                          }}
+                          onCancel={() => setEditingItem(null)}
+                          editForm={editForm}
+                          setEditForm={setEditForm}
+                          fields={[
+                            { key: 'name', label: 'Nomi' },
+                            { key: 'price', label: 'Narxi' },
+                            { key: 'description', label: 'Tavsif' },
+                          ]}
+                          display={<><span className="font-medium">{item.name}</span>{item.price && <span className="text-muted"> — {item.price}</span>}</>}
+                        />
+                      ))}
+                    </VariableCategory>
+                  )}
+
+                  {/* Delivery */}
+                  {botVariables.delivery && botVariables.delivery.length > 0 && (
+                    <VariableCategory
+                      icon={<Truck className="w-4 h-4" />}
+                      title={t('delivery')}
+                      count={botVariables.delivery.length}
+                      expanded={expandedCategories.delivery}
+                      onToggle={() => setExpandedCategories(prev => ({ ...prev, delivery: !prev.delivery }))}
+                    >
+                      {botVariables.delivery.map((item, idx) => (
+                        <VariableItem
+                          key={idx}
+                          enabled={item.enabled !== false}
+                          onToggle={() => {
+                            const updated = { ...botVariables };
+                            updated.delivery = [...updated.delivery!];
+                            updated.delivery[idx] = { ...updated.delivery[idx], enabled: item.enabled === false };
+                            setBotVariables(updated);
+                            saveVariables(updated);
+                          }}
+                          editing={editingItem?.category === 'delivery' && editingItem?.index === idx}
+                          onEdit={() => {
+                            setEditingItem({ category: 'delivery', index: idx });
+                            setEditForm({ region: item.region, price: item.price, time: item.time, payment: item.payment });
+                          }}
+                          onSave={() => {
+                            const updated = { ...botVariables };
+                            updated.delivery = [...updated.delivery!];
+                            updated.delivery[idx] = { ...updated.delivery[idx], ...editForm };
+                            setBotVariables(updated);
+                            saveVariables(updated);
+                            setEditingItem(null);
+                          }}
+                          onCancel={() => setEditingItem(null)}
+                          editForm={editForm}
+                          setEditForm={setEditForm}
+                          fields={[
+                            { key: 'region', label: 'Hudud' },
+                            { key: 'price', label: 'Narxi' },
+                            { key: 'time', label: 'Vaqti' },
+                            { key: 'payment', label: 'To\'lov' },
+                          ]}
+                          display={<><span className="font-medium">{item.region}</span><span className="text-muted"> — {item.price}</span></>}
+                        />
+                      ))}
+                    </VariableCategory>
+                  )}
+
+                  {/* Contacts */}
+                  {botVariables.contacts && botVariables.contacts.length > 0 && (
+                    <VariableCategory
+                      icon={<Phone className="w-4 h-4" />}
+                      title={t('contacts')}
+                      count={botVariables.contacts.length}
+                      expanded={expandedCategories.contacts}
+                      onToggle={() => setExpandedCategories(prev => ({ ...prev, contacts: !prev.contacts }))}
+                    >
+                      {botVariables.contacts.map((item, idx) => (
+                        <VariableItem
+                          key={idx}
+                          enabled={item.enabled !== false}
+                          onToggle={() => {
+                            const updated = { ...botVariables };
+                            updated.contacts = [...updated.contacts!];
+                            updated.contacts[idx] = { ...updated.contacts[idx], enabled: item.enabled === false };
+                            setBotVariables(updated);
+                            saveVariables(updated);
+                          }}
+                          editing={editingItem?.category === 'contacts' && editingItem?.index === idx}
+                          onEdit={() => {
+                            setEditingItem({ category: 'contacts', index: idx });
+                            setEditForm({ type: item.type, value: item.value, note: item.note });
+                          }}
+                          onSave={() => {
+                            const updated = { ...botVariables };
+                            updated.contacts = [...updated.contacts!];
+                            updated.contacts[idx] = { ...updated.contacts[idx], ...editForm };
+                            setBotVariables(updated);
+                            saveVariables(updated);
+                            setEditingItem(null);
+                          }}
+                          onCancel={() => setEditingItem(null)}
+                          editForm={editForm}
+                          setEditForm={setEditForm}
+                          fields={[
+                            { key: 'type', label: 'Turi' },
+                            { key: 'value', label: 'Qiymat' },
+                            { key: 'note', label: 'Izoh' },
+                          ]}
+                          display={<><span className="text-muted text-xs">{item.type}:</span> <span className="font-medium">{item.value}</span></>}
+                        />
+                      ))}
+                    </VariableCategory>
+                  )}
+
+                  {/* Promotions */}
+                  {botVariables.promotions && botVariables.promotions.length > 0 && (
+                    <VariableCategory
+                      icon={<Gift className="w-4 h-4" />}
+                      title={t('promotions')}
+                      count={botVariables.promotions.length}
+                      expanded={expandedCategories.promotions}
+                      onToggle={() => setExpandedCategories(prev => ({ ...prev, promotions: !prev.promotions }))}
+                    >
+                      {botVariables.promotions.map((item, idx) => (
+                        <VariableItem
+                          key={idx}
+                          enabled={item.enabled !== false}
+                          onToggle={() => {
+                            const updated = { ...botVariables };
+                            updated.promotions = [...updated.promotions!];
+                            updated.promotions[idx] = { ...updated.promotions[idx], enabled: item.enabled === false };
+                            setBotVariables(updated);
+                            saveVariables(updated);
+                          }}
+                          editing={editingItem?.category === 'promotions' && editingItem?.index === idx}
+                          onEdit={() => {
+                            setEditingItem({ category: 'promotions', index: idx });
+                            setEditForm({ condition: item.condition, offer: item.offer });
+                          }}
+                          onSave={() => {
+                            const updated = { ...botVariables };
+                            updated.promotions = [...updated.promotions!];
+                            updated.promotions[idx] = { ...updated.promotions[idx], ...editForm };
+                            setBotVariables(updated);
+                            saveVariables(updated);
+                            setEditingItem(null);
+                          }}
+                          onCancel={() => setEditingItem(null)}
+                          editForm={editForm}
+                          setEditForm={setEditForm}
+                          fields={[
+                            { key: 'condition', label: 'Shart' },
+                            { key: 'offer', label: 'Taklif' },
+                          ]}
+                          display={<><span className="font-medium">{item.condition}</span> <span className="text-muted">→ {item.offer}</span></>}
+                        />
+                      ))}
+                    </VariableCategory>
+                  )}
+
+                  {/* Rules */}
+                  {botVariables.rules && botVariables.rules.length > 0 && (
+                    <VariableCategory
+                      icon={<ShieldAlert className="w-4 h-4" />}
+                      title={t('rules')}
+                      count={botVariables.rules.length}
+                      expanded={expandedCategories.rules}
+                      onToggle={() => setExpandedCategories(prev => ({ ...prev, rules: !prev.rules }))}
+                    >
+                      {botVariables.rules.map((item, idx) => {
+                        const ruleText = typeof item === 'string' ? item : item.text;
+                        const ruleEnabled = typeof item === 'string' ? true : item.enabled !== false;
+                        return (
+                          <VariableItem
+                            key={idx}
+                            enabled={ruleEnabled}
+                            onToggle={() => {
+                              const updated = { ...botVariables };
+                              updated.rules = [...updated.rules!];
+                              updated.rules[idx] = { text: ruleText, enabled: !ruleEnabled };
+                              setBotVariables(updated);
+                              saveVariables(updated);
+                            }}
+                            editing={editingItem?.category === 'rules' && editingItem?.index === idx}
+                            onEdit={() => {
+                              setEditingItem({ category: 'rules', index: idx });
+                              setEditForm({ text: ruleText });
+                            }}
+                            onSave={() => {
+                              const updated = { ...botVariables };
+                              updated.rules = [...updated.rules!];
+                              updated.rules[idx] = { text: editForm.text, enabled: ruleEnabled };
+                              setBotVariables(updated);
+                              saveVariables(updated);
+                              setEditingItem(null);
+                            }}
+                            onCancel={() => setEditingItem(null)}
+                            editForm={editForm}
+                            setEditForm={setEditForm}
+                            fields={[{ key: 'text', label: 'Qoida' }]}
+                            display={<span className="font-medium text-sm">{ruleText}</span>}
+                          />
+                        );
+                      })}
+                    </VariableCategory>
+                  )}
+                </>
+              )}
+            </div>
+
+            {/* Footer - Re-extract button */}
+            {botVariables && (
+              <div className="p-4" style={{ borderTop: '1px solid var(--border)' }}>
+                <button
+                  onClick={async () => {
+                    setReExtracting(true);
+                    try {
+                      const result = await api.reExtractVariables(botId);
+                      setBotVariables(result.variables as BotVariables);
+                    } catch (err) {
+                      console.error('Re-extract failed:', err);
+                    } finally {
+                      setReExtracting(false);
+                    }
+                  }}
+                  disabled={reExtracting}
+                  className="btn btn-secondary w-full"
+                >
+                  {reExtracting ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                  {reExtracting ? t('reExtracting') : t('reExtract')}
+                </button>
+              </div>
+            )}
           </div>
         )}
 
