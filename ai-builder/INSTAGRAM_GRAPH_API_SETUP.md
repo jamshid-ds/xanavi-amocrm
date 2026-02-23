@@ -1,122 +1,122 @@
-# Instagram Graph API — To'liq O'rnatish Qo'llanma
+# Instagram Graph API — Полное руководство по настройке
 
-## Umumiy ko'rinish
+## Общая архитектура
 
 ```
-Instagram User DM yozadi
+Пользователь пишет DM в бизнес-аккаунт
         |
 Meta Webhook --> POST https://your-domain.com/api/ig/webhook
         |
-Backend: parse message --> bot topiladi (page_id bo'yicha)
+Backend: парсит сообщение --> находит бота (по page_id)
         |
-FlowExecutor (RAG + Variables + LLM) --> AI javob
+FlowExecutor (RAG + Variables + LLM) --> AI ответ
         |
-Graph API: POST /{page-id}/messages --> javob yuboriladi
+Graph API: POST /{page-id}/messages --> ответ отправлен
 ```
 
-**Kerakli narsalar:**
-- Instagram Business/Creator account
-- Facebook Page (Instagram ga ulangan)
+**Что нужно:**
+- Instagram Business/Creator аккаунт
+- Facebook Page (привязанная к Instagram)
 - Meta Developer App
-- HTTPS webhook URL (ngrok orqali dev uchun)
+- HTTPS webhook URL (через ngrok для разработки)
 
 ---
 
-## 1-QADAM: Instagram accountni Professional qilish
+## ШАГ 1: Переключить Instagram на Professional аккаунт
 
-> Agar allaqachon Business/Creator bo'lsa — o'tkazib yuboring
+> Если уже Business/Creator — пропустите этот шаг
 
-1. Instagram ilovasini oching
-2. **Profil** → **Sozlamalar** (⚙️)
-3. **Hisob turi va vositalar** → **Professional hisobga o'tish**
-4. **Biznes** yoki **Ijodkor** tanlang
-5. Kategoriya tanlang (masalan, "IT kompaniya" yoki "Do'kon")
-6. Kontakt ma'lumotlarini kiriting (ixtiyoriy)
-7. Tayyor — endi Professional account
-
----
-
-## 2-QADAM: Facebook Page yaratish va Instagram ga ulash
-
-### 2a. Facebook Page yaratish (agar yo'q bo'lsa)
-
-1. `https://www.facebook.com/pages/create` ga kiring
-2. **Sahifa nomi** kiriting (masalan, "SOFT UZ")
-3. **Kategoriya** tanlang
-4. **Yaratish** tugmasini bosing
-
-### 2b. Instagram ni Facebook Page ga ulash
-
-**Instagram tomondan:**
-1. Instagram → **Profil** → **Profilni tahrirlash**
-2. **Sahifa** (Page) ni tanlang
-3. Facebook ga kiring va Page ni tanlang
-
-**Facebook Page tomondan:**
-1. Facebook Page → **Sozlamalar** (Settings)
-2. **Ulangan hisoblar** (Linked Accounts) → **Instagram**
-3. **Ulanish** (Connect Account) → Instagram login
-
-> MUHIM: Har ikkala tomondan ulash kerak (bidirectional).
-> Yangi ulanish API da ko'rinishi uchun 24 soatgacha kutish mumkin.
+1. Откройте приложение Instagram
+2. **Профиль** → **Настройки** (⚙️)
+3. **Тип аккаунта и инструменты** → **Переключиться на профессиональный аккаунт**
+4. Выберите **Бизнес** или **Автор**
+5. Выберите категорию (например, "IT компания" или "Магазин")
+6. Введите контактную информацию (необязательно)
+7. Готово — теперь у вас Professional аккаунт
 
 ---
 
-## 3-QADAM: Meta Developer App yaratish
+## ШАГ 2: Создать Facebook Page и привязать к Instagram
 
-1. `https://developers.facebook.com/apps/` ga kiring
-2. Facebook hisobingiz bilan login qiling
-3. **"Create App"** (Ilova yaratish) tugmasini bosing
-4. Use case: **"Other"** tanlang
-5. App type: **"Business"** tanlang (muhim!)
-6. App nomi kiriting (masalan, "Instagram Bot")
-7. Contact email kiriting
-8. **"Create App"** → Facebook parolingizni tasdiqlang
+### 2a. Создать Facebook Page (если нет)
 
-### Muhim sozlamalar
+1. Перейдите на `https://www.facebook.com/pages/create`
+2. Введите **Название страницы** (например, "SOFT UZ")
+3. Выберите **Категорию**
+4. Нажмите **Создать**
 
-App yaratilgandan keyin:
+### 2b. Привязать Instagram к Facebook Page
 
-1. **Settings → Basic** ga kiring
-2. Yozib oling:
+**Со стороны Instagram:**
+1. Instagram → **Профиль** → **Редактировать профиль**
+2. Выберите **Страницу** (Page)
+3. Войдите в Facebook и выберите нужную Page
+
+**Со стороны Facebook Page:**
+1. Facebook Page → **Настройки** (Settings)
+2. **Связанные аккаунты** (Linked Accounts) → **Instagram**
+3. **Подключить** (Connect Account) → логин Instagram
+
+> ВАЖНО: Нужно привязать С ОБЕИХ СТОРОН (двустороннее).
+> После новой привязки может потребоваться до 24 часов, чтобы она отобразилась в API.
+
+---
+
+## ШАГ 3: Создать Meta Developer App
+
+1. Перейдите на `https://developers.facebook.com/apps/`
+2. Войдите через свой Facebook аккаунт
+3. Нажмите **"Create App"** (Создать приложение)
+4. Use case: выберите **"Other"**
+5. App type: выберите **"Business"** (важно!)
+6. Введите название приложения (например, "Instagram Bot")
+7. Введите контактный email
+8. **"Create App"** → подтвердите паролем Facebook
+
+### Важные настройки
+
+После создания приложения:
+
+1. Перейдите в **Settings → Basic**
+2. Запишите:
    - **App ID**: `123456789012345`
-   - **App Secret**: "Show" bosing → parol kiriting → nusxalang
+   - **App Secret**: нажмите "Show" → введите пароль → скопируйте
 
-> App Secret hech qachon frontend kodda bo'lmasin! Faqat backend .env da saqlang.
-
----
-
-## 4-QADAM: Instagram Messaging product qo'shish
-
-1. App Dashboard → chapda **"Add a Product"**
-2. **"Instagram"** toping → **"Set Up"** bosing
-3. Chapda **Instagram** bo'limi paydo bo'ladi
+> App Secret НИКОГДА не должен быть во frontend-коде! Храните только в backend .env.
 
 ---
 
-## 5-QADAM: Access Token olish
+## ШАГ 4: Добавить Instagram Messaging product
 
-### Variant A: Never-Expiring Page Token (tavsiya etiladi)
+1. App Dashboard → слева **"Add a Product"**
+2. Найдите **"Instagram"** → нажмите **"Set Up"**
+3. Слева появится раздел **Instagram**
 
-Bu 3 bosqichli jarayon:
+---
 
-**Bosqich 1: Short-lived User Token olish**
+## ШАГ 5: Получить Access Token
 
-1. `https://developers.facebook.com/tools/explorer/` ga kiring
-2. Yuqorida **Meta App** dropdown dan ilovangizni tanlang
+### Вариант A: Вечный Page Token (рекомендуется)
+
+Это 3-шаговый процесс:
+
+**Шаг 1: Получить Short-lived User Token**
+
+1. Перейдите на `https://developers.facebook.com/tools/explorer/`
+2. Вверху в выпадающем списке **Meta App** выберите ваше приложение
 3. **"Get Token"** → **"Get User Access Token"**
-4. Quyidagi permissionlarni belgilang:
+4. Отметьте следующие разрешения:
    - `instagram_basic`
    - `instagram_manage_messages`
    - `pages_manage_metadata`
    - `pages_show_list`
    - `pages_messaging`
-5. **"Generate Access Token"** → Facebook login dialog da ruxsat bering
-6. Token nusxalang (1 soat amal qiladi)
+5. **"Generate Access Token"** → разрешите в диалоге Facebook
+6. Скопируйте токен (действует 1 час)
 
-**Bosqich 2: Long-lived User Token ga almashtirish (60 kun)**
+**Шаг 2: Обменять на Long-lived User Token (60 дней)**
 
-Terminalda (yoki Postman da):
+В терминале (или Postman):
 
 ```bash
 curl -i -X GET "https://graph.facebook.com/v21.0/oauth/access_token?\
@@ -126,38 +126,38 @@ client_secret=APP_SECRET&\
 fb_exchange_token=SHORT_LIVED_TOKEN"
 ```
 
-- `APP_ID` — 3-qadamdan
-- `APP_SECRET` — 3-qadamdan
-- `SHORT_LIVED_TOKEN` — Bosqich 1 dan
+- `APP_ID` — из шага 3
+- `APP_SECRET` — из шага 3
+- `SHORT_LIVED_TOKEN` — из Шага 1
 
-Javob:
+Ответ:
 ```json
 {
-  "access_token": "EAABs...uzun_token...",
+  "access_token": "EAABs...длинный_токен...",
   "token_type": "bearer",
   "expires_in": 5184000
 }
 ```
 
-**Bosqich 3: Never-expiring Page Token olish**
+**Шаг 3: Получить вечный Page Token**
 
-Avval User ID ni oling:
+Сначала получите User ID:
 ```bash
 curl "https://graph.facebook.com/v21.0/me?access_token=LONG_LIVED_TOKEN"
-# Javob: {"name": "...", "id": "USER_ID"}
+# Ответ: {"name": "...", "id": "USER_ID"}
 ```
 
-Keyin Page Token oling:
+Затем получите Page Token:
 ```bash
 curl "https://graph.facebook.com/v21.0/USER_ID/accounts?access_token=LONG_LIVED_TOKEN"
 ```
 
-Javob:
+Ответ:
 ```json
 {
   "data": [
     {
-      "access_token": "EAABs...PAGE_TOKEN_ABADIY...",
+      "access_token": "EAABs...ВЕЧНЫЙ_PAGE_TOKEN...",
       "name": "SOFT UZ",
       "id": "PAGE_ID"
     }
@@ -165,35 +165,35 @@ Javob:
 }
 ```
 
-> `access_token` — bu ABADIY Page Token. `id` — bu PAGE_ID.
+> `access_token` — это ВЕЧНЫЙ Page Token. `id` — это PAGE_ID.
 
-**Tekshirish:**
+**Проверка:**
 ```bash
 curl "https://graph.facebook.com/v21.0/debug_token?\
 input_token=PAGE_TOKEN&\
 access_token=APP_ID|APP_SECRET"
 ```
 
-Javobda `"expires_at": 0` bo'lishi kerak — bu "hech qachon tugamaydi" degani.
+В ответе должно быть `"expires_at": 0` — это означает "никогда не истекает".
 
-### Variant B: System User Token (korporativ uchun)
+### Вариант B: System User Token (для корпоративных проектов)
 
 1. `https://business.facebook.com/settings/` → **Users** → **System Users**
-2. **Add** → nom bering → role: **Admin**
-3. **Add Assets** → **Apps** → ilovangizni tanlang → Full Control
-4. **Add Assets** → **Pages** → Facebook Page ni tanlang
-5. **Generate New Token** → permissions tanlang → **Generate Token**
-6. Token ni **DARHOL** nusxalang — Meta boshqa ko'rsatmaydi!
+2. **Add** → введите имя → role: **Admin**
+3. **Add Assets** → **Apps** → выберите ваше приложение → Full Control
+4. **Add Assets** → **Pages** → выберите Facebook Page
+5. **Generate New Token** → выберите разрешения → **Generate Token**
+6. Скопируйте токен **СРАЗУ** — Meta больше его не покажет!
 
-> System User token ham abadiy, lekin u hech qanday odamning paroliga bog'liq emas.
+> System User токен тоже вечный, но не привязан к паролю конкретного человека.
 
 ---
 
-## 6-QADAM: Page ID va Instagram Business Account ID topish
+## ШАГ 6: Найти Page ID и Instagram Business Account ID
 
 ### Page ID
-Variant A: 5-qadam, Bosqich 3 dagi `id` field
-Variant B: Facebook Page → About → pastga scroll → Page ID
+Вариант A: поле `id` из Шага 5, Шаг 3
+Вариант B: Facebook Page → About → прокрутите вниз → Page ID
 
 ### Instagram Business Account ID
 ```bash
@@ -202,7 +202,7 @@ fields=instagram_business_account&\
 access_token=PAGE_TOKEN"
 ```
 
-Javob:
+Ответ:
 ```json
 {
   "instagram_business_account": {"id": "17841405309211844"},
@@ -210,86 +210,86 @@ Javob:
 }
 ```
 
-### Qaysi ID qayerda ishlatiladi?
+### Какой ID где используется?
 
-| Operatsiya | Qaysi ID |
+| Операция | Какой ID |
 |---|---|
-| Xabar yuborish | **Page ID** (`POST /{PAGE_ID}/messages`) |
-| Webhook payload da | **IG Business Account ID** (`entry[].id`) |
-| Page subscribe | **Page ID** (`POST /{PAGE_ID}/subscribed_apps`) |
+| Отправка сообщений | **Page ID** (`POST /{PAGE_ID}/messages`) |
+| В payload webhook | **IG Business Account ID** (`entry[].id`) |
+| Подписка Page | **Page ID** (`POST /{PAGE_ID}/subscribed_apps`) |
 
 ---
 
-## 7-QADAM: Ngrok o'rnatish (dev uchun HTTPS)
+## ШАГ 7: Настройка Ngrok (HTTPS для разработки)
 
-Meta webhook faqat HTTPS qabul qiladi. Dev uchun ngrok ishlatamiz.
+Meta webhook принимает только HTTPS. Для разработки используем ngrok.
 
-### 7a. Ngrok o'rnatish
+### 7a. Установка Ngrok
 
 ```bash
 # macOS
 brew install ngrok
 
-# yoki https://ngrok.com/download dan yuklab oling
+# или скачайте с https://ngrok.com/download
 ```
 
-### 7b. Ngrok hisobga ro'yxatdan o'tish
+### 7b. Регистрация в Ngrok
 
-1. `https://ngrok.com` → Sign Up (bepul)
-2. Dashboard → **Your Authtoken** nusxalang
-3. Terminal da:
+1. `https://ngrok.com` → Sign Up (бесплатно)
+2. Dashboard → скопируйте **Your Authtoken**
+3. В терминале:
 ```bash
 ngrok config add-authtoken YOUR_AUTHTOKEN
 ```
 
-### 7c. Bepul static domain olish
+### 7c. Получить бесплатный статический домен
 
-1. `https://dashboard.ngrok.com/domains` ga kiring
-2. **Claim your free domain** → masalan: `soft-bot-dev.ngrok-free.app`
+1. Перейдите на `https://dashboard.ngrok.com/domains`
+2. **Claim your free domain** → например: `soft-bot-dev.ngrok-free.app`
 
-### 7d. Tunnel ishga tushirish
+### 7d. Запуск туннеля
 
 ```bash
 ngrok http --domain=soft-bot-dev.ngrok-free.app 8000
 ```
 
-Endi `https://soft-bot-dev.ngrok-free.app` → `http://localhost:8000` ga yo'naltiriladi.
+Теперь `https://soft-bot-dev.ngrok-free.app` → `http://localhost:8000`.
 
-> **Debug UI**: `http://localhost:4040` — barcha webhook so'rovlarni ko'rish, qayta yuborish mumkin
+> **Debug UI**: `http://localhost:4040` — просмотр и повтор всех webhook запросов
 
-### Ngrok bepul limit:
-- 20,000 so'rov/oy (dev uchun yetarli)
-- 1 ta static domain
-- Muddatsiz session
+### Лимиты бесплатного плана Ngrok:
+- 20,000 запросов/месяц (достаточно для разработки)
+- 1 статический домен
+- Бессрочная сессия
 
 ---
 
-## 8-QADAM: Webhook sozlash (Meta Developer Console)
+## ШАГ 8: Настройка Webhook (Meta Developer Console)
 
-### 8a. Webhook URL va Verify Token kiritish
+### 8a. Ввести Webhook URL и Verify Token
 
-1. App Dashboard → **Webhooks** (chapda)
-2. Dropdown dan **"Instagram"** tanlang
-3. **"Subscribe to this object"** bosing
-4. Kiriting:
+1. App Dashboard → **Webhooks** (слева)
+2. В выпадающем списке выберите **"Instagram"**
+3. Нажмите **"Subscribe to this object"**
+4. Введите:
    - **Callback URL**: `https://soft-bot-dev.ngrok-free.app/api/ig/webhook`
-   - **Verify Token**: bizning backend generatsiya qilgan token (config saqlanganda qaytarilgan)
-5. **"Verify and Save"** bosing
+   - **Verify Token**: токен, сгенерированный нашим backend (возвращается при сохранении config)
+5. Нажмите **"Verify and Save"**
 
-Meta sizning serverga GET so'rov yuboradi:
+Meta отправит GET запрос на ваш сервер:
 ```
 GET /api/ig/webhook?hub.mode=subscribe&hub.verify_token=TOKEN&hub.challenge=CHALLENGE
 ```
 
-Server `CHALLENGE` ni qaytarsa — tayyor!
+Если сервер вернёт `CHALLENGE` — готово!
 
-### 8b. `messages` field ga subscribe
+### 8b. Подписаться на поле `messages`
 
-Webhook sozlanganidan keyin, **messages** field yonidagi **"Subscribe"** tugmasini bosing.
+После настройки webhook нажмите кнопку **"Subscribe"** рядом с полем **messages**.
 
-### 8c. Page ni subscribe qilish (KO'P UNUTILADI!)
+### 8c. Подписать Page на webhook (ЧАСТО ЗАБЫВАЮТ!)
 
-Bu muhim qadam! Terminald:
+Это важный шаг! В терминале:
 
 ```bash
 curl -X POST "https://graph.facebook.com/v21.0/PAGE_ID/subscribed_apps?\
@@ -297,24 +297,24 @@ subscribed_fields=messages,messaging_postbacks&\
 access_token=PAGE_TOKEN"
 ```
 
-Javob: `{"success": true}`
+Ответ: `{"success": true}`
 
-> Bu qadamsiz webhook hech qachon xabar olmaydi!
+> Без этого шага webhook НИКОГДА не получит сообщения!
 
 ---
 
-## 9-QADAM: Bizning backend ga config kiritish
+## ШАГ 9: Сохранить конфиг в наш backend
 
-Backend ishga tushgandan keyin:
+После запуска backend:
 
 ```bash
-# Login
+# Логин
 TOKEN=$(curl -s -X POST https://your-domain/api/auth/login \
   -H "Content-Type: application/json" \
   -d '{"username":"jns","password":"jns20252025"}' \
   | python3 -c "import sys,json; print(json.load(sys.stdin)['token'])")
 
-# Config saqlash
+# Сохранить конфиг
 curl -X POST https://your-domain/api/ig/config \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer $TOKEN" \
@@ -323,105 +323,105 @@ curl -X POST https://your-domain/api/ig/config \
     "page_id": "YOUR_PAGE_ID",
     "access_token": "YOUR_NEVER_EXPIRING_PAGE_TOKEN",
     "app_secret": "YOUR_APP_SECRET",
-    "webhook_verify_token": "META_CONSOLE_DA_KIRITGAN_TOKEN"
+    "webhook_verify_token": "ТОКЕН_КОТОРЫЙ_ВЫ_ВВЕЛИ_В_META_CONSOLE"
   }'
 ```
 
 ---
 
-## 10-QADAM: Test qilish
+## ШАГ 10: Тестирование
 
-### 10a. Simulate test (Meta siz)
+### 10a. Симуляция (без Meta)
 
 ```bash
 curl -X POST "https://your-domain/api/ig/simulate-webhook?\
-bot_id=BOT_ID&sender_id=test123&text=Salom" \
+bot_id=BOT_ID&sender_id=test123&text=Привет" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
-### 10b. Haqiqiy test (Instagram dan)
+### 10b. Реальный тест (через Instagram)
 
-1. Boshqa Instagram hisobdan (yoki test user) biznes hisobga DM yozing
-2. Meta webhook yuboradi → backend qabul qiladi → AI javob beradi → Graph API orqali yuboriladi
-3. Loglarni tekshiring:
+1. С другого Instagram аккаунта (или тестового пользователя) отправьте DM в бизнес-аккаунт
+2. Meta отправит webhook → backend примет → AI сгенерирует ответ → отправит через Graph API
+3. Проверьте логи:
 ```bash
 curl https://your-domain/api/ig/logs -H "Authorization: Bearer $TOKEN"
 ```
 
 ### 10c. Ngrok inspector
 
-`http://localhost:4040` oching — barcha webhook payload larni ko'rasiz.
+Откройте `http://localhost:4040` — увидите все webhook payload.
 
 ---
 
-## Dev Mode cheklovlar
+## Ограничения Dev Mode
 
-Dev mode da (App Review dan o'tmasdan):
+В dev mode (без прохождения App Review):
 
-| Nimani qilsa bo'ladi | Cheklov |
+| Что можно делать | Ограничение |
 |---|---|
-| Webhook qabul qilish | Faqat app admin/developer/tester hisoblaridan |
-| Xabar yuborish | Faqat test userlarga |
-| Barcha API endpointlar | Ishlaydi |
-| Rate limit | 200/soat (bir xil) |
+| Принимать webhook | Только от admin/developer/tester приложения |
+| Отправлять сообщения | Только тестовым пользователям |
+| Все API endpoint | Работают |
+| Rate limit | 200/час (одинаково) |
 
-### Test user qo'shish:
+### Добавить тестового пользователя:
 1. App Dashboard → **App Roles** → **Roles**
-2. **"Add People"** → Facebook hisobni qo'shing (Developer yoki Tester)
-3. Taklif qilingan odam `https://developers.facebook.com/requests/` dan qabul qilishi kerak
+2. **"Add People"** → добавьте Facebook аккаунт (Developer или Tester)
+3. Приглашённый должен принять на `https://developers.facebook.com/requests/`
 
 ---
 
-## App Review (production uchun)
+## App Review (для продакшна)
 
-Hamma uchun ochiq qilish uchun review kerak:
+Чтобы открыть для всех пользователей, нужен review:
 
-**Kerakli permissionlar:**
+**Необходимые разрешения:**
 - `instagram_manage_messages` — Advanced Access
 - `pages_manage_metadata` — Advanced Access
 - `pages_messaging` — Advanced Access
 
-**Review uchun tayyorlash:**
-1. **Screencast video** — 30-60 sek, botning ishlashini ko'rsating
-2. **Privacy Policy** — ochiq URL (oddiy sahifa yetarli)
-3. **Human escalation** — "operator bilan bog'lanish" funksiyasi bo'lishi shart
-4. **Clear description** — "Mijozlarga avtomatik javob berish uchun"
+**Подготовка к review:**
+1. **Скринкаст видео** — 30-60 сек, покажите работу бота
+2. **Privacy Policy** — открытый URL (достаточно простой страницы)
+3. **Human escalation** — должна быть функция "связаться с оператором"
+4. **Чёткое описание** — "Автоматические ответы клиентам"
 
-**Kutish muddati:** 2-6 hafta
+**Время ожидания:** 2-6 недель
 
 ---
 
-## Muhim cheklovlar
+## Важные ограничения
 
-| Cheklov | Tafsilot |
+| Ограничение | Подробности |
 |---|---|
-| Business birinchi yoza OLMAYDI | Faqat foydalanuvchi yozganda javob berish |
-| 24-soat oyna | Foydalanuvchi yozganidan 24 soat ichida javob berish |
-| HUMAN_AGENT tag | 7 kungacha uzaytiradi, lekin faqat ODAM javob bersa |
-| 200 xabar/soat | Rate limit — oshirsa 1 soat pauza |
-| DM Slide mumkin EMAS | Cold outreach — official API bilan imkonsiz |
-| Faqat Professional | Personal Instagram account ishlamaydi |
+| Бизнес НЕ МОЖЕТ писать первым | Только ответ на сообщение пользователя |
+| 24-часовое окно | Ответить нужно в течение 24 часов после сообщения |
+| HUMAN_AGENT tag | Продлевает до 7 дней, но только для ЧЕЛОВЕКА |
+| 200 сообщений/час | Rate limit — при превышении пауза 1 час |
+| DM рассылка НЕВОЗМОЖНА | Cold outreach через official API невозможен |
+| Только Professional | Personal Instagram аккаунт не работает |
 
 ---
 
-## Xatoliklarni tuzatish (Troubleshooting)
+## Устранение неполадок (Troubleshooting)
 
-| Muammo | Yechim |
+| Проблема | Решение |
 |---|---|
-| Webhook verify ishlamaydi | Verify token to'g'riligini tekshiring, HTTPS kerak |
-| Webhook xabar kelmaydi | `POST /{PAGE_ID}/subscribed_apps` qildingizmi? |
-| `Invalid OAuth access token` | Token muddati tugagan — yangi oling |
-| `(#10) This message is sent outside...` | 24-soat oyna tugagan |
-| `(#4) Application request limit reached` | 200/soat limit — 1 soat kutish |
-| `(#190) Error validating access token` | Token eskirgan yoki bekor qilingan |
-| Bo'sh `data` array (accounts) | `business_management` permission qo'shing |
-| IG account API da ko'rinmaydi | 24 soat kutish, bidirectional ulash tekshiring |
+| Webhook verify не работает | Проверьте verify token, нужен HTTPS |
+| Webhook не получает сообщения | Выполнили ли `POST /{PAGE_ID}/subscribed_apps`? |
+| `Invalid OAuth access token` | Токен истёк — получите новый |
+| `(#10) This message is sent outside...` | 24-часовое окно истекло |
+| `(#4) Application request limit reached` | Лимит 200/час — подождите 1 час |
+| `(#190) Error validating access token` | Токен устарел или отозван |
+| Пустой массив `data` (accounts) | Добавьте разрешение `business_management` |
+| IG аккаунт не виден в API | Подождите 24 часа, проверьте двустороннюю привязку |
 
 ---
 
-## Foydali linklar
+## Полезные ссылки
 
-| Resurs | URL |
+| Ресурс | URL |
 |---|---|
 | Developer Dashboard | https://developers.facebook.com/apps/ |
 | Graph API Explorer | https://developers.facebook.com/tools/explorer/ |
@@ -433,19 +433,19 @@ Hamma uchun ochiq qilish uchun review kerak:
 
 ---
 
-## Tezkor boshlash (Quick Start)
+## Быстрый старт (Quick Start)
 
 ```
-1. Instagram → Professional account ✓
-2. Facebook Page yaratish + Instagram ulash ✓
-3. developers.facebook.com → App yaratish (Business type) ✓
-4. Instagram product qo'shish ✓
-5. Graph API Explorer → Page Token olish ✓
-6. Short → Long → Never-expiring token ✓
-7. ngrok o'rnatish + static domain ✓
-8. Backend ishga tushirish ✓
-9. /api/ig/config ga credentials kiritish ✓
-10. Meta Console → Webhook URL kiritish ✓
+1. Instagram → Professional аккаунт ✓
+2. Создать Facebook Page + привязать Instagram ✓
+3. developers.facebook.com → Создать App (тип Business) ✓
+4. Добавить Instagram product ✓
+5. Graph API Explorer → получить Page Token ✓
+6. Short → Long → Вечный токен ✓
+7. Установить ngrok + статический домен ✓
+8. Запустить Backend ✓
+9. Отправить credentials в /api/ig/config ✓
+10. Meta Console → ввести Webhook URL ✓
 11. POST /{PAGE_ID}/subscribed_apps ✓
-12. Boshqa hisobdan DM yozish → test ✓
+12. Отправить DM с другого аккаунта → тест ✓
 ```
