@@ -601,6 +601,41 @@ def init_database():
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_ibu_last_message ON instagram_bot_users(last_message_at)")
 
         # ============================================
+        # INSTAGRAM GRAPH API: Config for official Meta API
+        # ============================================
+
+        # IG_GRAPH.1: Instagram Graph API config per bot
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS instagram_graph_config (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                bot_id TEXT NOT NULL UNIQUE,
+                page_id TEXT NOT NULL,
+                access_token TEXT NOT NULL,
+                app_secret TEXT,
+                webhook_verify_token TEXT NOT NULL,
+                is_active INTEGER DEFAULT 1,
+                messages_sent INTEGER DEFAULT 0,
+                last_message_at TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (bot_id) REFERENCES bots(id) ON DELETE CASCADE
+            )
+        """)
+
+        # IG_GRAPH.1b: Add ig_business_account_id column (webhook sends this, not page_id)
+        try:
+            cursor.execute("ALTER TABLE instagram_graph_config ADD COLUMN ig_business_account_id TEXT")
+        except sqlite3.OperationalError:
+            pass  # Column already exists
+
+        # IG_GRAPH.1: Indexes
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_igc_page_id ON instagram_graph_config(page_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_igc_user_id ON instagram_graph_config(user_id)")
+
+        # ============================================
         # PAYMENTS: Orders and Payment Transactions
         # ============================================
 

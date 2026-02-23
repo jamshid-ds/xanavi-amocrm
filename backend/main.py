@@ -70,7 +70,7 @@ app.add_middleware(
 )
 
 # P2.1: Include routers (modular structure)
-from backend.routers import auth, documents, objections, rules, billing, dify_api, chat_ai, bots, execute, instagram_runner, telegram_runner, usage, payments, lms
+from backend.routers import auth, documents, objections, rules, billing, dify_api, chat_ai, bots, execute, instagram_runner, telegram_runner, instagram_graph, usage, payments, lms
 app.include_router(auth.router)
 app.include_router(documents.router)
 app.include_router(objections.router)
@@ -82,6 +82,7 @@ app.include_router(bots.router)
 app.include_router(execute.router)
 app.include_router(instagram_runner.router)
 app.include_router(telegram_runner.router)
+app.include_router(instagram_graph.router)  # Instagram Graph API (official Meta webhooks)
 app.include_router(usage.router)
 app.include_router(payments.router)
 app.include_router(lms.router)  # LMS - Course generation from objections

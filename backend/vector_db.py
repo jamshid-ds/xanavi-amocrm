@@ -42,9 +42,12 @@ class VectorDB:
         # BM25 index cache per bot_id
         self._bm25_cache: Dict[str, Dict[str, Any]] = {}
 
-        print(f"✅ VectorDB initialized:")
-        print(f"   - Calls: {self.collection.count()} indexed")
-        print(f"   - Documents: {self.documents_collection.count()} chunks indexed")
+        try:
+            print(f"✅ VectorDB initialized:")
+            print(f"   - Calls: {self.collection.count()} indexed")
+            print(f"   - Documents: {self.documents_collection.count()} chunks indexed")
+        except Exception as e:
+            print(f"⚠️ VectorDB initialized but count failed: {e}")
 
     # Uzbek Latin to Cyrillic mapping
     _UZ_LATIN_TO_CYRILLIC = {
@@ -460,21 +463,25 @@ class VectorDB:
         """
         print(f"  🔎 Hybrid Search: bot_id={bot_id}, query='{query_text[:50]}...'")
 
-        # 1. Vector Search (Semantic)
-        vector_results = self._vector_search(query_embedding, bot_id, n_results * 3)
+        try:
+            # 1. Vector Search (Semantic)
+            vector_results = self._vector_search(query_embedding, bot_id, n_results * 3)
 
-        # 2. BM25 Search (Keyword)
-        bm25_results = self._bm25_search(query_text, bot_id, n_results * 3)
+            # 2. BM25 Search (Keyword)
+            bm25_results = self._bm25_search(query_text, bot_id, n_results * 3)
 
-        # 3. Combine using RRF (Reciprocal Rank Fusion)
-        combined = self._rrf_fusion(vector_results, bm25_results, n_results)
+            # 3. Combine using RRF (Reciprocal Rank Fusion)
+            combined = self._rrf_fusion(vector_results, bm25_results, n_results)
 
-        if combined:
-            print(f"  ✅ Hybrid search found {len(combined)} chunks")
-        else:
-            print(f"  ⚠️ Hybrid search found 0 chunks")
+            if combined:
+                print(f"  ✅ Hybrid search found {len(combined)} chunks")
+            else:
+                print(f"  ⚠️ Hybrid search found 0 chunks")
 
-        return combined
+            return combined
+        except Exception as e:
+            print(f"  ❌ Hybrid search error: {e}")
+            return []
 
     def _vector_search(self, query_embedding: List[float], bot_id: str,
                        n_results: int) -> List[Dict[str, Any]]:
@@ -674,11 +681,15 @@ class VectorDB:
 _vector_db = None
 
 
-def get_vector_db() -> VectorDB:
+def get_vector_db() -> Optional[VectorDB]:
     """Get global vector DB instance"""
     global _vector_db
     if _vector_db is None:
-        _vector_db = VectorDB()
+        try:
+            _vector_db = VectorDB()
+        except Exception as e:
+            print(f"❌ VectorDB init failed: {e}")
+            return None
     return _vector_db
 
 

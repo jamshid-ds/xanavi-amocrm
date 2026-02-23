@@ -914,6 +914,9 @@ Continue the conversation based on the history above."""
             # Hybrid Search: combines vector + keyword matching
             # Documents belong to the bot, not the user running the bot
             vdb = get_vector_db()
+            if vdb is None:
+                print("  ⚠️ Auto-RAG: VectorDB unavailable, skipping")
+                return ""
             chunks = vdb.search_documents_by_bot(
                 query_embedding=query_embedding,
                 bot_id=self.bot_id,
@@ -1018,6 +1021,9 @@ Continue the conversation based on the history above."""
 
             # Hybrid Search: combines vector + keyword matching
             vdb = get_vector_db()
+            if vdb is None:
+                print("  ⚠️ RAG search: VectorDB unavailable, skipping")
+                return ""
             chunks = vdb.search_documents_by_bot(
                 query_embedding=query_embedding,
                 bot_id=self.bot_id,
