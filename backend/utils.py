@@ -195,18 +195,13 @@ async def generate_icon_with_gemini(column_name: str, column_type: str, descript
         Icon name (e.g., "solar:user-outline")
     """
     try:
-        import google.genai as genai
         from google.genai import types as genai_types
-        import os
+        from backend.gemini_client import get_gemini_client
 
         existing_icons = existing_icons or []
 
-        # Configure Gemini
-        api_key = os.getenv("GEMINI_API_KEY")
-        if not api_key:
-            return generate_icon_for_column(column_name, column_type, existing_icons)
-
-        client = genai.Client(api_key=api_key)
+        # Get Gemini client
+        client = get_gemini_client()
 
         # Format existing icons for prompt
         existing_icons_str = ", ".join(existing_icons) if existing_icons else "none"

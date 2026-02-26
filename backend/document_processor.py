@@ -45,23 +45,19 @@ except ImportError:
     Image = None
 
 # Embeddings
-import google.genai as genai
 import time
 
 from backend.database import get_db
 from backend.vector_db import get_vector_db
+from backend.gemini_client import get_gemini_client
 
 
 class DocumentProcessor:
     """Process documents for RAG knowledge base"""
 
     def __init__(self):
-        # Gemini client for embeddings
-        api_key = os.getenv("GEMINI_API_KEY")
-        if not api_key:
-            raise ValueError("GEMINI_API_KEY not found in environment")
-
-        self.client = genai.Client(api_key=api_key)
+        # Gemini client for embeddings (Vertex AI or Gemini API)
+        self.client = get_gemini_client()
 
         # Chunk settings
         self.chunk_size = 1000  # characters per chunk

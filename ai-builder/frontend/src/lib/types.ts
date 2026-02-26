@@ -1,4 +1,90 @@
+// ============================================
+// Agent types (multi-agent system)
+// ============================================
+
+export interface Agent {
+  id: string;
+  user_id: number;
+  name: string;
+  description?: string;
+  icon: string;
+  provider: string;            // LLM provider: 'gemini' | 'openai' | 'anthropic'
+  model: string;               // Model name: 'gemini-2.5-flash', 'gpt-4o', etc.
+  system_prompt: string;
+  temperature: number;
+  max_tokens: number;
+  variables: string[];         // Bot variable keys to include
+  memory_variables: string[];  // Memory variable keys to include
+  use_rag: boolean;
+  rag_top_k: number;
+  intent_keywords: string[];   // Keywords for fast intent classification
+  intent_description?: string; // Description of when to use this agent
+  is_active: boolean;
+  is_default: boolean;         // Fallback agent
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AgentTemplate {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+  provider: string;
+  model: string;
+  system_prompt: string;
+  temperature: number;
+  max_tokens: number;
+  variables: string[];
+  memory_variables: string[];
+  use_rag: boolean;
+  rag_top_k: number;
+  intent_keywords: string[];
+  intent_description: string;
+  is_default: boolean;
+}
+
+export interface AgentCreate {
+  name: string;
+  description?: string;
+  icon?: string;
+  provider?: string;
+  model?: string;
+  system_prompt: string;
+  temperature?: number;
+  max_tokens?: number;
+  variables?: string[];
+  memory_variables?: string[];
+  use_rag?: boolean;
+  rag_top_k?: number;
+  intent_keywords?: string[];
+  intent_description?: string;
+  is_default?: boolean;
+}
+
+export interface AgentUpdate {
+  name?: string;
+  description?: string;
+  icon?: string;
+  provider?: string;
+  model?: string;
+  system_prompt?: string;
+  temperature?: number;
+  max_tokens?: number;
+  variables?: string[];
+  memory_variables?: string[];
+  use_rag?: boolean;
+  rag_top_k?: number;
+  intent_keywords?: string[];
+  intent_description?: string;
+  is_active?: boolean;
+  is_default?: boolean;
+}
+
+// ============================================
 // Bot settings
+// ============================================
+
 export interface BotSettings {
   // Instagram bot response priority mode
   // 'priority' - If a user who already received a response writes back, respond to them first
@@ -101,6 +187,9 @@ export type NodeType =
   | 'start'
   | 'llm'
   | 'router'
+  | 'agentRouter'  // Multi-agent router
+  | 'classifier'   // Intent classification with custom prompt
+  | 'condition'    // Expression-based branching
   | 'knowledge'
   | 'api'
   | 'userInput'
@@ -256,10 +345,57 @@ export interface OrderCollectorNodeData extends BaseNodeData {
   paymentRequiredVar: string;  // Variable to store if payment is required (boolean)
 }
 
+// Inline Agent - agent configuration stored directly in node (copied from template)
+export interface InlineAgent {
+  id: string;                         // Unique ID for this inline copy
+  templateId?: string;                // Optional: ID of original template (for reference)
+  name: string;
+  description?: string;
+  icon: string;
+  provider: 'gemini' | 'openai' | 'anthropic';
+  model: string;
+  system_prompt: string;
+  temperature: number;
+  max_tokens: number;
+  variables: string[];                // Bot variable keys to include
+  memory_variables: string[];         // Memory variable keys to include
+  use_rag: boolean;
+  rag_top_k: number;
+  intent_description?: string;        // Description for intent classification
+}
+
+// Agent Router Node - single AI agent with template support
+export interface AgentRouterNodeData extends BaseNodeData {
+  agent?: InlineAgent;                // Single inline agent (undefined = default values)
+  outputVariable?: string;            // Variable to store response (default: "agent_response")
+}
+
+// Classifier Node - classifies user intent with custom prompt (OpenAI-style)
+export interface ClassifierNodeData extends BaseNodeData {
+  provider: 'gemini' | 'openai' | 'anthropic';
+  model: string;
+  temperature: number;
+  instructions: string;                 // Classification instructions (like OpenAI)
+  outputVariable: string;               // e.g., "output_parsed" -> output_parsed.classification
+}
+
+// Condition Node - expression-based branching (OpenAI-style)
+export interface ConditionNodeData extends BaseNodeData {
+  branches: Array<{
+    id: string;
+    name: string;
+    expression: string;                // e.g., "input.classification_result.classification == 'return'"
+  }>;
+  defaultBranchId: string;             // ID of default branch
+}
+
 export type NodeData =
   | StartNodeData
   | LLMNodeData
   | RouterNodeData
+  | AgentRouterNodeData
+  | ClassifierNodeData
+  | ConditionNodeData
   | KnowledgeNodeData
   | APINodeData
   | InputNodeData
@@ -498,5 +634,29 @@ export const NODE_LIBRARY: NodeLibraryItem[] = [
     icon: 'ShoppingCart',
     color: '#10b981',
     category: 'interaction'
+  },
+  {
+    type: 'agentRouter',
+    label: 'Agent Router',
+    description: 'Multi-agent intent routing',
+    icon: 'Users',
+    color: '#8b5cf6',
+    category: 'ai'
+  },
+  {
+    type: 'classifier',
+    label: 'Classifier',
+    description: 'Intent classification with custom prompt',
+    icon: 'Crosshair',
+    color: '#f59e0b',
+    category: 'ai'
+  },
+  {
+    type: 'condition',
+    label: 'Condition',
+    description: 'Expression-based branching',
+    icon: 'GitBranch',
+    color: '#06b6d4',
+    category: 'flow'
   }
 ];

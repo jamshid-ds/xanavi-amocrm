@@ -12,7 +12,9 @@ from fastapi import APIRouter, HTTPException, Depends, UploadFile, File, Backgro
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from backend.database import get_db
+from backend.db import get_async_db
+from sqlalchemy import select, update, delete
+from backend.db.models import Bot, BotFlow, Document
 from backend.dependencies import get_current_user
 from backend.document_processor import process_document
 
@@ -97,15 +99,13 @@ MAX_FILE_SIZE = 25 * 1024 * 1024  # 25MB
 @router.get("", response_model=List[BotResponse])
 async def list_bots(user: dict = Depends(get_current_user)):
     """List all bots for current user"""
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute("""
-            SELECT * FROM bots
-            WHERE user_id = ?
-            ORDER BY updated_at DESC
-        """, (user["id"],))
-
-        bots = cursor.fetchall()
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(Bot)
+            .where(Bot.user_id == user["id"])
+            .order_by(Bot.updated_at.desc())
+        )
+        bots = result.scalars().all()
         return [_bot_to_dict(bot) for bot in bots]
 
 
@@ -113,20 +113,25 @@ async def list_bots(user: dict = Depends(get_current_user)):
 async def create_bot(data: BotCreate, user: dict = Depends(get_current_user)):
     """Create a new bot"""
     bot_id = str(uuid.uuid4())
-    flow_id = str(uuid.uuid4())
-    now = datetime.now().isoformat()
+    now = datetime.now()
 
-    with get_db() as conn:
-        cursor = conn.cursor()
-
+    async with get_async_db() as session:
         # Create bot
-        cursor.execute("""
-            INSERT INTO bots (id, user_id, name, description, icon, status, version, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, 'draft', '1.0.0', ?, ?)
-        """, (bot_id, user["id"], data.name, data.description, data.icon, now, now))
+        bot = Bot(
+            id=bot_id,
+            user_id=user["id"],
+            name=data.name,
+            description=data.description,
+            icon=data.icon,
+            status="draft",
+            version="1.0.0",
+            created_at=now,
+            updated_at=now
+        )
+        session.add(bot)
 
         # Create default flow: Start → Memory Load → LLM Agent → Memory Save → Response
-        default_nodes = json.dumps([
+        default_nodes = [
             {
                 "id": "start_default",
                 "type": "start",
@@ -189,37 +194,39 @@ async def create_bot(data: BotCreate, user: dict = Depends(get_current_user)):
                     "markdown": True
                 }
             }
-        ])
+        ]
 
-        default_edges = json.dumps([
+        default_edges = [
             {"id": "edge_start_memory", "source": "start_default", "target": "memory_load"},
             {"id": "edge_memory_llm", "source": "memory_load", "target": "llm_agent"},
             {"id": "edge_llm_save", "source": "llm_agent", "target": "memory_save"},
             {"id": "edge_save_response", "source": "memory_save", "target": "response_default"}
-        ])
+        ]
 
-        cursor.execute("""
-            INSERT INTO bot_flows (id, bot_id, name, nodes, edges, created_at, updated_at)
-            VALUES (?, ?, 'Main Flow', ?, ?, ?, ?)
-        """, (flow_id, bot_id, default_nodes, default_edges, now, now))
+        # Create default flow
+        flow = BotFlow(
+            id=str(uuid.uuid4()),
+            bot_id=bot_id,
+            name="Main Flow",
+            nodes=default_nodes,
+            edges=default_edges,
+            created_at=now,
+            updated_at=now
+        )
+        session.add(flow)
+        await session.flush()
 
-        conn.commit()
-
-        cursor.execute("SELECT * FROM bots WHERE id = ?", (bot_id,))
-        bot = cursor.fetchone()
         return _bot_to_dict(bot)
 
 
 @router.get("/{bot_id}", response_model=BotResponse)
 async def get_bot(bot_id: str, user: dict = Depends(get_current_user)):
     """Get bot details"""
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute("""
-            SELECT * FROM bots WHERE id = ? AND user_id = ?
-        """, (bot_id, user["id"]))
-
-        bot = cursor.fetchone()
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(Bot).where(Bot.id == bot_id, Bot.user_id == user["id"])
+        )
+        bot = result.scalar_one_or_none()
         if not bot:
             raise HTTPException(status_code=404, detail="Bot not found")
 
@@ -229,138 +236,121 @@ async def get_bot(bot_id: str, user: dict = Depends(get_current_user)):
 @router.put("/{bot_id}", response_model=BotResponse)
 async def update_bot(bot_id: str, data: BotUpdate, user: dict = Depends(get_current_user)):
     """Update bot details"""
-    with get_db() as conn:
-        cursor = conn.cursor()
-
+    async with get_async_db() as session:
         # Check bot exists
-        cursor.execute("SELECT * FROM bots WHERE id = ? AND user_id = ?", (bot_id, user["id"]))
-        if not cursor.fetchone():
+        result = await session.execute(
+            select(Bot).where(Bot.id == bot_id, Bot.user_id == user["id"])
+        )
+        bot = result.scalar_one_or_none()
+        if not bot:
             raise HTTPException(status_code=404, detail="Bot not found")
 
-        # Build update query
-        updates = []
-        values = []
-
+        # Update fields
         if data.name is not None:
-            updates.append("name = ?")
-            values.append(data.name)
+            bot.name = data.name
         if data.description is not None:
-            updates.append("description = ?")
-            values.append(data.description)
+            bot.description = data.description
         if data.icon is not None:
-            updates.append("icon = ?")
-            values.append(data.icon)
+            bot.icon = data.icon
         if data.settings is not None:
-            updates.append("settings = ?")
-            values.append(json.dumps(data.settings))
+            bot.settings = data.settings
         if data.variables is not None:
-            updates.append("variables = ?")
-            values.append(json.dumps(data.variables, ensure_ascii=False))
+            bot.variables = data.variables
 
-        updates.append("updated_at = ?")
-        values.append(datetime.now().isoformat())
-        values.append(bot_id)
+        bot.updated_at = datetime.now()
+        await session.flush()
 
-        cursor.execute(f"""
-            UPDATE bots SET {', '.join(updates)} WHERE id = ?
-        """, values)
-        conn.commit()
-
-        cursor.execute("SELECT * FROM bots WHERE id = ?", (bot_id,))
-        return _bot_to_dict(cursor.fetchone())
+        return _bot_to_dict(bot)
 
 
 @router.delete("/{bot_id}")
 async def delete_bot(bot_id: str, user: dict = Depends(get_current_user)):
     """Delete a bot"""
-    with get_db() as conn:
-        cursor = conn.cursor()
-
-        cursor.execute("SELECT * FROM bots WHERE id = ? AND user_id = ?", (bot_id, user["id"]))
-        if not cursor.fetchone():
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(Bot).where(Bot.id == bot_id, Bot.user_id == user["id"])
+        )
+        bot = result.scalar_one_or_none()
+        if not bot:
             raise HTTPException(status_code=404, detail="Bot not found")
 
-        cursor.execute("DELETE FROM bots WHERE id = ?", (bot_id,))
-        conn.commit()
-
+        await session.delete(bot)
         return {"status": "deleted"}
 
 
 @router.post("/{bot_id}/publish", response_model=BotResponse)
 async def publish_bot(bot_id: str, user: dict = Depends(get_current_user)):
     """Publish a bot"""
-    with get_db() as conn:
-        cursor = conn.cursor()
-
-        cursor.execute("SELECT * FROM bots WHERE id = ? AND user_id = ?", (bot_id, user["id"]))
-        if not cursor.fetchone():
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(Bot).where(Bot.id == bot_id, Bot.user_id == user["id"])
+        )
+        bot = result.scalar_one_or_none()
+        if not bot:
             raise HTTPException(status_code=404, detail="Bot not found")
 
-        now = datetime.now().isoformat()
-        cursor.execute("""
-            UPDATE bots SET status = 'published', published_at = ?, updated_at = ? WHERE id = ?
-        """, (now, now, bot_id))
-        conn.commit()
+        now = datetime.now()
+        bot.status = "published"
+        bot.published_at = now
+        bot.updated_at = now
+        await session.flush()
 
-        cursor.execute("SELECT * FROM bots WHERE id = ?", (bot_id,))
-        return _bot_to_dict(cursor.fetchone())
+        return _bot_to_dict(bot)
 
 
 @router.post("/{bot_id}/duplicate", response_model=BotResponse)
 async def duplicate_bot(bot_id: str, user: dict = Depends(get_current_user)):
     """Duplicate a bot"""
-    with get_db() as conn:
-        cursor = conn.cursor()
-
+    async with get_async_db() as session:
         # Get original bot
-        cursor.execute("SELECT * FROM bots WHERE id = ? AND user_id = ?", (bot_id, user["id"]))
-        original = cursor.fetchone()
+        result = await session.execute(
+            select(Bot).where(Bot.id == bot_id, Bot.user_id == user["id"])
+        )
+        original = result.scalar_one_or_none()
         if not original:
             raise HTTPException(status_code=404, detail="Bot not found")
 
         # Get original flow
-        cursor.execute("SELECT * FROM bot_flows WHERE bot_id = ?", (bot_id,))
-        original_flow = cursor.fetchone()
+        result = await session.execute(
+            select(BotFlow).where(BotFlow.bot_id == bot_id)
+        )
+        original_flow = result.scalar_one_or_none()
 
         # Create new bot
         new_bot_id = str(uuid.uuid4())
-        new_flow_id = str(uuid.uuid4())
-        now = datetime.now().isoformat()
+        now = datetime.now()
 
-        cursor.execute("""
-            INSERT INTO bots (id, user_id, name, description, icon, status, version, settings, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, 'draft', '1.0.0', ?, ?, ?)
-        """, (
-            new_bot_id,
-            user["id"],
-            f"{original['name']} (Copy)",
-            original["description"],
-            original["icon"],
-            original["settings"],
-            now,
-            now
-        ))
+        new_bot = Bot(
+            id=new_bot_id,
+            user_id=user["id"],
+            name=f"{original.name} (Copy)",
+            description=original.description,
+            icon=original.icon,
+            status="draft",
+            version="1.0.0",
+            settings=original.settings,
+            variables=original.variables,
+            created_at=now,
+            updated_at=now
+        )
+        session.add(new_bot)
 
         # Duplicate flow
         if original_flow:
-            cursor.execute("""
-                INSERT INTO bot_flows (id, bot_id, name, nodes, edges, variables, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            """, (
-                new_flow_id,
-                new_bot_id,
-                original_flow["name"],
-                original_flow["nodes"],
-                original_flow["edges"],
-                original_flow["variables"],
-                now,
-                now
-            ))
+            new_flow = BotFlow(
+                id=str(uuid.uuid4()),
+                bot_id=new_bot_id,
+                name=original_flow.name,
+                nodes=original_flow.nodes,
+                edges=original_flow.edges,
+                variables=original_flow.variables,
+                created_at=now,
+                updated_at=now
+            )
+            session.add(new_flow)
 
-        conn.commit()
-
-        cursor.execute("SELECT * FROM bots WHERE id = ?", (new_bot_id,))
-        return _bot_to_dict(cursor.fetchone())
+        await session.flush()
+        return _bot_to_dict(new_bot)
 
 
 # ============================================
@@ -370,16 +360,18 @@ async def duplicate_bot(bot_id: str, user: dict = Depends(get_current_user)):
 @router.get("/{bot_id}/flow", response_model=FlowResponse)
 async def get_flow(bot_id: str, user: dict = Depends(get_current_user)):
     """Get bot flow"""
-    with get_db() as conn:
-        cursor = conn.cursor()
-
+    async with get_async_db() as session:
         # Check bot ownership
-        cursor.execute("SELECT * FROM bots WHERE id = ? AND user_id = ?", (bot_id, user["id"]))
-        if not cursor.fetchone():
+        result = await session.execute(
+            select(Bot).where(Bot.id == bot_id, Bot.user_id == user["id"])
+        )
+        if not result.scalar_one_or_none():
             raise HTTPException(status_code=404, detail="Bot not found")
 
-        cursor.execute("SELECT * FROM bot_flows WHERE bot_id = ?", (bot_id,))
-        flow = cursor.fetchone()
+        result = await session.execute(
+            select(BotFlow).where(BotFlow.bot_id == bot_id)
+        )
+        flow = result.scalar_one_or_none()
 
         if not flow:
             raise HTTPException(status_code=404, detail="Flow not found")
@@ -390,73 +382,64 @@ async def get_flow(bot_id: str, user: dict = Depends(get_current_user)):
 @router.put("/{bot_id}/flow", response_model=FlowResponse)
 async def save_flow(bot_id: str, data: FlowUpdate, user: dict = Depends(get_current_user)):
     """Save bot flow"""
-    with get_db() as conn:
-        cursor = conn.cursor()
-
+    async with get_async_db() as session:
         # Check bot ownership
-        cursor.execute("SELECT * FROM bots WHERE id = ? AND user_id = ?", (bot_id, user["id"]))
-        if not cursor.fetchone():
+        result = await session.execute(
+            select(Bot).where(Bot.id == bot_id, Bot.user_id == user["id"])
+        )
+        bot = result.scalar_one_or_none()
+        if not bot:
             raise HTTPException(status_code=404, detail="Bot not found")
 
-        now = datetime.now().isoformat()
+        now = datetime.now()
 
         # Check if flow exists
-        cursor.execute("SELECT id FROM bot_flows WHERE bot_id = ?", (bot_id,))
-        existing = cursor.fetchone()
+        result = await session.execute(
+            select(BotFlow).where(BotFlow.bot_id == bot_id)
+        )
+        flow = result.scalar_one_or_none()
 
-        if existing:
-            cursor.execute("""
-                UPDATE bot_flows
-                SET nodes = ?, edges = ?, variables = ?, updated_at = ?
-                WHERE bot_id = ?
-            """, (
-                json.dumps(data.nodes),
-                json.dumps(data.edges),
-                json.dumps(data.variables) if data.variables else None,
-                now,
-                bot_id
-            ))
+        if flow:
+            flow.nodes = data.nodes
+            flow.edges = data.edges
+            flow.variables = data.variables
+            flow.updated_at = now
         else:
-            flow_id = str(uuid.uuid4())
-            cursor.execute("""
-                INSERT INTO bot_flows (id, bot_id, name, nodes, edges, variables, created_at, updated_at)
-                VALUES (?, ?, 'Main Flow', ?, ?, ?, ?, ?)
-            """, (
-                flow_id,
-                bot_id,
-                json.dumps(data.nodes),
-                json.dumps(data.edges),
-                json.dumps(data.variables) if data.variables else None,
-                now,
-                now
-            ))
+            flow = BotFlow(
+                id=str(uuid.uuid4()),
+                bot_id=bot_id,
+                name="Main Flow",
+                nodes=data.nodes,
+                edges=data.edges,
+                variables=data.variables,
+                created_at=now,
+                updated_at=now
+            )
+            session.add(flow)
 
         # Update bot updated_at
-        cursor.execute("UPDATE bots SET updated_at = ? WHERE id = ?", (now, bot_id))
-        conn.commit()
+        bot.updated_at = now
+        await session.flush()
 
-        cursor.execute("SELECT * FROM bot_flows WHERE bot_id = ?", (bot_id,))
-        return _flow_to_dict(cursor.fetchone())
+        return _flow_to_dict(flow)
 
 
 @router.post("/{bot_id}/flow/validate")
 async def validate_flow(bot_id: str, user: dict = Depends(get_current_user)):
     """Validate bot flow"""
-    with get_db() as conn:
-        cursor = conn.cursor()
-
-        cursor.execute("""
-            SELECT bf.* FROM bot_flows bf
-            JOIN bots b ON bf.bot_id = b.id
-            WHERE b.id = ? AND b.user_id = ?
-        """, (bot_id, user["id"]))
-
-        flow = cursor.fetchone()
+    async with get_async_db() as session:
+        # Check bot ownership and get flow
+        result = await session.execute(
+            select(BotFlow)
+            .join(Bot, BotFlow.bot_id == Bot.id)
+            .where(Bot.id == bot_id, Bot.user_id == user["id"])
+        )
+        flow = result.scalar_one_or_none()
         if not flow:
             raise HTTPException(status_code=404, detail="Flow not found")
 
-        nodes = json.loads(flow["nodes"] or "[]")
-        edges = json.loads(flow["edges"] or "[]")
+        nodes = flow.nodes or []
+        edges = flow.edges or []
 
         errors = []
 
@@ -491,38 +474,42 @@ async def validate_flow(bot_id: str, user: dict = Depends(get_current_user)):
 @router.post("/{bot_id}/reextract-variables")
 async def reextract_variables(bot_id: str, user: dict = Depends(get_current_user)):
     """Re-extract variables from bot's latest document"""
-    with get_db() as conn:
-        cursor = conn.cursor()
-
+    async with get_async_db() as session:
         # Check bot ownership
-        cursor.execute("SELECT id FROM bots WHERE id = ? AND user_id = ?", (bot_id, user["id"]))
-        if not cursor.fetchone():
+        result = await session.execute(
+            select(Bot).where(Bot.id == bot_id, Bot.user_id == user["id"])
+        )
+        bot = result.scalar_one_or_none()
+        if not bot:
             raise HTTPException(status_code=404, detail="Bot not found")
 
         # Get latest completed document for this bot
-        cursor.execute("""
-            SELECT extracted_text FROM documents
-            WHERE bot_id = ? AND processing_status = 'completed' AND extracted_text IS NOT NULL
-            ORDER BY upload_date DESC LIMIT 1
-        """, (bot_id,))
-        doc = cursor.fetchone()
-        if not doc or not doc[0]:
+        result = await session.execute(
+            select(Document.extracted_text)
+            .where(
+                Document.bot_id == bot_id,
+                Document.processing_status == "completed",
+                Document.extracted_text.isnot(None)
+            )
+            .order_by(Document.upload_date.desc())
+            .limit(1)
+        )
+        doc = result.scalar_one_or_none()
+        if not doc:
             raise HTTPException(status_code=404, detail="No processed document found for this bot")
 
         # Run extraction
         from backend.document_processor import get_document_processor
         dp = get_document_processor()
-        variables = dp.extract_variables(doc[0])
+        variables = dp.extract_variables(doc)
 
         if not variables:
             raise HTTPException(status_code=500, detail="Variable extraction failed")
 
         # Save to DB
-        cursor.execute(
-            "UPDATE bots SET variables = ?, updated_at = ? WHERE id = ?",
-            (json.dumps(variables, ensure_ascii=False), datetime.now().isoformat(), bot_id)
-        )
-        conn.commit()
+        bot.variables = variables
+        bot.updated_at = datetime.now()
+        await session.flush()
 
         return {"variables": variables}
 
@@ -534,40 +521,38 @@ async def reextract_variables(bot_id: str, user: dict = Depends(get_current_user
 @router.get("/{bot_id}/documents", response_model=List[DocumentResponse])
 async def list_bot_documents(bot_id: str, user: dict = Depends(get_current_user)):
     """List all documents for a bot"""
-    with get_db() as conn:
-        cursor = conn.cursor()
-
+    async with get_async_db() as session:
         # Check bot ownership
-        cursor.execute("SELECT id FROM bots WHERE id = ? AND user_id = ?", (bot_id, user["id"]))
-        if not cursor.fetchone():
+        result = await session.execute(
+            select(Bot).where(Bot.id == bot_id, Bot.user_id == user["id"])
+        )
+        if not result.scalar_one_or_none():
             raise HTTPException(status_code=404, detail="Bot not found")
 
-        cursor.execute("""
-            SELECT id, bot_id, filename, original_filename, file_type, file_size,
-                   processing_status, processing_error, num_chunks, num_tokens, upload_date, keywords
-            FROM documents
-            WHERE bot_id = ? AND user_id = ?
-            ORDER BY upload_date DESC
-        """, (bot_id, user["id"]))
+        result = await session.execute(
+            select(Document)
+            .where(Document.bot_id == bot_id, Document.user_id == user["id"])
+            .order_by(Document.upload_date.desc())
+        )
+        docs = result.scalars().all()
 
-        documents = []
-        for row in cursor.fetchall():
-            documents.append({
-                "id": row[0],
-                "bot_id": row[1],
-                "filename": row[2],
-                "original_filename": row[3],
-                "file_type": row[4],
-                "file_size": row[5],
-                "processing_status": row[6],
-                "processing_error": row[7],
-                "num_chunks": row[8] or 0,
-                "num_tokens": row[9],
-                "upload_date": str(row[10]),
-                "keywords": row[11] if len(row) > 11 else None
-            })
-
-        return documents
+        return [
+            {
+                "id": doc.id,
+                "bot_id": doc.bot_id,
+                "filename": doc.filename,
+                "original_filename": doc.original_filename,
+                "file_type": doc.file_type,
+                "file_size": doc.file_size,
+                "processing_status": doc.processing_status,
+                "processing_error": doc.processing_error,
+                "num_chunks": doc.num_chunks or 0,
+                "num_tokens": doc.num_tokens,
+                "upload_date": str(doc.upload_date),
+                "keywords": doc.keywords
+            }
+            for doc in docs
+        ]
 
 
 @router.post("/{bot_id}/documents", response_model=DocumentResponse, status_code=201)
@@ -583,12 +568,12 @@ async def upload_bot_document(
     Supported formats: PDF, DOCX, DOC, TXT, XLSX, XLS
     Max file size: 25MB
     """
-    with get_db() as conn:
-        cursor = conn.cursor()
-
+    async with get_async_db() as session:
         # Check bot ownership
-        cursor.execute("SELECT id FROM bots WHERE id = ? AND user_id = ?", (bot_id, user["id"]))
-        if not cursor.fetchone():
+        result = await session.execute(
+            select(Bot).where(Bot.id == bot_id, Bot.user_id == user["id"])
+        )
+        if not result.scalar_one_or_none():
             raise HTTPException(status_code=404, detail="Bot not found")
 
         # Validate file extension
@@ -616,55 +601,57 @@ async def upload_bot_document(
         with open(file_path, 'wb') as f:
             f.write(content)
 
-        # Insert into database
-        now = datetime.now().isoformat()
-        cursor.execute("""
-            INSERT INTO documents (
-                filename, original_filename, file_type, file_size,
-                file_path, user_id, bot_id, processing_status, upload_date
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)
-        """, (unique_filename, file.filename, file_ext, file_size, file_path, user["id"], bot_id, now))
+        # Create document record
+        now = datetime.now()
+        doc = Document(
+            filename=unique_filename,
+            original_filename=file.filename,
+            file_type=file_ext,
+            file_size=file_size,
+            file_path=file_path,
+            user_id=user["id"],
+            bot_id=bot_id,
+            processing_status="pending",
+            upload_date=now
+        )
+        session.add(doc)
+        await session.flush()
+        document_id = doc.id
 
-        document_id = cursor.lastrowid
-        conn.commit()
+    # Trigger background processing
+    background_tasks.add_task(process_document, document_id)
+    print(f"Started background processing for document {document_id} (bot: {bot_id})")
 
-        # Trigger background processing
-        background_tasks.add_task(process_document, document_id)
-        print(f"Started background processing for document {document_id} (bot: {bot_id})")
-
-        return {
-            "id": document_id,
-            "bot_id": bot_id,
-            "filename": unique_filename,
-            "original_filename": file.filename,
-            "file_type": file_ext,
-            "file_size": file_size,
-            "processing_status": "pending",
-            "processing_error": None,
-            "num_chunks": 0,
-            "num_tokens": None,
-            "upload_date": now
-        }
+    return {
+        "id": document_id,
+        "bot_id": bot_id,
+        "filename": unique_filename,
+        "original_filename": file.filename,
+        "file_type": file_ext,
+        "file_size": file_size,
+        "processing_status": "pending",
+        "processing_error": None,
+        "num_chunks": 0,
+        "num_tokens": None,
+        "upload_date": now.isoformat()
+    }
 
 
 @router.delete("/{bot_id}/documents/{doc_id}", status_code=204)
 async def delete_bot_document(bot_id: str, doc_id: int, user: dict = Depends(get_current_user)):
     """Delete a document from a bot's knowledge base"""
-    with get_db() as conn:
-        cursor = conn.cursor()
-
+    async with get_async_db() as session:
         # Check bot and document ownership
-        cursor.execute("""
-            SELECT d.file_path FROM documents d
-            JOIN bots b ON d.bot_id = b.id
-            WHERE d.id = ? AND d.bot_id = ? AND b.user_id = ?
-        """, (doc_id, bot_id, user["id"]))
-
-        result = cursor.fetchone()
-        if not result:
+        result = await session.execute(
+            select(Document)
+            .join(Bot, Document.bot_id == Bot.id)
+            .where(Document.id == doc_id, Document.bot_id == bot_id, Bot.user_id == user["id"])
+        )
+        doc = result.scalar_one_or_none()
+        if not doc:
             raise HTTPException(status_code=404, detail="Document not found")
 
-        file_path = result[0]
+        file_path = doc.file_path
 
         # Delete file from disk
         try:
@@ -682,68 +669,56 @@ async def delete_bot_document(bot_id: str, doc_id: int, user: dict = Depends(get
             print(f"Warning: Failed to delete from VectorDB: {e}")
 
         # Delete from database
-        cursor.execute("DELETE FROM documents WHERE id = ?", (doc_id,))
-        conn.commit()
+        await session.delete(doc)
 
 
 @router.get("/{bot_id}/documents/{doc_id}", response_model=DocumentResponse)
 async def get_bot_document(bot_id: str, doc_id: int, user: dict = Depends(get_current_user)):
     """Get document details"""
-    with get_db() as conn:
-        cursor = conn.cursor()
-
-        cursor.execute("""
-            SELECT d.id, d.bot_id, d.filename, d.original_filename, d.file_type, d.file_size,
-                   d.processing_status, d.processing_error, d.num_chunks, d.num_tokens, d.upload_date
-            FROM documents d
-            JOIN bots b ON d.bot_id = b.id
-            WHERE d.id = ? AND d.bot_id = ? AND b.user_id = ?
-        """, (doc_id, bot_id, user["id"]))
-
-        row = cursor.fetchone()
-        if not row:
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(Document)
+            .join(Bot, Document.bot_id == Bot.id)
+            .where(Document.id == doc_id, Document.bot_id == bot_id, Bot.user_id == user["id"])
+        )
+        doc = result.scalar_one_or_none()
+        if not doc:
             raise HTTPException(status_code=404, detail="Document not found")
 
         return {
-            "id": row[0],
-            "bot_id": row[1],
-            "filename": row[2],
-            "original_filename": row[3],
-            "file_type": row[4],
-            "file_size": row[5],
-            "processing_status": row[6],
-            "processing_error": row[7],
-            "num_chunks": row[8] or 0,
-            "num_tokens": row[9],
-            "upload_date": str(row[10])
+            "id": doc.id,
+            "bot_id": doc.bot_id,
+            "filename": doc.filename,
+            "original_filename": doc.original_filename,
+            "file_type": doc.file_type,
+            "file_size": doc.file_size,
+            "processing_status": doc.processing_status,
+            "processing_error": doc.processing_error,
+            "num_chunks": doc.num_chunks or 0,
+            "num_tokens": doc.num_tokens,
+            "upload_date": str(doc.upload_date)
         }
 
 
 @router.get("/{bot_id}/documents/{doc_id}/download")
 async def download_bot_document(bot_id: str, doc_id: int, user: dict = Depends(get_current_user)):
     """Download a document file"""
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute("""
-            SELECT d.file_path, d.original_filename
-            FROM documents d
-            JOIN bots b ON d.bot_id = b.id
-            WHERE d.id = ? AND d.bot_id = ? AND b.user_id = ?
-        """, (doc_id, bot_id, user["id"]))
-
-        row = cursor.fetchone()
-        if not row:
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(Document)
+            .join(Bot, Document.bot_id == Bot.id)
+            .where(Document.id == doc_id, Document.bot_id == bot_id, Bot.user_id == user["id"])
+        )
+        doc = result.scalar_one_or_none()
+        if not doc:
             raise HTTPException(status_code=404, detail="Document not found")
 
-        file_path = row[0]
-        original_filename = row[1]
-
-        if not file_path or not os.path.exists(file_path):
+        if not doc.file_path or not os.path.exists(doc.file_path):
             raise HTTPException(status_code=404, detail="File not found on disk")
 
         return FileResponse(
-            path=file_path,
-            filename=original_filename,
+            path=doc.file_path,
+            filename=doc.original_filename,
             media_type="application/octet-stream"
         )
 
@@ -752,31 +727,31 @@ async def download_bot_document(bot_id: str, doc_id: int, user: dict = Depends(g
 # Helper Functions
 # ============================================
 
-def _bot_to_dict(bot) -> dict:
-    """Convert bot row to dict"""
+def _bot_to_dict(bot: Bot) -> dict:
+    """Convert Bot model to dict"""
     return {
-        "id": bot["id"],
-        "user_id": bot["user_id"],
-        "name": bot["name"],
-        "description": bot["description"],
-        "icon": bot["icon"],
-        "status": bot["status"],
-        "version": bot["version"],
-        "settings": json.loads(bot["settings"]) if bot["settings"] else None,
-        "variables": json.loads(bot["variables"]) if bot["variables"] else None,
-        "created_at": bot["created_at"],
-        "updated_at": bot["updated_at"],
-        "published_at": bot["published_at"]
+        "id": bot.id,
+        "user_id": bot.user_id,
+        "name": bot.name,
+        "description": bot.description,
+        "icon": bot.icon,
+        "status": bot.status,
+        "version": bot.version,
+        "settings": bot.settings,
+        "variables": bot.variables,
+        "created_at": bot.created_at.isoformat() if bot.created_at else None,
+        "updated_at": bot.updated_at.isoformat() if bot.updated_at else None,
+        "published_at": bot.published_at.isoformat() if bot.published_at else None
     }
 
 
-def _flow_to_dict(flow) -> dict:
-    """Convert flow row to dict"""
+def _flow_to_dict(flow: BotFlow) -> dict:
+    """Convert BotFlow model to dict"""
     return {
-        "id": flow["id"],
-        "bot_id": flow["bot_id"],
-        "name": flow["name"],
-        "nodes": json.loads(flow["nodes"] or "[]"),
-        "edges": json.loads(flow["edges"] or "[]"),
-        "variables": json.loads(flow["variables"]) if flow["variables"] else None
+        "id": str(flow.id),
+        "bot_id": flow.bot_id,
+        "name": flow.name,
+        "nodes": flow.nodes or [],
+        "edges": flow.edges or [],
+        "variables": flow.variables
     }

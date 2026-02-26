@@ -17,17 +17,15 @@ import asyncio
 from pathlib import Path
 from datetime import datetime
 from typing import List, Dict, Any, Optional, Tuple
-import google.genai as genai
 from google.genai import types as genai_types
 from dotenv import load_dotenv
 
 from backend.database import get_db
 from backend.ai_service import get_ai_service
 from backend.quality_assessment import get_quality_service
+from backend.gemini_client import get_gemini_client
 
 load_dotenv()
-
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 
 # Supported audio formats
 AUDIO_EXTENSIONS = {'.mp3', '.m4a', '.wav', '.ogg', '.webm'}
@@ -231,7 +229,7 @@ IMPORTANT:
   Client (00:13-00:15): Alaykum assalom
 """
 
-            client = genai.Client(api_key=GEMINI_API_KEY)
+            client = get_gemini_client()
 
             # EXACT same config as CallUpdater - with thinking_budget!
             response = await asyncio.to_thread(
@@ -369,7 +367,7 @@ JSON format:
   "total_score": 0-100
 }}"""
 
-            client = genai.Client(api_key=GEMINI_API_KEY)
+            client = get_gemini_client()
 
             response = await asyncio.to_thread(
                 client.models.generate_content,

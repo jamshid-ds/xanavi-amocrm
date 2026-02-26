@@ -3,10 +3,10 @@
 Simple Authentication System
 - Plain text password and token storage
 - JWT for session management
+- PostgreSQL async support
 """
 
 import os
-import sqlite3
 import requests
 import time
 from datetime import datetime, timedelta
@@ -14,9 +14,13 @@ from typing import Optional, Dict, Tuple
 from dotenv import load_dotenv
 import jwt
 
+from backend.db import get_async_db
+from sqlalchemy import select, update
+from backend.datacenter import get_least_used_datacenter
+from backend.db.models import User, DynamicColumn
+
 load_dotenv()
 
-DB_PATH = "main.db"
 JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "default-secret-key-change-in-production")
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRATION_DAYS = 7
@@ -29,13 +33,6 @@ JWT_EXPIRATION_DAYS = 7
 
 USER_CACHE_TTL = 300  # 5 minutes in seconds
 _user_cache = {}  # {user_id: {'data': user_dict, 'timestamp': unix_timestamp}}
-
-
-def get_db():
-    """Get database connection"""
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
 
 
 # Quality column definitions (system columns created for each new user)
@@ -142,54 +139,49 @@ QUALITY_COLUMNS = [
 ]
 
 
-def create_quality_columns_for_user(user_id: int, username: str):
+async def create_quality_columns_for_user(user_id: int, username: str):
     """Create default quality assessment columns for a new user"""
     print(f"📊 Creating quality columns for user: {username} (ID: {user_id})")
 
-    with get_db() as conn:
-        cursor = conn.cursor()
-
+    async with get_async_db() as session:
         for col in QUALITY_COLUMNS:
             # Check if column already exists (safety check)
-            cursor.execute("""
-                SELECT id FROM dynamic_columns
-                WHERE column_name = ? AND user_id = ?
-            """, (col["column_name"], user_id))
+            result = await session.execute(
+                select(DynamicColumn.id).where(
+                    DynamicColumn.column_name == col["column_name"],
+                    DynamicColumn.user_id == user_id
+                )
+            )
 
-            if cursor.fetchone():
+            if result.scalar_one_or_none():
                 print(f"  ⏭️  {col['column_name']} already exists, skipping...")
                 continue
 
             # Insert quality column
-            cursor.execute("""
-                INSERT INTO dynamic_columns (
-                    column_name, title, title_en, title_ru, title_uz, description,
-                    summary, summary_en, summary_ru, summary_uz,
-                    data_type, list_options, is_active, is_system,
-                    user_id, icon, color
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?)
-            """, (
-                col["column_name"],
-                col["title"],
-                col["title_en"],
-                col["title_ru"],
-                col["title_uz"],
-                col["description"],
-                col["summary_en"],  # Default to English
-                col["summary_en"],
-                col["summary_ru"],
-                col["summary_uz"],
-                col["data_type"],
-                col.get("list_options"),  # For list type columns (like source_type)
-                user_id,
-                col["icon"],
-                col["color"]
-            ))
+            new_col = DynamicColumn(
+                column_name=col["column_name"],
+                title=col["title"],
+                title_en=col["title_en"],
+                title_ru=col["title_ru"],
+                title_uz=col["title_uz"],
+                description=col["description"],
+                summary=col["summary_en"],
+                summary_en=col["summary_en"],
+                summary_ru=col["summary_ru"],
+                summary_uz=col["summary_uz"],
+                data_type=col["data_type"],
+                list_options=col.get("list_options"),
+                is_active=True,
+                is_system=True,
+                user_id=user_id,
+                icon=col["icon"],
+                color=col["color"]
+            )
+            session.add(new_col)
 
             print(f"  ✅ Created {col['column_name']}: {col['title']}")
 
-        conn.commit()
-        print(f"✅ Quality columns created successfully!")
+    print(f"✅ Quality columns created successfully!")
 
 
 def fetch_amocrm_account_info(access_token: str, subdomain: str) -> Dict:
@@ -269,7 +261,7 @@ def fetch_amocrm_account_info(access_token: str, subdomain: str) -> Dict:
     }
 
 
-def register_user(username: str, password: str, amocrm_token: str) -> Tuple[int, str]:
+async def register_user(username: str, password: str, amocrm_token: str) -> Tuple[int, str]:
     """
     Register new user with plain text storage
     Validates AmoCRM token and fetches account info
@@ -300,46 +292,43 @@ def register_user(username: str, password: str, amocrm_token: str) -> Tuple[int,
     account_info = fetch_amocrm_account_info(amocrm_token, subdomain=username)
     print(f"✅ AmoCRM validated: {account_info['subdomain']} (Account: {account_info['account_name']})")
 
-    with get_db() as conn:
-        cursor = conn.cursor()
-
+    async with get_async_db() as session:
         # Check if username exists
-        cursor.execute("SELECT id FROM users WHERE username = ?", (username,))
-        if cursor.fetchone():
+        result = await session.execute(
+            select(User.id).where(User.username == username)
+        )
+        if result.scalar_one_or_none():
             raise ValueError("Username already exists")
 
-        # Insert user with AmoCRM data
-        cursor.execute("""
-            INSERT INTO users (
-                username, password_hash, amocrm_token,
-                amocrm_domain, amocrm_account_id, amocrm_user_id,
-                created_at
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, (
-            username,
-            password,
-            amocrm_token,
-            account_info['subdomain'],
-            account_info['account_id'],
-            account_info['user_id'],
-            int(datetime.now().timestamp())
-        ))
+        # Get datacenter with least users (load balancing)
+        datacenter = await get_least_used_datacenter()
 
-        user_id = cursor.lastrowid
-        conn.commit()
+        # Insert user with AmoCRM data and datacenter
+        new_user = User(
+            username=username,
+            password_hash=password,
+            amocrm_token=amocrm_token,
+            amocrm_domain=account_info['subdomain'],
+            amocrm_account_id=account_info['account_id'],
+            amocrm_user_id=account_info['user_id'],
+            created_at=int(datetime.now().timestamp()),
+            datacenter=datacenter
+        )
+        session.add(new_user)
+        await session.flush()
 
+        user_id = new_user.id
         print(f"✅ User registered: {username} (ID: {user_id}, Domain: {account_info['subdomain']})")
 
     # Create default quality columns for the new user
-    create_quality_columns_for_user(user_id, username)
+    await create_quality_columns_for_user(user_id, username)
 
     # Generate JWT AFTER database commit
     jwt_token = generate_jwt(user_id, username)
     return user_id, jwt_token
 
 
-def register_demo_user(username: str, password: str, folder_path: str) -> Tuple[int, str, int]:
+async def register_demo_user(username: str, password: str, folder_path: str) -> Tuple[int, str, int]:
     """
     Register demo user with local folder instead of AmoCRM
 
@@ -354,7 +343,6 @@ def register_demo_user(username: str, password: str, folder_path: str) -> Tuple[
     Raises:
         ValueError: If validation fails
     """
-    import os
     from pathlib import Path
 
     # Validate
@@ -383,44 +371,41 @@ def register_demo_user(username: str, password: str, folder_path: str) -> Tuple[
     print(f"📁 Demo folder: {folder_path}")
     print(f"🎵 Audio files: {total_files}")
 
-    with get_db() as conn:
-        cursor = conn.cursor()
-
+    async with get_async_db() as session:
         # Check if username exists
-        cursor.execute("SELECT id FROM users WHERE username = ?", (username,))
-        if cursor.fetchone():
+        result = await session.execute(
+            select(User.id).where(User.username == username)
+        )
+        if result.scalar_one_or_none():
             raise ValueError("Username already exists")
 
+        # Get datacenter with least users (load balancing)
+        datacenter = await get_least_used_datacenter()
+
         # Insert demo user (with special "DEMO" token and folder path as domain)
-        cursor.execute("""
-            INSERT INTO users (
-                username, password_hash, amocrm_token,
-                amocrm_domain, amocrm_account_id, amocrm_user_id,
-                created_at
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, (
-            username,
-            password,
-            "DEMO_MODE",  # Special marker for demo mode
-            folder_path,  # Store folder path in domain field
-            0,  # No account ID
-            0,  # No user ID
-            int(datetime.now().timestamp())
-        ))
+        new_user = User(
+            username=username,
+            password_hash=password,
+            amocrm_token="DEMO_MODE",
+            amocrm_domain=folder_path,
+            amocrm_account_id=0,
+            amocrm_user_id=0,
+            created_at=int(datetime.now().timestamp()),
+            datacenter=datacenter
+        )
+        session.add(new_user)
+        await session.flush()
 
-        user_id = cursor.lastrowid
-        conn.commit()
-
+        user_id = new_user.id
         print(f"✅ Demo user registered: {username} (ID: {user_id})")
 
     # Create default quality columns for the new user
-    create_quality_columns_for_user(user_id, username)
+    await create_quality_columns_for_user(user_id, username)
 
     # Create default objection categories for the new user
     try:
         from backend.migrations.add_objection_tables import seed_default_categories
-        seed_default_categories(user_id)
+        await seed_default_categories(user_id)
         print(f"✅ Objection categories seeded for demo user {user_id}")
     except Exception as e:
         print(f"⚠️ Failed to seed objection categories: {e}")
@@ -430,7 +415,7 @@ def register_demo_user(username: str, password: str, folder_path: str) -> Tuple[
     return user_id, jwt_token, total_files
 
 
-def login_user(username: str, password: str) -> Tuple[Dict, str]:
+async def login_user(username: str, password: str) -> Tuple[Dict, str]:
     """
     Login user with username and password
     Refreshes AmoCRM account info if needed
@@ -445,68 +430,53 @@ def login_user(username: str, password: str) -> Tuple[Dict, str]:
     Raises:
         ValueError: If credentials are invalid
     """
-    with get_db() as conn:
-        cursor = conn.cursor()
-
+    async with get_async_db() as session:
         # Get user
-        cursor.execute("""
-            SELECT id, username, password_hash, amocrm_token, amocrm_domain,
-                   amocrm_account_id, amocrm_user_id, is_active
-            FROM users
-            WHERE username = ?
-        """, (username,))
+        result = await session.execute(
+            select(User).where(User.username == username)
+        )
+        user_obj = result.scalar_one_or_none()
 
-        user = cursor.fetchone()
-
-        if not user:
+        if not user_obj:
             raise ValueError("Invalid username or password")
 
-        if not user['is_active']:
+        if not user_obj.is_active:
             raise ValueError("Account is disabled")
 
         # Check password (plain text comparison)
-        if user['password_hash'] != password:
+        if user_obj.password_hash != password:
             raise ValueError("Invalid username or password")
 
         # Skip AmoCRM refresh for demo users
-        if user['amocrm_token'] == 'DEMO_MODE':
+        if user_obj.amocrm_token == 'DEMO_MODE':
             print(f"🎭 Demo user login: {username}")
-            cursor.execute("""
-                UPDATE users SET last_login = ? WHERE id = ?
-            """, (int(datetime.now().timestamp()), user['id']))
-            conn.commit()
+            user_obj.last_login = int(datetime.now().timestamp())
+            await session.flush()
 
             user_dict = {
-                'id': user['id'],
-                'username': user['username'],
-                'amocrm_domain': user['amocrm_domain'],
-                'amocrm_account_id': user['amocrm_account_id'],
+                'id': user_obj.id,
+                'username': user_obj.username,
+                'amocrm_domain': user_obj.amocrm_domain,
+                'amocrm_account_id': user_obj.amocrm_account_id,
                 'is_demo': True
             }
-            jwt_token = generate_jwt(user['id'], user['username'])
+            jwt_token = generate_jwt(user_obj.id, user_obj.username)
             return user_dict, jwt_token
 
         # Refresh AmoCRM account info on login (username = subdomain)
         try:
             print(f"🔍 Refreshing AmoCRM info for subdomain: {username}")
-            account_info = fetch_amocrm_account_info(user['amocrm_token'], subdomain=username)
+            account_info = fetch_amocrm_account_info(user_obj.amocrm_token, subdomain=username)
 
             # Update AmoCRM data in DB
-            cursor.execute("""
-                UPDATE users
-                SET amocrm_domain = ?, amocrm_account_id = ?, amocrm_user_id = ?, last_login = ?
-                WHERE id = ?
-            """, (
-                account_info['subdomain'],
-                account_info['account_id'],
-                account_info['user_id'],
-                int(datetime.now().timestamp()),
-                user['id']
-            ))
-            conn.commit()
+            user_obj.amocrm_domain = account_info['subdomain']
+            user_obj.amocrm_account_id = account_info['account_id']
+            user_obj.amocrm_user_id = account_info['user_id']
+            user_obj.last_login = int(datetime.now().timestamp())
+            await session.flush()
 
             # Invalidate cache since we updated amocrm_domain (P0.3 optimization)
-            invalidate_user_cache(user['id'])
+            invalidate_user_cache(user_obj.id)
 
             print(f"✅ AmoCRM info refreshed: {account_info['subdomain']} (Account: {account_info['account_name']})")
 
@@ -517,25 +487,23 @@ def login_user(username: str, password: str) -> Tuple[Dict, str]:
         except ValueError as e:
             # If token invalid, keep old data but update last_login
             print(f"⚠️  Failed to refresh AmoCRM info: {e}")
-            cursor.execute("""
-                UPDATE users SET last_login = ? WHERE id = ?
-            """, (int(datetime.now().timestamp()), user['id']))
-            conn.commit()
+            user_obj.last_login = int(datetime.now().timestamp())
+            await session.flush()
 
-            amocrm_domain = user['amocrm_domain']
-            amocrm_account_id = user['amocrm_account_id']
+            amocrm_domain = user_obj.amocrm_domain
+            amocrm_account_id = user_obj.amocrm_account_id
 
         user_dict = {
-            'id': user['id'],
-            'username': user['username'],
+            'id': user_obj.id,
+            'username': user_obj.username,
             'amocrm_domain': amocrm_domain,
             'amocrm_account_id': amocrm_account_id
         }
 
-        print(f"✅ User logged in: {username} (ID: {user['id']}, Domain: {amocrm_domain})")
+        print(f"✅ User logged in: {username} (ID: {user_obj.id}, Domain: {amocrm_domain})")
 
     # Generate JWT AFTER database operations
-    jwt_token = generate_jwt(user['id'], user['username'])
+    jwt_token = generate_jwt(user_dict['id'], user_dict['username'])
     return user_dict, jwt_token
 
 
@@ -576,7 +544,7 @@ def verify_jwt(token: str) -> Dict:
         raise ValueError("Invalid token")
 
 
-def decode_token(token: str) -> Dict:
+async def decode_token(token: str) -> Dict:
     """
     Decode and verify JWT token, return user dict.
 
@@ -595,7 +563,7 @@ def decode_token(token: str) -> Dict:
         raise ValueError("Invalid token: no user_id")
 
     # Get full user info
-    user = get_user_by_id(user_id)
+    user = await get_user_by_id(user_id)
     if not user:
         raise ValueError("User not found")
 
@@ -626,7 +594,7 @@ def invalidate_user_cache(user_id: Optional[int] = None):
         # print(f"🧹 Cleared cache for user {user_id}")
 
 
-def get_user_by_id(user_id: int) -> Optional[Dict]:
+async def get_user_by_id(user_id: int) -> Optional[Dict]:
     """
     Get user by ID with in-memory caching (P0.3 optimization)
 
@@ -651,20 +619,22 @@ def get_user_by_id(user_id: int) -> Optional[Dict]:
     # Cache miss or expired - query database
     # print(f"💾 Cache MISS: user {user_id}, querying DB...")
 
-    with get_db() as conn:
-        cursor = conn.cursor()
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(User).where(User.id == user_id)
+        )
+        user_obj = result.scalar_one_or_none()
 
-        cursor.execute("""
-            SELECT id, username, amocrm_domain, is_active
-            FROM users
-            WHERE id = ?
-        """, (user_id,))
-
-        user = cursor.fetchone()
-        if not user:
+        if not user_obj:
             return None
 
-        user_dict = dict(user)
+        user_dict = {
+            'id': user_obj.id,
+            'username': user_obj.username,
+            'amocrm_domain': user_obj.amocrm_domain,
+            'is_active': user_obj.is_active,
+            'datacenter': user_obj.datacenter
+        }
 
         # Update cache
         _user_cache[user_id] = {
@@ -675,7 +645,7 @@ def get_user_by_id(user_id: int) -> Optional[Dict]:
         return user_dict
 
 
-def get_user_token(user_id: int) -> str:
+async def get_user_token(user_id: int) -> str:
     """
     Get user's AmoCRM token
 
@@ -688,46 +658,45 @@ def get_user_token(user_id: int) -> str:
     Raises:
         ValueError: If user not found
     """
-    with get_db() as conn:
-        cursor = conn.cursor()
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(User.amocrm_token, User.is_active).where(User.id == user_id)
+        )
+        row = result.one_or_none()
 
-        cursor.execute("""
-            SELECT amocrm_token, is_active
-            FROM users
-            WHERE id = ?
-        """, (user_id,))
-
-        user = cursor.fetchone()
-
-        if not user:
+        if not row:
             raise ValueError("User not found")
 
-        if not user['is_active']:
+        if not row.is_active:
             raise ValueError("User account is disabled")
 
-        return user['amocrm_token']
+        return row.amocrm_token
 
 
 if __name__ == "__main__":
-    # Test
-    print("🧪 Testing auth system...")
+    import asyncio
 
-    try:
-        # Register test user
-        user_id, token = register_user("testuser", "password123", "test_token_123")
-        print(f"✅ Registered: user_id={user_id}, token={token[:50]}...")
+    async def test():
+        print("🧪 Testing auth system...")
 
-        # Login
-        user, login_token = login_user("testuser", "password123")
-        print(f"✅ Logged in: {user}")
+        try:
+            # Register test user
+            user_id, token = await register_user("testuser", "password123", "test_token_123")
+            print(f"✅ Registered: user_id={user_id}, token={token[:50]}...")
 
-        # Verify token
-        payload = verify_jwt(login_token)
-        print(f"✅ Token verified: {payload}")
+            # Login
+            user, login_token = await login_user("testuser", "password123")
+            print(f"✅ Logged in: {user}")
 
-        # Get token
-        amocrm_token = get_user_token(user_id)
-        print(f"✅ AmoCRM token: {amocrm_token}")
+            # Verify token
+            payload = verify_jwt(login_token)
+            print(f"✅ Token verified: {payload}")
 
-    except ValueError as e:
-        print(f"❌ Error: {e}")
+            # Get token
+            amocrm_token = await get_user_token(user_id)
+            print(f"✅ AmoCRM token: {amocrm_token}")
+
+        except ValueError as e:
+            print(f"❌ Error: {e}")
+
+    asyncio.run(test())

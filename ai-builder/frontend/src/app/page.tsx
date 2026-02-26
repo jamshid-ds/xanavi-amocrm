@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Bot, Plus, MoreVertical, Copy, Trash2, Edit3, Search,
-  Sparkles, LogOut, ChevronRight, Zap, Smartphone, Send, Globe
+  Sparkles, LogOut, ChevronRight, Zap, Smartphone, Send, Globe, Users
 } from 'lucide-react';
 import api from '@/lib/api';
 import { Bot as BotType } from '@/lib/types';
@@ -142,6 +142,14 @@ export default function Dashboard() {
         </div>
 
         <div className="flex items-center gap-3">
+          <button
+            onClick={() => router.push('/agents')}
+            className="btn btn-secondary flex items-center gap-2"
+            title={t('aiAgentsDesc')}
+          >
+            <Users className="w-4 h-4" />
+            <span className="hidden sm:inline">{t('aiAgents')}</span>
+          </button>
           <UsageIndicator onClick={() => setShowUsageStats(true)} />
           <LanguageToggle />
           <button onClick={logout} className="icon-btn" title={t('logout')}>

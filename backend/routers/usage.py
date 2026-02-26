@@ -6,9 +6,12 @@ from datetime import datetime, timedelta
 from typing import Optional, List
 from fastapi import APIRouter, HTTPException, Depends, Query
 from pydantic import BaseModel
+from sqlalchemy import select, func
 
 from backend.dependencies import get_current_user
 from backend.services.usage_tracker import get_usage_tracker
+from backend.db import get_async_db
+from backend.db.models import Bot, AIUsageLog
 
 
 router = APIRouter(prefix="/api/usage", tags=["Usage & Billing"])
@@ -87,7 +90,7 @@ async def get_usage_stats(
     Returns token usage, costs, and breakdown by type and bot.
     """
     tracker = get_usage_tracker()
-    stats = tracker.get_user_stats(user["id"], days)
+    stats = await tracker.get_user_stats(user["id"], days)
     return stats
 
 
@@ -101,15 +104,15 @@ async def get_bot_usage(
     Get usage statistics for a specific bot
     """
     # Verify bot belongs to user
-    from backend.database import get_db
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute("SELECT id FROM bots WHERE id = ? AND user_id = ?", (bot_id, user["id"]))
-        if not cursor.fetchone():
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(Bot).where(Bot.id == bot_id, Bot.user_id == user["id"])
+        )
+        if not result.scalar_one_or_none():
             raise HTTPException(status_code=404, detail="Bot not found")
 
     tracker = get_usage_tracker()
-    stats = tracker.get_bot_stats(bot_id, days)
+    stats = await tracker.get_bot_stats(bot_id, days)
     return stats
 
 
@@ -121,22 +124,33 @@ async def get_recent_usage(
     """
     Get recent usage logs
     """
-    from backend.database import get_db
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute("""
-            SELECT ul.*, b.name as bot_name
-            FROM ai_usage_logs ul
-            LEFT JOIN bots b ON ul.bot_id = b.id
-            WHERE ul.user_id = ?
-            ORDER BY ul.created_at DESC
-            LIMIT ?
-        """, (user["id"], limit))
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(AIUsageLog, Bot.name.label("bot_name"))
+            .outerjoin(Bot, AIUsageLog.bot_id == Bot.id)
+            .where(AIUsageLog.user_id == user["id"])
+            .order_by(AIUsageLog.created_at.desc())
+            .limit(limit)
+        )
 
         logs = []
-        for row in cursor.fetchall():
-            log = dict(row)
-            logs.append(log)
+        for row in result.fetchall():
+            log, bot_name = row
+            logs.append({
+                "id": log.id,
+                "user_id": log.user_id,
+                "bot_id": log.bot_id,
+                "usage_type": log.usage_type,
+                "model": log.model,
+                "input_tokens": log.input_tokens,
+                "output_tokens": log.output_tokens,
+                "total_tokens": log.total_tokens,
+                "duration_seconds": log.duration_seconds,
+                "cost_usd": log.cost_usd,
+                "metadata": log.log_metadata,
+                "created_at": log.created_at.isoformat() if log.created_at else None,
+                "bot_name": bot_name
+            })
 
     return {"logs": logs}
 
@@ -146,27 +160,39 @@ async def get_today_usage(user: dict = Depends(get_current_user)):
     """
     Get today's usage summary
     """
-    from backend.database import get_db
     today = datetime.now().strftime("%Y-%m-%d")
 
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute("""
-            SELECT
-                COUNT(*) as requests,
-                COALESCE(SUM(input_tokens), 0) as input_tokens,
-                COALESCE(SUM(output_tokens), 0) as output_tokens,
-                COALESCE(SUM(total_tokens), 0) as total_tokens,
-                COALESCE(SUM(cost_usd), 0) as cost
-            FROM ai_usage_logs
-            WHERE user_id = ? AND DATE(created_at) = ?
-        """, (user["id"], today))
+    async with get_async_db() as session:
+        today_start = datetime.strptime(today, "%Y-%m-%d")
+        today_end = today_start + timedelta(days=1)
 
-        result = dict(cursor.fetchone())
+        result = await session.execute(
+            select(
+                func.count().label("requests"),
+                func.coalesce(func.sum(AIUsageLog.input_tokens), 0).label("input_tokens"),
+                func.coalesce(func.sum(AIUsageLog.output_tokens), 0).label("output_tokens"),
+                func.coalesce(func.sum(AIUsageLog.total_tokens), 0).label("total_tokens"),
+                func.coalesce(func.sum(AIUsageLog.cost_usd), 0).label("cost")
+            )
+            .where(
+                AIUsageLog.user_id == user["id"],
+                AIUsageLog.created_at >= today_start,
+                AIUsageLog.created_at < today_end
+            )
+        )
+
+        row = result.fetchone()
+        result_dict = {
+            "requests": row[0] or 0,
+            "input_tokens": row[1] or 0,
+            "output_tokens": row[2] or 0,
+            "total_tokens": row[3] or 0,
+            "cost": float(row[4] or 0)
+        }
 
     return {
         "date": today,
-        **result
+        **result_dict
     }
 
 

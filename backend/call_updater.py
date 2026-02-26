@@ -11,7 +11,6 @@ import requests
 import tempfile
 from datetime import datetime
 from typing import List, Dict, Any, Optional
-import google.genai as genai
 from google.genai import types as genai_types
 from dotenv import load_dotenv
 
@@ -20,14 +19,9 @@ from backend.ai_service import get_ai_service
 from backend.quality_assessment import get_quality_service
 from backend.rules_matcher import get_rules_matcher, AnalysisConfig
 from backend.usage_logger import get_usage_logger
+from backend.gemini_client import get_gemini_client
 
 load_dotenv()
-
-# Configure Gemini API
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-if not GEMINI_API_KEY:
-    print("⚠️  WARNING: GEMINI_API_KEY not configured - AI features will not work!")
-# Note: New google.genai SDK uses Client(api_key=...) instead of configure()
 
 # Update interval: 15 minutes (900 seconds)
 UPDATE_INTERVAL = int(os.getenv("CALL_UPDATER_INTERVAL", "900"))
@@ -447,7 +441,7 @@ IMPORTANT:
   Client (00:13-00:15): Alaykum assalom
 """
 
-            client = genai.Client(api_key=GEMINI_API_KEY)
+            client = get_gemini_client()
 
             # Call API with audio (with thinking_budget for deep thinking)
             response = await asyncio.to_thread(
@@ -613,7 +607,7 @@ JSON format:
   "total_score": 0-100
 }}"""
 
-            client = genai.Client(api_key=GEMINI_API_KEY)
+            client = get_gemini_client()
 
             # Call API with specified model
             response = await asyncio.to_thread(
@@ -813,7 +807,7 @@ JSON format:
   Клиент (00:13-00:15): Алайкум ассалом
 """
 
-            client = genai.Client(api_key=GEMINI_API_KEY)
+            client = get_gemini_client()
 
             # Use inline audio with thinking_budget for deep analysis
             # PARALLEL: Run in thread to enable parallel processing

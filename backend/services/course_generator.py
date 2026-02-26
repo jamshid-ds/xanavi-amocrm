@@ -23,8 +23,8 @@ from typing import Optional, List, Dict, Any, Tuple
 from dataclasses import dataclass, asdict
 from enum import Enum
 
-import google.genai as genai
 from google.genai import types as genai_types
+from backend.gemini_client import get_gemini_client
 
 # Azure Speech SDK
 try:
@@ -168,16 +168,15 @@ class CourseGeneratorService:
     """
 
     def __init__(self):
-        # Initialize Gemini with new SDK
-        api_key = os.getenv("GEMINI_API_KEY")
-        if api_key:
-            self.client = genai.Client(api_key=api_key)
+        # Initialize Gemini client (Vertex AI or Gemini API)
+        try:
+            self.client = get_gemini_client()
             self.model_name = GEMINI_MODEL
             print(f"Course Generator initialized with {self.model_name}")
-        else:
+        except Exception as e:
             self.client = None
             self.model_name = None
-            print("Warning: GEMINI_API_KEY not set")
+            print(f"Warning: Gemini client not available: {e}")
 
         # Azure TTS config
         self.speech_key = os.getenv("AZURE_SPEECH_KEY")

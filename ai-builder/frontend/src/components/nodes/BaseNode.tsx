@@ -6,7 +6,7 @@ import { NodeType, NodeData } from '@/lib/types';
 import {
   Play, Sparkles, GitBranch, Database, Globe,
   MessageSquare, GitMerge, FileJson, UserCog, Send,
-  Brain, Thermometer, ShoppingCart
+  Brain, Thermometer, ShoppingCart, Users, Crosshair
 } from 'lucide-react';
 import { useLanguage } from '@/lib/LanguageContext';
 
@@ -33,7 +33,10 @@ const nodeIcons: Record<NodeType, typeof Play> = {
   response: Send,
   memoryStore: Brain,
   leadScoring: Thermometer,
-  orderCollector: ShoppingCart
+  orderCollector: ShoppingCart,
+  agentRouter: Users,
+  classifier: Crosshair,
+  condition: GitBranch
 };
 
 const nodeColors: Record<NodeType, string> = {
@@ -49,7 +52,10 @@ const nodeColors: Record<NodeType, string> = {
   response: '#22c55e',
   memoryStore: '#a855f7',
   leadScoring: '#f43f5e',
-  orderCollector: '#10b981'
+  orderCollector: '#10b981',
+  agentRouter: '#8b5cf6',
+  classifier: '#f59e0b',
+  condition: '#06b6d4'
 };
 
 // Translation keys for node type labels
@@ -66,7 +72,10 @@ const nodeTypeKeys: Record<NodeType, string> = {
   response: 'nodeResponse',
   memoryStore: 'nodeMemoryStore',
   leadScoring: 'nodeLeadScoring',
-  orderCollector: 'nodeOrderCollector'
+  orderCollector: 'nodeOrderCollector',
+  agentRouter: 'nodeAgentRouter',
+  classifier: 'nodeClassifier',
+  condition: 'nodeCondition'
 };
 
 export function BaseNode({

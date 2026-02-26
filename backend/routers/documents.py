@@ -12,9 +12,11 @@ from typing import List, Optional
 import os
 import uuid
 from datetime import datetime
+from sqlalchemy import select, delete, func
 
 from backend.dependencies import get_current_user
-from backend.database import get_db
+from backend.db import get_async_db
+from backend.db.models import Document, DynamicColumn, ColumnDocument
 from backend.document_processor import process_document
 
 
@@ -113,33 +115,35 @@ async def upload_document(
         f.write(content)
 
     # Insert into database
-    with get_db() as conn:
-        cursor = conn.cursor()
+    async with get_async_db() as session:
+        doc = Document(
+            filename=unique_filename,
+            original_filename=file.filename,
+            file_type=file_ext,
+            file_size=file_size,
+            file_path=file_path,
+            user_id=user_id,
+            processing_status="pending",
+            upload_date=datetime.now()
+        )
+        session.add(doc)
+        await session.flush()
+        document_id = doc.id
 
-        cursor.execute("""
-            INSERT INTO documents (
-                filename, original_filename, file_type, file_size,
-                file_path, user_id, processing_status
-            ) VALUES (?, ?, ?, ?, ?, ?, 'pending')
-        """, (unique_filename, file.filename, file_ext, file_size, file_path, user_id))
+    # Trigger background document processing (text extraction, chunking, embedding)
+    # Use FastAPI BackgroundTasks for proper async execution
+    background_tasks.add_task(process_document, document_id)
+    print(f"🚀 Started background processing for document {document_id}")
 
-        document_id = cursor.lastrowid
-        conn.commit()
-
-        # Trigger background document processing (text extraction, chunking, embedding)
-        # Use FastAPI BackgroundTasks for proper async execution
-        background_tasks.add_task(process_document, document_id)
-        print(f"🚀 Started background processing for document {document_id}")
-
-        return {
-            "id": document_id,
-            "filename": unique_filename,
-            "original_filename": file.filename,
-            "file_type": file_ext,
-            "file_size": file_size,
-            "upload_date": int(datetime.now().timestamp()),
-            "processing_status": "pending"
-        }
+    return {
+        "id": document_id,
+        "filename": unique_filename,
+        "original_filename": file.filename,
+        "file_type": file_ext,
+        "file_size": file_size,
+        "upload_date": int(datetime.now().timestamp()),
+        "processing_status": "pending"
+    }
 
 
 @router.get("")
@@ -159,52 +163,41 @@ async def list_documents(
     """
     user_id = current_user['id']
 
-    with get_db() as conn:
-        cursor = conn.cursor()
-
+    async with get_async_db() as session:
         # Build query with optional status filter
-        where_clause = "WHERE user_id = ?"
-        params = [user_id]
+        query = select(Document).where(Document.user_id == user_id)
+        count_query = select(func.count()).select_from(Document).where(Document.user_id == user_id)
 
         if status:
-            where_clause += " AND processing_status = ?"
-            params.append(status)
+            query = query.where(Document.processing_status == status)
+            count_query = count_query.where(Document.processing_status == status)
 
         # Get total count
-        cursor.execute(f"""
-            SELECT COUNT(*) FROM documents {where_clause}
-        """, params)
-        total = cursor.fetchone()[0]
+        result = await session.execute(count_query)
+        total = result.scalar() or 0
 
         # Get paginated results
         offset = (page - 1) * limit
-        params.extend([limit, offset])
+        query = query.order_by(Document.upload_date.desc()).limit(limit).offset(offset)
 
-        cursor.execute(f"""
-            SELECT
-                id, filename, original_filename, file_type, file_size,
-                upload_date, processing_status, processing_error,
-                num_chunks, num_tokens
-            FROM documents
-            {where_clause}
-            ORDER BY upload_date DESC
-            LIMIT ? OFFSET ?
-        """, params)
+        result = await session.execute(query)
+        docs = result.scalars().all()
 
-        documents = []
-        for row in cursor.fetchall():
-            documents.append({
-                "id": row[0],
-                "filename": row[1],
-                "original_filename": row[2],
-                "file_type": row[3],
-                "file_size": row[4],
-                "upload_date": row[5],
-                "processing_status": row[6],
-                "processing_error": row[7],
-                "num_chunks": row[8] or 0,
-                "num_tokens": row[9]
-            })
+        documents = [
+            {
+                "id": doc.id,
+                "filename": doc.filename,
+                "original_filename": doc.original_filename,
+                "file_type": doc.file_type,
+                "file_size": doc.file_size,
+                "upload_date": doc.upload_date.isoformat() if doc.upload_date else None,
+                "processing_status": doc.processing_status,
+                "processing_error": doc.processing_error,
+                "num_chunks": doc.num_chunks or 0,
+                "num_tokens": doc.num_tokens
+            }
+            for doc in docs
+        ]
 
         return {
             "data": documents,
@@ -223,27 +216,23 @@ async def delete_document(
     """Delete a document"""
     user_id = current_user['id']
 
-    with get_db() as conn:
-        cursor = conn.cursor()
-
+    async with get_async_db() as session:
         # Check ownership
-        cursor.execute("""
-            SELECT file_path FROM documents
-            WHERE id = ? AND user_id = ?
-        """, (document_id, user_id))
-
-        result = cursor.fetchone()
-        if not result:
+        result = await session.execute(
+            select(Document).where(Document.id == document_id, Document.user_id == user_id)
+        )
+        doc = result.scalar_one_or_none()
+        if not doc:
             raise HTTPException(status_code=404, detail="Document not found")
 
-        file_path = result[0]
+        file_path = doc.file_path
 
         # Delete file from disk
         try:
-            if os.path.exists(file_path):
+            if file_path and os.path.exists(file_path):
                 os.remove(file_path)
         except OSError as e:
-            print(f"⚠️  Failed to delete file {file_path}: {e}")
+            print(f"Failed to delete file {file_path}: {e}")
             # Continue anyway - database cleanup is more important
 
         # Delete from VectorDB first (before DB delete)
@@ -252,12 +241,11 @@ async def delete_document(
             vdb = get_vector_db()
             vdb.delete_document_chunks(document_id)
         except Exception as e:
-            print(f"⚠️  Failed to delete from VectorDB: {e}")
+            print(f"Failed to delete from VectorDB: {e}")
             # Continue anyway
 
         # Delete from database (CASCADE will delete column_documents entries)
-        cursor.execute("DELETE FROM documents WHERE id = ?", (document_id,))
-        conn.commit()
+        await session.delete(doc)
 
         # 204 No Content - don't return body
 
@@ -270,37 +258,32 @@ async def get_column_documents(
     """Get documents assigned to a Smart Field"""
     user_id = current_user['id']
 
-    with get_db() as conn:
-        cursor = conn.cursor()
-
+    async with get_async_db() as session:
         # Verify column ownership
-        cursor.execute("""
-            SELECT id FROM dynamic_columns
-            WHERE id = ? AND user_id = ?
-        """, (column_id, user_id))
-
-        if not cursor.fetchone():
+        result = await session.execute(
+            select(DynamicColumn).where(DynamicColumn.id == column_id, DynamicColumn.user_id == user_id)
+        )
+        if not result.scalar_one_or_none():
             raise HTTPException(status_code=404, detail="Column not found")
 
         # Get assigned documents
-        cursor.execute("""
-            SELECT d.id, d.original_filename, d.file_type, d.processing_status
-            FROM documents d
-            INNER JOIN column_documents cd ON d.id = cd.document_id
-            WHERE cd.column_id = ? AND d.user_id = ?
-            ORDER BY cd.assigned_at DESC
-        """, (column_id, user_id))
+        result = await session.execute(
+            select(Document)
+            .join(ColumnDocument, Document.id == ColumnDocument.document_id)
+            .where(ColumnDocument.column_id == column_id, Document.user_id == user_id)
+            .order_by(ColumnDocument.assigned_at.desc())
+        )
+        docs = result.scalars().all()
 
-        documents = []
-        for row in cursor.fetchall():
-            documents.append({
-                "id": row[0],
-                "original_filename": row[1],
-                "file_type": row[2],
-                "processing_status": row[3]
-            })
-
-        return documents
+        return [
+            {
+                "id": doc.id,
+                "original_filename": doc.original_filename,
+                "file_type": doc.file_type,
+                "processing_status": doc.processing_status
+            }
+            for doc in docs
+        ]
 
 
 @router.post("/column/{column_id}/assign")
@@ -312,36 +295,34 @@ async def assign_documents_to_column(
     """Assign documents to a Smart Field"""
     user_id = current_user['id']
 
-    with get_db() as conn:
-        cursor = conn.cursor()
-
+    async with get_async_db() as session:
         # Verify column ownership
-        cursor.execute("""
-            SELECT id FROM dynamic_columns
-            WHERE id = ? AND user_id = ?
-        """, (column_id, user_id))
-
-        if not cursor.fetchone():
+        result = await session.execute(
+            select(DynamicColumn).where(DynamicColumn.id == column_id, DynamicColumn.user_id == user_id)
+        )
+        if not result.scalar_one_or_none():
             raise HTTPException(status_code=404, detail="Column not found")
 
         # Delete existing assignments
-        cursor.execute("""
-            DELETE FROM column_documents WHERE column_id = ?
-        """, (column_id,))
+        await session.execute(
+            delete(ColumnDocument).where(ColumnDocument.column_id == column_id)
+        )
 
         # Add new assignments
+        assigned_count = 0
         for doc_id in document_ids:
             # Verify document ownership
-            cursor.execute("""
-                SELECT id FROM documents WHERE id = ? AND user_id = ?
-            """, (doc_id, user_id))
+            result = await session.execute(
+                select(Document).where(Document.id == doc_id, Document.user_id == user_id)
+            )
+            if result.scalar_one_or_none():
+                assignment = ColumnDocument(
+                    column_id=column_id,
+                    document_id=doc_id,
+                    assigned_at=datetime.now()
+                )
+                session.add(assignment)
+                assigned_count += 1
 
-            if cursor.fetchone():
-                cursor.execute("""
-                    INSERT OR IGNORE INTO column_documents (column_id, document_id)
-                    VALUES (?, ?)
-                """, (column_id, doc_id))
-
-        conn.commit()
-
-        return {"message": f"Assigned {len(document_ids)} documents to column"}
+        await session.flush()
+        return {"message": f"Assigned {assigned_count} documents to column"}

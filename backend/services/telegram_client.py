@@ -741,13 +741,9 @@ class TelegramUserClient:
         Uses keywords from bot's documents for better accuracy.
         """
         try:
-            import google.genai as genai
+            from backend.gemini_client import get_gemini_client
 
-            api_key = os.getenv("GEMINI_API_KEY")
-            if not api_key:
-                return text
-
-            client = genai.Client(api_key=api_key)
+            client = get_gemini_client()
 
             # Get keywords from bot's documents
             bot_keywords = self.get_bot_keywords()
@@ -778,11 +774,11 @@ Transkripsiya: {text}"""
 
             # Log LLM correction usage
             try:
-                from backend.services.usage_tracker import get_usage_tracker, UsageType, UsageLog
+                from backend.services.usage_tracker import get_usage_tracker, UsageType, UsageLogEntry
                 tracker = get_usage_tracker()
                 input_tokens = getattr(response.usage_metadata, 'prompt_token_count', 0)
                 output_tokens = getattr(response.usage_metadata, 'candidates_token_count', 0)
-                tracker.log(UsageLog(
+                await tracker.log(UsageLogEntry(
                     user_id=self.user_id,
                     bot_id=self.bot_id,
                     usage_type=UsageType.LLM_CORRECTION,
@@ -818,15 +814,10 @@ Transkripsiya: {text}"""
             Understood text with context (what user meant, not just what they said)
         """
         try:
-            import google.genai as genai
             from google.genai import types
+            from backend.gemini_client import get_gemini_client
 
-            api_key = os.getenv("GEMINI_API_KEY")
-            if not api_key:
-                self.log("❌ GEMINI_API_KEY not set")
-                return None
-
-            client = genai.Client(api_key=api_key)
+            client = get_gemini_client()
 
             # Read audio file
             with open(audio_file_path, 'rb') as f:
@@ -907,11 +898,11 @@ What did the user say in this voice message:"""
 
             # Log usage
             try:
-                from backend.services.usage_tracker import get_usage_tracker, UsageType, UsageLog
+                from backend.services.usage_tracker import get_usage_tracker, UsageType, UsageLogEntry
                 tracker = get_usage_tracker()
                 input_tokens = getattr(response.usage_metadata, 'prompt_token_count', 0)
                 output_tokens = getattr(response.usage_metadata, 'candidates_token_count', 0)
-                tracker.log(UsageLog(
+                await tracker.log(UsageLogEntry(
                     user_id=self.user_id,
                     bot_id=self.bot_id,
                     usage_type=UsageType.VOICE_UNDERSTANDING,
@@ -1149,7 +1140,7 @@ What did the user say in this voice message:"""
                                         try:
                                             from backend.services.usage_tracker import get_usage_tracker
                                             tracker = get_usage_tracker()
-                                            tracker.log_voice_transcription(
+                                            await tracker.log_voice_transcription(
                                                 user_id=self.user_id,
                                                 bot_id=self.bot_id,
                                                 duration_seconds=voice_duration

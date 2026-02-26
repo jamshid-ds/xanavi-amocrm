@@ -1,4 +1,4 @@
-import { Bot, BotFlow, KnowledgeBase, KnowledgeDocument, Conversation, Message } from './types';
+import { Bot, BotFlow, KnowledgeBase, KnowledgeDocument, Conversation, Message, Agent, AgentTemplate, AgentCreate, AgentUpdate } from './types';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
@@ -654,6 +654,52 @@ class ApiClient {
   }> {
     return this.request('/api/instagram-graph/test-config', {
       method: 'POST',
+    });
+  }
+
+  // Agents (Multi-agent system)
+  async getAgents(): Promise<Agent[]> {
+    return this.request<Agent[]>('/api/agents');
+  }
+
+  async getAgent(id: string): Promise<Agent> {
+    return this.request<Agent>(`/api/agents/${id}`);
+  }
+
+  async createAgent(data: AgentCreate): Promise<Agent> {
+    return this.request<Agent>('/api/agents', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async updateAgent(id: string, data: AgentUpdate): Promise<Agent> {
+    return this.request<Agent>(`/api/agents/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deleteAgent(id: string): Promise<void> {
+    return this.request<void>(`/api/agents/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
+  async duplicateAgent(id: string): Promise<Agent> {
+    return this.request<Agent>(`/api/agents/${id}/duplicate`, {
+      method: 'POST',
+    });
+  }
+
+  async getAgentTemplates(): Promise<AgentTemplate[]> {
+    return this.request<AgentTemplate[]>('/api/agents/templates');
+  }
+
+  async createAgentFromTemplate(templateId: string): Promise<Agent> {
+    return this.request<Agent>('/api/agents/from-template', {
+      method: 'POST',
+      body: JSON.stringify({ template_id: templateId }),
     });
   }
 }

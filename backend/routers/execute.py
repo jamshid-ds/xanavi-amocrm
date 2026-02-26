@@ -12,11 +12,14 @@ from datetime import datetime, timedelta
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
+from sqlalchemy import select, update, delete
 
-from backend.database import get_db
+from backend.db import get_async_db
+from backend.db.models import Bot, BotFlow, BotConversation, BotMessage, BotMemory, UserAgent, Document
 from backend.dependencies import get_current_user
 from backend.services.llm_service import LLMService, AVAILABLE_TOOLS
 from backend.routers.chat_ai import execute_tool
+from backend.services.agent_orchestrator import AgentOrchestrator
 
 # ============================================
 # Logging Setup
@@ -167,12 +170,7 @@ async def summarize_conversation(messages: List[Dict[str, str]], bot_id: str = N
         return ""
 
     try:
-        import google.genai as genai
-
-        api_key = os.getenv("GEMINI_API_KEY")
-        if not api_key:
-            logger.warning("GEMINI_API_KEY not set, skipping summarization")
-            return ""
+        from backend.gemini_client import get_gemini_client
 
         # Format conversation for summarization
         conversation_text = "\n".join([
@@ -180,7 +178,7 @@ async def summarize_conversation(messages: List[Dict[str, str]], bot_id: str = N
             for m in messages[-15:]  # Last 15 messages max
         ])
 
-        client = genai.Client(api_key=api_key)
+        client = get_gemini_client()
 
         response = client.models.generate_content(
             model="gemini-2.0-flash",
@@ -216,30 +214,20 @@ async def cleanup_old_memory():
     Should be called periodically (e.g., once per day).
     """
     try:
-        with get_db() as conn:
-            cursor = conn.cursor()
-
-            # First, add expires_at column if not exists
-            try:
-                cursor.execute("ALTER TABLE bot_memory ADD COLUMN expires_at TEXT")
-                logger.info("Added expires_at column to bot_memory")
-            except:
-                pass  # Column already exists
-
+        async with get_async_db() as session:
             # Calculate cutoff date
-            cutoff_date = (datetime.now() - timedelta(days=MEMORY_TTL_DAYS)).isoformat()
+            cutoff_date = datetime.now() - timedelta(days=MEMORY_TTL_DAYS)
 
             # Delete old entries (where updated_at is older than TTL)
-            cursor.execute("""
-                DELETE FROM bot_memory
-                WHERE updated_at < ? OR updated_at IS NULL
-            """, (cutoff_date,))
+            result = await session.execute(
+                delete(BotMemory)
+                .where((BotMemory.updated_at < cutoff_date) | (BotMemory.updated_at.is_(None)))
+            )
 
-            deleted_count = cursor.rowcount
-            conn.commit()
+            deleted_count = result.rowcount
 
             if deleted_count > 0:
-                logger.info(f"🗑️ Cleaned up {deleted_count} old memory entries")
+                logger.info(f"Cleaned up {deleted_count} old memory entries")
 
             return deleted_count
 
@@ -356,6 +344,7 @@ class FlowExecutor:
         # Set initial variables
         self.variables["user_input"] = user_input
         self.variables["user_id"] = user_id
+        self.user_id = user_id  # Also set as instance variable
 
         # Start execution
         current_nodes = [start_node["id"]]
@@ -400,6 +389,12 @@ class FlowExecutor:
                     next_nodes.extend(self.get_next_nodes(node_id, result))
                 elif node_type == "orderCollector":
                     # Order collector returns "success" or "payment_required"
+                    next_nodes.extend(self.get_next_nodes(node_id, result))
+                elif node_type == "classifier":
+                    # Classifier saves result to variable, continues normally (no handle routing)
+                    next_nodes.extend(self.get_next_nodes(node_id))
+                elif node_type == "condition":
+                    # Condition returns branch_id for routing
                     next_nodes.extend(self.get_next_nodes(node_id, result))
                 elif node_type == "human":
                     # Human takeover - stop execution
@@ -460,6 +455,15 @@ class FlowExecutor:
         elif node_type == "orderCollector":
             return await self._execute_order_collector(data)
 
+        elif node_type == "agentRouter":
+            return await self._execute_agent_router(data)
+
+        elif node_type == "classifier":
+            return await self._execute_classifier(data)
+
+        elif node_type == "condition":
+            return self._execute_condition(data)
+
         return ""
 
     async def _execute_llm(self, data: dict) -> str:
@@ -490,9 +494,90 @@ class FlowExecutor:
             enable_tools = data.get("enableTools", False)
             tool_ids = data.get("tools", [])
 
+            # ============================================
+            # MULTI-AGENT ORCHESTRATOR
+            # When enabled, routes messages to specialized agents
+            # ============================================
+            use_orchestrator = data.get("useOrchestrator", True)  # Default: enabled
+
+            if use_orchestrator and self.bot_id:
+                print(f"  🎯 Using Agent Orchestrator for bot {self.bot_id}")
+
+                # Load bot variables for orchestrator
+                bot_variables = await self._load_bot_variables_dict()
+
+                # Load memory variables (client_name, client_phone, etc.)
+                memory_variables = await self._load_memory_variables()
+
+                # Parse chat history
+                chat_history = self.variables.get("chat_history", "")
+                parsed_history = []
+                if chat_history:
+                    limited_history = chat_history[-2000:] if len(chat_history) > 2000 else chat_history
+                    for line in limited_history.split("\n"):
+                        line = line.strip()
+                        if line.startswith("User:"):
+                            parsed_history.append({"role": "user", "content": line[5:].strip()})
+                        elif line.startswith("Assistant:"):
+                            parsed_history.append({"role": "assistant", "content": line[10:].strip()})
+
+                # Get previous intent from variables (loaded from bot_messages)
+                previous_intent = self.variables.get("_previous_intent", None)
+
+                # Create orchestrator
+                orchestrator = AgentOrchestrator(
+                    bot_id=self.bot_id,
+                    user_id=self.variables.get("user_id", 0),
+                    provider=provider,
+                    model=model
+                )
+
+                # Process message through orchestrator
+                result = await orchestrator.process_message(
+                    message=self.variables.get("user_input", ""),
+                    chat_history=parsed_history,
+                    variables=bot_variables,
+                    memory=memory_variables,
+                    instagram_context=self.variables.get("instagram_context", ""),
+                    conversation_summary=self.variables.get("conversation_summary", ""),
+                    previous_intent=previous_intent
+                )
+
+                # Save intent to variables (will be retrieved after execute())
+                self.variables["_last_intent"] = result.get("intent", "general")
+
+                # Track usage
+                try:
+                    from backend.services.usage_tracker import get_usage_tracker
+                    tracker = get_usage_tracker()
+                    await tracker.log_llm_chat(
+                        user_id=self.variables.get("user_id", 0),
+                        bot_id=self.bot_id,
+                        model=model,
+                        input_tokens=result.get("tokens_input", 0),
+                        output_tokens=result.get("tokens_output", 0),
+                        prompt_preview=f"[{result.get('intent', 'unknown')}] {self.variables.get('user_input', '')[:80]}"
+                    )
+                except Exception as e:
+                    print(f"  ⚠️ Usage tracking error: {e}")
+
+                response_content = result.get("content", "")
+                if data.get("outputVariable"):
+                    self.variables[data["outputVariable"]] = response_content
+
+                llm_time = time.time() - llm_start
+                print(f"  ⏱️ Orchestrator total: {llm_time:.2f}s (intent: {result.get('intent')}, tokens: {result.get('tokens_input', 0)}+{result.get('tokens_output', 0)})")
+                return response_content
+
+            # ============================================
+            # LEGACY SINGLE-AGENT MODE
+            # Used when orchestrator is disabled
+            # ============================================
+            print(f"  📝 Using legacy single-agent mode")
+
             # INJECT BOT VARIABLES: Critical facts (prices, contacts, etc.) always present
             if self.bot_id:
-                bot_vars_text = self._load_and_format_bot_variables()
+                bot_vars_text = await self._load_and_format_bot_variables()
                 if bot_vars_text:
                     system_prompt = f"""{system_prompt}
 
@@ -532,28 +617,29 @@ OPERATOR CONVERSATION HISTORY (before you joined):
 IMPORTANT: An operator was chatting with this customer before you. Continue the conversation naturally. Do NOT repeat what the operator already said or asked. Pick up where they left off."""
                 print(f"  📱 Using Instagram operator context ({len(instagram_context)} chars)")
 
+            # Add conversation summary to system prompt (brief context, not full history)
             if conversation_summary:
-                # Use summary for older context + recent history
                 system_prompt = f"""{system_prompt}
 
 PREVIOUS CONVERSATION SUMMARY:
 {conversation_summary}
 
-RECENT MESSAGES:
-{chat_history[-2000:] if chat_history else "No recent messages"}
+Use this summary to maintain context about the customer."""
+                print(f"  📝 Using conversation summary")
 
-Use the summary and recent messages above to maintain context."""
-                print(f"  📝 Using conversation summary + recent history")
-            elif chat_history:
-                # Limit chat history to last 2000 chars for better context
+            # Parse chat_history into structured format for Gemini Chat API
+            # This keeps history SEPARATE from system_instruction!
+            parsed_history = []
+            if chat_history:
+                # Limit to ~2000 chars for token efficiency
                 limited_history = chat_history[-2000:] if len(chat_history) > 2000 else chat_history
-                system_prompt = f"""{system_prompt}
-
-CHAT HISTORY:
-{limited_history}
-
-Continue the conversation based on the history above."""
-                print(f"  💬 Using chat history ({len(limited_history)} chars)")
+                for line in limited_history.split("\n"):
+                    line = line.strip()
+                    if line.startswith("User:"):
+                        parsed_history.append({"role": "user", "content": line[5:].strip()})
+                    elif line.startswith("Assistant:"):
+                        parsed_history.append({"role": "assistant", "content": line[10:].strip()})
+                print(f"  💬 Parsed {len(parsed_history)} messages for history (separate from system_instruction)")
 
             # Get enabled tool IDs
             enabled_tools = tool_ids if enable_tools and tool_ids else None
@@ -569,7 +655,7 @@ Continue the conversation based on the history above."""
             )
 
             messages = [{"role": "user", "content": self.variables.get("user_input", "")}]
-            response = await llm.chat(messages, enabled_tools=enabled_tools)
+            response = await llm.chat(messages, enabled_tools=enabled_tools, history=parsed_history)
 
             # Track token usage
             user_id = self.variables.get("user_id", 0)
@@ -613,9 +699,9 @@ Continue the conversation based on the history above."""
 
             # Log usage to tracker
             try:
-                from backend.services.usage_tracker import get_usage_tracker, UsageType
+                from backend.services.usage_tracker import get_usage_tracker
                 tracker = get_usage_tracker()
-                tracker.log_llm_chat(
+                await tracker.log_llm_chat(
                     user_id=user_id,
                     bot_id=self.bot_id,
                     model=model,
@@ -741,21 +827,17 @@ Continue the conversation based on the history above."""
             logger.error(f"API error for {url[:50]}: {e}")
             return f"API Error: {str(e)}"
 
-    def _load_and_format_bot_variables(self) -> str:
+    async def _load_and_format_bot_variables(self) -> str:
         """Load bot variables from DB and format as human-readable text for system prompt."""
         try:
-            import json as json_mod
-            from backend.database import get_db
+            async with get_async_db() as session:
+                result = await session.execute(
+                    select(Bot.variables).where(Bot.id == self.bot_id)
+                )
+                variables = result.scalar_one_or_none()
 
-            with get_db() as conn:
-                cursor = conn.cursor()
-                cursor.execute("SELECT variables FROM bots WHERE id = ?", (self.bot_id,))
-                row = cursor.fetchone()
-
-            if not row or not row[0]:
+            if not variables:
                 return ""
-
-            variables = json_mod.loads(row[0])
             if not variables:
                 return ""
 
@@ -835,6 +917,114 @@ Continue the conversation based on the history above."""
             print(f"  ⚠️ Failed to load bot variables: {e}")
             return ""
 
+    async def _load_bot_variables_dict(self) -> Dict[str, Any]:
+        """Load bot variables from DB as a dictionary (for orchestrator)."""
+        try:
+            async with get_async_db() as session:
+                result = await session.execute(
+                    select(Bot.variables).where(Bot.id == self.bot_id)
+                )
+                variables = result.scalar_one_or_none()
+
+            if not variables:
+                return {}
+
+            # Format each variable type as text for injection into prompts
+            result = {}
+
+            # Products - format as text
+            products = [p for p in variables.get("products", []) if p.get("enabled", True) is not False]
+            if products:
+                lines = []
+                for p in products:
+                    name = p.get("name", "")
+                    price = p.get("price", "")
+                    desc = p.get("description", "")
+                    line = f"• {name}"
+                    if price:
+                        line += f" — {price}"
+                    if desc:
+                        line += f" ({desc})"
+                    lines.append(line)
+                result["products"] = "\n".join(lines)
+
+            # Delivery - format as text
+            delivery = [d for d in variables.get("delivery", []) if d.get("enabled", True) is not False]
+            if delivery:
+                lines = []
+                for d in delivery:
+                    region = d.get("region", "")
+                    price = d.get("price", "")
+                    time_ = d.get("time", "")
+                    payment = d.get("payment", "")
+                    parts = [region, price, time_, payment]
+                    lines.append(f"• {', '.join(p for p in parts if p)}")
+                result["delivery"] = "\n".join(lines)
+
+            # Contacts - format as text
+            contacts = [c for c in variables.get("contacts", []) if c.get("enabled", True) is not False]
+            if contacts:
+                lines = []
+                for c in contacts:
+                    ctype = c.get("type", "")
+                    value = c.get("value", "")
+                    note = c.get("note", "")
+                    line = f"• {ctype}: {value}"
+                    if note:
+                        line += f" ({note})"
+                    lines.append(line)
+                result["contacts"] = "\n".join(lines)
+
+            # Promotions - format as text
+            promotions = [p for p in variables.get("promotions", []) if p.get("enabled", True) is not False]
+            if promotions:
+                lines = []
+                for p in promotions:
+                    cond = p.get("condition", "")
+                    offer = p.get("offer", "")
+                    lines.append(f"• {cond} → {offer}")
+                result["promotions"] = "\n".join(lines)
+
+            # Rules - format as text
+            raw_rules = variables.get("rules", [])
+            rules = []
+            for r in raw_rules:
+                if isinstance(r, str):
+                    rules.append(r)
+                elif isinstance(r, dict) and r.get("enabled", True) is not False:
+                    rules.append(r.get("text", ""))
+            if rules:
+                result["rules"] = "\n".join([f"• {r}" for r in rules])
+
+            return result
+
+        except Exception as e:
+            print(f"  ⚠️ Failed to load bot variables dict: {e}")
+            return {}
+
+    async def _load_memory_variables(self) -> Dict[str, Any]:
+        """Load memory variables from bot_memory table (for orchestrator)."""
+        try:
+            instagram_user_id = self.variables.get("instagram_user_id", "")
+            if not instagram_user_id:
+                return {}
+
+            async with get_async_db() as session:
+                result = await session.execute(
+                    select(BotMemory.context)
+                    .where(BotMemory.bot_id == self.bot_id, BotMemory.session_key == instagram_user_id)
+                )
+                context = result.scalar_one_or_none()
+
+            if not context:
+                return {}
+
+            return context if isinstance(context, dict) else {}
+
+        except Exception as e:
+            print(f"  Failed to load memory variables: {e}")
+            return {}
+
     async def _auto_rag_search(self) -> str:
         """
         Automatically search bot's documents for relevant context.
@@ -844,33 +1034,37 @@ Continue the conversation based on the history above."""
         rag_start = time.time()
         try:
             from backend.vector_db import get_vector_db
-            from backend.database import get_db
-            import google.genai as genai
-            import os
+            from backend.gemini_client import get_gemini_client
 
             user_id = self.variables.get("user_id", 0)
 
             # Check if bot has any documents and load their keywords
-            with get_db() as conn:
-                cursor = conn.cursor()
-                cursor.execute("""
-                    SELECT COUNT(*) FROM documents
-                    WHERE bot_id = ? AND processing_status = 'completed'
-                """, (self.bot_id,))
-                doc_count = cursor.fetchone()[0]
+            from sqlalchemy import func
+            async with get_async_db() as session:
+                result = await session.execute(
+                    select(func.count())
+                    .select_from(Document)
+                    .where(Document.bot_id == self.bot_id, Document.processing_status == "completed")
+                )
+                doc_count = result.scalar() or 0
 
                 # Load document keywords for dynamic query expansion
                 doc_keywords = set()
                 if doc_count > 0:
-                    cursor.execute("""
-                        SELECT keywords FROM documents
-                        WHERE bot_id = ? AND processing_status = 'completed' AND keywords IS NOT NULL
-                    """, (self.bot_id,))
-                    for row in cursor.fetchall():
-                        for kw in row[0].split(','):
-                            kw = kw.strip().lower()
-                            if len(kw) > 2:
-                                doc_keywords.add(kw)
+                    result = await session.execute(
+                        select(Document.keywords)
+                        .where(
+                            Document.bot_id == self.bot_id,
+                            Document.processing_status == "completed",
+                            Document.keywords.isnot(None)
+                        )
+                    )
+                    for (keywords,) in result.fetchall():
+                        if keywords:
+                            for kw in keywords.split(','):
+                                kw = kw.strip().lower()
+                                if len(kw) > 2:
+                                    doc_keywords.add(kw)
 
             if doc_count == 0:
                 print(f"  ⚠️ Auto-RAG: No documents found for bot_id={self.bot_id}")
@@ -886,11 +1080,7 @@ Continue the conversation based on the history above."""
             print(f"  🔍 Auto-RAG: query = \"{user_query[:80]}\"")
 
             # Generate embedding for the query
-            api_key = os.getenv("GEMINI_API_KEY")
-            if not api_key:
-                return ""
-
-            client = genai.Client(api_key=api_key)
+            client = get_gemini_client()
 
             print(f"  🔍 Auto-RAG: Searching {doc_count} documents...")
 
@@ -949,20 +1139,20 @@ Continue the conversation based on the history above."""
 
             for chunk in relevant_chunks:
                 source = chunk.get('metadata', {}).get('source', 'Unknown')
-                text = chunk.get('text', '')
+                text_content = chunk.get('text', '')
 
                 # Limit each chunk to 1500 chars
-                if len(text) > 1500:
-                    text = text[:1500] + "..."
+                if len(text_content) > 1500:
+                    text_content = text_content[:1500] + "..."
 
                 # Stop if we've exceeded total limit
-                if total_chars + len(text) > MAX_CONTEXT_CHARS:
+                if total_chars + len(text_content) > MAX_CONTEXT_CHARS:
                     print(f"  ⚠️ Context limit reached ({total_chars} chars), stopping")
                     break
 
                 print(f"  📄 Using chunk from: {source}")
-                context_parts.append(f"[Document: {source}]\n{text}")
-                total_chars += len(text)
+                context_parts.append(f"[Document: {source}]\n{text_content}")
+                total_chars += len(text_content)
 
             context = "\n\n---\n\n".join(context_parts)
             rag_time = time.time() - rag_start
@@ -985,8 +1175,7 @@ Continue the conversation based on the history above."""
         """
         try:
             from backend.vector_db import get_vector_db
-            import google.genai as genai
-            import os
+            from backend.gemini_client import get_gemini_client
 
             user_query = self.variables.get("user_input", "")
 
@@ -1003,11 +1192,7 @@ Continue the conversation based on the history above."""
             output_var = data.get("outputVariable", "knowledge_context")
 
             # Generate embedding for the query
-            api_key = os.getenv("GEMINI_API_KEY")
-            if not api_key:
-                return "Error: GEMINI_API_KEY not configured"
-
-            client = genai.Client(api_key=api_key)
+            client = get_gemini_client()
 
             print(f"  🔍 Searching knowledge base for: {user_query[:50]}...")
 
@@ -1050,8 +1235,8 @@ Continue the conversation based on the history above."""
             context_parts = []
             for i, chunk in enumerate(relevant_chunks):
                 source = chunk.get('metadata', {}).get('source', 'Unknown')
-                text = chunk.get('text', '')
-                context_parts.append(f"[Document: {source}]\n{text}")
+                text_content = chunk.get('text', '')
+                context_parts.append(f"[Document: {source}]\n{text_content}")
 
             context = "\n\n---\n\n".join(context_parts)
 
@@ -1066,6 +1251,65 @@ Continue the conversation based on the history above."""
             import traceback
             traceback.print_exc()
             return f"Knowledge retrieval error: {str(e)}"
+
+    async def _get_rag_context(self, query: str, top_k: int = 3, threshold: float = 0.7) -> str:
+        """
+        Get RAG context from bot's knowledge base.
+
+        Simple helper method for AgentRouter node.
+        Returns formatted context string or empty string if no results.
+        """
+        try:
+            from backend.vector_db import get_vector_db
+            from backend.gemini_client import get_gemini_client
+
+            if not query or not self.bot_id:
+                return ""
+
+            # Generate embedding for the query
+            client = get_gemini_client()
+            from google.genai import types as genai_types
+            result = client.models.embed_content(
+                model="gemini-embedding-001",
+                contents=query,
+                config=genai_types.EmbedContentConfig(output_dimensionality=768)
+            )
+            query_embedding = result.embeddings[0].values
+
+            # Search documents
+            vdb = get_vector_db()
+            if vdb is None:
+                return ""
+
+            chunks = vdb.search_documents_by_bot(
+                query_embedding=query_embedding,
+                bot_id=self.bot_id,
+                n_results=top_k,
+                query_text=query
+            )
+
+            if not chunks:
+                return ""
+
+            # Filter by threshold
+            max_distance = 2 * (1 - threshold)
+            relevant_chunks = [c for c in chunks if c.get('distance', 2) <= max_distance]
+
+            if not relevant_chunks:
+                return ""
+
+            # Format context
+            context_parts = []
+            for chunk in relevant_chunks:
+                source = chunk.get('metadata', {}).get('source', 'Unknown')
+                text_content = chunk.get('text', '')
+                context_parts.append(f"[{source}] {text_content}")
+
+            return "\n\n".join(context_parts)
+
+        except Exception as e:
+            print(f"  ⚠️ RAG context error: {e}")
+            return ""
 
     async def _execute_extractor(self, data: dict) -> str:
         """Execute structured extractor"""
@@ -1119,32 +1363,17 @@ Continue the conversation based on the history above."""
         memory_key = f"{self.bot_id}:{session_key}"
 
         try:
-            with get_db() as conn:
-                cursor = conn.cursor()
-
-                # Ensure memory table exists
-                cursor.execute("""
-                    CREATE TABLE IF NOT EXISTS bot_memory (
-                        id TEXT PRIMARY KEY,
-                        bot_id TEXT,
-                        session_key TEXT,
-                        context TEXT,
-                        created_at TEXT,
-                        updated_at TEXT,
-                        UNIQUE(bot_id, session_key)
-                    )
-                """)
-
+            async with get_async_db() as session:
                 if action == "load":
                     # Load context from database
-                    cursor.execute("""
-                        SELECT context FROM bot_memory
-                        WHERE bot_id = ? AND session_key = ?
-                    """, (self.bot_id, session_key))
+                    result = await session.execute(
+                        select(BotMemory)
+                        .where(BotMemory.bot_id == self.bot_id, BotMemory.session_key == session_key)
+                    )
+                    memory = result.scalar_one_or_none()
 
-                    row = cursor.fetchone()
-                    if row:
-                        stored_context = json.loads(row["context"])
+                    if memory and memory.context:
+                        stored_context = memory.context
                         # Map stored values to variables
                         for field in fields:
                             key = field.get("key", "")
@@ -1156,15 +1385,15 @@ Continue the conversation based on the history above."""
                         conversation_summary = stored_context.get("conversation_summary", "")
                         if conversation_summary:
                             self.variables["conversation_summary"] = conversation_summary
-                            print(f"  📝 Loaded conversation summary")
+                            print(f"  Loaded conversation summary")
 
-                        print(f"  📥 Memory loaded for session: {session_key}")
+                        print(f"  Memory loaded for session: {session_key}")
                     else:
                         # No stored context - use defaults
                         for field in fields:
                             variable = field.get("variable", field.get("key", ""))
                             self.variables[variable] = field.get("defaultValue", "")
-                        print(f"  ℹ️  No memory found, using defaults")
+                        print(f"  No memory found, using defaults")
 
                     # Default consultant is Sitora
                     if not self.variables.get("consultant_name"):
@@ -1180,26 +1409,41 @@ Continue the conversation based on the history above."""
                         variable = field.get("variable", key)
                         context[key] = self.variables.get(variable, "")
 
-                    now = datetime.now().isoformat()
+                    now = datetime.now()
 
-                    cursor.execute("""
-                        INSERT OR REPLACE INTO bot_memory (id, bot_id, session_key, context, created_at, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?)
-                    """, (memory_key, self.bot_id, session_key, json.dumps(context), now, now))
+                    # Check if memory exists
+                    result = await session.execute(
+                        select(BotMemory)
+                        .where(BotMemory.bot_id == self.bot_id, BotMemory.session_key == session_key)
+                    )
+                    memory = result.scalar_one_or_none()
 
-                    conn.commit()
-                    print(f"  💾 Memory saved for session: {session_key}")
+                    if memory:
+                        memory.context = context
+                        memory.updated_at = now
+                    else:
+                        memory = BotMemory(
+                            id=memory_key,
+                            bot_id=self.bot_id,
+                            session_key=session_key,
+                            context=context,
+                            created_at=now,
+                            updated_at=now
+                        )
+                        session.add(memory)
+
+                    await session.flush()
+                    print(f"  Memory saved for session: {session_key}")
                     return "saved"
 
                 elif action == "update":
                     # Load existing, merge, save
-                    cursor.execute("""
-                        SELECT context FROM bot_memory
-                        WHERE bot_id = ? AND session_key = ?
-                    """, (self.bot_id, session_key))
-
-                    row = cursor.fetchone()
-                    existing_context = json.loads(row["context"]) if row else {}
+                    result = await session.execute(
+                        select(BotMemory)
+                        .where(BotMemory.bot_id == self.bot_id, BotMemory.session_key == session_key)
+                    )
+                    memory = result.scalar_one_or_none()
+                    existing_context = memory.context if memory and memory.context else {}
 
                     # Merge with new values
                     for field in fields:
@@ -1246,25 +1490,37 @@ Continue the conversation based on the history above."""
                     elif not existing_context.get("consultant_name"):
                         existing_context["consultant_name"] = "Sitora"  # Default
 
-                    now = datetime.now().isoformat()
+                    now = datetime.now()
 
-                    cursor.execute("""
-                        INSERT OR REPLACE INTO bot_memory (id, bot_id, session_key, context, created_at, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?)
-                    """, (memory_key, self.bot_id, session_key, json.dumps(existing_context), now, now))
+                    # Upsert memory
+                    if memory:
+                        memory.context = existing_context
+                        memory.updated_at = now
+                    else:
+                        memory = BotMemory(
+                            id=memory_key,
+                            bot_id=self.bot_id,
+                            session_key=session_key,
+                            context=existing_context,
+                            created_at=now,
+                            updated_at=now
+                        )
+                        session.add(memory)
 
-                    conn.commit()
-                    print(f"  🔄 Memory updated for session: {session_key}")
+                    await session.flush()
+                    print(f"  Memory updated for session: {session_key}")
                     return "updated"
 
                 elif action == "clear":
-                    cursor.execute("""
-                        DELETE FROM bot_memory
-                        WHERE bot_id = ? AND session_key = ?
-                    """, (self.bot_id, session_key))
+                    result = await session.execute(
+                        select(BotMemory)
+                        .where(BotMemory.bot_id == self.bot_id, BotMemory.session_key == session_key)
+                    )
+                    memory = result.scalar_one_or_none()
+                    if memory:
+                        await session.delete(memory)
 
-                    conn.commit()
-                    print(f"  🗑️  Memory cleared for session: {session_key}")
+                    print(f"  Memory cleared for session: {session_key}")
                     return "cleared"
 
         except Exception as e:
@@ -1526,6 +1782,308 @@ Continue the conversation based on the history above."""
             print(f"  ❌ Order collector error: {e}")
             return "success"  # Default to success on error
 
+    async def _execute_agent_router(self, data: dict) -> str:
+        """
+        Execute AgentRouter node.
+
+        Single agent node - processes messages through configured inline agent.
+        Simpler than multi-agent orchestration.
+
+        Returns the agent response.
+        """
+        try:
+            # Get single inline agent from node config (new format)
+            agent = data.get("agent")
+            output_variable = data.get("outputVariable", "agent_response")
+
+            if not agent:
+                print("  ⚠️ AgentRouter: No agent configured")
+                self.variables[output_variable] = ""
+                return ""
+
+            # Get agent settings
+            provider = agent.get("provider", "gemini")
+            model = agent.get("model", "gemini-2.5-flash")
+            temperature = agent.get("temperature", 0.4)
+            max_tokens = agent.get("max_tokens", 1024)
+            system_prompt = agent.get("system_prompt", "")
+            use_rag = agent.get("use_rag", False)
+            rag_top_k = agent.get("rag_top_k", 3)
+            variable_keys = agent.get("variables", [])
+            memory_var_keys = agent.get("memory_variables", [])
+
+            user_id = self.variables.get("user_id", 0)
+            user_input = self.variables.get("user_input", "")
+
+            # Build system prompt with variables
+            enhanced_prompt = system_prompt
+
+            # Add bot variables if selected
+            if variable_keys:
+                bot_variables = await self._load_bot_variables_dict()
+                var_sections = []
+                for key in variable_keys:
+                    if key in bot_variables and bot_variables[key]:
+                        var_sections.append(f"## {key.title()}\n{bot_variables[key]}")
+                if var_sections:
+                    enhanced_prompt += "\n\n" + "\n\n".join(var_sections)
+
+            # Add memory variables if selected
+            if memory_var_keys:
+                memory_variables = await self._load_memory_variables()
+                mem_items = []
+                for key in memory_var_keys:
+                    if key in memory_variables and memory_variables[key]:
+                        mem_items.append(f"- {key}: {memory_variables[key]}")
+                if mem_items:
+                    enhanced_prompt += f"\n\n## Client Info\n" + "\n".join(mem_items)
+
+            # Add RAG context if enabled
+            if use_rag:
+                rag_context = await self._get_rag_context(user_input, rag_top_k)
+                if rag_context:
+                    enhanced_prompt += f"\n\n## Knowledge Base\n{rag_context}"
+
+            # Parse chat history for messages
+            chat_history = self.variables.get("chat_history", "")
+            messages = []
+            if chat_history:
+                limited_history = chat_history[-2000:] if len(chat_history) > 2000 else chat_history
+                for line in limited_history.split("\n"):
+                    line = line.strip()
+                    if line.startswith("User:"):
+                        messages.append({"role": "user", "content": line[5:].strip()})
+                    elif line.startswith("Assistant:"):
+                        messages.append({"role": "assistant", "content": line[10:].strip()})
+
+            # Add current user message
+            messages.append({"role": "user", "content": user_input})
+
+            # Call LLM
+            llm_service = LLMService(
+                provider=provider,
+                model=model,
+                config={
+                    "temperature": temperature,
+                    "max_tokens": max_tokens,
+                    "system_prompt": enhanced_prompt
+                }
+            )
+
+            result = await llm_service.chat(messages)
+
+            if result.get("type") == "error":
+                response_content = f"Xatolik: {result.get('content', 'Unknown error')}"
+            else:
+                response_content = result.get("content", "")
+
+            # Save response to variable
+            self.variables[output_variable] = response_content
+            self.variables["_last_agent_id"] = agent.get("id", "")
+
+            print(f"  🤖 AgentRouter: agent={agent.get('name', 'Unknown')}, provider={provider}/{model}")
+
+            # Track usage
+            try:
+                from backend.services.usage_tracker import get_usage_tracker
+                tracker = get_usage_tracker()
+                await tracker.log_llm_chat(
+                    user_id=user_id,
+                    bot_id=self.bot_id,
+                    model=model,
+                    input_tokens=result.get("usage", {}).get("prompt_tokens", 0),
+                    output_tokens=result.get("usage", {}).get("completion_tokens", 0),
+                    prompt_preview=f"[AgentRouter:{agent.get('name', 'agent')}] {user_input[:80]}"
+                )
+            except Exception as e:
+                print(f"  ⚠️ Usage tracking error: {e}")
+
+            return response_content
+
+        except Exception as e:
+            logger.error(f"AgentRouter error: {e}")
+            print(f"  ❌ AgentRouter error: {e}")
+            return f"Error in agent: {str(e)}"
+
+    async def _execute_classifier(self, data: dict) -> str:
+        """
+        Execute Classifier node (OpenAI-style).
+
+        Classifies user intent using LLM with custom instructions.
+        Saves result to output variable for use in Condition node.
+        Does NOT route by itself - Condition node handles routing.
+        """
+        try:
+            provider = data.get("provider", "gemini")
+            model = data.get("model", "gemini-2.0-flash")
+            temperature = data.get("temperature", 0.1)
+            instructions = data.get("instructions", "")
+            output_variable = data.get("outputVariable", "output_parsed")
+
+            user_input = self.variables.get("user_input", "")
+
+            if not instructions:
+                print(f"  ⚠️ Classifier: No instructions provided")
+                self.variables[output_variable] = {"classification": "unknown"}
+                return ""
+
+            # Build prompt with user input
+            full_prompt = f"""{instructions}
+
+User message: {user_input}
+
+Respond with ONLY the classification value, nothing else."""
+
+            # Call LLM
+            llm_service = LLMService()
+            result = await llm_service.generate(
+                model=model,
+                prompt=full_prompt,
+                temperature=temperature,
+                max_tokens=100
+            )
+
+            response_text = result.get("content", "").strip()
+
+            # Clean up response - remove quotes if present
+            if response_text.startswith('"') and response_text.endswith('"'):
+                response_text = response_text[1:-1]
+            if response_text.startswith("'") and response_text.endswith("'"):
+                response_text = response_text[1:-1]
+
+            print(f"  🎯 Classifier: LLM -> '{response_text}'")
+
+            # Save result to variable (OpenAI style: output_parsed.classification)
+            self.variables[output_variable] = {
+                "classification": response_text
+            }
+
+            # Track usage
+            try:
+                from backend.services.usage_tracker import get_usage_tracker
+                tracker = get_usage_tracker()
+                await tracker.log_llm_chat(
+                    user_id=self.variables.get("user_id", 0),
+                    bot_id=self.bot_id,
+                    model=model,
+                    input_tokens=result.get("input_tokens", 0),
+                    output_tokens=result.get("output_tokens", 0),
+                    prompt_preview=f"[Classifier] {user_input[:50]}"
+                )
+            except Exception as e:
+                print(f"  ⚠️ Usage tracking error: {e}")
+
+            return response_text
+
+        except Exception as e:
+            logger.error(f"Classifier error: {e}")
+            print(f"  ❌ Classifier error: {e}")
+            self.variables[data.get("outputVariable", "output_parsed")] = {"classification": "error"}
+            return "error"
+
+    def _execute_condition(self, data: dict) -> str:
+        """
+        Execute Condition node.
+
+        Evaluates JavaScript-like expressions against variables.
+        Returns branch_id for edge routing.
+        """
+        try:
+            branches = data.get("branches", [])
+            default_branch_id = data.get("defaultBranchId", "")
+
+            if not branches:
+                print(f"  ⚠️ Condition: No branches defined")
+                return default_branch_id or "default"
+
+            # Build evaluation context with 'input' containing all variables
+            eval_context = {
+                "input": self.variables.copy()
+            }
+
+            # Evaluate branches in order
+            for branch in branches:
+                branch_id = branch.get("id", "")
+                branch_name = branch.get("name", "")
+                expression = branch.get("expression", "").strip()
+
+                # Skip empty expressions (these are usually default branches)
+                if not expression:
+                    continue
+
+                try:
+                    # Safe expression evaluation
+                    result = self._evaluate_expression(expression, eval_context)
+
+                    if result:
+                        print(f"  ✓ Condition: '{branch_name}' matched (expr: {expression[:50]})")
+                        return branch_id
+
+                except Exception as eval_error:
+                    print(f"  ⚠️ Condition: Expression error in '{branch_name}': {eval_error}")
+                    continue
+
+            # No branch matched, use default
+            print(f"  → Condition: No match, using default branch")
+            return default_branch_id or branches[-1].get("id", "default")
+
+        except Exception as e:
+            logger.error(f"Condition error: {e}")
+            print(f"  ❌ Condition error: {e}")
+            return data.get("defaultBranchId", "default")
+
+    def _evaluate_expression(self, expression: str, context: dict) -> bool:
+        """
+        Safely evaluate a JavaScript-like expression.
+
+        Supports:
+        - input.variable == 'value'
+        - input.variable != 'value'
+        - input.variable > number
+        - input.variable < number
+        - input.variable.nested == 'value'
+        """
+        import re
+
+        # Replace JavaScript-style operators
+        expression = expression.replace("===", "==").replace("!==", "!=")
+
+        # Handle nested property access (input.foo.bar -> context lookup)
+        def resolve_property(match):
+            path = match.group(0)
+            parts = path.split(".")
+            value = context
+            try:
+                for part in parts:
+                    if isinstance(value, dict):
+                        value = value.get(part)
+                    else:
+                        return "None"
+                return repr(value) if isinstance(value, str) else str(value)
+            except:
+                return "None"
+
+        # Find property access patterns (input.xxx.yyy)
+        expression = re.sub(r'input(?:\.[a-zA-Z_][a-zA-Z0-9_]*)+', resolve_property, expression)
+
+        # Allowed names for eval (very restricted for security)
+        allowed_names = {
+            "True": True,
+            "False": False,
+            "None": None,
+            "true": True,
+            "false": False,
+            "null": None
+        }
+
+        try:
+            # Use eval with restricted namespace
+            result = eval(expression, {"__builtins__": {}}, allowed_names)
+            return bool(result)
+        except Exception as e:
+            print(f"  ⚠️ Expression eval failed: {expression} -> {e}")
+            return False
+
     def _replace_variables(self, text: str) -> str:
         """Replace {{variable}} placeholders with actual values"""
         if not text:
@@ -1544,32 +2102,28 @@ Continue the conversation based on the history above."""
 @router.post("/{bot_id}/test", response_model=TestResponse)
 async def test_bot(bot_id: str, data: TestRequest, user: dict = Depends(get_current_user)):
     """Test a bot with a message"""
-    with get_db() as conn:
-        cursor = conn.cursor()
-
+    async with get_async_db() as session:
         # Get bot and flow
-        cursor.execute("""
-            SELECT bf.nodes, bf.edges, bf.variables
-            FROM bot_flows bf
-            JOIN bots b ON bf.bot_id = b.id
-            WHERE b.id = ? AND b.user_id = ?
-        """, (bot_id, user["id"]))
-
-        flow = cursor.fetchone()
+        result = await session.execute(
+            select(BotFlow)
+            .join(Bot, BotFlow.bot_id == Bot.id)
+            .where(Bot.id == bot_id, Bot.user_id == user["id"])
+        )
+        flow = result.scalar_one_or_none()
         if not flow:
             raise HTTPException(status_code=404, detail="Bot or flow not found")
 
-        nodes = json.loads(flow["nodes"] or "[]")
-        edges = json.loads(flow["edges"] or "[]")
-        variables = json.loads(flow["variables"]) if flow["variables"] else {}
+        nodes = flow.nodes or []
+        edges = flow.edges or []
+        variables = flow.variables or {}
 
-        executor = FlowExecutor(nodes, edges, variables, bot_id=bot_id)
-        response = await executor.execute(data.message, user["id"])
+    executor = FlowExecutor(nodes, edges, variables, bot_id=bot_id)
+    response = await executor.execute(data.message, user["id"])
 
-        return {
-            "response": response,
-            "trace": executor.trace
-        }
+    return {
+        "response": response,
+        "trace": executor.trace
+    }
 
 
 @router.post("/{bot_id}/chat", response_model=ChatResponse)
@@ -1594,64 +2148,103 @@ async def chat_with_bot(bot_id: str, data: ChatRequest, user: dict = Depends(get
         print(f"  📱 Instagram context: {len(instagram_context)} chars, clean text: {clean_user_text[:80]}")
 
     # PHASE 1: Read data and save user message (short transaction)
-    with get_db() as conn:
-        cursor = conn.cursor()
-
+    async with get_async_db() as session:
         # Get bot
-        cursor.execute("SELECT * FROM bots WHERE id = ?", (bot_id,))
-        bot = cursor.fetchone()
+        result = await session.execute(
+            select(Bot).where(Bot.id == bot_id)
+        )
+        bot = result.scalar_one_or_none()
         if not bot:
             raise HTTPException(status_code=404, detail="Bot not found")
 
         # Get flow
-        cursor.execute("SELECT * FROM bot_flows WHERE bot_id = ?", (bot_id,))
-        flow = cursor.fetchone()
+        result = await session.execute(
+            select(BotFlow).where(BotFlow.bot_id == bot_id)
+        )
+        flow = result.scalar_one_or_none()
         if not flow:
             raise HTTPException(status_code=404, detail="Flow not found")
 
         # Get or create conversation
         conversation_id = data.conversation_id
         is_new_conversation = False
+        now = datetime.now()
         if not conversation_id:
             is_new_conversation = True
             conversation_id = str(uuid.uuid4())
-            cursor.execute("""
-                INSERT INTO bot_conversations (id, bot_id, user_id, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?)
-            """, (conversation_id, bot_id, user["id"], datetime.now().isoformat(), datetime.now().isoformat()))
+            conversation = BotConversation(
+                session_id=conversation_id,
+                bot_id=bot_id,
+                user_id=user["id"],
+                created_at=now,
+                updated_at=now
+            )
+            session.add(conversation)
+            await session.flush()
+            conv_id = conversation.id
+        else:
+            # Get existing conversation's numeric ID
+            result = await session.execute(
+                select(BotConversation.id)
+                .where(BotConversation.session_id == conversation_id)
+            )
+            conv_id = result.scalar_one_or_none()
+            if not conv_id:
+                # Create new if not found
+                conversation = BotConversation(
+                    session_id=conversation_id,
+                    bot_id=bot_id,
+                    user_id=user["id"],
+                    created_at=now,
+                    updated_at=now
+                )
+                session.add(conversation)
+                await session.flush()
+                conv_id = conversation.id
 
         # Save CLEAN user message (not the full [SUHBAT TARIXI] blob)
-        cursor.execute("""
-            INSERT INTO bot_messages (conversation_id, role, content, created_at)
-            VALUES (?, 'user', ?, ?)
-        """, (conversation_id, clean_user_text, datetime.now().isoformat()))
+        user_msg = BotMessage(
+            conversation_id=conv_id,
+            role="user",
+            content=clean_user_text,
+            created_at=now
+        )
+        session.add(user_msg)
+        await session.flush()
+        user_message_id = user_msg.id
 
-        # Load chat history from previous messages
-        cursor.execute("""
-            SELECT role, content FROM bot_messages
-            WHERE conversation_id = ?
-            ORDER BY created_at ASC
-        """, (conversation_id,))
-        messages = cursor.fetchall()
+        # Load chat history from previous messages (including intent_type)
+        result = await session.execute(
+            select(BotMessage)
+            .where(BotMessage.conversation_id == conv_id)
+            .order_by(BotMessage.created_at.asc())
+        )
+        messages = result.scalars().all()
+
+        # Get previous intent from last USER message (not assistant!)
+        # This way even if LLM failed to respond, we still have the intent
+        previous_intent = None
+        for msg in reversed(messages[:-1]):  # Exclude current user message
+            if msg.role == "user" and msg.intent_type:
+                previous_intent = msg.intent_type
+                break
 
         # Extract data before closing connection
-        nodes = json.loads(flow["nodes"] or "[]")
-        edges = json.loads(flow["edges"] or "[]")
-        variables = json.loads(flow["variables"]) if flow["variables"] else {}
+        nodes = flow.nodes or []
+        edges = flow.edges or []
+        variables = flow.variables or {}
 
         # Build chat_history string
         chat_history_lines = []
         for msg in messages:
-            role = "User" if msg["role"] == "user" else "Assistant"
-            chat_history_lines.append(f"{role}: {msg['content']}")
+            role = "User" if msg.role == "user" else "Assistant"
+            chat_history_lines.append(f"{role}: {msg.content}")
         chat_history = "\n".join(chat_history_lines)
-
-        conn.commit()
-    # Connection closed here - DB lock released
 
     # PHASE 2: Execute flow and process payments (no DB lock)
     variables["chat_history"] = chat_history
     variables["chat_id"] = conversation_id
+    variables["_previous_intent"] = previous_intent  # Pass to orchestrator
 
     # Pass Instagram operator context separately (for first message when bot takes over)
     if instagram_context:
@@ -1659,6 +2252,9 @@ async def chat_with_bot(bot_id: str, data: ChatRequest, user: dict = Depends(get
 
     executor = FlowExecutor(nodes, edges, variables, bot_id=bot_id)
     response = await executor.execute(clean_user_text, user["id"])
+
+    # Get intent from orchestrator (saved in executor.variables)
+    current_intent = executor.variables.get("_last_intent", None)
 
     # Process payment markers [PAYMENT:product:amount] -> actual links
     if response and "[PAYMENT:" in response:
@@ -1669,22 +2265,34 @@ async def chat_with_bot(bot_id: str, data: ChatRequest, user: dict = Depends(get
             conversation_id=conversation_id
         )
 
-    # PHASE 3: Save assistant response (short transaction)
-    with get_db() as conn:
-        cursor = conn.cursor()
+    # PHASE 3: Update user message with intent + save assistant response
+    async with get_async_db() as session:
+        now = datetime.now()
 
-        # Save assistant message
-        cursor.execute("""
-            INSERT INTO bot_messages (conversation_id, role, content, created_at)
-            VALUES (?, 'assistant', ?, ?)
-        """, (conversation_id, response, datetime.now().isoformat()))
+        # Update USER message with intent_type (so next time we read from user row)
+        if current_intent and user_message_id:
+            await session.execute(
+                update(BotMessage)
+                .where(BotMessage.id == user_message_id)
+                .values(intent_type=current_intent)
+            )
+
+        # Save assistant message with intent_type
+        assistant_msg = BotMessage(
+            conversation_id=conv_id,
+            role="assistant",
+            content=response,
+            intent_type=current_intent,
+            created_at=now
+        )
+        session.add(assistant_msg)
 
         # Update conversation
-        cursor.execute("""
-            UPDATE bot_conversations SET updated_at = ? WHERE id = ?
-        """, (datetime.now().isoformat(), conversation_id))
-
-        conn.commit()
+        await session.execute(
+            update(BotConversation)
+            .where(BotConversation.session_id == conversation_id)
+            .values(updated_at=now)
+        )
 
     return {
         "response": response,
@@ -1695,41 +2303,58 @@ async def chat_with_bot(bot_id: str, data: ChatRequest, user: dict = Depends(get
 @router.get("/{bot_id}/conversations")
 async def get_conversations(bot_id: str, user: dict = Depends(get_current_user)):
     """Get bot conversations"""
-    with get_db() as conn:
-        cursor = conn.cursor()
-
-        cursor.execute("""
-            SELECT bc.* FROM bot_conversations bc
-            JOIN bots b ON bc.bot_id = b.id
-            WHERE b.id = ? AND b.user_id = ?
-            ORDER BY bc.updated_at DESC
-        """, (bot_id, user["id"]))
-
-        conversations = cursor.fetchall()
-        return [dict(c) for c in conversations]
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(BotConversation)
+            .join(Bot, BotConversation.bot_id == Bot.id)
+            .where(Bot.id == bot_id, Bot.user_id == user["id"])
+            .order_by(BotConversation.updated_at.desc())
+        )
+        conversations = result.scalars().all()
+        return [
+            {
+                "id": c.id,
+                "session_id": c.session_id,
+                "bot_id": c.bot_id,
+                "user_id": c.user_id,
+                "variables": c.variables,
+                "created_at": c.created_at.isoformat() if c.created_at else None,
+                "updated_at": c.updated_at.isoformat() if c.updated_at else None
+            }
+            for c in conversations
+        ]
 
 
 @router.get("/conversations/{conversation_id}/messages")
 async def get_messages(conversation_id: str, user: dict = Depends(get_current_user)):
     """Get conversation messages"""
-    with get_db() as conn:
-        cursor = conn.cursor()
-
+    async with get_async_db() as session:
         # Verify access
-        cursor.execute("""
-            SELECT bc.* FROM bot_conversations bc
-            JOIN bots b ON bc.bot_id = b.id
-            WHERE bc.id = ? AND b.user_id = ?
-        """, (conversation_id, user["id"]))
-
-        if not cursor.fetchone():
+        result = await session.execute(
+            select(BotConversation)
+            .join(Bot, BotConversation.bot_id == Bot.id)
+            .where(BotConversation.session_id == conversation_id, Bot.user_id == user["id"])
+        )
+        conversation = result.scalar_one_or_none()
+        if not conversation:
             raise HTTPException(status_code=404, detail="Conversation not found")
 
-        cursor.execute("""
-            SELECT * FROM bot_messages
-            WHERE conversation_id = ?
-            ORDER BY created_at ASC
-        """, (conversation_id,))
-
-        messages = cursor.fetchall()
-        return [dict(m) for m in messages]
+        result = await session.execute(
+            select(BotMessage)
+            .where(BotMessage.conversation_id == conversation.id)
+            .order_by(BotMessage.created_at.asc())
+        )
+        messages = result.scalars().all()
+        return [
+            {
+                "id": m.id,
+                "conversation_id": m.conversation_id,
+                "role": m.role,
+                "content": m.content,
+                "node_id": m.node_id,
+                "intent_type": m.intent_type,
+                "metadata": m.metadata,
+                "created_at": m.created_at.isoformat() if m.created_at else None
+            }
+            for m in messages
+        ]

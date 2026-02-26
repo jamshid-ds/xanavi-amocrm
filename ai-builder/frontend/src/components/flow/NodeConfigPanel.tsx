@@ -1,12 +1,13 @@
 'use client';
 
-import { memo } from 'react';
+import { memo, useState, useEffect } from 'react';
 import { Node } from '@xyflow/react';
-import { X, Trash2, Settings, Tag, AlertTriangle, Plus } from 'lucide-react';
-import { NodeData, NodeType, LLMNodeData, RouterNodeData, KnowledgeNodeData, APINodeData, InputNodeData, LogicNodeData, ExtractorNodeData, HumanNodeData, ResponseNodeData, StartNodeData, MemoryStoreNodeData, LeadScoringNodeData, OrderCollectorNodeData, NODE_LIBRARY } from '@/lib/types';
+import { X, Trash2, Settings, Tag, AlertTriangle, Plus, RefreshCw, Check, Brain, ChevronDown, ChevronUp, Star, Edit2, Copy, Package, Percent, MessageCircle, Bot, Sparkles, Zap, Info, FileText } from 'lucide-react';
+import { NodeData, NodeType, LLMNodeData, RouterNodeData, KnowledgeNodeData, APINodeData, InputNodeData, LogicNodeData, ExtractorNodeData, HumanNodeData, ResponseNodeData, StartNodeData, MemoryStoreNodeData, LeadScoringNodeData, OrderCollectorNodeData, AgentRouterNodeData, ClassifierNodeData, ConditionNodeData, NODE_LIBRARY, Agent, InlineAgent } from '@/lib/types';
 import { useFlowStore } from '@/lib/store';
 import { useLanguage } from '@/lib/LanguageContext';
 import { v4 as uuid } from 'uuid';
+import api from '@/lib/api';
 
 interface NodeConfigPanelProps {
   node: Node<NodeData>;
@@ -27,7 +28,10 @@ const nodeDescKeys: Record<NodeType, string> = {
   response: 'nodeResponseDesc',
   memoryStore: 'nodeMemoryStoreDesc',
   leadScoring: 'nodeLeadScoringDesc',
-  orderCollector: 'nodeOrderCollectorDesc'
+  orderCollector: 'nodeOrderCollectorDesc',
+  agentRouter: 'nodeAgentRouterDesc',
+  classifier: 'nodeClassifierDesc',
+  condition: 'nodeConditionDesc'
 };
 
 function NodeConfigPanel({ node, onClose }: NodeConfigPanelProps) {
@@ -76,6 +80,12 @@ function NodeConfigPanel({ node, onClose }: NodeConfigPanelProps) {
         return <LeadScoringConfig data={node.data as LeadScoringNodeData} onUpdate={handleUpdate} t={t} />;
       case 'orderCollector':
         return <OrderCollectorConfig data={node.data as OrderCollectorNodeData} onUpdate={handleUpdate} t={t} />;
+      case 'agentRouter':
+        return <AgentRouterConfig data={node.data as AgentRouterNodeData} onUpdate={handleUpdate} t={t} />;
+      case 'classifier':
+        return <ClassifierConfig data={node.data as ClassifierNodeData} onUpdate={handleUpdate} t={t} />;
+      case 'condition':
+        return <ConditionConfig data={node.data as ConditionNodeData} onUpdate={handleUpdate} t={t} />;
       default:
         return <div>{t('errorUnknown')}</div>;
     }
@@ -1262,6 +1272,626 @@ function OrderCollectorConfig({ data, onUpdate, t }: { data: OrderCollectorNodeD
             <span>payment_required - Viloyat (to'lov kerak)</span>
           </div>
         </div>
+      </div>
+    </div>
+  );
+}
+
+// Agent icon mapping
+const AGENT_ICONS: Record<string, typeof Brain> = {
+  brain: Brain,
+  package: Package,
+  percent: Percent,
+  'shopping-cart': Package,
+  'message-circle': MessageCircle,
+  bot: Bot,
+  sparkles: Sparkles,
+};
+
+const AGENT_ICON_COLORS: Record<string, string> = {
+  brain: '#8b5cf6',
+  package: '#3b82f6',
+  percent: '#f97316',
+  'shopping-cart': '#22c55e',
+  'message-circle': '#06b6d4',
+  bot: '#ec4899',
+  sparkles: '#eab308',
+};
+
+const AGENT_PROVIDERS = [
+  { id: 'gemini', label: 'Google Gemini' },
+  { id: 'openai', label: 'OpenAI' },
+  { id: 'anthropic', label: 'Anthropic' },
+];
+
+const AGENT_MODELS_BY_PROVIDER: Record<string, Array<{ id: string; label: string }>> = {
+  gemini: [
+    { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
+    { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
+    { id: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash' },
+  ],
+  openai: [
+    { id: 'gpt-4o', label: 'GPT-4o' },
+    { id: 'gpt-4o-mini', label: 'GPT-4o Mini' },
+    { id: 'gpt-4-turbo', label: 'GPT-4 Turbo' },
+  ],
+  anthropic: [
+    { id: 'claude-3-5-sonnet-20241022', label: 'Claude 3.5 Sonnet' },
+    { id: 'claude-3-5-haiku-20241022', label: 'Claude 3.5 Haiku' },
+  ],
+};
+
+const VARIABLE_OPTIONS = [
+  { key: 'products', label: 'Products', icon: Package },
+  { key: 'delivery', label: 'Delivery', icon: Zap },
+  { key: 'contacts', label: 'Contacts', icon: MessageCircle },
+  { key: 'promotions', label: 'Promotions', icon: Percent },
+  { key: 'rules', label: 'Rules', icon: Info },
+];
+
+const MEMORY_VARIABLE_OPTIONS = [
+  { key: 'client_name', label: 'Client Name' },
+  { key: 'client_phone', label: 'Client Phone' },
+  { key: 'delivery_address', label: 'Delivery Address' },
+  { key: 'selected_product', label: 'Selected Product' },
+  { key: 'order_notes', label: 'Order Notes' },
+];
+
+function AgentRouterConfig({ data, onUpdate, t }: { data: AgentRouterNodeData; onUpdate: (d: Partial<AgentRouterNodeData>) => void; t: TFunc }) {
+  const [templates, setTemplates] = useState<Agent[]>([]);
+  const [loadingTemplates, setLoadingTemplates] = useState(false);
+
+  // Get current agent or create default
+  const agent: InlineAgent = data.agent || {
+    id: uuid(),
+    name: 'New Agent',
+    description: '',
+    icon: 'brain',
+    provider: 'gemini',
+    model: 'gemini-2.5-flash',
+    system_prompt: '',
+    temperature: 0.4,
+    max_tokens: 1024,
+    variables: [],
+    memory_variables: [],
+    use_rag: false,
+    rag_top_k: 3,
+    intent_description: '',
+  };
+
+  // Load agent templates from API
+  const loadTemplates = async () => {
+    setLoadingTemplates(true);
+    try {
+      const agents = await api.getAgents();
+      setTemplates(agents);
+    } catch (error) {
+      console.error('Failed to load agent templates:', error);
+    } finally {
+      setLoadingTemplates(false);
+    }
+  };
+
+  useEffect(() => {
+    loadTemplates();
+    // Initialize agent if not set
+    if (!data.agent) {
+      onUpdate({ agent });
+    }
+  }, []);
+
+  // Load agent from template
+  const loadFromTemplate = (templateId: string) => {
+    if (!templateId) return;
+    const template = templates.find(t => t.id === templateId);
+    if (!template) return;
+
+    const newAgent: InlineAgent = {
+      id: agent.id, // Keep same ID
+      templateId: template.id,
+      name: template.name,
+      description: template.description || '',
+      icon: template.icon,
+      provider: template.provider as 'gemini' | 'openai' | 'anthropic',
+      model: template.model,
+      system_prompt: template.system_prompt,
+      temperature: template.temperature,
+      max_tokens: template.max_tokens,
+      variables: template.variables || [],
+      memory_variables: template.memory_variables || [],
+      use_rag: template.use_rag,
+      rag_top_k: template.rag_top_k,
+      intent_description: template.intent_description || '',
+    };
+    onUpdate({ agent: newAgent });
+  };
+
+  // Update agent field
+  const updateAgent = (updates: Partial<InlineAgent>) => {
+    onUpdate({ agent: { ...agent, ...updates } });
+  };
+
+  // Toggle variable
+  const toggleVariable = (key: string) => {
+    const currentVars = agent.variables || [];
+    if (currentVars.includes(key)) {
+      updateAgent({ variables: currentVars.filter(v => v !== key) });
+    } else {
+      updateAgent({ variables: [...currentVars, key] });
+    }
+  };
+
+  // Toggle memory variable
+  const toggleMemoryVariable = (key: string) => {
+    const currentVars = agent.memory_variables || [];
+    if (currentVars.includes(key)) {
+      updateAgent({ memory_variables: currentVars.filter(v => v !== key) });
+    } else {
+      updateAgent({ memory_variables: [...currentVars, key] });
+    }
+  };
+
+  const IconComponent = AGENT_ICONS[agent.icon] || Brain;
+  const iconColor = AGENT_ICON_COLORS[agent.icon] || '#8b5cf6';
+
+  return (
+    <div className="space-y-4">
+      {/* Template Selector */}
+      <FormSection label={t('selectTemplate') || 'Template'} hint={t('selectTemplateHint') || 'Load settings from an existing agent'}>
+        <select
+          value={agent.templateId || ''}
+          onChange={(e) => loadFromTemplate(e.target.value)}
+          style={{ borderRadius: '10px' }}
+        >
+          <option value="">{loadingTemplates ? t('loading') || 'Loading...' : t('selectTemplate') || '-- Select template --'}</option>
+          {templates.map(template => (
+            <option key={template.id} value={template.id}>
+              {template.name} ({template.provider}/{template.model})
+            </option>
+          ))}
+        </select>
+      </FormSection>
+
+      {/* Agent Header */}
+      <div
+        className="flex items-center gap-3 p-3 rounded-xl"
+        style={{ background: 'var(--background)', border: '1px solid var(--border)' }}
+      >
+        <div
+          className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0"
+          style={{ background: `${iconColor}15` }}
+        >
+          <IconComponent className="w-5 h-5" style={{ color: iconColor }} />
+        </div>
+        <div className="flex-1 min-w-0">
+          <input
+            type="text"
+            value={agent.name}
+            onChange={(e) => updateAgent({ name: e.target.value })}
+            placeholder={t('agentName') || 'Agent Name'}
+            className="w-full font-medium"
+            style={{ borderRadius: '8px', fontSize: '14px', background: 'transparent', border: 'none', padding: '0' }}
+          />
+          <p className="text-[11px] text-muted">
+            {agent.provider} / {agent.model}
+          </p>
+        </div>
+      </div>
+
+      {/* Description */}
+      <FormSection label={t('description') || 'Description'}>
+        <input
+          type="text"
+          value={agent.description || ''}
+          onChange={(e) => updateAgent({ description: e.target.value })}
+          placeholder={t('agentDescriptionPlaceholder') || 'What does this agent do?'}
+          style={{ borderRadius: '10px', fontSize: '13px' }}
+        />
+      </FormSection>
+
+      {/* Provider & Model */}
+      <div className="grid grid-cols-2 gap-2">
+        <FormSection label={t('provider') || 'Provider'}>
+          <select
+            value={agent.provider}
+            onChange={(e) => {
+              const newProvider = e.target.value as 'gemini' | 'openai' | 'anthropic';
+              const models = AGENT_MODELS_BY_PROVIDER[newProvider] || [];
+              updateAgent({
+                provider: newProvider,
+                model: models[0]?.id || ''
+              });
+            }}
+            style={{ borderRadius: '10px' }}
+          >
+            {AGENT_PROVIDERS.map(p => (
+              <option key={p.id} value={p.id}>{p.label}</option>
+            ))}
+          </select>
+        </FormSection>
+        <FormSection label={t('model') || 'Model'}>
+          <select
+            value={agent.model}
+            onChange={(e) => updateAgent({ model: e.target.value })}
+            style={{ borderRadius: '10px' }}
+          >
+            {(AGENT_MODELS_BY_PROVIDER[agent.provider] || []).map(m => (
+              <option key={m.id} value={m.id}>{m.label}</option>
+            ))}
+          </select>
+        </FormSection>
+      </div>
+
+      {/* System Prompt */}
+      <FormSection label={t('systemPrompt') || 'System Prompt'} hint={t('systemPromptHint') || 'Instructions for the AI agent'}>
+        <textarea
+          value={agent.system_prompt}
+          onChange={(e) => updateAgent({ system_prompt: e.target.value })}
+          placeholder={t('systemPromptPlaceholder') || 'You are a helpful assistant...'}
+          rows={5}
+          className="font-mono"
+          style={{ borderRadius: '10px', fontSize: '12px' }}
+        />
+      </FormSection>
+
+      {/* Temperature & Max Tokens */}
+      <div className="grid grid-cols-2 gap-3">
+        <FormSection label={`${t('temperature') || 'Temperature'}: ${agent.temperature}`}>
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.1"
+            value={agent.temperature}
+            onChange={(e) => updateAgent({ temperature: parseFloat(e.target.value) })}
+            className="w-full"
+          />
+        </FormSection>
+        <FormSection label={`${t('maxTokens') || 'Max Tokens'}: ${agent.max_tokens}`}>
+          <input
+            type="range"
+            min="256"
+            max="4096"
+            step="256"
+            value={agent.max_tokens}
+            onChange={(e) => updateAgent({ max_tokens: parseInt(e.target.value) })}
+            className="w-full"
+          />
+        </FormSection>
+      </div>
+
+      {/* Bot Variables */}
+      <FormSection label={t('botVariables') || 'Bot Variables'} hint={t('botVariablesHint') || 'Data to include in prompts'}>
+        <div className="flex flex-wrap gap-1.5">
+          {VARIABLE_OPTIONS.map(({ key, label, icon: VarIcon }) => (
+            <button
+              key={key}
+              onClick={() => toggleVariable(key)}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs transition-all"
+              style={{
+                background: agent.variables.includes(key) ? 'rgba(139, 92, 246, 0.15)' : 'var(--background)',
+                border: agent.variables.includes(key) ? '1px solid rgba(139, 92, 246, 0.4)' : '1px solid var(--border)'
+              }}
+            >
+              <VarIcon className="w-3.5 h-3.5" style={{ color: agent.variables.includes(key) ? '#8b5cf6' : 'var(--muted)' }} />
+              {label}
+            </button>
+          ))}
+        </div>
+      </FormSection>
+
+      {/* Memory Variables */}
+      <FormSection label={t('memoryVariables') || 'Memory Variables'} hint={t('memoryVariablesHint') || 'Client context from memory'}>
+        <div className="flex flex-wrap gap-1.5">
+          {MEMORY_VARIABLE_OPTIONS.map(({ key, label }) => (
+            <button
+              key={key}
+              onClick={() => toggleMemoryVariable(key)}
+              className="px-2.5 py-1.5 rounded-lg text-xs transition-all"
+              style={{
+                background: agent.memory_variables.includes(key) ? 'rgba(139, 92, 246, 0.15)' : 'var(--background)',
+                border: agent.memory_variables.includes(key) ? '1px solid rgba(139, 92, 246, 0.4)' : '1px solid var(--border)'
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </FormSection>
+
+      {/* RAG Toggle */}
+      <div
+        className="flex items-center justify-between p-3 rounded-xl"
+        style={{ background: 'var(--background)', border: '1px solid var(--border)' }}
+      >
+        <div className="flex items-center gap-2">
+          <FileText className="w-4 h-4" style={{ color: 'var(--info)' }} />
+          <div>
+            <span className="text-sm font-medium">RAG</span>
+            <p className="text-xs text-muted">{t('ragHint') || 'Use knowledge base'}</p>
+          </div>
+        </div>
+        <button
+          onClick={() => updateAgent({ use_rag: !agent.use_rag })}
+          className="relative w-11 h-6 rounded-full transition-all"
+          style={{ background: agent.use_rag ? 'var(--primary)' : 'var(--border)' }}
+        >
+          <div
+            className="absolute top-0.5 w-5 h-5 rounded-full bg-white transition-all"
+            style={{ left: agent.use_rag ? '22px' : '2px' }}
+          />
+        </button>
+      </div>
+
+      {agent.use_rag && (
+        <FormSection label={`Top K: ${agent.rag_top_k}`} hint={t('ragTopKHint') || 'Number of documents to retrieve'}>
+          <input
+            type="range"
+            min="1"
+            max="10"
+            value={agent.rag_top_k}
+            onChange={(e) => updateAgent({ rag_top_k: parseInt(e.target.value) })}
+            className="w-full"
+          />
+        </FormSection>
+      )}
+
+      {/* Intent Description */}
+      <FormSection label={t('intentDescriptionLabel') || 'Intent Description'} hint={t('intentDescriptionHelp') || 'Used for routing in multi-agent flows'}>
+        <textarea
+          value={agent.intent_description || ''}
+          onChange={(e) => updateAgent({ intent_description: e.target.value })}
+          placeholder={t('intentDescriptionPlaceholder') || 'When should this agent be used?'}
+          rows={2}
+          style={{ borderRadius: '10px', fontSize: '12px' }}
+        />
+      </FormSection>
+
+      {/* Output Variable */}
+      <FormSection label={t('outputVariable') || 'Output Variable'} hint={t('agentOutputHint') || 'Variable to store response'}>
+        <input
+          type="text"
+          value={data.outputVariable ?? 'agent_response'}
+          onChange={(e) => onUpdate({ outputVariable: e.target.value })}
+          placeholder="agent_response"
+          style={{ borderRadius: '10px' }}
+        />
+      </FormSection>
+    </div>
+  );
+}
+
+// Classifier Config - OpenAI-style intent classification
+function ClassifierConfig({ data, onUpdate, t }: { data: ClassifierNodeData; onUpdate: (d: Partial<ClassifierNodeData>) => void; t: TFunc }) {
+  const PROVIDERS = [
+    { id: 'gemini', label: 'Google Gemini' },
+    { id: 'openai', label: 'OpenAI' },
+    { id: 'anthropic', label: 'Anthropic' },
+  ];
+
+  const MODELS_BY_PROVIDER: Record<string, Array<{ id: string; label: string }>> = {
+    gemini: [
+      { id: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash' },
+      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
+      { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
+    ],
+    openai: [
+      { id: 'gpt-4.1-mini', label: 'GPT-4.1 Mini' },
+      { id: 'gpt-4o-mini', label: 'GPT-4o Mini' },
+      { id: 'gpt-4o', label: 'GPT-4o' },
+    ],
+    anthropic: [
+      { id: 'claude-3-5-haiku-20241022', label: 'Claude 3.5 Haiku' },
+      { id: 'claude-3-5-sonnet-20241022', label: 'Claude 3.5 Sonnet' },
+    ],
+  };
+
+  const currentProvider = data.provider || 'gemini';
+  const availableModels = MODELS_BY_PROVIDER[currentProvider] || [];
+
+  return (
+    <div className="space-y-4">
+      {/* Instructions */}
+      <FormSection label={t('instructions') || 'Instructions'}>
+        <textarea
+          rows={6}
+          value={data.instructions ?? ''}
+          onChange={(e) => onUpdate({ instructions: e.target.value })}
+          placeholder={`Classify the user's intent into one of the following categories: "return_item", "cancel_subscription", or "get_information".`}
+          style={{ borderRadius: '10px', fontSize: '13px' }}
+        />
+      </FormSection>
+
+      {/* Provider & Model */}
+      <div className="grid grid-cols-2 gap-2">
+        <FormSection label={t('provider') || 'Provider'}>
+          <select
+            value={currentProvider}
+            onChange={(e) => {
+              const newProvider = e.target.value as 'gemini' | 'openai' | 'anthropic';
+              const models = MODELS_BY_PROVIDER[newProvider] || [];
+              onUpdate({
+                provider: newProvider,
+                model: models[0]?.id || ''
+              });
+            }}
+            style={{ borderRadius: '10px' }}
+          >
+            {PROVIDERS.map(p => (
+              <option key={p.id} value={p.id}>{p.label}</option>
+            ))}
+          </select>
+        </FormSection>
+        <FormSection label={t('model') || 'Model'}>
+          <select
+            value={data.model || availableModels[0]?.id}
+            onChange={(e) => onUpdate({ model: e.target.value })}
+            style={{ borderRadius: '10px' }}
+          >
+            {availableModels.map(m => (
+              <option key={m.id} value={m.id}>{m.label}</option>
+            ))}
+          </select>
+        </FormSection>
+      </div>
+
+      {/* Output Variable */}
+      <FormSection label={t('outputVariable') || 'Output Variable'} hint={t('classifierOutputHint') || 'Result stored as {variable}.classification'}>
+        <input
+          type="text"
+          value={data.outputVariable ?? 'output_parsed'}
+          onChange={(e) => onUpdate({ outputVariable: e.target.value })}
+          placeholder="output_parsed"
+          style={{ borderRadius: '10px' }}
+        />
+      </FormSection>
+
+      {/* Info box */}
+      <div
+        className="p-3 rounded-xl text-xs"
+        style={{ background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.3)' }}
+      >
+        <div className="font-medium mb-1" style={{ color: '#f59e0b' }}>
+          {t('howItWorks') || 'How it works'}
+        </div>
+        <p style={{ color: 'var(--muted)' }}>
+          {t('classifierInfo') || 'The classifier calls LLM with your instructions and saves the result to input.{outputVariable}.classification. Use a Condition node to route based on this value.'}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+// Condition Config - expression-based branching
+function ConditionConfig({ data, onUpdate, t }: { data: ConditionNodeData; onUpdate: (d: Partial<ConditionNodeData>) => void; t: TFunc }) {
+  const addBranch = () => {
+    const newBranch = {
+      id: uuid(),
+      name: `Branch ${(data.branches?.length || 0) + 1}`,
+      expression: ''
+    };
+    onUpdate({
+      branches: [...(data.branches || []), newBranch]
+    });
+  };
+
+  const updateBranch = (id: string, field: string, value: string) => {
+    onUpdate({
+      branches: data.branches?.map(b =>
+        b.id === id ? { ...b, [field]: value } : b
+      ) || []
+    });
+  };
+
+  const removeBranch = (id: string) => {
+    onUpdate({ branches: data.branches?.filter(b => b.id !== id) || [] });
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Expression Examples */}
+      <div
+        className="p-3 rounded-xl text-xs"
+        style={{ background: 'rgba(6, 182, 212, 0.1)', border: '1px solid rgba(6, 182, 212, 0.3)' }}
+      >
+        <div className="font-medium mb-2" style={{ color: '#06b6d4' }}>
+          {t('expressionExamples') || 'Expression Examples'}
+        </div>
+        <div className="space-y-1 font-mono" style={{ color: 'var(--muted)', fontSize: '10px' }}>
+          <div>input.classification == 'return'</div>
+          <div>input.score &gt; 70</div>
+          <div>input.has_phone == true</div>
+        </div>
+      </div>
+
+      {/* Branches */}
+      <FormSection label={t('conditionBranches') || 'Branches'}>
+        <div className="space-y-2">
+          {data.branches?.map((branch, idx) => {
+            const isDefault = branch.id === data.defaultBranchId;
+            return (
+              <div
+                key={branch.id}
+                className="p-3 rounded-xl"
+                style={{
+                  background: isDefault ? 'rgba(239, 68, 68, 0.1)' : 'var(--background)',
+                  border: isDefault ? '1px solid rgba(239, 68, 68, 0.3)' : '1px solid var(--border)'
+                }}
+              >
+                <div className="flex items-center gap-2 mb-2">
+                  <span
+                    className="w-6 h-6 rounded-md flex items-center justify-center text-xs font-bold"
+                    style={{
+                      background: isDefault ? 'rgba(239, 68, 68, 0.2)' : 'var(--info-dim)',
+                      color: isDefault ? '#ef4444' : 'var(--info)'
+                    }}
+                  >
+                    {idx + 1}
+                  </span>
+                  <input
+                    type="text"
+                    value={branch.name}
+                    onChange={(e) => updateBranch(branch.id, 'name', e.target.value)}
+                    placeholder={t('branchName') || 'Branch name'}
+                    className="flex-1"
+                    style={{ borderRadius: '8px' }}
+                  />
+                  {!isDefault && (
+                    <button
+                      onClick={() => onUpdate({ defaultBranchId: branch.id })}
+                      className="text-xs px-2 py-1 rounded-md"
+                      style={{ background: 'var(--warning-dim)', color: 'var(--warning)' }}
+                      title={t('setAsDefault') || 'Set as default'}
+                    >
+                      Default
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  value={branch.expression}
+                  onChange={(e) => updateBranch(branch.id, 'expression', e.target.value)}
+                  placeholder={t('branchExpression') || "Expression (e.g., input.classification == 'return')"}
+                  className="font-mono"
+                  style={{ borderRadius: '8px', fontSize: '12px' }}
+                />
+                <div className="flex items-center justify-between mt-2">
+                  <button
+                    onClick={() => removeBranch(branch.id)}
+                    className="text-xs px-2 py-1 rounded-md transition-colors hover:bg-[var(--danger-dim)]"
+                    style={{ color: 'var(--danger)' }}
+                  >
+                    {t('remove')}
+                  </button>
+                  {isDefault && (
+                    <span className="text-xs" style={{ color: '#ef4444' }}>
+                      {t('defaultBranch') || 'Default branch'}
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <button
+          onClick={addBranch}
+          className="btn btn-secondary w-full mt-3"
+          style={{ borderRadius: '10px' }}
+        >
+          <Plus className="w-4 h-4" />
+          {t('addBranch') || 'Add Branch'}
+        </button>
+      </FormSection>
+
+      {/* Info about routing */}
+      <div
+        className="p-3 rounded-xl text-xs"
+        style={{ background: 'var(--background)', border: '1px solid var(--border)' }}
+      >
+        <AlertTriangle className="w-4 h-4 mb-1" style={{ color: 'var(--warning)' }} />
+        <p style={{ color: 'var(--muted)' }}>
+          {t('conditionRoutingInfo') || 'Branches are evaluated in order. First matching expression wins. If none match, default branch is used.'}
+        </p>
       </div>
     </div>
   );

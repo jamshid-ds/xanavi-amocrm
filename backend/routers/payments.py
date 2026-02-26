@@ -14,6 +14,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from typing import Optional, Dict, Any
 import json
+from datetime import datetime
+from sqlalchemy import select, update
 
 from backend.services.payment_service import (
     get_payment_service,
@@ -21,6 +23,8 @@ from backend.services.payment_service import (
     OrderStatus
 )
 from backend.dependencies import get_current_user
+from backend.db import get_async_db
+from backend.db.models import Order
 
 router = APIRouter(prefix="/api/payments", tags=["payments"])
 
@@ -235,26 +239,44 @@ async def list_orders(
     current_user: dict = Depends(get_current_user)
 ):
     """List orders for current user"""
-    from backend.database import get_db
-
-    with get_db() as conn:
-        cursor = conn.cursor()
-
-        query = "SELECT * FROM orders WHERE user_id = ?"
-        params = [current_user["id"]]
+    async with get_async_db() as session:
+        query = select(Order).where(Order.user_id == current_user["id"])
 
         if telegram_user_id:
-            query += " AND telegram_user_id = ?"
-            params.append(telegram_user_id)
+            query = query.where(Order.telegram_user_id == telegram_user_id)
 
         if status:
-            query += " AND status = ?"
-            params.append(status)
+            query = query.where(Order.status == status)
 
-        query += " ORDER BY created_at DESC LIMIT 100"
+        query = query.order_by(Order.created_at.desc()).limit(100)
 
-        cursor.execute(query, params)
-        orders = [dict(row) for row in cursor.fetchall()]
+        result = await session.execute(query)
+        orders_list = result.scalars().all()
+
+        orders = [
+            {
+                "id": o.id,
+                "user_id": o.user_id,
+                "bot_id": o.bot_id,
+                "telegram_user_id": o.telegram_user_id,
+                "telegram_username": o.telegram_username,
+                "amount": o.amount,
+                "status": o.status,
+                "payment_provider": o.payment_provider,
+                "transaction_id": o.transaction_id,
+                "customer_name": o.customer_name,
+                "customer_phone": o.customer_phone,
+                "product_name": o.product_name,
+                "product_quantity": o.product_quantity,
+                "delivery_address": o.delivery_address,
+                "card_last4": o.card_last4,
+                "payer_name": o.payer_name,
+                "created_at": o.created_at.isoformat() if o.created_at else None,
+                "paid_at": o.paid_at.isoformat() if o.paid_at else None,
+                "metadata": o.order_metadata
+            }
+            for o in orders_list
+        ]
 
     return {"orders": orders}
 
@@ -428,7 +450,7 @@ async def test_payme_api(current_user: dict = Depends(get_current_user)):
     payment_service = get_payment_service()
 
     # Try to fetch recent receipts
-    from datetime import datetime, timedelta
+    from datetime import timedelta
     now = datetime.now()
     from_time = int((now - timedelta(hours=24)).timestamp() * 1000)
     to_time = int(now.timestamp() * 1000)
@@ -528,8 +550,6 @@ async def quick_confirm_order(
     ⚠️ FOR TESTING ONLY - In production use webhook or admin approval.
     """
     import os
-    from backend.database import get_db
-    from datetime import datetime
 
     # Optional: Disable in production
     # if os.getenv("ENVIRONMENT") == "production":
@@ -543,16 +563,14 @@ async def quick_confirm_order(
     if order["user_id"] != current_user["id"]:
         raise HTTPException(status_code=403, detail="Access denied - not your order")
 
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute("""
-            UPDATE orders
-            SET status = 'paid', paid_at = ?, payment_provider = 'manual_test'
-            WHERE id = ? AND status IN ('pending', 'awaiting_confirmation')
-        """, (datetime.now().isoformat(), order_id))
-        conn.commit()
+    async with get_async_db() as session:
+        result = await session.execute(
+            update(Order)
+            .where(Order.id == order_id, Order.status.in_(["pending", "awaiting_confirmation"]))
+            .values(status="paid", paid_at=datetime.now(), payment_provider="manual_test")
+        )
 
-        if cursor.rowcount > 0:
+        if result.rowcount > 0:
             return {"success": True, "message": f"Order {order_id} marked as paid"}
         else:
             return {"success": False, "message": "Order not found or already processed"}

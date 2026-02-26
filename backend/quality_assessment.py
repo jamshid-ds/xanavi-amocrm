@@ -8,11 +8,11 @@ import os
 import json
 import time
 from typing import Dict, Optional
-import google.genai as genai
 from google.genai import types as genai_types
 from dotenv import load_dotenv
 
 from backend.database import get_db
+from backend.gemini_client import get_gemini_client
 
 load_dotenv()
 
@@ -21,12 +21,7 @@ class QualityAssessmentService:
     """Analyze sales call quality with unified Gemini 2.5 Flash prompt"""
 
     def __init__(self):
-        # Configure Gemini API
-        api_key = os.getenv("GEMINI_API_KEY")
-        if not api_key:
-            raise ValueError("GEMINI_API_KEY not found in environment")
-
-        self.client = genai.Client(api_key=api_key)
+        self.client = get_gemini_client()
         self.model_name = "gemini-2.5-flash"  # Latest flash model
 
     def analyze_call(self, call_id: int, transcription: str) -> Optional[Dict]:

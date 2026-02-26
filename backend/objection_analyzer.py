@@ -9,13 +9,12 @@ import json
 import sqlite3
 from typing import List, Dict, Any, Optional
 from datetime import datetime
-import google.genai as genai
 from google.genai import types as genai_types
 from dotenv import load_dotenv
 
-load_dotenv()
+from backend.gemini_client import get_gemini_client
 
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+load_dotenv()
 GEMINI_MODEL = "gemini-2.5-flash"
 
 # Objection categories
@@ -86,12 +85,11 @@ class ObjectionAnalyzer:
 
     def __init__(self):
         self.client = None
-        if GEMINI_API_KEY:
-            try:
-                self.client = genai.Client(api_key=GEMINI_API_KEY)
-                print("✅ ObjectionAnalyzer initialized")
-            except Exception as e:
-                print(f"⚠️ ObjectionAnalyzer init failed: {e}")
+        try:
+            self.client = get_gemini_client()
+            print("✅ ObjectionAnalyzer initialized")
+        except Exception as e:
+            print(f"⚠️ ObjectionAnalyzer init failed: {e}")
 
     def is_available(self) -> bool:
         return self.client is not None

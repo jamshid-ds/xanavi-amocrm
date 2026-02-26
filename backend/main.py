@@ -41,9 +41,10 @@ from backend.instagram_sync import get_instagram_sync
 from backend.dependencies import get_current_user
 from backend.auth import register_user, login_user
 
-import google.genai as genai
 from google.genai import types as genai_types
 import os
+
+from backend.gemini_client import get_gemini_client
 import pandas as pd
 import numpy as np
 import inspect
@@ -70,7 +71,7 @@ app.add_middleware(
 )
 
 # P2.1: Include routers (modular structure)
-from backend.routers import auth, documents, objections, rules, billing, dify_api, chat_ai, bots, execute, instagram_runner, telegram_runner, instagram_graph, usage, payments, lms
+from backend.routers import auth, documents, objections, rules, billing, dify_api, chat_ai, bots, execute, instagram_runner, telegram_runner, instagram_graph, usage, payments, lms, agents
 app.include_router(auth.router)
 app.include_router(documents.router)
 app.include_router(objections.router)
@@ -79,6 +80,7 @@ app.include_router(billing.router)
 app.include_router(dify_api.router)
 app.include_router(chat_ai.router)
 app.include_router(bots.router)
+app.include_router(agents.router)  # AI Agents for multi-agent chatbots
 app.include_router(execute.router)
 app.include_router(instagram_runner.router)
 app.include_router(telegram_runner.router)
@@ -2710,8 +2712,8 @@ async def create_column(
             # Always use Да/Нет for consistency across system
             list_options_json = json.dumps(["Да", "Нет"])
 
-        # Configure Gemini once (new SDK)
-        client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+        # Get Gemini client (centralized)
+        client = get_gemini_client()
 
         # Prepare prompts for parallel execution
         summary_prompt = f"""Generate a very short 3-4 word summary for this data field.
@@ -3830,11 +3832,7 @@ async def generate_dynamic_code_with_ai(
     """
     import json
 
-    gemini_api_key = os.getenv("GEMINI_API_KEY")
-    if not gemini_api_key:
-        return {"use_code": False, "error": "Gemini API key not configured"}
-
-    client = genai.Client(api_key=gemini_api_key)
+    client = get_gemini_client()
 
     # Build context
     operators_context = "\n".join([f"- ID: {op['id']}, Name: '{op['name']}'" for op in operators])
@@ -4017,11 +4015,7 @@ async def generate_fully_dynamic_code(
     """
     import json
 
-    gemini_api_key = os.getenv("GEMINI_API_KEY")
-    if not gemini_api_key:
-        raise ValueError("Gemini API key not configured")
-
-    client = genai.Client(api_key=gemini_api_key)
+    client = get_gemini_client()
 
     # Step 1: Discover database schema dynamically
     print("🔍 Discovering database schema...")
@@ -4318,11 +4312,7 @@ async def extract_filters_for_url(question: str, user_id: int) -> ChatFilters:
     """
     import json
 
-    gemini_api_key = os.getenv("GEMINI_API_KEY")
-    if not gemini_api_key:
-        return ChatFilters(is_filterable=False)
-
-    client = genai.Client(api_key=gemini_api_key)
+    client = get_gemini_client()
 
     # Get operators for context
     with get_db() as conn:
@@ -4443,17 +4433,8 @@ async def parse_user_question_with_ai(
     """
     import json
 
-    # Load Gemini API key
-    gemini_api_key = os.getenv("GEMINI_API_KEY")
-    if not gemini_api_key:
-        return ChatFilters(
-            error="Gemini API key not configured",
-            clarification_needed=True,
-            confidence=0.0
-        )
-
-    # Configure Gemini client
-    client = genai.Client(api_key=gemini_api_key)
+    # Get Gemini client
+    client = get_gemini_client()
 
     # Build operators context
     operators_context = "\n".join([
@@ -4601,13 +4582,8 @@ async def generate_ai_response(
     """
     import json
 
-    # Load Gemini API key
-    gemini_api_key = os.getenv("GEMINI_API_KEY")
-    if not gemini_api_key:
-        return "Ошибка: Gemini API не настроен"
-
-    # Configure Gemini client
-    client = genai.Client(api_key=gemini_api_key)
+    # Get Gemini client
+    client = get_gemini_client()
 
     # Build filters section (only if filters provided)
     filters_section = ""
@@ -5213,10 +5189,7 @@ WORLD CLASS ANALYZER SIFATIDA JAVOB BER VA MASLAHAT BER."""
         })
 
         # Call Gemini 2.5 Pro
-        gemini_api_key = os.getenv("GEMINI_API_KEY")
-        if not gemini_api_key:
-            raise HTTPException(status_code=500, detail="Gemini API key not configured")
-        client = genai.Client(api_key=gemini_api_key)
+        client = get_gemini_client()
 
         response = await asyncio.to_thread(
             client.models.generate_content,
@@ -5372,11 +5345,7 @@ async def analyze_call_messages(
         )
 
         # Call Gemini 2.5 Flash with RETRY LOGIC (like ai_service.py)
-        gemini_api_key = os.getenv("GEMINI_API_KEY")
-        if not gemini_api_key:
-            raise HTTPException(status_code=500, detail="Gemini API key not configured")
-
-        client = genai.Client(api_key=gemini_api_key)
+        client = get_gemini_client()
 
         # Retry logic for API failures
         max_retries = 3

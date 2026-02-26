@@ -4,19 +4,19 @@ AI Service - Gemini API integration
 Extracts dynamic field values from call transcriptions
 """
 
-import os
 import json
 import re
+import logging
 from typing import Dict, Any, Optional, List
-import google.genai as genai
 from google.genai import types as genai_types
 from dotenv import load_dotenv
 
 load_dotenv()
 
-# Configure Gemini
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-# Note: New google.genai SDK uses Client(api_key=...) instead of configure()
+from backend.gemini_client import get_gemini_client, get_fallback_client
+from backend.datacenter import FALLBACK_DATACENTER
+
+logger = logging.getLogger(__name__)
 
 GEMINI_MODEL = "gemini-2.5-flash"  # Flash model - fast and efficient for text extraction
 
@@ -24,24 +24,36 @@ GEMINI_MODEL = "gemini-2.5-flash"  # Flash model - fast and efficient for text e
 class AIService:
     """AI service for extracting dynamic field values"""
 
-    def __init__(self, model_name: str = GEMINI_MODEL):
+    def __init__(self, model_name: str = GEMINI_MODEL, user_datacenter: Optional[str] = None):
         self.model_name = model_name
+        self.user_datacenter = user_datacenter
         self.client = None
 
-        if GEMINI_API_KEY:
-            try:
-                # New SDK uses Client
-                self.client = genai.Client(api_key=GEMINI_API_KEY)
-                print(f"✅ AI Service initialized with {model_name}")
-            except Exception as e:
-                print(f"⚠️  AI Service initialization failed: {e}")
-                self.client = None
-        else:
-            print("⚠️  GEMINI_API_KEY not found")
+        try:
+            self.client = get_gemini_client(location=user_datacenter)
+            logger.info(f"AI Service initialized with {model_name} (datacenter: {user_datacenter or 'default'})")
+        except Exception as e:
+            logger.warning(f"AI Service initialization failed: {e}")
+            self.client = None
 
     def is_available(self) -> bool:
         """Check if AI service is available"""
         return self.client is not None
+
+    def _switch_to_fallback(self) -> bool:
+        """
+        Switch to fallback datacenter on quota errors.
+
+        Returns:
+            bool: True if switched successfully, False otherwise
+        """
+        try:
+            self.client = get_fallback_client()
+            logger.warning(f"Switched to fallback datacenter: {FALLBACK_DATACENTER}")
+            return True
+        except Exception as e:
+            logger.error(f"Failed to switch to fallback: {e}")
+            return False
 
     def extract_dynamic_field(
         self,
@@ -102,25 +114,36 @@ class AIService:
 
             except Exception as e:
                 error_msg = str(e).lower()
-                # Check if it's a retryable error (rate limit, timeout, server error)
-                is_retryable = any(keyword in error_msg for keyword in [
-                    'rate', 'quota', 'timeout', '429', '503', '500', 'temporarily'
+                # Check if it's a quota/rate limit error
+                is_quota_error = any(keyword in error_msg for keyword in [
+                    'quota', 'rate', '429'
                 ])
+                # Check if it's a general retryable error
+                is_retryable = is_quota_error or any(keyword in error_msg for keyword in [
+                    'timeout', '503', '500', 'temporarily'
+                ])
+
+                if is_quota_error and attempt < max_retries - 1:
+                    # Try switching to fallback datacenter
+                    logger.warning(f"Quota error on attempt {attempt + 1}, switching to fallback datacenter")
+                    if self._switch_to_fallback():
+                        continue
+                    # If switch failed, fall through to regular retry
 
                 if is_retryable and attempt < max_retries - 1:
                     import time
                     wait_time = (attempt + 1) * 2  # 2s, 4s, 6s
-                    print(f"⚠️  Retryable error on attempt {attempt + 1}/{max_retries}: {e}")
-                    print(f"⚠️  Waiting {wait_time}s before retry...")
+                    logger.warning(f"Retryable error on attempt {attempt + 1}/{max_retries}: {e}")
+                    logger.warning(f"Waiting {wait_time}s before retry...")
                     time.sleep(wait_time)
                     continue
                 else:
                     # Not retryable or final attempt - log and return None
                     import traceback
-                    print(f"⚠️  Error analyzing field (attempt {attempt + 1}/{max_retries}): {e}")
-                    print(f"⚠️  Traceback: {traceback.format_exc()}")
-                    print(f"⚠️  Description: {description[:100]}...")
-                    print(f"⚠️  Transcription length: {len(transcription)} chars")
+                    logger.error(f"Error analyzing field (attempt {attempt + 1}/{max_retries}): {e}")
+                    logger.error(f"Traceback: {traceback.format_exc()}")
+                    logger.error(f"Description: {description[:100]}...")
+                    logger.error(f"Transcription length: {len(transcription)} chars")
                     return {
                         "value": None,
                         "confidence": 0.0
@@ -734,16 +757,29 @@ Return ONLY the improved prompt text in the SAME LANGUAGE, nothing else."""
         return user_prompt  # Fallback
 
 
-# Global instance
-_ai_service = None
+# Global instances cache: datacenter -> AIService
+_ai_services: Dict[str, AIService] = {}
 
 
-def get_ai_service() -> AIService:
-    """Get global AI service instance"""
-    global _ai_service
-    if _ai_service is None:
-        _ai_service = AIService()
-    return _ai_service
+def get_ai_service(user_datacenter: Optional[str] = None) -> AIService:
+    """
+    Get AI service instance for a specific datacenter.
+
+    Args:
+        user_datacenter: User's assigned datacenter (e.g., 'asia-south1').
+                        If None, uses default datacenter.
+
+    Returns:
+        AIService instance configured for the specified datacenter
+    """
+    global _ai_services
+
+    cache_key = user_datacenter or "default"
+
+    if cache_key not in _ai_services:
+        _ai_services[cache_key] = AIService(user_datacenter=user_datacenter)
+
+    return _ai_services[cache_key]
 
 
 if __name__ == "__main__":

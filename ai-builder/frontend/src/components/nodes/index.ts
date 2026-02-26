@@ -11,6 +11,9 @@ import ResponseNode from './ResponseNode';
 import MemoryStoreNode from './MemoryStoreNode';
 import LeadScoringNode from './LeadScoringNode';
 import OrderCollectorNode from './OrderCollectorNode';
+import AgentRouterNode from './AgentRouterNode';
+import ClassifierNode from './ClassifierNode';
+import ConditionNode from './ConditionNode';
 
 export const nodeTypes = {
   start: StartNode,
@@ -26,6 +29,9 @@ export const nodeTypes = {
   memoryStore: MemoryStoreNode,
   leadScoring: LeadScoringNode,
   orderCollector: OrderCollectorNode,
+  agentRouter: AgentRouterNode,
+  classifier: ClassifierNode,
+  condition: ConditionNode,
 };
 
 export {
@@ -42,4 +48,7 @@ export {
   MemoryStoreNode,
   LeadScoringNode,
   OrderCollectorNode,
+  AgentRouterNode,
+  ClassifierNode,
+  ConditionNode,
 };

@@ -18,6 +18,10 @@ from datetime import datetime, timedelta
 from typing import Optional, Dict, Any, Tuple
 from dataclasses import dataclass
 from enum import Enum
+from sqlalchemy import select, update
+
+from backend.db import get_async_db
+from backend.db.models import Order, PaymentTransaction
 
 
 class PaymentProvider(str, Enum):
@@ -92,13 +96,56 @@ class PaymentService:
         delivery_address: str = None,
     ) -> str:
         """
-        Create a new order in database.
+        Create a new order in database (synchronous wrapper).
         Returns order_id.
         """
-        import time
-        import sqlite3
-        from backend.database import get_db
+        import asyncio
+        try:
+            loop = asyncio.get_event_loop()
+            if loop.is_running():
+                # Create a new event loop for this thread
+                import concurrent.futures
+                with concurrent.futures.ThreadPoolExecutor() as executor:
+                    future = executor.submit(
+                        asyncio.run,
+                        self._create_order_async(
+                            user_id, bot_id, telegram_user_id, amount,
+                            telegram_username, customer_name, customer_phone,
+                            product_name, product_quantity, delivery_address
+                        )
+                    )
+                    return future.result()
+            else:
+                return loop.run_until_complete(
+                    self._create_order_async(
+                        user_id, bot_id, telegram_user_id, amount,
+                        telegram_username, customer_name, customer_phone,
+                        product_name, product_quantity, delivery_address
+                    )
+                )
+        except RuntimeError:
+            return asyncio.run(
+                self._create_order_async(
+                    user_id, bot_id, telegram_user_id, amount,
+                    telegram_username, customer_name, customer_phone,
+                    product_name, product_quantity, delivery_address
+                )
+            )
 
+    async def _create_order_async(
+        self,
+        user_id: int,
+        bot_id: str,
+        telegram_user_id: str,
+        amount: int,
+        telegram_username: str = None,
+        customer_name: str = None,
+        customer_phone: str = None,
+        product_name: str = None,
+        product_quantity: int = 1,
+        delivery_address: str = None,
+    ) -> str:
+        """Create a new order in database (async)."""
         # Validation
         if not isinstance(amount, (int, float)) or amount <= 0:
             raise ValueError(f"Invalid amount: {amount}. Must be positive number.")
@@ -114,43 +161,70 @@ class PaymentService:
         order_id = str(uuid.uuid4())
         amount_tiyin = int(amount) * 100  # Convert to tiyin
 
-        # Retry logic for database locks
-        max_retries = 5
-        for attempt in range(max_retries):
-            try:
-                with get_db() as conn:
-                    cursor = conn.cursor()
-                    cursor.execute("""
-                        INSERT INTO orders (
-                            id, user_id, bot_id, telegram_user_id, telegram_username,
-                            customer_name, customer_phone, product_name, product_quantity,
-                            delivery_address, amount, status
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
-                    """, (
-                        order_id, user_id, bot_id, telegram_user_id, telegram_username,
-                        customer_name, customer_phone, product_name, product_quantity,
-                        delivery_address, amount_tiyin
-                    ))
-                    conn.commit()
-                return order_id
-            except sqlite3.OperationalError as e:
-                if "database is locked" in str(e) and attempt < max_retries - 1:
-                    time.sleep(0.1 * (attempt + 1))  # Exponential backoff
-                    continue
-                raise
+        async with get_async_db() as session:
+            order = Order(
+                id=order_id,
+                user_id=user_id,
+                bot_id=bot_id,
+                telegram_user_id=telegram_user_id,
+                telegram_username=telegram_username,
+                customer_name=customer_name,
+                customer_phone=customer_phone,
+                product_name=product_name,
+                product_quantity=product_quantity,
+                delivery_address=delivery_address,
+                amount=amount_tiyin,
+                status='pending'
+            )
+            session.add(order)
 
         return order_id
 
     def get_order(self, order_id: str) -> Optional[Dict[str, Any]]:
-        """Get order by ID"""
-        from backend.database import get_db
+        """Get order by ID (synchronous wrapper)"""
+        import asyncio
+        try:
+            loop = asyncio.get_event_loop()
+            if loop.is_running():
+                import concurrent.futures
+                with concurrent.futures.ThreadPoolExecutor() as executor:
+                    future = executor.submit(asyncio.run, self._get_order_async(order_id))
+                    return future.result()
+            else:
+                return loop.run_until_complete(self._get_order_async(order_id))
+        except RuntimeError:
+            return asyncio.run(self._get_order_async(order_id))
 
-        with get_db() as conn:
-            cursor = conn.cursor()
-            cursor.execute("SELECT * FROM orders WHERE id = ?", (order_id,))
-            row = cursor.fetchone()
-            if row:
-                return dict(row)
+    async def _get_order_async(self, order_id: str) -> Optional[Dict[str, Any]]:
+        """Get order by ID (async)"""
+        async with get_async_db() as session:
+            result = await session.execute(
+                select(Order).where(Order.id == order_id)
+            )
+            order = result.scalar_one_or_none()
+            if order:
+                return {
+                    "id": order.id,
+                    "user_id": order.user_id,
+                    "bot_id": order.bot_id,
+                    "telegram_user_id": order.telegram_user_id,
+                    "telegram_username": order.telegram_username,
+                    "customer_name": order.customer_name,
+                    "customer_phone": order.customer_phone,
+                    "product_name": order.product_name,
+                    "product_quantity": order.product_quantity,
+                    "delivery_address": order.delivery_address,
+                    "amount": order.amount,
+                    "status": order.status,
+                    "payment_provider": order.payment_provider,
+                    "payment_id": order.payment_id,
+                    "transaction_id": order.transaction_id,
+                    "card_last4": order.card_last4,
+                    "payer_name": order.payer_name,
+                    "created_at": order.created_at.isoformat() if order.created_at else None,
+                    "paid_at": order.paid_at.isoformat() if order.paid_at else None,
+                    "metadata": order.order_metadata
+                }
         return None
 
     def update_order_status(
@@ -160,35 +234,51 @@ class PaymentService:
         payment_provider: str = None,
         payment_id: str = None
     ) -> bool:
-        """Update order status"""
-        from backend.database import get_db
+        """Update order status (synchronous wrapper)"""
+        import asyncio
+        try:
+            loop = asyncio.get_event_loop()
+            if loop.is_running():
+                import concurrent.futures
+                with concurrent.futures.ThreadPoolExecutor() as executor:
+                    future = executor.submit(
+                        asyncio.run,
+                        self._update_order_status_async(order_id, status, payment_provider, payment_id)
+                    )
+                    return future.result()
+            else:
+                return loop.run_until_complete(
+                    self._update_order_status_async(order_id, status, payment_provider, payment_id)
+                )
+        except RuntimeError:
+            return asyncio.run(
+                self._update_order_status_async(order_id, status, payment_provider, payment_id)
+            )
 
-        with get_db() as conn:
-            cursor = conn.cursor()
-
-            updates = ["status = ?"]
-            params = [status.value]
+    async def _update_order_status_async(
+        self,
+        order_id: str,
+        status: OrderStatus,
+        payment_provider: str = None,
+        payment_id: str = None
+    ) -> bool:
+        """Update order status (async)"""
+        async with get_async_db() as session:
+            values = {"status": status.value}
 
             if status == OrderStatus.PAID:
-                updates.append("paid_at = ?")
-                params.append(datetime.now().isoformat())
+                values["paid_at"] = datetime.now()
 
             if payment_provider:
-                updates.append("payment_provider = ?")
-                params.append(payment_provider)
+                values["payment_provider"] = payment_provider
 
             if payment_id:
-                updates.append("payment_id = ?")
-                params.append(payment_id)
+                values["payment_id"] = payment_id
 
-            params.append(order_id)
-
-            cursor.execute(
-                f"UPDATE orders SET {', '.join(updates)} WHERE id = ?",
-                params
+            result = await session.execute(
+                update(Order).where(Order.id == order_id).values(**values)
             )
-            conn.commit()
-            return cursor.rowcount > 0
+            return result.rowcount > 0
 
     # ============================================
     # PAYME INTEGRATION
@@ -247,41 +337,50 @@ class PaymentService:
 
     def handle_payme_webhook(self, method: str, params: Dict) -> Dict:
         """
-        Handle Payme JSON-RPC webhook.
-
-        Methods:
-        - CheckPerformTransaction
-        - CreateTransaction
-        - PerformTransaction
-        - CancelTransaction
-        - CheckTransaction
+        Handle Payme JSON-RPC webhook (synchronous wrapper).
         """
-        from backend.database import get_db
+        import asyncio
+        try:
+            loop = asyncio.get_event_loop()
+            if loop.is_running():
+                import concurrent.futures
+                with concurrent.futures.ThreadPoolExecutor() as executor:
+                    future = executor.submit(
+                        asyncio.run,
+                        self._handle_payme_webhook_async(method, params)
+                    )
+                    return future.result()
+            else:
+                return loop.run_until_complete(self._handle_payme_webhook_async(method, params))
+        except RuntimeError:
+            return asyncio.run(self._handle_payme_webhook_async(method, params))
 
+    async def _handle_payme_webhook_async(self, method: str, params: Dict) -> Dict:
+        """Handle Payme JSON-RPC webhook (async)."""
         if method == "CheckPerformTransaction":
-            return self._payme_check_perform(params)
+            return await self._payme_check_perform(params)
 
         elif method == "CreateTransaction":
-            return self._payme_create_transaction(params)
+            return await self._payme_create_transaction(params)
 
         elif method == "PerformTransaction":
-            return self._payme_perform_transaction(params)
+            return await self._payme_perform_transaction(params)
 
         elif method == "CancelTransaction":
-            return self._payme_cancel_transaction(params)
+            return await self._payme_cancel_transaction(params)
 
         elif method == "CheckTransaction":
-            return self._payme_check_transaction(params)
+            return await self._payme_check_transaction(params)
 
         else:
             return {"error": {"code": -32601, "message": "Method not found"}}
 
-    def _payme_check_perform(self, params: Dict) -> Dict:
+    async def _payme_check_perform(self, params: Dict) -> Dict:
         """Check if transaction can be performed"""
         order_id = params.get("account", {}).get("order_id")
         amount = params.get("amount")
 
-        order = self.get_order(order_id)
+        order = await self._get_order_async(order_id)
 
         if not order:
             return {"error": {"code": -31050, "message": "Order not found"}}
@@ -294,47 +393,48 @@ class PaymentService:
 
         return {"result": {"allow": True}}
 
-    def _payme_create_transaction(self, params: Dict) -> Dict:
+    async def _payme_create_transaction(self, params: Dict) -> Dict:
         """Create payment transaction"""
-        from backend.database import get_db
-
         transaction_id = params.get("id")
         order_id = params.get("account", {}).get("order_id")
         amount = params.get("amount")
         time_ms = params.get("time")
 
-        order = self.get_order(order_id)
+        order = await self._get_order_async(order_id)
         if not order:
             return {"error": {"code": -31050, "message": "Order not found"}}
 
-        # Create transaction record
-        with get_db() as conn:
-            cursor = conn.cursor()
-
+        async with get_async_db() as session:
             # Check if transaction already exists
-            cursor.execute(
-                "SELECT * FROM payment_transactions WHERE provider_transaction_id = ? AND provider = 'payme'",
-                (transaction_id,)
+            result = await session.execute(
+                select(PaymentTransaction).where(
+                    PaymentTransaction.provider_transaction_id == transaction_id,
+                    PaymentTransaction.provider == 'payme'
+                )
             )
-            existing = cursor.fetchone()
+            existing = result.scalar_one_or_none()
 
             if existing:
                 return {
                     "result": {
-                        "create_time": int(existing["created_at"].timestamp() * 1000) if existing["created_at"] else time_ms,
-                        "transaction": existing["id"],
-                        "state": existing["state"] or 1
+                        "create_time": time_ms,
+                        "transaction": existing.id,
+                        "state": existing.state or 1
                     }
                 }
 
             # Create new transaction
             tx_id = str(uuid.uuid4())
-            cursor.execute("""
-                INSERT INTO payment_transactions (
-                    id, order_id, provider, provider_transaction_id, amount, state, status
-                ) VALUES (?, ?, 'payme', ?, ?, 1, 'pending')
-            """, (tx_id, order_id, transaction_id, amount))
-            conn.commit()
+            tx = PaymentTransaction(
+                id=tx_id,
+                order_id=order_id,
+                provider='payme',
+                provider_transaction_id=transaction_id,
+                amount=amount,
+                state=1,
+                status='pending'
+            )
+            session.add(tx)
 
         return {
             "result": {
@@ -344,143 +444,140 @@ class PaymentService:
             }
         }
 
-    def _payme_perform_transaction(self, params: Dict) -> Dict:
+    async def _payme_perform_transaction(self, params: Dict) -> Dict:
         """Perform (confirm) transaction - with race condition protection"""
-        from backend.database import get_db
-
         transaction_id = params.get("id")
 
-        with get_db() as conn:
-            cursor = conn.cursor()
-
+        async with get_async_db() as session:
             # Find transaction
-            cursor.execute(
-                "SELECT * FROM payment_transactions WHERE provider_transaction_id = ? AND provider = 'payme'",
-                (transaction_id,)
+            result = await session.execute(
+                select(PaymentTransaction).where(
+                    PaymentTransaction.provider_transaction_id == transaction_id,
+                    PaymentTransaction.provider == 'payme'
+                )
             )
-            tx = cursor.fetchone()
+            tx = result.scalar_one_or_none()
 
             if not tx:
                 return {"error": {"code": -31003, "message": "Transaction not found"}}
 
-            if tx["state"] == 2:
+            if tx.state == 2:
                 # Already performed
                 return {
                     "result": {
-                        "transaction": tx["id"],
-                        "perform_time": int(datetime.fromisoformat(tx["performed_at"]).timestamp() * 1000) if tx["performed_at"] else 0,
+                        "transaction": tx.id,
+                        "perform_time": int(tx.performed_at.timestamp() * 1000) if tx.performed_at else 0,
                         "state": 2
                     }
                 }
 
-            # ATOMIC UPDATE - prevents race condition
-            # Only update if state is still 1 (created, not performed)
-            now = datetime.now()
-            cursor.execute("""
-                UPDATE payment_transactions
-                SET state = 2, status = 'confirmed', performed_at = ?
-                WHERE id = ? AND state = 1
-            """, (now.isoformat(), tx["id"]))
+            tx_id = tx.id
+            order_id = tx.order_id
 
-            if cursor.rowcount == 0:
+            # ATOMIC UPDATE - prevents race condition
+            now = datetime.now()
+            result = await session.execute(
+                update(PaymentTransaction)
+                .where(PaymentTransaction.id == tx_id, PaymentTransaction.state == 1)
+                .values(state=2, status='confirmed', performed_at=now)
+            )
+
+            if result.rowcount == 0:
                 # Another request already processed this - re-fetch and return
-                cursor.execute("SELECT * FROM payment_transactions WHERE id = ?", (tx["id"],))
-                tx = cursor.fetchone()
+                result = await session.execute(
+                    select(PaymentTransaction).where(PaymentTransaction.id == tx_id)
+                )
+                tx = result.scalar_one_or_none()
                 return {
                     "result": {
-                        "transaction": tx["id"],
-                        "perform_time": int(datetime.fromisoformat(tx["performed_at"]).timestamp() * 1000) if tx["performed_at"] else 0,
-                        "state": tx["state"]
+                        "transaction": tx.id,
+                        "perform_time": int(tx.performed_at.timestamp() * 1000) if tx.performed_at else 0,
+                        "state": tx.state
                     }
                 }
 
-            # Update order - only if not already paid (prevent webhook-after-manual race)
-            cursor.execute("""
-                UPDATE orders
-                SET status = 'paid', payment_provider = 'payme', payment_id = ?, paid_at = ?
-                WHERE id = ? AND status IN ('pending', 'awaiting_confirmation')
-            """, (transaction_id, now.isoformat(), tx["order_id"]))
-
-            conn.commit()
+            # Update order - only if not already paid
+            await session.execute(
+                update(Order)
+                .where(Order.id == order_id, Order.status.in_(['pending', 'awaiting_confirmation']))
+                .values(status='paid', payment_provider='payme', payment_id=transaction_id, paid_at=now)
+            )
 
         return {
             "result": {
-                "transaction": tx["id"],
+                "transaction": tx_id,
                 "perform_time": int(now.timestamp() * 1000),
                 "state": 2
             }
         }
 
-    def _payme_cancel_transaction(self, params: Dict) -> Dict:
+    async def _payme_cancel_transaction(self, params: Dict) -> Dict:
         """Cancel transaction"""
-        from backend.database import get_db
-
         transaction_id = params.get("id")
         reason = params.get("reason")
 
-        with get_db() as conn:
-            cursor = conn.cursor()
-
-            cursor.execute(
-                "SELECT * FROM payment_transactions WHERE provider_transaction_id = ? AND provider = 'payme'",
-                (transaction_id,)
+        async with get_async_db() as session:
+            result = await session.execute(
+                select(PaymentTransaction).where(
+                    PaymentTransaction.provider_transaction_id == transaction_id,
+                    PaymentTransaction.provider == 'payme'
+                )
             )
-            tx = cursor.fetchone()
+            tx = result.scalar_one_or_none()
 
             if not tx:
                 return {"error": {"code": -31003, "message": "Transaction not found"}}
 
+            tx_id = tx.id
+            order_id = tx.order_id
             now = datetime.now()
-            new_state = -1 if tx["state"] == 1 else -2
+            new_state = -1 if tx.state == 1 else -2
 
-            cursor.execute("""
-                UPDATE payment_transactions
-                SET state = ?, status = 'cancelled', cancelled_at = ?
-                WHERE id = ?
-            """, (new_state, now.isoformat(), tx["id"]))
+            await session.execute(
+                update(PaymentTransaction)
+                .where(PaymentTransaction.id == tx_id)
+                .values(state=new_state, status='cancelled', cancelled_at=now)
+            )
 
-            cursor.execute("""
-                UPDATE orders SET status = 'cancelled' WHERE id = ?
-            """, (tx["order_id"],))
-
-            conn.commit()
+            await session.execute(
+                update(Order).where(Order.id == order_id).values(status='cancelled')
+            )
 
         return {
             "result": {
-                "transaction": tx["id"],
+                "transaction": tx_id,
                 "cancel_time": int(now.timestamp() * 1000),
                 "state": new_state
             }
         }
 
-    def _payme_check_transaction(self, params: Dict) -> Dict:
+    async def _payme_check_transaction(self, params: Dict) -> Dict:
         """Check transaction status"""
-        from backend.database import get_db
-
         transaction_id = params.get("id")
 
-        with get_db() as conn:
-            cursor = conn.cursor()
-            cursor.execute(
-                "SELECT * FROM payment_transactions WHERE provider_transaction_id = ? AND provider = 'payme'",
-                (transaction_id,)
+        async with get_async_db() as session:
+            result = await session.execute(
+                select(PaymentTransaction).where(
+                    PaymentTransaction.provider_transaction_id == transaction_id,
+                    PaymentTransaction.provider == 'payme'
+                )
             )
-            tx = cursor.fetchone()
+            tx = result.scalar_one_or_none()
 
             if not tx:
                 return {"error": {"code": -31003, "message": "Transaction not found"}}
 
         result = {
-            "transaction": tx["id"],
-            "state": tx["state"] or 1,
-            "create_time": int(datetime.fromisoformat(tx["created_at"]).timestamp() * 1000) if tx["created_at"] else 0,
+            "transaction": tx.id,
+            "state": tx.state or 1,
+            "create_time": int(tx.created_at.timestamp() * 1000) if tx.created_at else 0,
         }
 
-        if tx["performed_at"]:
-            result["perform_time"] = int(datetime.fromisoformat(tx["performed_at"]).timestamp() * 1000)
+        if tx.performed_at:
+            result["perform_time"] = int(tx.performed_at.timestamp() * 1000)
 
-        if tx["cancelled_at"]:
-            result["cancel_time"] = int(datetime.fromisoformat(tx["cancelled_at"]).timestamp() * 1000)
+        if tx.cancelled_at:
+            result["cancel_time"] = int(tx.cancelled_at.timestamp() * 1000)
 
         return {"result": result}
 
@@ -542,33 +639,41 @@ class PaymentService:
             return False
 
     def handle_click_webhook(self, params: Dict) -> Dict:
-        """
-        Handle Click webhook.
+        """Handle Click webhook (synchronous wrapper)."""
+        import asyncio
+        try:
+            loop = asyncio.get_event_loop()
+            if loop.is_running():
+                import concurrent.futures
+                with concurrent.futures.ThreadPoolExecutor() as executor:
+                    future = executor.submit(
+                        asyncio.run,
+                        self._handle_click_webhook_async(params)
+                    )
+                    return future.result()
+            else:
+                return loop.run_until_complete(self._handle_click_webhook_async(params))
+        except RuntimeError:
+            return asyncio.run(self._handle_click_webhook_async(params))
 
-        Actions:
-        - 0: Prepare
-        - 1: Complete
-        """
-        from backend.database import get_db
-
+    async def _handle_click_webhook_async(self, params: Dict) -> Dict:
+        """Handle Click webhook (async)."""
         action = params.get("action")
 
         if action == 0:
-            return self._click_prepare(params)
+            return await self._click_prepare(params)
         elif action == 1:
-            return self._click_complete(params)
+            return await self._click_complete(params)
         else:
             return {"error": -3, "error_note": "Invalid action"}
 
-    def _click_prepare(self, params: Dict) -> Dict:
+    async def _click_prepare(self, params: Dict) -> Dict:
         """Click prepare - validate order"""
-        from backend.database import get_db
-
         order_id = params.get("merchant_trans_id")
         amount = float(params.get("amount", 0))
         click_trans_id = params.get("click_trans_id")
 
-        order = self.get_order(order_id)
+        order = await self._get_order_async(order_id)
 
         if not order:
             return {
@@ -598,15 +703,18 @@ class PaymentService:
             }
 
         # Create transaction record
-        with get_db() as conn:
-            cursor = conn.cursor()
+        async with get_async_db() as session:
             tx_id = str(uuid.uuid4())
-            cursor.execute("""
-                INSERT INTO payment_transactions (
-                    id, order_id, provider, provider_transaction_id, amount, state, status
-                ) VALUES (?, ?, 'click', ?, ?, 0, 'pending')
-            """, (tx_id, order_id, str(click_trans_id), int(amount * 100)))
-            conn.commit()
+            tx = PaymentTransaction(
+                id=tx_id,
+                order_id=order_id,
+                provider='click',
+                provider_transaction_id=str(click_trans_id),
+                amount=int(amount * 100),
+                state=0,
+                status='pending'
+            )
+            session.add(tx)
 
         return {
             "error": 0,
@@ -616,10 +724,8 @@ class PaymentService:
             "merchant_prepare_id": tx_id
         }
 
-    def _click_complete(self, params: Dict) -> Dict:
+    async def _click_complete(self, params: Dict) -> Dict:
         """Click complete - finalize payment with race condition protection"""
-        from backend.database import get_db
-
         order_id = params.get("merchant_trans_id")
         click_trans_id = params.get("click_trans_id")
         merchant_prepare_id = params.get("merchant_prepare_id")
@@ -627,14 +733,12 @@ class PaymentService:
 
         if error != 0:
             # Payment failed/cancelled by user
-            with get_db() as conn:
-                cursor = conn.cursor()
-                cursor.execute("""
-                    UPDATE payment_transactions
-                    SET status = 'cancelled', state = -1, cancelled_at = ?
-                    WHERE id = ? AND state = 0
-                """, (datetime.now().isoformat(), merchant_prepare_id))
-                conn.commit()
+            async with get_async_db() as session:
+                await session.execute(
+                    update(PaymentTransaction)
+                    .where(PaymentTransaction.id == merchant_prepare_id, PaymentTransaction.state == 0)
+                    .values(status='cancelled', state=-1, cancelled_at=datetime.now())
+                )
 
             return {
                 "error": 0,
@@ -646,17 +750,15 @@ class PaymentService:
         # Successful payment
         now = datetime.now()
 
-        with get_db() as conn:
-            cursor = conn.cursor()
-
+        async with get_async_db() as session:
             # ATOMIC UPDATE - only if state is still 0 (pending)
-            cursor.execute("""
-                UPDATE payment_transactions
-                SET status = 'confirmed', state = 1, performed_at = ?
-                WHERE id = ? AND state = 0
-            """, (now.isoformat(), merchant_prepare_id))
+            result = await session.execute(
+                update(PaymentTransaction)
+                .where(PaymentTransaction.id == merchant_prepare_id, PaymentTransaction.state == 0)
+                .values(status='confirmed', state=1, performed_at=now)
+            )
 
-            if cursor.rowcount == 0:
+            if result.rowcount == 0:
                 # Already processed - return success anyway (idempotent)
                 return {
                     "error": 0,
@@ -667,13 +769,11 @@ class PaymentService:
                 }
 
             # Update order - only if not already paid
-            cursor.execute("""
-                UPDATE orders
-                SET status = 'paid', payment_provider = 'click', payment_id = ?, paid_at = ?
-                WHERE id = ? AND status IN ('pending', 'awaiting_confirmation')
-            """, (str(click_trans_id), now.isoformat(), order_id))
-
-            conn.commit()
+            await session.execute(
+                update(Order)
+                .where(Order.id == order_id, Order.status.in_(['pending', 'awaiting_confirmation']))
+                .values(status='paid', payment_provider='click', payment_id=str(click_trans_id), paid_at=now)
+            )
 
         return {
             "error": 0,
@@ -710,17 +810,41 @@ class PaymentService:
         return links
 
     def get_pending_orders_for_user(self, telegram_user_id: str) -> list:
-        """Get all pending orders for a Telegram user"""
-        from backend.database import get_db
+        """Get all pending orders for a Telegram user (synchronous wrapper)"""
+        import asyncio
+        try:
+            loop = asyncio.get_event_loop()
+            if loop.is_running():
+                import concurrent.futures
+                with concurrent.futures.ThreadPoolExecutor() as executor:
+                    future = executor.submit(
+                        asyncio.run,
+                        self._get_pending_orders_async(telegram_user_id)
+                    )
+                    return future.result()
+            else:
+                return loop.run_until_complete(self._get_pending_orders_async(telegram_user_id))
+        except RuntimeError:
+            return asyncio.run(self._get_pending_orders_async(telegram_user_id))
 
-        with get_db() as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
-                SELECT * FROM orders
-                WHERE telegram_user_id = ? AND status = 'pending'
-                ORDER BY created_at DESC
-            """, (telegram_user_id,))
-            return [dict(row) for row in cursor.fetchall()]
+    async def _get_pending_orders_async(self, telegram_user_id: str) -> list:
+        """Get all pending orders for a Telegram user (async)"""
+        async with get_async_db() as session:
+            result = await session.execute(
+                select(Order)
+                .where(Order.telegram_user_id == telegram_user_id, Order.status == 'pending')
+                .order_by(Order.created_at.desc())
+            )
+            orders = result.scalars().all()
+            return [{
+                "id": o.id,
+                "user_id": o.user_id,
+                "bot_id": o.bot_id,
+                "telegram_user_id": o.telegram_user_id,
+                "amount": o.amount,
+                "status": o.status,
+                "created_at": o.created_at.isoformat() if o.created_at else None
+            } for o in orders]
 
     def confirm_payment_with_card(
         self,
@@ -729,11 +853,31 @@ class PaymentService:
         payer_name: str = None
     ) -> Dict[str, Any]:
         """
-        Confirm payment with card's last 4 digits.
-        Sets order to 'awaiting_confirmation' status for admin review.
+        Confirm payment with card's last 4 digits (synchronous wrapper).
         """
-        from backend.database import get_db
+        import asyncio
+        try:
+            loop = asyncio.get_event_loop()
+            if loop.is_running():
+                import concurrent.futures
+                with concurrent.futures.ThreadPoolExecutor() as executor:
+                    future = executor.submit(
+                        asyncio.run,
+                        self._confirm_payment_async(order_id, card_last4, payer_name)
+                    )
+                    return future.result()
+            else:
+                return loop.run_until_complete(self._confirm_payment_async(order_id, card_last4, payer_name))
+        except RuntimeError:
+            return asyncio.run(self._confirm_payment_async(order_id, card_last4, payer_name))
 
+    async def _confirm_payment_async(
+        self,
+        order_id: str,
+        card_last4: str,
+        payer_name: str = None
+    ) -> Dict[str, Any]:
+        """Confirm payment with card's last 4 digits (async)."""
         # Validate card_last4
         if not card_last4 or not isinstance(card_last4, str):
             return {"success": False, "error": "Card last 4 digits required"}
@@ -745,24 +889,24 @@ class PaymentService:
         if not order_id or len(order_id) != 36:
             return {"success": False, "error": "Invalid order ID"}
 
-        order = self.get_order(order_id)
+        order = await self._get_order_async(order_id)
         if not order:
             return {"success": False, "error": "Order not found"}
 
         if order["status"] not in ["pending", "awaiting_confirmation"]:
             return {"success": False, "error": "Order already processed"}
 
-        with get_db() as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
-                UPDATE orders
-                SET status = 'awaiting_confirmation',
-                    card_last4 = ?,
-                    payer_name = ?,
-                    payment_reported_at = ?
-                WHERE id = ?
-            """, (card_last4, payer_name, datetime.now().isoformat(), order_id))
-            conn.commit()
+        async with get_async_db() as session:
+            await session.execute(
+                update(Order)
+                .where(Order.id == order_id)
+                .values(
+                    status='awaiting_confirmation',
+                    card_last4=card_last4,
+                    payer_name=payer_name,
+                    payment_reported_at=datetime.now()
+                )
+            )
 
         return {
             "success": True,
@@ -771,46 +915,80 @@ class PaymentService:
         }
 
     def admin_confirm_order(self, order_id: str) -> Dict[str, Any]:
-        """Admin confirms the payment after verification"""
-        from backend.database import get_db
+        """Admin confirms the payment after verification (synchronous wrapper)"""
+        import asyncio
+        try:
+            loop = asyncio.get_event_loop()
+            if loop.is_running():
+                import concurrent.futures
+                with concurrent.futures.ThreadPoolExecutor() as executor:
+                    future = executor.submit(
+                        asyncio.run,
+                        self._admin_confirm_async(order_id)
+                    )
+                    return future.result()
+            else:
+                return loop.run_until_complete(self._admin_confirm_async(order_id))
+        except RuntimeError:
+            return asyncio.run(self._admin_confirm_async(order_id))
 
-        order = self.get_order(order_id)
+    async def _admin_confirm_async(self, order_id: str) -> Dict[str, Any]:
+        """Admin confirms the payment after verification (async)"""
+        order = await self._get_order_async(order_id)
         if not order:
             return {"success": False, "error": "Order not found"}
 
-        with get_db() as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
-                UPDATE orders
-                SET status = 'paid',
-                    paid_at = ?,
-                    payment_provider = 'manual'
-                WHERE id = ?
-            """, (datetime.now().isoformat(), order_id))
-            conn.commit()
+        async with get_async_db() as session:
+            await session.execute(
+                update(Order)
+                .where(Order.id == order_id)
+                .values(status='paid', paid_at=datetime.now(), payment_provider='manual')
+            )
 
         return {"success": True, "order_id": order_id}
 
     def get_orders_awaiting_confirmation(self, user_id: int = None) -> list:
-        """Get orders waiting for admin confirmation"""
-        from backend.database import get_db
+        """Get orders waiting for admin confirmation (synchronous wrapper)"""
+        import asyncio
+        try:
+            loop = asyncio.get_event_loop()
+            if loop.is_running():
+                import concurrent.futures
+                with concurrent.futures.ThreadPoolExecutor() as executor:
+                    future = executor.submit(
+                        asyncio.run,
+                        self._get_awaiting_orders_async(user_id)
+                    )
+                    return future.result()
+            else:
+                return loop.run_until_complete(self._get_awaiting_orders_async(user_id))
+        except RuntimeError:
+            return asyncio.run(self._get_awaiting_orders_async(user_id))
 
-        with get_db() as conn:
-            cursor = conn.cursor()
-            query = """
-                SELECT * FROM orders
-                WHERE status = 'awaiting_confirmation'
-            """
-            params = []
-
+    async def _get_awaiting_orders_async(self, user_id: int = None) -> list:
+        """Get orders waiting for admin confirmation (async)"""
+        async with get_async_db() as session:
+            query = select(Order).where(Order.status == 'awaiting_confirmation')
             if user_id:
-                query += " AND user_id = ?"
-                params.append(user_id)
+                query = query.where(Order.user_id == user_id)
+            query = query.order_by(Order.payment_reported_at.desc())
 
-            query += " ORDER BY payment_reported_at DESC"
+            result = await session.execute(query)
+            orders = result.scalars().all()
 
-            cursor.execute(query, params)
-            return [dict(row) for row in cursor.fetchall()]
+            return [{
+                "id": o.id,
+                "user_id": o.user_id,
+                "bot_id": o.bot_id,
+                "telegram_user_id": o.telegram_user_id,
+                "telegram_username": o.telegram_username,
+                "amount": o.amount,
+                "status": o.status,
+                "card_last4": o.card_last4,
+                "payer_name": o.payer_name,
+                "created_at": o.created_at.isoformat() if o.created_at else None,
+                "payment_reported_at": o.payment_reported_at.isoformat() if o.payment_reported_at else None
+            } for o in orders]
 
     def check_payme_transaction(self, order_id: str) -> Dict[str, Any]:
         """
@@ -876,22 +1054,18 @@ class PaymentService:
             print(f"[PAYME] Found {len(receipts)} receipts")
 
             # Find receipt for our order
-            # Payme stores our order_id in account.transaction field
             for receipt in receipts:
                 account = receipt.get("account", [])
                 receipt_order_id = None
 
-                # account is array: [{name: "transaction", value: "order_id_here"}, ...]
                 if isinstance(account, list):
                     for acc in account:
                         acc_name = acc.get("name", "")
                         acc_value = str(acc.get("value", ""))
 
-                        # Check "transaction" field (our order_id is stored here)
                         if acc_name == "transaction" and acc_value == order_id:
                             receipt_order_id = acc_value
                             break
-                        # Also check "order_id" field (backup)
                         if acc_name == "order_id" and acc_value == order_id:
                             receipt_order_id = acc_value
                             break
@@ -922,16 +1096,34 @@ class PaymentService:
 
     def auto_verify_payment(self, order_id: str, card_last4: str) -> Dict[str, Any]:
         """
-        Verify payment and return immediate result:
+        Verify payment and return immediate result (synchronous wrapper):
+        """
+        import asyncio
+        try:
+            loop = asyncio.get_event_loop()
+            if loop.is_running():
+                import concurrent.futures
+                with concurrent.futures.ThreadPoolExecutor() as executor:
+                    future = executor.submit(
+                        asyncio.run,
+                        self._auto_verify_async(order_id, card_last4)
+                    )
+                    return future.result()
+            else:
+                return loop.run_until_complete(self._auto_verify_async(order_id, card_last4))
+        except RuntimeError:
+            return asyncio.run(self._auto_verify_async(order_id, card_last4))
+
+    async def _auto_verify_async(self, order_id: str, card_last4: str) -> Dict[str, Any]:
+        """
+        Verify payment and return immediate result (async):
         1. Check if order already paid via webhook → TASDIQLANDI
         2. Try Payme Subscribe API → TASDIQLANDI / TASDIQLANMADI
         3. If can't verify → save for manual check
         """
-        from backend.database import get_db
-
         print(f"[PAYMENT] Verifying order {order_id}, card_last4={card_last4}")
 
-        order = self.get_order(order_id)
+        order = await self._get_order_async(order_id)
         if not order:
             return {
                 "success": False,
@@ -943,10 +1135,10 @@ class PaymentService:
         if order["status"] == "paid":
             print(f"[PAYMENT] Order {order_id} already paid via webhook")
             # Update card_last4 for reference
-            with get_db() as conn:
-                cursor = conn.cursor()
-                cursor.execute("UPDATE orders SET card_last4 = ? WHERE id = ?", (card_last4, order_id))
-                conn.commit()
+            async with get_async_db() as session:
+                await session.execute(
+                    update(Order).where(Order.id == order_id).values(card_last4=card_last4)
+                )
             return {
                 "success": True,
                 "verified": True,
@@ -961,15 +1153,18 @@ class PaymentService:
             if payme_result.get("success") and payme_result.get("paid"):
                 # Payment found in Payme!
                 now = datetime.now()
-                with get_db() as conn:
-                    cursor = conn.cursor()
-                    cursor.execute("""
-                        UPDATE orders
-                        SET status = 'paid', paid_at = ?, payment_provider = 'payme',
-                            payment_id = ?, card_last4 = ?
-                        WHERE id = ?
-                    """, (now.isoformat(), payme_result.get("transaction_id"), card_last4, order_id))
-                    conn.commit()
+                async with get_async_db() as session:
+                    await session.execute(
+                        update(Order)
+                        .where(Order.id == order_id)
+                        .values(
+                            status='paid',
+                            paid_at=now,
+                            payment_provider='payme',
+                            payment_id=payme_result.get("transaction_id"),
+                            card_last4=card_last4
+                        )
+                    )
 
                 return {
                     "success": True,
@@ -978,7 +1173,7 @@ class PaymentService:
                 }
             elif payme_result.get("success") and not payme_result.get("paid"):
                 # API worked but payment not found
-                self.confirm_payment_with_card(order_id, card_last4)
+                await self._confirm_payment_async(order_id, card_last4)
                 return {
                     "success": True,
                     "verified": False,
@@ -988,10 +1183,10 @@ class PaymentService:
             print(f"[PAYMENT] Subscribe API error: {e}")
 
         # 3. API not available - save card_last4 and wait for webhook
-        self.confirm_payment_with_card(order_id, card_last4)
+        await self._confirm_payment_async(order_id, card_last4)
 
         # Check one more time if webhook came while we were checking
-        order = self.get_order(order_id)
+        order = await self._get_order_async(order_id)
         if order and order["status"] == "paid":
             return {
                 "success": True,

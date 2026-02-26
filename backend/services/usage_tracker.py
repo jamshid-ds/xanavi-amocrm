@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Usage Tracker Service - Track token usage and API calls
+Usage Tracker Service - Track token usage and API calls (Async + ORM)
 
 Tracks:
 - LLM tokens (input/output)
@@ -9,13 +9,17 @@ Tracks:
 - All API calls with costs
 """
 
-import os
 from datetime import datetime, timedelta
 from typing import Optional, Dict, Any, List
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass
 from enum import Enum
 
-from backend.database import get_db
+from sqlalchemy import select, func, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from backend.db import get_async_db
+from backend.db.models.usage import AIUsageLog
+from backend.db.models.bot import Bot
 
 
 class UsageType(str, Enum):
@@ -28,7 +32,7 @@ class UsageType(str, Enum):
 
 
 @dataclass
-class UsageLog:
+class UsageLogEntry:
     """Single usage log entry"""
     user_id: int
     bot_id: Optional[str]
@@ -40,7 +44,7 @@ class UsageLog:
     duration_seconds: float = 0.0
     cost_usd: float = 0.0
     metadata: Optional[Dict[str, Any]] = None
-    created_at: Optional[str] = None
+    created_at: Optional[datetime] = None
 
 
 # Pricing per 1M tokens (as of Dec 2025)
@@ -61,37 +65,7 @@ PRICING = {
 
 
 class UsageTracker:
-    """Track and log all API usage"""
-
-    def __init__(self):
-        self._ensure_table()
-
-    def _ensure_table(self):
-        """Create ai_usage_logs table if not exists"""
-        with get_db() as conn:
-            conn.execute("""
-                CREATE TABLE IF NOT EXISTS ai_usage_logs (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    user_id INTEGER NOT NULL,
-                    bot_id TEXT,
-                    usage_type TEXT NOT NULL,
-                    model TEXT NOT NULL,
-                    input_tokens INTEGER DEFAULT 0,
-                    output_tokens INTEGER DEFAULT 0,
-                    total_tokens INTEGER DEFAULT 0,
-                    duration_seconds REAL DEFAULT 0,
-                    cost_usd REAL DEFAULT 0,
-                    metadata TEXT,
-                    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-                    FOREIGN KEY (user_id) REFERENCES users(id)
-                )
-            """)
-            # Create index for faster queries
-            conn.execute("""
-                CREATE INDEX IF NOT EXISTS idx_ai_usage_logs_user_date
-                ON ai_usage_logs(user_id, created_at)
-            """)
-            conn.commit()
+    """Track and log all API usage (async)"""
 
     def calculate_cost(self, model: str, input_tokens: int, output_tokens: int,
                        duration_seconds: float = 0) -> float:
@@ -108,73 +82,67 @@ class UsageTracker:
             output_cost = (output_tokens / 1_000_000) * pricing.get("output", 0)
             return input_cost + output_cost
 
-    def log(self, log: UsageLog) -> int:
-        """Log usage to database"""
-        import json
-
+    async def log(self, entry: UsageLogEntry) -> int:
+        """Log usage to database (async)"""
         # Calculate cost if not provided
-        if log.cost_usd == 0:
-            log.cost_usd = self.calculate_cost(
-                log.model, log.input_tokens, log.output_tokens, log.duration_seconds
+        if entry.cost_usd == 0:
+            entry.cost_usd = self.calculate_cost(
+                entry.model, entry.input_tokens, entry.output_tokens, entry.duration_seconds
             )
 
         # Set total tokens
-        if log.total_tokens == 0:
-            log.total_tokens = log.input_tokens + log.output_tokens
+        if entry.total_tokens == 0:
+            entry.total_tokens = entry.input_tokens + entry.output_tokens
 
         # Set timestamp
-        if not log.created_at:
-            log.created_at = datetime.now().isoformat()
+        if not entry.created_at:
+            entry.created_at = datetime.utcnow()
 
-        with get_db() as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
-                INSERT INTO ai_usage_logs
-                (user_id, bot_id, usage_type, model, input_tokens, output_tokens,
-                 total_tokens, duration_seconds, cost_usd, metadata, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """, (
-                log.user_id,
-                log.bot_id,
-                log.usage_type.value if isinstance(log.usage_type, UsageType) else log.usage_type,
-                log.model,
-                log.input_tokens,
-                log.output_tokens,
-                log.total_tokens,
-                log.duration_seconds,
-                log.cost_usd,
-                json.dumps(log.metadata) if log.metadata else None,
-                log.created_at
-            ))
-            conn.commit()
-            log_id = cursor.lastrowid
+        async with get_async_db() as session:
+            log_entry = AIUsageLog(
+                user_id=entry.user_id,
+                bot_id=entry.bot_id,
+                usage_type=entry.usage_type.value if isinstance(entry.usage_type, UsageType) else entry.usage_type,
+                model=entry.model,
+                input_tokens=entry.input_tokens,
+                output_tokens=entry.output_tokens,
+                total_tokens=entry.total_tokens,
+                duration_seconds=entry.duration_seconds,
+                cost_usd=entry.cost_usd,
+                log_metadata=entry.metadata,
+                created_at=entry.created_at
+            )
+            session.add(log_entry)
+            await session.commit()
+            await session.refresh(log_entry)
+            log_id = log_entry.id
 
         # Print to console for real-time monitoring
-        self._print_log(log)
+        self._print_log(entry)
 
         return log_id
 
-    def _print_log(self, log: UsageLog):
+    def _print_log(self, entry: UsageLogEntry):
         """Print usage log to console"""
         tokens_str = ""
-        if log.input_tokens or log.output_tokens:
-            tokens_str = f"tokens: {log.input_tokens}→{log.output_tokens} ({log.total_tokens} total)"
+        if entry.input_tokens or entry.output_tokens:
+            tokens_str = f"tokens: {entry.input_tokens}→{entry.output_tokens} ({entry.total_tokens} total)"
 
         duration_str = ""
-        if log.duration_seconds > 0:
-            duration_str = f"duration: {log.duration_seconds:.1f}s"
+        if entry.duration_seconds > 0:
+            duration_str = f"duration: {entry.duration_seconds:.1f}s"
 
-        cost_str = f"${log.cost_usd:.6f}" if log.cost_usd > 0 else "free"
+        cost_str = f"${entry.cost_usd:.6f}" if entry.cost_usd > 0 else "free"
 
         details = " | ".join(filter(None, [tokens_str, duration_str, cost_str]))
 
-        print(f"  📊 [{log.usage_type}] {log.model}: {details}")
+        print(f"  📊 [{entry.usage_type}] {entry.model}: {details}")
 
-    def log_llm_chat(self, user_id: int, bot_id: str, model: str,
-                     input_tokens: int, output_tokens: int,
-                     prompt_preview: str = "") -> int:
+    async def log_llm_chat(self, user_id: int, bot_id: str, model: str,
+                           input_tokens: int, output_tokens: int,
+                           prompt_preview: str = "") -> int:
         """Log LLM chat completion"""
-        return self.log(UsageLog(
+        return await self.log(UsageLogEntry(
             user_id=user_id,
             bot_id=bot_id,
             usage_type=UsageType.LLM_CHAT,
@@ -184,12 +152,12 @@ class UsageTracker:
             metadata={"prompt_preview": prompt_preview[:100]} if prompt_preview else None
         ))
 
-    def log_embedding(self, user_id: int, bot_id: str,
-                      text_length: int, model: str = "text-embedding-004") -> int:
+    async def log_embedding(self, user_id: int, bot_id: str,
+                            text_length: int, model: str = "text-embedding-004") -> int:
         """Log embedding generation"""
         # Estimate tokens (~4 chars per token)
         estimated_tokens = text_length // 4
-        return self.log(UsageLog(
+        return await self.log(UsageLogEntry(
             user_id=user_id,
             bot_id=bot_id,
             usage_type=UsageType.EMBEDDING,
@@ -198,10 +166,10 @@ class UsageTracker:
             metadata={"text_length": text_length}
         ))
 
-    def log_voice_transcription(self, user_id: int, bot_id: str,
-                                duration_seconds: float) -> int:
+    async def log_voice_transcription(self, user_id: int, bot_id: str,
+                                       duration_seconds: float) -> int:
         """Log voice transcription"""
-        return self.log(UsageLog(
+        return await self.log(UsageLogEntry(
             user_id=user_id,
             bot_id=bot_id,
             usage_type=UsageType.VOICE_TRANSCRIPTION,
@@ -209,11 +177,11 @@ class UsageTracker:
             duration_seconds=duration_seconds
         ))
 
-    def log_rag_search(self, user_id: int, bot_id: str,
-                       query_length: int, chunks_found: int) -> int:
+    async def log_rag_search(self, user_id: int, bot_id: str,
+                              query_length: int, chunks_found: int) -> int:
         """Log RAG search"""
         estimated_tokens = query_length // 4
-        return self.log(UsageLog(
+        return await self.log(UsageLogEntry(
             user_id=user_id,
             bot_id=bot_id,
             usage_type=UsageType.RAG_SEARCH,
@@ -222,79 +190,131 @@ class UsageTracker:
             metadata={"query_length": query_length, "chunks_found": chunks_found}
         ))
 
-    def get_user_stats(self, user_id: int, days: int = 30) -> Dict[str, Any]:
+    async def get_user_stats(self, user_id: int, days: int = 30) -> Dict[str, Any]:
         """Get usage statistics for a user"""
-        since = (datetime.now() - timedelta(days=days)).isoformat()
+        since = datetime.utcnow() - timedelta(days=days)
 
-        with get_db() as conn:
-            cursor = conn.cursor()
-
+        async with get_async_db() as session:
             # Total stats
-            cursor.execute("""
-                SELECT
-                    COUNT(*) as total_requests,
-                    COALESCE(SUM(input_tokens), 0) as total_input_tokens,
-                    COALESCE(SUM(output_tokens), 0) as total_output_tokens,
-                    COALESCE(SUM(total_tokens), 0) as total_tokens,
-                    COALESCE(SUM(cost_usd), 0) as total_cost,
-                    COALESCE(SUM(duration_seconds), 0) as total_duration
-                FROM ai_usage_logs
-                WHERE user_id = ? AND created_at >= ?
-            """, (user_id, since))
-            totals = dict(cursor.fetchone())
+            result = await session.execute(
+                select(
+                    func.count().label('total_requests'),
+                    func.coalesce(func.sum(AIUsageLog.input_tokens), 0).label('total_input_tokens'),
+                    func.coalesce(func.sum(AIUsageLog.output_tokens), 0).label('total_output_tokens'),
+                    func.coalesce(func.sum(AIUsageLog.total_tokens), 0).label('total_tokens'),
+                    func.coalesce(func.sum(AIUsageLog.cost_usd), 0).label('total_cost'),
+                    func.coalesce(func.sum(AIUsageLog.duration_seconds), 0).label('total_duration')
+                )
+                .where(AIUsageLog.user_id == user_id)
+                .where(AIUsageLog.created_at >= since)
+            )
+            row = result.one()
+            totals = {
+                'total_requests': row.total_requests,
+                'total_input_tokens': row.total_input_tokens,
+                'total_output_tokens': row.total_output_tokens,
+                'total_tokens': row.total_tokens,
+                'total_cost': float(row.total_cost),
+                'total_duration': float(row.total_duration)
+            }
 
             # Stats by type
-            cursor.execute("""
-                SELECT
-                    usage_type,
-                    COUNT(*) as count,
-                    COALESCE(SUM(total_tokens), 0) as tokens,
-                    COALESCE(SUM(cost_usd), 0) as cost
-                FROM ai_usage_logs
-                WHERE user_id = ? AND created_at >= ?
-                GROUP BY usage_type
-            """, (user_id, since))
-            by_type = {row["usage_type"]: dict(row) for row in cursor.fetchall()}
+            result = await session.execute(
+                select(
+                    AIUsageLog.usage_type,
+                    func.count().label('count'),
+                    func.coalesce(func.sum(AIUsageLog.total_tokens), 0).label('tokens'),
+                    func.coalesce(func.sum(AIUsageLog.cost_usd), 0).label('cost')
+                )
+                .where(AIUsageLog.user_id == user_id)
+                .where(AIUsageLog.created_at >= since)
+                .group_by(AIUsageLog.usage_type)
+            )
+            by_type = {
+                row.usage_type: {
+                    'usage_type': row.usage_type,
+                    'count': row.count,
+                    'tokens': row.tokens,
+                    'cost': float(row.cost)
+                }
+                for row in result.all()
+            }
 
             # Stats by bot (with bot names)
-            cursor.execute("""
-                SELECT
-                    ul.bot_id,
-                    b.name as bot_name,
-                    COUNT(*) as count,
-                    COALESCE(SUM(ul.total_tokens), 0) as tokens,
-                    COALESCE(SUM(ul.cost_usd), 0) as cost
-                FROM ai_usage_logs ul
-                LEFT JOIN bots b ON ul.bot_id = b.id
-                WHERE ul.user_id = ? AND ul.created_at >= ? AND ul.bot_id IS NOT NULL
-                GROUP BY ul.bot_id
-            """, (user_id, since))
-            by_bot = {row["bot_id"]: dict(row) for row in cursor.fetchall()}
+            result = await session.execute(
+                select(
+                    AIUsageLog.bot_id,
+                    Bot.name.label('bot_name'),
+                    func.count().label('count'),
+                    func.coalesce(func.sum(AIUsageLog.total_tokens), 0).label('tokens'),
+                    func.coalesce(func.sum(AIUsageLog.cost_usd), 0).label('cost')
+                )
+                .outerjoin(Bot, AIUsageLog.bot_id == Bot.id)
+                .where(AIUsageLog.user_id == user_id)
+                .where(AIUsageLog.created_at >= since)
+                .where(AIUsageLog.bot_id.isnot(None))
+                .group_by(AIUsageLog.bot_id, Bot.name)
+            )
+            by_bot = {
+                row.bot_id: {
+                    'bot_id': row.bot_id,
+                    'bot_name': row.bot_name,
+                    'count': row.count,
+                    'tokens': row.tokens,
+                    'cost': float(row.cost)
+                }
+                for row in result.all()
+            }
 
-            # Daily breakdown
-            cursor.execute("""
-                SELECT
-                    DATE(created_at) as date,
-                    COUNT(*) as requests,
-                    COALESCE(SUM(total_tokens), 0) as tokens,
-                    COALESCE(SUM(cost_usd), 0) as cost
-                FROM ai_usage_logs
-                WHERE user_id = ? AND created_at >= ?
-                GROUP BY DATE(created_at)
-                ORDER BY date DESC
-                LIMIT 30
-            """, (user_id, since))
-            daily = [dict(row) for row in cursor.fetchall()]
+            # Daily breakdown (using raw SQL for DATE function compatibility)
+            result = await session.execute(
+                text("""
+                    SELECT
+                        DATE(created_at) as date,
+                        COUNT(*) as requests,
+                        COALESCE(SUM(total_tokens), 0) as tokens,
+                        COALESCE(SUM(cost_usd), 0) as cost
+                    FROM ai_usage_logs
+                    WHERE user_id = :user_id AND created_at >= :since
+                    GROUP BY DATE(created_at)
+                    ORDER BY date DESC
+                    LIMIT 30
+                """),
+                {"user_id": user_id, "since": since}
+            )
+            daily = [
+                {
+                    'date': str(row.date),
+                    'requests': row.requests,
+                    'tokens': row.tokens,
+                    'cost': float(row.cost)
+                }
+                for row in result.all()
+            ]
 
             # Recent logs
-            cursor.execute("""
-                SELECT *
-                FROM ai_usage_logs
-                WHERE user_id = ?
-                ORDER BY created_at DESC
-                LIMIT 50
-            """, (user_id,))
-            recent = [dict(row) for row in cursor.fetchall()]
+            result = await session.execute(
+                select(AIUsageLog)
+                .where(AIUsageLog.user_id == user_id)
+                .order_by(AIUsageLog.created_at.desc())
+                .limit(50)
+            )
+            recent = [
+                {
+                    'id': log.id,
+                    'bot_id': log.bot_id,
+                    'usage_type': log.usage_type,
+                    'model': log.model,
+                    'input_tokens': log.input_tokens,
+                    'output_tokens': log.output_tokens,
+                    'total_tokens': log.total_tokens,
+                    'duration_seconds': log.duration_seconds,
+                    'cost_usd': log.cost_usd,
+                    'metadata': log.log_metadata,
+                    'created_at': log.created_at.isoformat() if log.created_at else None
+                }
+                for log in result.scalars().all()
+            ]
 
         return {
             "period_days": days,
@@ -305,38 +325,36 @@ class UsageTracker:
             "recent": recent
         }
 
-    def get_bot_stats(self, bot_id: str, days: int = 30) -> Dict[str, Any]:
+    async def get_bot_stats(self, bot_id: str, days: int = 30) -> Dict[str, Any]:
         """Get usage statistics for a specific bot"""
-        since = (datetime.now() - timedelta(days=days)).isoformat()
+        since = datetime.utcnow() - timedelta(days=days)
 
-        with get_db() as conn:
-            cursor = conn.cursor()
+        async with get_async_db() as session:
+            result = await session.execute(
+                select(
+                    AIUsageLog.usage_type,
+                    func.count().label('type_count'),
+                    func.coalesce(func.sum(AIUsageLog.total_tokens), 0).label('total_tokens'),
+                    func.coalesce(func.sum(AIUsageLog.cost_usd), 0).label('total_cost')
+                )
+                .where(AIUsageLog.bot_id == bot_id)
+                .where(AIUsageLog.created_at >= since)
+                .group_by(AIUsageLog.usage_type)
+            )
 
-            cursor.execute("""
-                SELECT
-                    COUNT(*) as total_requests,
-                    COALESCE(SUM(total_tokens), 0) as total_tokens,
-                    COALESCE(SUM(cost_usd), 0) as total_cost,
-                    usage_type,
-                    COUNT(*) as type_count
-                FROM ai_usage_logs
-                WHERE bot_id = ? AND created_at >= ?
-                GROUP BY usage_type
-            """, (bot_id, since))
+            results = result.all()
 
-            results = cursor.fetchall()
-
-            total_requests = sum(r["type_count"] for r in results)
-            total_tokens = sum(r["total_tokens"] for r in results)
-            total_cost = sum(r["total_cost"] for r in results)
-            by_type = {r["usage_type"]: {"count": r["type_count"]} for r in results}
+            total_requests = sum(r.type_count for r in results)
+            total_tokens = sum(r.total_tokens for r in results)
+            total_cost = sum(r.total_cost for r in results)
+            by_type = {r.usage_type: {"count": r.type_count} for r in results}
 
         return {
             "bot_id": bot_id,
             "period_days": days,
             "total_requests": total_requests,
             "total_tokens": total_tokens,
-            "total_cost": total_cost,
+            "total_cost": float(total_cost),
             "by_type": by_type
         }
 

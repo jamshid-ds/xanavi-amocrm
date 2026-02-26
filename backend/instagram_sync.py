@@ -12,9 +12,10 @@ import asyncio
 import requests
 from datetime import datetime, timedelta
 from typing import List, Dict, Optional
-import google.genai as genai
 from google.genai import types as genai_types
 from dotenv import load_dotenv
+
+from backend.gemini_client import get_gemini_client
 
 from backend.database import get_db
 from backend.ai_service import get_ai_service
@@ -22,11 +23,7 @@ from backend.quality_assessment import get_quality_service
 
 load_dotenv()
 
-# Configure Gemini API
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-if not GEMINI_API_KEY:
-    print("⚠️  WARNING: GEMINI_API_KEY not configured - AI features will not work!")
-# Note: New google.genai SDK uses Client(api_key=...) instead of configure()
+# Note: Using centralized Gemini client (supports Vertex AI and Gemini API)
 
 RATE_LIMIT_DELAY = 1.3  # 50 req/min = 1.2s, safety margin
 
@@ -432,7 +429,7 @@ class InstagramSyncService:
             # Transcribe with Gemini 2.5 Flash (fast and accurate)
             print(f"    🎤 Transcribing with Gemini 2.5 Flash...")
 
-            client = genai.Client(api_key=GEMINI_API_KEY)
+            client = get_gemini_client()
 
             # PARALLEL: Run in thread to enable parallel processing
             response = await asyncio.to_thread(
@@ -534,7 +531,7 @@ Reply with ONLY one character:
 0 - if this is NOT a meaningful conversation"""
 
         try:
-            client = genai.Client(api_key=GEMINI_API_KEY)
+            client = get_gemini_client()
 
             response = await asyncio.to_thread(
                 client.models.generate_content,
@@ -714,7 +711,7 @@ You possess deep knowledge of sales methodologies, consumer psychology, and adva
 {{"{ '","'.join([row[0] for row in user_columns_data]) }":"значение"}}"""
 
         try:
-            client = genai.Client(api_key=GEMINI_API_KEY)
+            client = get_gemini_client()
 
             # PARALLEL: Run in thread to enable parallel processing
             response = await asyncio.to_thread(
@@ -1256,7 +1253,7 @@ You possess deep knowledge of sales methodologies, consumer psychology, and adva
 {{"{ '","'.join([row[0] for row in user_columns_data]) }":"значение"}}"""
 
         try:
-            client = genai.Client(api_key=GEMINI_API_KEY)
+            client = get_gemini_client()
 
             response = await asyncio.to_thread(
                 client.models.generate_content,

@@ -512,10 +512,17 @@ def init_database():
                 content TEXT,
                 node_id TEXT,
                 metadata TEXT,
+                intent_type TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (conversation_id) REFERENCES bot_conversations(id) ON DELETE CASCADE
             )
         """)
+
+        # Migration: Add intent_type column if not exists
+        try:
+            cursor.execute("ALTER TABLE bot_messages ADD COLUMN intent_type TEXT")
+        except:
+            pass  # Column already exists
 
         # BOT: Indexes
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_bots_user ON bots(user_id)")
