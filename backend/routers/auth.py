@@ -149,7 +149,7 @@ async def demo_register(request: DemoRegisterRequest):
 async def login(request: LoginRequest):
     """Login with username and password"""
     try:
-        user, jwt_token = login_user(
+        user, jwt_token = await login_user(
             username=request.username,
             password=request.password
         )
