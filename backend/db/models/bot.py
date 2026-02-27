@@ -208,8 +208,8 @@ class BotConversation(Base):
         Index('idx_bot_conversations_session_id', 'session_id'),
     )
 
-    # Primary key
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # Primary key (UUID)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
 
     # References
     bot_id: Mapped[str] = mapped_column(
@@ -270,9 +270,9 @@ class BotMessage(Base):
     # Primary key
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
 
-    # Parent conversation
-    conversation_id: Mapped[int] = mapped_column(
-        Integer,
+    # Parent conversation (UUID)
+    conversation_id: Mapped[str] = mapped_column(
+        String(36),
         ForeignKey('bot_conversations.id', ondelete='CASCADE'),
         nullable=False
     )

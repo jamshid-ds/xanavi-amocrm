@@ -28,22 +28,21 @@ CLASSIFICATION RULES:
    - Thanks: "rahmat", "спасибо"
    - General questions about company, delivery, contacts
 
-RESPONSE FORMAT (JSON only, no other text):
-{"type": "product_expert|promo_expert|order_collector|general", "confidence": 0.0-1.0}
+Classify the message. Return ONLY one of: product_expert, promo_expert, order_collector, general
 
 EXAMPLES:
 
 Input: "Spray narxi qancha?"
-Output: {"type": "product_expert", "confidence": 0.95}
+Output: "product_expert"
 
 Input: "Hozir qanday aksiyalar bor?"
-Output: {"type": "promo_expert", "confidence": 0.95}
+Output: "promo_expert"
 
 Input: "Buyurtma bermoqchiman. Mening ismim Alisher."
-Output: {"type": "order_collector", "confidence": 0.90}
+Output: "order_collector"
 
 Input: "Salom!"
-Output: {"type": "general", "confidence": 0.99}
+Output: "general"
 
 Input: "Yetkazib berish qancha vaqt oladi?"
-Output: {"type": "general", "confidence": 0.85}
+Output: "general"

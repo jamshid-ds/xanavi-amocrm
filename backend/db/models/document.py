@@ -56,6 +56,12 @@ class Document(Base):
         nullable=False
     )
 
+    # Bot association (for RAG per bot)
+    bot_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+
+    # Keywords extracted from document
+    keywords: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
     # File info
     filename: Mapped[str] = mapped_column(String(500), nullable=False)
     original_filename: Mapped[str] = mapped_column(String(500), nullable=False)

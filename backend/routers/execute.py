@@ -1844,22 +1844,22 @@ Use this summary to maintain context about the customer."""
                 if rag_context:
                     enhanced_prompt += f"\n\n## Knowledge Base\n{rag_context}"
 
-            # Parse chat history for messages
+            # Parse chat history from bot_messages (loaded earlier)
             chat_history = self.variables.get("chat_history", "")
-            messages = []
+            history_messages = []
             if chat_history:
-                limited_history = chat_history[-2000:] if len(chat_history) > 2000 else chat_history
+                limited_history = chat_history[-4000:] if len(chat_history) > 4000 else chat_history
                 for line in limited_history.split("\n"):
                     line = line.strip()
                     if line.startswith("User:"):
-                        messages.append({"role": "user", "content": line[5:].strip()})
+                        history_messages.append({"role": "user", "content": line[5:].strip()})
                     elif line.startswith("Assistant:"):
-                        messages.append({"role": "assistant", "content": line[10:].strip()})
+                        history_messages.append({"role": "assistant", "content": line[10:].strip()})
 
-            # Add current user message
-            messages.append({"role": "user", "content": user_input})
+            # Current message (separate from history)
+            current_messages = [{"role": "user", "content": user_input}]
 
-            # Call LLM
+            # Call LLM with history passed separately
             llm_service = LLMService(
                 provider=provider,
                 model=model,
@@ -1870,7 +1870,10 @@ Use this summary to maintain context about the customer."""
                 }
             )
 
-            result = await llm_service.chat(messages)
+            result = await llm_service.chat(
+                messages=current_messages,
+                history=history_messages if history_messages else None
+            )
 
             if result.get("type") == "error":
                 response_content = f"Xatolik: {result.get('content', 'Unknown error')}"
@@ -1927,20 +1930,23 @@ Use this summary to maintain context about the customer."""
                 self.variables[output_variable] = {"classification": "unknown"}
                 return ""
 
-            # Build prompt with user input
-            full_prompt = f"""{instructions}
-
-User message: {user_input}
+            # Build system prompt
+            system_prompt = f"""{instructions}
 
 Respond with ONLY the classification value, nothing else."""
 
-            # Call LLM
-            llm_service = LLMService()
-            result = await llm_service.generate(
+            # Call LLM using chat()
+            llm_service = LLMService(
+                provider=provider,
                 model=model,
-                prompt=full_prompt,
-                temperature=temperature,
-                max_tokens=100
+                config={
+                    "temperature": temperature,
+                    "max_tokens": 100,
+                    "system_prompt": system_prompt
+                }
+            )
+            result = await llm_service.chat(
+                messages=[{"role": "user", "content": user_input}]
             )
 
             response_text = result.get("content", "").strip()
@@ -2173,6 +2179,7 @@ async def chat_with_bot(bot_id: str, data: ChatRequest, user: dict = Depends(get
             is_new_conversation = True
             conversation_id = str(uuid.uuid4())
             conversation = BotConversation(
+                id=conversation_id,
                 session_id=conversation_id,
                 bot_id=bot_id,
                 user_id=user["id"],
@@ -2183,7 +2190,7 @@ async def chat_with_bot(bot_id: str, data: ChatRequest, user: dict = Depends(get
             await session.flush()
             conv_id = conversation.id
         else:
-            # Get existing conversation's numeric ID
+            # Get existing conversation's UUID
             result = await session.execute(
                 select(BotConversation.id)
                 .where(BotConversation.session_id == conversation_id)
@@ -2191,7 +2198,9 @@ async def chat_with_bot(bot_id: str, data: ChatRequest, user: dict = Depends(get
             conv_id = result.scalar_one_or_none()
             if not conv_id:
                 # Create new if not found
+                new_conv_id = str(uuid.uuid4())
                 conversation = BotConversation(
+                    id=new_conv_id,
                     session_id=conversation_id,
                     bot_id=bot_id,
                     user_id=user["id"],

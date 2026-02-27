@@ -47,7 +47,10 @@ except ImportError:
 # Embeddings
 import time
 
-from backend.database import get_db
+from sqlalchemy import select, update
+
+from backend.db import get_async_db
+from backend.db.models import Document, Bot
 from backend.vector_db import get_vector_db
 from backend.gemini_client import get_gemini_client
 
@@ -453,130 +456,125 @@ Hujjat:
         """
         print(f"📄 Processing document {document_id}...")
 
-        with get_db() as conn:
-            cursor = conn.cursor()
+        try:
+            # Get document info from PostgreSQL
+            async with get_async_db() as session:
+                # Update status to processing
+                await session.execute(
+                    update(Document)
+                    .where(Document.id == document_id)
+                    .values(processing_status='processing')
+                )
 
-            # Ensure keywords column exists (migration)
-            try:
-                cursor.execute("ALTER TABLE documents ADD COLUMN keywords TEXT")
-                conn.commit()
-                print("  📦 Added keywords column to documents table")
-            except Exception:
-                pass  # Column already exists
-
-            # Update status to processing
-            cursor.execute("""
-                UPDATE documents
-                SET processing_status = 'processing'
-                WHERE id = ?
-            """, (document_id,))
-            conn.commit()
-
-            try:
                 # Get document info
-                cursor.execute("""
-                    SELECT file_path, file_type, user_id, original_filename, bot_id
-                    FROM documents
-                    WHERE id = ?
-                """, (document_id,))
+                result = await session.execute(
+                    select(Document).where(Document.id == document_id)
+                )
+                doc = result.scalar_one_or_none()
 
-                result = cursor.fetchone()
-                if not result:
+                if not doc:
                     raise ValueError(f"Document {document_id} not found")
 
-                file_path, file_type, user_id, original_filename, bot_id = result
+                file_path = doc.file_path
+                file_type = doc.file_type
+                user_id = doc.user_id
+                original_filename = doc.original_filename
+                bot_id = doc.bot_id
 
-                # 1. Extract text
-                print(f"  📝 Extracting text from {file_type}...")
-                text = self.extract_text(file_path, file_type)
+            # 1. Extract text
+            print(f"  📝 Extracting text from {file_type}...")
+            text = self.extract_text(file_path, file_type)
 
-                if not text:
-                    raise ValueError("No text extracted from document")
+            if not text:
+                raise ValueError("No text extracted from document")
 
-                # 2. Extract keywords for speech recognition
-                print(f"  🔑 Extracting keywords...")
-                keywords = self.extract_keywords(text)
+            # 2. Extract keywords for speech recognition
+            print(f"  🔑 Extracting keywords...")
+            keywords = self.extract_keywords(text)
 
-                # 3. Chunk text
-                print(f"  ✂️  Chunking text...")
-                chunks = self.chunk_text(text)
-                print(f"  ✅ Created {len(chunks)} chunks")
+            # 3. Chunk text
+            print(f"  ✂️  Chunking text...")
+            chunks = self.chunk_text(text)
+            print(f"  ✅ Created {len(chunks)} chunks")
 
-                # 4. Generate embeddings
-                print(f"  🧠 Generating embeddings...")
-                embeddings = self.generate_embeddings(chunks)
+            # 4. Generate embeddings
+            print(f"  🧠 Generating embeddings...")
+            embeddings = self.generate_embeddings(chunks)
 
-                # 5. Store in VectorDB
-                print(f"  💾 Storing in VectorDB...")
-                vdb = get_vector_db()
+            # 5. Store in VectorDB
+            print(f"  💾 Storing in VectorDB...")
+            vdb = get_vector_db()
 
-                # Store with metadata
-                for i, (chunk, embedding) in enumerate(zip(chunks, embeddings)):
-                    metadata = {
-                        'document_id': document_id,
-                        'user_id': user_id,
-                        'bot_id': bot_id,  # For RAG filtering by bot
-                        'chunk_index': i,
-                        'total_chunks': len(chunks),
-                        'source': original_filename,
-                        'type': 'document'
-                    }
+            if vdb is None:
+                raise ValueError("VectorDB not available")
 
-                    # Add to VectorDB with unique ID
-                    chunk_id = f"doc_{document_id}_chunk_{i}"
-                    vdb.add(
-                        ids=[chunk_id],
-                        embeddings=[embedding],
-                        documents=[chunk],
-                        metadatas=[metadata]
-                    )
+            # Store with metadata
+            for i, (chunk, embedding) in enumerate(zip(chunks, embeddings)):
+                metadata = {
+                    'document_id': document_id,
+                    'user_id': user_id,
+                    'bot_id': bot_id,  # For RAG filtering by bot
+                    'chunk_index': i,
+                    'total_chunks': len(chunks),
+                    'source': original_filename,
+                    'type': 'document'
+                }
 
-                # 6. Extract structured variables (prices, contacts, etc.)
-                variables = {}
-                if bot_id:
-                    print(f"  📋 Extracting variables for bot {bot_id}...")
-                    variables = self.extract_variables(text)
+                # Add to VectorDB with unique ID
+                chunk_id = f"doc_{document_id}_chunk_{i}"
+                vdb.add(
+                    ids=[chunk_id],
+                    embeddings=[embedding],
+                    documents=[chunk],
+                    metadatas=[metadata]
+                )
 
-                    if variables:
-                        import json as json_mod
-                        # Save variables to bots table
-                        try:
-                            cursor.execute("ALTER TABLE bots ADD COLUMN variables TEXT")
-                        except Exception:
-                            pass  # Column already exists
-                        cursor.execute(
-                            "UPDATE bots SET variables = ? WHERE id = ?",
-                            (json_mod.dumps(variables, ensure_ascii=False), bot_id)
+            # 6. Extract structured variables (prices, contacts, etc.)
+            if bot_id:
+                print(f"  📋 Extracting variables for bot {bot_id}...")
+                variables = self.extract_variables(text)
+
+                if variables:
+                    import json as json_mod
+                    async with get_async_db() as session:
+                        await session.execute(
+                            update(Bot)
+                            .where(Bot.id == bot_id)
+                            .values(variables=variables)
                         )
-                        print(f"  ✅ Variables saved to bot {bot_id}")
+                    print(f"  ✅ Variables saved to bot {bot_id}")
 
-                # 7. Update database - mark as completed with keywords
-                token_count = self.count_tokens(text)
-                cursor.execute("""
-                    UPDATE documents
-                    SET processing_status = 'completed',
-                        extracted_text = ?,
-                        num_chunks = ?,
-                        num_tokens = ?,
-                        keywords = ?
-                    WHERE id = ?
-                """, (text, len(chunks), token_count, keywords, document_id))
-                conn.commit()
+            # 7. Update database - mark as completed with keywords
+            token_count = self.count_tokens(text)
+            async with get_async_db() as session:
+                await session.execute(
+                    update(Document)
+                    .where(Document.id == document_id)
+                    .values(
+                        processing_status='completed',
+                        extracted_text=text,
+                        num_chunks=len(chunks),
+                        num_tokens=token_count,
+                        keywords=keywords
+                    )
+                )
 
-                print(f"✅ Document {document_id} processed successfully!")
+            print(f"✅ Document {document_id} processed successfully!")
 
-            except Exception as e:
-                # Update status to failed
-                error_msg = str(e)
-                print(f"❌ Processing failed: {error_msg}")
+        except Exception as e:
+            # Update status to failed
+            error_msg = str(e)
+            print(f"❌ Processing failed: {error_msg}")
 
-                cursor.execute("""
-                    UPDATE documents
-                    SET processing_status = 'failed',
-                        processing_error = ?
-                    WHERE id = ?
-                """, (error_msg, document_id))
-                conn.commit()
+            async with get_async_db() as session:
+                await session.execute(
+                    update(Document)
+                    .where(Document.id == document_id)
+                    .values(
+                        processing_status='failed',
+                        processing_error=error_msg
+                    )
+                )
 
 
 # Global processor instance
