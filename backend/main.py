@@ -2388,9 +2388,12 @@ async def get_call_audio(
             print(f"❌ Call {call_id} has no audio URL")
             raise HTTPException(status_code=404, detail="Audio URL not found")
 
-    # LOCAL FILE: Demo mode - serve directly from disk
-    if audio_url.startswith('/'):
-        import os
+    # LOCAL FILE: serve from disk (absolute path or relative like uploads/recordings/...)
+    import os
+    if audio_url.startswith('/') or not audio_url.startswith('http'):
+        # Resolve relative paths from project root
+        if not audio_url.startswith('/'):
+            audio_url = os.path.join(os.path.dirname(os.path.dirname(__file__)), audio_url)
         if not os.path.exists(audio_url):
             raise HTTPException(status_code=404, detail="Audio file not found on disk")
 
