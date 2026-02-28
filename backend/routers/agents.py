@@ -221,6 +221,30 @@ async def create_from_template(
     return await create_agent(agent_data, user)
 
 
+@router.post("/custom", response_model=AgentResponse)
+async def create_custom_agent(user: dict = Depends(get_current_user)):
+    """Create a new custom agent with default parameters."""
+    agent_data = AgentCreate(
+        name="Custom Agent",
+        description="Your custom AI agent",
+        icon="sparkles",
+        provider="gemini",
+        model="gemini-2.5-flash",
+        system_prompt="You are a helpful AI assistant. Answer questions clearly and concisely. Always respond in the same language the user writes in.",
+        temperature=0.5,
+        max_tokens=1024,
+        variables=[],
+        memory_variables=[],
+        use_rag=False,
+        rag_top_k=3,
+        intent_keywords=[],
+        intent_description="",
+        is_default=False,
+    )
+
+    return await create_agent(agent_data, user)
+
+
 @router.get("/{agent_id}", response_model=AgentResponse)
 async def get_agent(agent_id: str, user: dict = Depends(get_current_user)):
     """Get a specific agent."""

@@ -703,6 +703,12 @@ class ApiClient {
     });
   }
 
+  async createCustomAgent(): Promise<Agent> {
+    return this.request<Agent>('/api/agents/custom', {
+      method: 'POST',
+    });
+  }
+
   // User Documents (for RAG)
   async getUserDocuments(): Promise<Array<{
     id: number;

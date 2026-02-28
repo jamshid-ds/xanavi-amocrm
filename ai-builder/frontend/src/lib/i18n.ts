@@ -152,6 +152,8 @@ export const translations = {
     fromTemplate: 'Shablondan',
     noTemplates: 'Shablonlar yo\'q',
     createAgent: 'Agent yaratish',
+    customAgent: 'Maxsus Agent',
+    customAgentDesc: 'Noldan o\'z agentingizni yarating',
     intentDescriptionHelp: 'Bu agent qachon ishlatilishi kerakligini tavsiflang. Bu LLM routerga to\'g\'ri agentni tanlashda yordam beradi.',
 
     // Classifier config
@@ -726,6 +728,8 @@ export const translations = {
     fromTemplate: 'Template',
     noTemplates: 'No templates available',
     createAgent: 'Create agent',
+    customAgent: 'Custom Agent',
+    customAgentDesc: 'Create your own agent from scratch',
     intentDescriptionHelp: 'Describe when this agent should be used. This helps the LLM router select the right agent.',
 
     // Classifier config
@@ -1301,6 +1305,8 @@ export const translations = {
     fromTemplate: 'Из шаблона',
     noTemplates: 'Шаблоны отсутствуют',
     createAgent: 'Создать агента',
+    customAgent: 'Свой агент',
+    customAgentDesc: 'Создайте своего агента с нуля',
     intentDescriptionHelp: 'Опишите когда этот агент должен использоваться. Это помогает LLM роутеру выбрать правильного агента.',
 
     // Classifier config
