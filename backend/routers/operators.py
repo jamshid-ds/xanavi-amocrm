@@ -200,7 +200,7 @@ async def get_current_operator(authorization: Optional[str] = Header(None)) -> D
 # CRUD Endpoints (for platform managers)
 # ============================================================================
 
-@router.get("", response_model=List[OperatorResponse])
+@router.get("/list", response_model=List[OperatorResponse])
 async def list_operators(user: dict = Depends(get_current_user)):
     """List all operators for current user"""
     async with get_async_db() as session:

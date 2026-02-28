@@ -95,7 +95,7 @@ export const getOperatorsAnalytics = async (params = {}) => {
 
 // Operator Management (CRUD)
 export const getOperatorsList = async () => {
-  return await httpClient.get('/operators');
+  return await httpClient.get('/operators/list');
 };
 
 export const createOperator = async (data) => {
