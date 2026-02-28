@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { getColumnTitle } from '@/utils/columnTranslation';
 import './OperatorCard.css';
 
-const OperatorCard = ({ operator, activeFilters }) => {
+const OperatorCard = ({ operator, activeFilters, managedOperator, onEdit, onDelete }) => {
   const { t, i18n } = useTranslation();
 
   // Quality columns
@@ -58,10 +58,40 @@ const OperatorCard = ({ operator, activeFilters }) => {
               {operator.total_calls} {t('dashboard.calls')}
             </div>
           </div>
-          <div className="operator-card-score">
-            <Badge bg={getScoreBadgeColor(parseFloat(totalScore))} className="operator-card-score-badge">
-              {totalScore}%
-            </Badge>
+          <div className="d-flex align-items-center gap-2">
+            {managedOperator && (
+              <div className="d-flex gap-1">
+                <button
+                  onClick={(e) => { e.stopPropagation(); onEdit?.(managedOperator); }}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: 'rgba(255,255,255,0.5)',
+                    padding: '4px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
+                </button>
+                <button
+                  onClick={(e) => { e.stopPropagation(); onDelete?.(managedOperator.id, managedOperator.name); }}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: 'rgba(255,255,255,0.5)',
+                    padding: '4px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+                </button>
+              </div>
+            )}
+            <div className="operator-card-score">
+              <Badge bg={getScoreBadgeColor(parseFloat(totalScore))} className="operator-card-score-badge">
+                {totalScore}%
+              </Badge>
+            </div>
           </div>
         </div>
 

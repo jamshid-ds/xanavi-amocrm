@@ -3,12 +3,14 @@ import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { Grid, _ } from 'gridjs-react';
 import { h } from 'gridjs';
 import { Card, CardBody, CardHeader, Badge, Button, Row, Col } from 'react-bootstrap';
-import { getOperatorsAnalytics, getColumns } from '@/services/api';
+import { getOperatorsAnalytics, getColumns, getOperatorsList, deleteOperator } from '@/services/api';
 import { useTranslation } from 'react-i18next';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import { Tooltip } from 'bootstrap';
 import OperatorsColumnsDropdown from './OperatorsColumnsDropdown';
 import OperatorCard from './OperatorCard';
+import CreateOperatorModal from './CreateOperatorModal';
+import EditOperatorModal from './EditOperatorModal';
 import { formatNumber, formatNumberAbbreviated } from '@/utils/numberFormat';
 import { getColumnTitle } from '@/utils/columnTranslation';
 import useGlobalTimeFilter from '@/hooks/useGlobalTimeFilter';
@@ -136,7 +138,8 @@ const paginationStyles = `
     .refresh-button-glassmorphism,
     .filter-button-glassmorphism,
     .clear-filter-button-glassmorphism,
-    .export-button-glassmorphism {
+    .export-button-glassmorphism,
+    .add-operator-button-glassmorphism {
       display: none !important;
     }
 
@@ -172,6 +175,12 @@ const OperatorsTable = () => {
   const [activeFilters, setActiveFilters] = useState(null);
   const [showColumnsDropdown, setShowColumnsDropdown] = useState(false);
   const [columnsAnchorEl, setColumnsAnchorEl] = useState(null);
+
+  // Operator management (CRUD) state
+  const [managedOperators, setManagedOperators] = useState([]);
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [selectedOperator, setSelectedOperator] = useState(null);
 
   // Mobile view detection
   const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth <= 768 : false);
@@ -286,6 +295,41 @@ const OperatorsTable = () => {
     }
   };
 
+  // Fetch managed operators (from operators table - for CRUD)
+  const fetchManagedOperators = async () => {
+    try {
+      const data = await getOperatorsList();
+      setManagedOperators(Array.isArray(data) ? data : []);
+    } catch (error) {
+      console.error('Error fetching managed operators:', error);
+      setManagedOperators([]);
+    }
+  };
+
+  // CRUD handlers
+  const handleEdit = (operator) => {
+    setSelectedOperator(operator);
+    setShowEditModal(true);
+  };
+
+  const handleDelete = async (id, name) => {
+    if (!confirm(t('operatorManagement.deleteConfirm', `Delete operator "${name}"?`))) {
+      return;
+    }
+    try {
+      await deleteOperator(id);
+      fetchManagedOperators();
+      fetchOperatorsAnalytics();
+    } catch (error) {
+      console.error('Error deleting operator:', error);
+    }
+  };
+
+  const handleCrudSuccess = () => {
+    fetchManagedOperators();
+    fetchOperatorsAnalytics();
+  };
+
   // Initialize activeFilters from URL when operators data is loaded
   useEffect(() => {
     if (operatorsData.length > 0 && hiddenColumns) {
@@ -312,9 +356,10 @@ const OperatorsTable = () => {
     }
   }, [operatorsData, hiddenColumns]);
 
-  // Fetch columns on mount
+  // Fetch columns and managed operators on mount
   useEffect(() => {
     fetchColumns();
+    fetchManagedOperators();
   }, []);
 
   // Handle window resize for mobile view
@@ -633,8 +678,21 @@ const OperatorsTable = () => {
     // Store summaries for useEffect
     columns.metricSummaries = metricSummaries;
 
+    // Actions column (for managed operators CRUD)
+    if (managedOperators.length > 0) {
+      columns.push({
+        name: '',
+        width: '80px',
+        sort: { enabled: false },
+        formatter: (cell) => {
+          if (!cell) return h('div', {}, '');
+          return _(cell);
+        }
+      });
+    }
+
     return columns;
-  }, [operatorsData, activeFilters, t, i18n.language]);
+  }, [operatorsData, activeFilters, t, i18n.language, managedOperators]);
 
   // Format operator data for Grid.js
   const formatOperatorData = useCallback((operator) => {
@@ -695,8 +753,55 @@ const OperatorsTable = () => {
       }
     });
 
+    // Actions cell — match by operator_name
+    if (managedOperators.length > 0) {
+      const managed = managedOperators.find(m => m.name === operator.operator_name);
+      if (managed) {
+        row.push(
+          <div style={{ display: 'flex', gap: '4px', justifyContent: 'center' }} onClick={(e) => e.stopPropagation()}>
+            <button
+              onClick={() => handleEdit(managed)}
+              title={t('operatorManagement.edit', 'Edit')}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: 'rgba(255,255,255,0.5)',
+                cursor: 'pointer',
+                padding: '4px',
+                borderRadius: '6px',
+                transition: 'color 0.2s',
+              }}
+              onMouseEnter={(e) => e.target.style.color = '#BEFF1D'}
+              onMouseLeave={(e) => e.target.style.color = 'rgba(255,255,255,0.5)'}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
+            </button>
+            <button
+              onClick={() => handleDelete(managed.id, managed.name)}
+              title={t('operatorManagement.delete', 'Delete')}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: 'rgba(255,255,255,0.5)',
+                cursor: 'pointer',
+                padding: '4px',
+                borderRadius: '6px',
+                transition: 'color 0.2s',
+              }}
+              onMouseEnter={(e) => e.target.style.color = '#dc3545'}
+              onMouseLeave={(e) => e.target.style.color = 'rgba(255,255,255,0.5)'}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+            </button>
+          </div>
+        );
+      } else {
+        row.push(null);
+      }
+    }
+
     return row;
-  }, [activeFilters]);
+  }, [activeFilters, managedOperators]);
 
   // Format operators data for Grid.js
   const gridData = useMemo(() => {
@@ -1108,6 +1213,37 @@ const OperatorsTable = () => {
         </svg>
       </button>
 
+      {/* Add Operator Button - Floating */}
+      <button
+        className="add-operator-button-glassmorphism"
+        onClick={() => setShowCreateModal(true)}
+        title={t('operatorManagement.addOperator', 'Add Operator')}
+        style={{
+          position: 'fixed',
+          top: '85px',
+          left: '460px',
+          zIndex: 1040,
+          width: '65px',
+          height: '65px',
+          borderRadius: '50%',
+          background: 'linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)',
+          border: '1px solid rgba(255, 255, 255, 0.08)',
+          color: '#BEFF1D',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          cursor: 'pointer',
+          backdropFilter: 'blur(7.5px)',
+          WebkitBackdropFilter: 'blur(7.5px)',
+          boxShadow: '-1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25)'
+        }}
+      >
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+      </button>
+
       {/* Clear Filter Button - Floating (show if filters active) */}
       {(() => {
         const params = Array.from(searchParams.keys());
@@ -1192,6 +1328,9 @@ const OperatorsTable = () => {
                       key={operator.operator_name}
                       operator={operator}
                       activeFilters={activeFilters}
+                      managedOperator={managedOperators.find(m => m.name === operator.operator_name)}
+                      onEdit={handleEdit}
+                      onDelete={handleDelete}
                     />
                   ))}
                 </div>
@@ -1264,7 +1403,28 @@ const OperatorsTable = () => {
           max-height: 2.8em;
           word-break: break-word;
         }
+        .add-operator-button-glassmorphism {
+          display: flex !important;
+        }
+        @media (max-width: 576px) {
+          .add-operator-button-glassmorphism {
+            display: none !important;
+          }
+        }
       `}</style>
+
+      {/* Operator CRUD Modals */}
+      <CreateOperatorModal
+        show={showCreateModal}
+        onHide={() => setShowCreateModal(false)}
+        onSuccess={handleCrudSuccess}
+      />
+      <EditOperatorModal
+        show={showEditModal}
+        onHide={() => { setShowEditModal(false); setSelectedOperator(null); }}
+        operator={selectedOperator}
+        onSuccess={handleCrudSuccess}
+      />
     </>
   );
 };
