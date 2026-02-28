@@ -7,6 +7,7 @@ import ChatButton from '@/components/chat/ChatButton';
 import ChatModal from '@/components/chat/ChatModal';
 import MobileBottomNav from '@/components/layout/MobileBottomNav/MobileBottomNav';
 import { VoiceButton } from '@/components/VoiceChat';
+import ProcessingStatus from '@/components/ProcessingStatus';
 const TopNavigationBar = lazy(() => import('@/components/layout/TopNavigationBar/page'));
 const VerticalNavigationBar = lazy(() => import('@/components/layout/VerticalNavigationBar/page'));
 const AdminLayout = ({
@@ -35,6 +36,9 @@ const AdminLayout = ({
 
       {/* Voice Autopilot Button */}
       <VoiceButton />
+
+      {/* Live Processing Status */}
+      <ProcessingStatus />
     </div>;
 };
 export default AdminLayout;

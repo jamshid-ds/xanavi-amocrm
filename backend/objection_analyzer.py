@@ -166,6 +166,13 @@ class ObjectionAnalyzer:
         conn = sqlite3.connect(db_path)
         cursor = conn.cursor()
 
+        # Get operator_id (responsible_user_id) from calls table
+        operator_id = None
+        cursor.execute("SELECT responsible_user_id FROM calls WHERE id = ?", (call_id,))
+        row = cursor.fetchone()
+        if row:
+            operator_id = row[0]
+
         saved = 0
         for obj in objections:
             try:
@@ -180,13 +187,14 @@ class ObjectionAnalyzer:
                 # Insert objection instance
                 cursor.execute("""
                     INSERT INTO objection_instances
-                    (user_id, call_id, category_id, operator_name, objection_text, objection_group,
+                    (user_id, call_id, category_id, operator_id, operator_name, objection_text, objection_group,
                      handling_score, was_resolved, clarifying_questions)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, (
                     user_id,
                     call_id,
                     category_id,
+                    operator_id,
                     operator_name,
                     obj["objection_text"],
                     obj["objection_group"],

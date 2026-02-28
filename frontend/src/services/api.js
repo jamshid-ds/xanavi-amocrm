@@ -93,6 +93,27 @@ export const getOperatorsAnalytics = async (params = {}) => {
   return await httpClient.get('/operators/analytics', { params });
 };
 
+// Operator Management (CRUD)
+export const getOperatorsList = async () => {
+  return await httpClient.get('/operators');
+};
+
+export const createOperator = async (data) => {
+  return await httpClient.post('/operators', data);
+};
+
+export const updateOperator = async (id, data) => {
+  return await httpClient.patch(`/operators/${id}`, data);
+};
+
+export const deleteOperator = async (id) => {
+  return await httpClient.delete(`/operators/${id}`);
+};
+
+export const getRecordingsStatus = async () => {
+  return await httpClient.get('/operators/recordings/status');
+};
+
 // Documents
 export const getDocuments = async (params = {}) => {
   return await httpClient.get('/documents', { params });
