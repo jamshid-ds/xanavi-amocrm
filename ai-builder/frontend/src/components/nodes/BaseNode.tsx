@@ -6,7 +6,7 @@ import { NodeType, NodeData } from '@/lib/types';
 import {
   Play, Sparkles, GitBranch, Database, Globe,
   MessageSquare, GitMerge, FileJson, UserCog, Send,
-  Brain, Thermometer, ShoppingCart, Users, Crosshair
+  Brain, Thermometer, ShoppingCart, Crosshair
 } from 'lucide-react';
 import { useLanguage } from '@/lib/LanguageContext';
 
@@ -34,7 +34,7 @@ const nodeIcons: Record<NodeType, typeof Play> = {
   memoryStore: Brain,
   leadScoring: Thermometer,
   orderCollector: ShoppingCart,
-  agentRouter: Users,
+  agentRouter: Sparkles,
   classifier: Crosshair,
   condition: GitBranch
 };
@@ -53,7 +53,7 @@ const nodeColors: Record<NodeType, string> = {
   memoryStore: '#a855f7',
   leadScoring: '#f43f5e',
   orderCollector: '#10b981',
-  agentRouter: '#8b5cf6',
+  agentRouter: '#6366f1',
   classifier: '#f59e0b',
   condition: '#06b6d4'
 };

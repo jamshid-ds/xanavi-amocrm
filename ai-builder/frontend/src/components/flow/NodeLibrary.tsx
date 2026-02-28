@@ -7,7 +7,7 @@ import {
   Play, Sparkles, GitBranch, Database, Globe,
   MessageSquare, GitMerge, FileJson, UserCog, Send,
   Search, ChevronDown, ChevronRight, Layers,
-  Brain, Thermometer, ShoppingCart, Users, Crosshair
+  Brain, Thermometer, ShoppingCart, Crosshair
 } from 'lucide-react';
 
 const icons: Record<string, typeof Play> = {
@@ -24,7 +24,6 @@ const icons: Record<string, typeof Play> = {
   Brain,
   Thermometer,
   ShoppingCart,
-  Users,
   Crosshair
 };
 

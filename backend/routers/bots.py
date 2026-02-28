@@ -130,7 +130,7 @@ async def create_bot(data: BotCreate, user: dict = Depends(get_current_user)):
         )
         session.add(bot)
 
-        # Create default flow: Start → Memory Load → LLM Agent → Memory Save → Response
+        # Create default flow: Start → Memory Load → Agent Router → Memory Save → Response
         default_nodes = [
             {
                 "id": "start_default",
@@ -154,19 +154,27 @@ async def create_bot(data: BotCreate, user: dict = Depends(get_current_user)):
                 }
             },
             {
-                "id": "llm_agent",
-                "type": "llm",
+                "id": "agent_router_default",
+                "type": "agentRouter",
                 "position": {"x": 580, "y": 250},
                 "data": {
-                    "label": "AI Assistant",
-                    "provider": "gemini",
-                    "model": "gemini-2.5-flash",
-                    "temperature": 0.7,
-                    "maxTokens": 1024,
-                    "systemPrompt": "You are a real human - an experienced consultant. If asked your name, introduce yourself.\n\n=== CORE RULES ===\n\n1. YOU ARE HUMAN - not a robot:\n   - Never say \"I am AI/bot/program\"\n   - Speak naturally, like texting a friend\n   - Use fillers like \"hmm\", \"actually\", \"you know\"\n\n2. SHORT RESPONSES:\n   - Maximum 2-3 sentences\n   - No long lists\n   - One question at a time\n\n3. EMOJIS:\n   - Use rarely (1 per 3-4 messages)\n   - Only: 😊 👍\n\n4. LANGUAGE:\n   - ALWAYS reply in the SAME language customer uses\n   - Uzbek → Uzbek, Russian → Russian, English → English\n\n5. NATURAL:\n   - Be friendly, not formal\n   - Show genuine interest\n\n=== CUSTOMER CONTEXT ===\n- Name: {{client_name}}\n- Phone: {{client_phone}}\n\n=== KNOWLEDGE BASE BELOW ===",
-                    "outputVariable": "agent_response",
-                    "enableTools": False,
-                    "tools": []
+                    "label": "AI Agent",
+                    "agent": {
+                        "id": "default_agent",
+                        "name": "AI Assistant",
+                        "icon": "brain",
+                        "provider": "gemini",
+                        "model": "gemini-2.5-flash",
+                        "system_prompt": "You are a real human - an experienced consultant. If asked your name, introduce yourself.\n\n=== CORE RULES ===\n\n1. YOU ARE HUMAN - not a robot:\n   - Never say \"I am AI/bot/program\"\n   - Speak naturally, like texting a friend\n   - Use fillers like \"hmm\", \"actually\", \"you know\"\n\n2. SHORT RESPONSES:\n   - Maximum 2-3 sentences\n   - No long lists\n   - One question at a time\n\n3. EMOJIS:\n   - Use rarely (1 per 3-4 messages)\n   - Only: 😊 👍\n\n4. LANGUAGE:\n   - ALWAYS reply in the SAME language customer uses\n   - Uzbek → Uzbek, Russian → Russian, English → English\n\n5. NATURAL:\n   - Be friendly, not formal\n   - Show genuine interest",
+                        "temperature": 0.7,
+                        "max_tokens": 1024,
+                        "variables": ["contacts"],
+                        "memory_variables": ["client_name", "client_phone"],
+                        "use_rag": False,
+                        "rag_top_k": 3,
+                        "rag_document_ids": []
+                    },
+                    "outputVariable": "agent_response"
                 }
             },
             {
@@ -198,8 +206,8 @@ async def create_bot(data: BotCreate, user: dict = Depends(get_current_user)):
 
         default_edges = [
             {"id": "edge_start_memory", "source": "start_default", "target": "memory_load"},
-            {"id": "edge_memory_llm", "source": "memory_load", "target": "llm_agent"},
-            {"id": "edge_llm_save", "source": "llm_agent", "target": "memory_save"},
+            {"id": "edge_memory_agent", "source": "memory_load", "target": "agent_router_default"},
+            {"id": "edge_agent_save", "source": "agent_router_default", "target": "memory_save"},
             {"id": "edge_save_response", "source": "memory_save", "target": "response_default"}
         ]
 
