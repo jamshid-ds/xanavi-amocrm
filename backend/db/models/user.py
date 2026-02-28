@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from backend.db.models.analysis import AnalysisRule
     from backend.db.models.usage import UsageLog, AIUsageLog, Invoice
     from backend.db.models.agent import UserAgent
+    from backend.db.models.operator import Operator
 
 
 class User(Base):
@@ -80,6 +81,13 @@ class User(Base):
     # Relationships (lazy="noload" - load only when explicitly requested)
     calls: Mapped[List["Call"]] = relationship(
         "Call",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        lazy="noload"
+    )
+
+    operators: Mapped[List["Operator"]] = relationship(
+        "Operator",
         back_populates="user",
         cascade="all, delete-orphan",
         lazy="noload"

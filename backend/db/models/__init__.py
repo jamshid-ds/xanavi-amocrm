@@ -35,6 +35,10 @@ from backend.db.models.usage import UsageLog, AIUsageLog, Invoice
 # Agents
 from backend.db.models.agent import UserAgent, BotMemory
 
+# Operators & Mobile
+from backend.db.models.operator import Operator
+from backend.db.models.mobile_recording import MobileRecording
+
 __all__ = [
     # Core
     "User",
@@ -77,4 +81,7 @@ __all__ = [
     # Agents
     "UserAgent",
     "BotMemory",
+    # Operators & Mobile
+    "Operator",
+    "MobileRecording",
 ]
