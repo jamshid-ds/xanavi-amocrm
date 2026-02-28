@@ -15,7 +15,7 @@ from backend.db.models.quality import CallQualityScore
 from backend.db.models.objection import ObjectionCategory, ObjectionInstance
 
 # Documents & RAG
-from backend.db.models.document import Document, ColumnDocument, BotKnowledgeBase, BotKnowledgeDocument
+from backend.db.models.document import Document, ColumnDocument, BotKnowledgeBase, BotKnowledgeDocument, AgentDocument
 
 # Chat
 from backend.db.models.chat import UserAIConfig, ChatConversation, ChatMessage
@@ -55,6 +55,7 @@ __all__ = [
     "ColumnDocument",
     "BotKnowledgeBase",
     "BotKnowledgeDocument",
+    "AgentDocument",
     # Chat
     "UserAIConfig",
     "ChatConversation",

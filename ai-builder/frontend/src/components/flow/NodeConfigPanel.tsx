@@ -1337,9 +1337,19 @@ const MEMORY_VARIABLE_OPTIONS = [
   { key: 'order_notes', label: 'Order Notes' },
 ];
 
+interface UserDocument {
+  id: number;
+  filename: string;
+  original_filename: string;
+  display_name: string | null;
+  file_type: string;
+}
+
 function AgentRouterConfig({ data, onUpdate, t }: { data: AgentRouterNodeData; onUpdate: (d: Partial<AgentRouterNodeData>) => void; t: TFunc }) {
   const [templates, setTemplates] = useState<Agent[]>([]);
   const [loadingTemplates, setLoadingTemplates] = useState(false);
+  const [documents, setDocuments] = useState<UserDocument[]>([]);
+  const [loadingDocuments, setLoadingDocuments] = useState(false);
 
   // Get current agent or create default
   const agent: InlineAgent = data.agent || {
@@ -1356,6 +1366,7 @@ function AgentRouterConfig({ data, onUpdate, t }: { data: AgentRouterNodeData; o
     memory_variables: [],
     use_rag: false,
     rag_top_k: 3,
+    rag_document_ids: [],
     intent_description: '',
   };
 
@@ -1372,8 +1383,23 @@ function AgentRouterConfig({ data, onUpdate, t }: { data: AgentRouterNodeData; o
     }
   };
 
+  // Load user documents from API
+  const loadDocuments = async () => {
+    setLoadingDocuments(true);
+    try {
+      const response = await api.getUserDocuments();
+      const docs = (response as any).data || response;
+      setDocuments(Array.isArray(docs) ? docs : []);
+    } catch (error) {
+      console.error('Failed to load documents:', error);
+    } finally {
+      setLoadingDocuments(false);
+    }
+  };
+
   useEffect(() => {
     loadTemplates();
+    loadDocuments();
     // Initialize agent if not set
     if (!data.agent) {
       onUpdate({ agent });
@@ -1381,10 +1407,19 @@ function AgentRouterConfig({ data, onUpdate, t }: { data: AgentRouterNodeData; o
   }, []);
 
   // Load agent from template
-  const loadFromTemplate = (templateId: string) => {
+  const loadFromTemplate = async (templateId: string) => {
     if (!templateId) return;
     const template = templates.find(t => t.id === templateId);
     if (!template) return;
+
+    // Load linked documents from template
+    let linkedDocumentIds: number[] = [];
+    try {
+      const linkedDocs = await api.getAgentDocuments(templateId);
+      linkedDocumentIds = linkedDocs.map(d => d.document_id);
+    } catch (error) {
+      console.error('Failed to load template documents:', error);
+    }
 
     const newAgent: InlineAgent = {
       id: agent.id, // Keep same ID
@@ -1401,6 +1436,7 @@ function AgentRouterConfig({ data, onUpdate, t }: { data: AgentRouterNodeData; o
       memory_variables: template.memory_variables || [],
       use_rag: template.use_rag,
       rag_top_k: template.rag_top_k,
+      rag_document_ids: linkedDocumentIds,
       intent_description: template.intent_description || '',
     };
     onUpdate({ agent: newAgent });
@@ -1428,6 +1464,16 @@ function AgentRouterConfig({ data, onUpdate, t }: { data: AgentRouterNodeData; o
       updateAgent({ memory_variables: currentVars.filter(v => v !== key) });
     } else {
       updateAgent({ memory_variables: [...currentVars, key] });
+    }
+  };
+
+  // Toggle RAG document
+  const toggleDocument = (docId: number) => {
+    const currentIds = agent.rag_document_ids || [];
+    if (currentIds.includes(docId)) {
+      updateAgent({ rag_document_ids: currentIds.filter(id => id !== docId) });
+    } else {
+      updateAgent({ rag_document_ids: [...currentIds, docId] });
     }
   };
 
@@ -1624,16 +1670,71 @@ function AgentRouterConfig({ data, onUpdate, t }: { data: AgentRouterNodeData; o
       </div>
 
       {agent.use_rag && (
-        <FormSection label={`Top K: ${agent.rag_top_k}`} hint={t('ragTopKHint') || 'Number of documents to retrieve'}>
-          <input
-            type="range"
-            min="1"
-            max="10"
-            value={agent.rag_top_k}
-            onChange={(e) => updateAgent({ rag_top_k: parseInt(e.target.value) })}
-            className="w-full"
-          />
-        </FormSection>
+        <>
+          <FormSection label={`Top K: ${agent.rag_top_k}`} hint={t('ragTopKHint') || 'Number of documents to retrieve'}>
+            <input
+              type="range"
+              min="1"
+              max="10"
+              value={agent.rag_top_k}
+              onChange={(e) => updateAgent({ rag_top_k: parseInt(e.target.value) })}
+              className="w-full"
+            />
+          </FormSection>
+
+          {/* Document Selection */}
+          <FormSection label={t('ragDocuments') || 'RAG Documents'} hint={t('ragDocumentsHint') || 'Select documents for knowledge base'}>
+            {loadingDocuments ? (
+              <div className="flex items-center gap-2 py-2 text-xs text-muted">
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                {t('loading') || 'Loading...'}
+              </div>
+            ) : documents.length === 0 ? (
+              <div className="py-2 text-xs text-muted">
+                {t('noDocumentsAvailable') || 'No documents uploaded yet'}
+              </div>
+            ) : (
+              <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                {documents.map(doc => {
+                  const isSelected = (agent.rag_document_ids || []).includes(doc.id);
+                  return (
+                    <div
+                      key={doc.id}
+                      onClick={() => toggleDocument(doc.id)}
+                      className="flex items-center gap-2 p-2 rounded-lg cursor-pointer transition-all"
+                      style={{
+                        background: isSelected ? 'rgba(59, 130, 246, 0.15)' : 'var(--background)',
+                        border: isSelected ? '1px solid rgba(59, 130, 246, 0.4)' : '1px solid var(--border)'
+                      }}
+                    >
+                      <div
+                        className="w-5 h-5 rounded flex items-center justify-center shrink-0"
+                        style={{
+                          background: isSelected ? '#3b82f6' : 'var(--border)',
+                        }}
+                      >
+                        {isSelected && <Check className="w-3 h-3 text-white" />}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-xs font-medium truncate">
+                          {doc.display_name || doc.original_filename}
+                        </div>
+                        <div className="text-[10px] text-muted truncate">
+                          {doc.file_type.toUpperCase()}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {(agent.rag_document_ids || []).length > 0 && (
+              <div className="mt-2 text-xs text-muted">
+                {t('selectedDocuments') || 'Selected'}: {(agent.rag_document_ids || []).length}
+              </div>
+            )}
+          </FormSection>
+        </>
       )}
 
       {/* Intent Description */}
@@ -1763,11 +1864,250 @@ function ClassifierConfig({ data, onUpdate, t }: { data: ClassifierNodeData; onU
 }
 
 // Condition Config - expression-based branching
+// Expression Builder constants for Condition node
+const CONDITION_VARIABLES = [
+  { value: 'output_parsed.classification', labelKey: 'conditionVarClassification' },
+  { value: 'user_input', labelKey: 'conditionVarUserInput' },
+  { value: 'client_name', labelKey: 'conditionVarClientName' },
+  { value: 'client_phone', labelKey: 'conditionVarClientPhone' },
+  { value: 'lead_temperature', labelKey: 'conditionVarLeadTemp' },
+  { value: 'lead_score', labelKey: 'conditionVarLeadScore' },
+  { value: 'llm_response', labelKey: 'conditionVarLlmResponse' },
+  { value: 'knowledge_context', labelKey: 'conditionVarKnowledge' },
+  { value: 'order_items', labelKey: 'conditionVarOrderItems' },
+  { value: 'order_total', labelKey: 'conditionVarOrderTotal' },
+];
+
+const CONDITION_OPERATORS = [
+  { value: '==', labelKey: 'conditionOpEquals' },
+  { value: '!=', labelKey: 'conditionOpNotEquals' },
+  { value: '>', labelKey: 'conditionOpGreater' },
+  { value: '<', labelKey: 'conditionOpLess' },
+  { value: '>=', labelKey: 'conditionOpGreaterEqual' },
+  { value: '<=', labelKey: 'conditionOpLessEqual' },
+  { value: 'contains', labelKey: 'conditionOpContains' },
+  { value: 'isEmpty', labelKey: 'conditionOpIsEmpty' },
+  { value: 'isNotEmpty', labelKey: 'conditionOpIsNotEmpty' },
+];
+
+// Parse expression into parts: { variable, operator, value }
+function parseExpression(expr: string): { variable: string; operator: string; value: string } | null {
+  if (!expr) return null;
+
+  // Check for isEmpty/isNotEmpty first (no value needed)
+  const isEmptyMatch = expr.match(/^input\.(.+?)\s+(isEmpty|isNotEmpty)$/);
+  if (isEmptyMatch) {
+    return { variable: isEmptyMatch[1], operator: isEmptyMatch[2], value: '' };
+  }
+
+  // Check for contains
+  const containsMatch = expr.match(/^input\.(.+?)\s+contains\s+['"](.*)['"]$/);
+  if (containsMatch) {
+    return { variable: containsMatch[1], operator: 'contains', value: containsMatch[2] };
+  }
+
+  // Standard operators: ==, !=, >, <, >=, <=
+  const standardMatch = expr.match(/^input\.(.+?)\s*(==|!=|>=|<=|>|<)\s*(.*)$/);
+  if (standardMatch) {
+    let value = standardMatch[3].trim();
+    // Remove surrounding quotes (single or double) from both ends
+    value = value.replace(/^['"]/, '').replace(/['"]$/, '');
+    return { variable: standardMatch[1], operator: standardMatch[2], value };
+  }
+
+  return null;
+}
+
+// Generate expression from parts
+function generateExpression(variable: string, operator: string, value: string): string {
+  if (!variable || !operator) return '';
+
+  if (operator === 'isEmpty' || operator === 'isNotEmpty') {
+    return `input.${variable} ${operator}`;
+  }
+
+  if (operator === 'contains') {
+    return `input.${variable} contains '${value}'`;
+  }
+
+  // For numeric comparisons, don't quote the value
+  if (['>', '<', '>=', '<='].includes(operator) && !isNaN(Number(value))) {
+    return `input.${variable} ${operator} ${value}`;
+  }
+
+  // For ==, != check if it's boolean or number
+  if (value === 'true' || value === 'false' || !isNaN(Number(value))) {
+    return `input.${variable} ${operator} ${value}`;
+  }
+
+  // String values - quote them
+  return `input.${variable} ${operator} '${value}'`;
+}
+
+// Expression Builder Component
+function ExpressionBuilder({
+  expression,
+  onChange,
+  onAdvancedMode,
+  t
+}: {
+  expression: string;
+  onChange: (expr: string) => void;
+  onAdvancedMode: () => void;
+  t: TFunc;
+}) {
+  // Parse expression on every render to detect custom expressions
+  const parsed = parseExpression(expression);
+
+  // Check if variable is in our known list
+  const isKnownVariable = parsed && CONDITION_VARIABLES.some(v => v.value === parsed.variable);
+
+  // Custom expression if: has expression AND (can't parse OR variable not in list)
+  const isCustomExpression = Boolean(
+    expression &&
+    expression.trim() !== '' &&
+    (!parsed || !isKnownVariable)
+  );
+
+  // Derive values directly from parsed expression (fully controlled)
+  const variable = parsed?.variable || '';
+  const operator = parsed?.operator || '==';
+  const value = parsed?.value || '';
+
+  // Handlers update expression directly (no local state needed)
+  const handleVariableChange = (newVar: string) => {
+    onChange(generateExpression(newVar, operator, value));
+  };
+
+  const handleOperatorChange = (newOp: string) => {
+    onChange(generateExpression(variable, newOp, value));
+  };
+
+  const handleValueChange = (newVal: string) => {
+    onChange(generateExpression(variable, operator, newVal));
+  };
+
+  const handleClearExpression = () => {
+    onChange('');
+  };
+
+  const needsValue = !['isEmpty', 'isNotEmpty'].includes(operator);
+
+  // If expression can't be parsed, show custom expression indicator
+  if (isCustomExpression) {
+    return (
+      <div className="space-y-2">
+        {/* Custom Expression Indicator */}
+        <div
+          className="p-3 rounded-lg"
+          style={{ background: 'rgba(168, 85, 247, 0.1)', border: '1px solid rgba(168, 85, 247, 0.3)' }}
+        >
+          <div className="flex items-center gap-2 mb-2">
+            <span style={{ color: '#a855f7' }}>⚡</span>
+            <span className="text-sm font-medium" style={{ color: '#a855f7' }}>
+              {t('customCondition')}
+            </span>
+          </div>
+          <div
+            className="text-xs font-mono px-2 py-1 rounded"
+            style={{ background: 'var(--background)', color: 'var(--foreground)', wordBreak: 'break-all' }}
+          >
+            {expression}
+          </div>
+        </div>
+
+        {/* Action Buttons */}
+        <div className="flex gap-2">
+          <button
+            onClick={onAdvancedMode}
+            className="flex-1 text-xs px-3 py-2 rounded-md"
+            style={{ background: 'rgba(168, 85, 247, 0.2)', color: '#a855f7' }}
+          >
+            ✏️ {t('editCondition')}
+          </button>
+          <button
+            onClick={handleClearExpression}
+            className="text-xs px-3 py-2 rounded-md"
+            style={{ background: 'var(--muted-dim)', color: 'var(--muted)' }}
+          >
+            {t('resetCondition')}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      {/* Variable Dropdown */}
+      <div className="flex gap-2">
+        <select
+          value={variable}
+          onChange={(e) => handleVariableChange(e.target.value)}
+          className="flex-1"
+          style={{ borderRadius: '8px', fontSize: '12px' }}
+        >
+          <option value="">{t('selectVariable')}</option>
+          {CONDITION_VARIABLES.map(v => (
+            <option key={v.value} value={v.value}>{t(v.labelKey as any)}</option>
+          ))}
+        </select>
+      </div>
+
+      {/* Operator Dropdown */}
+      <div className="flex gap-2">
+        <select
+          value={operator}
+          onChange={(e) => handleOperatorChange(e.target.value)}
+          className="flex-1"
+          style={{ borderRadius: '8px', fontSize: '12px' }}
+        >
+          {CONDITION_OPERATORS.map(op => (
+            <option key={op.value} value={op.value}>{t(op.labelKey as any)}</option>
+          ))}
+        </select>
+      </div>
+
+      {/* Value Input (hidden for isEmpty/isNotEmpty) */}
+      {needsValue && (
+        <input
+          type="text"
+          value={value}
+          onChange={(e) => handleValueChange(e.target.value)}
+          placeholder={t('valuePlaceholder')}
+          style={{ borderRadius: '8px', fontSize: '12px' }}
+        />
+      )}
+
+      {/* Preview & Advanced Mode Toggle */}
+      <div className="flex items-center justify-between">
+        <div
+          className="text-xs font-mono px-2 py-1 rounded"
+          style={{ background: 'var(--background)', color: 'var(--muted)', maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+          title={expression}
+        >
+          {expression || '...'}
+        </div>
+        <button
+          onClick={onAdvancedMode}
+          className="text-xs px-2 py-1 rounded-md"
+          style={{ background: 'var(--muted-dim)', color: 'var(--muted)' }}
+        >
+          {t('advancedMode')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function ConditionConfig({ data, onUpdate, t }: { data: ConditionNodeData; onUpdate: (d: Partial<ConditionNodeData>) => void; t: TFunc }) {
+  // Track which branches are in "advanced" mode (raw expression editing)
+  const [advancedMode, setAdvancedMode] = useState<Record<string, boolean>>({});
+
   const addBranch = () => {
     const newBranch = {
       id: uuid(),
-      name: `Branch ${(data.branches?.length || 0) + 1}`,
+      name: `${t('branch')} ${(data.branches?.length || 0) + 1}`,
       expression: ''
     };
     onUpdate({
@@ -1789,18 +2129,17 @@ function ConditionConfig({ data, onUpdate, t }: { data: ConditionNodeData; onUpd
 
   return (
     <div className="space-y-4">
-      {/* Expression Examples */}
+      {/* Expression Builder Info */}
       <div
         className="p-3 rounded-xl text-xs"
         style={{ background: 'rgba(6, 182, 212, 0.1)', border: '1px solid rgba(6, 182, 212, 0.3)' }}
       >
-        <div className="font-medium mb-2" style={{ color: '#06b6d4' }}>
-          {t('expressionExamples') || 'Expression Examples'}
+        <div className="font-medium mb-1" style={{ color: '#06b6d4' }}>
+          💡 Конструктор условий
         </div>
-        <div className="space-y-1 font-mono" style={{ color: 'var(--muted)', fontSize: '10px' }}>
-          <div>input.classification == 'return'</div>
-          <div>input.score &gt; 70</div>
-          <div>input.has_phone == true</div>
+        <div style={{ color: 'var(--muted)', fontSize: '11px' }}>
+          Выберите переменную и оператор из списка, затем введите значение.
+          Для сложных условий используйте «Расширенный» режим.
         </div>
       </div>
 
@@ -1847,14 +2186,37 @@ function ConditionConfig({ data, onUpdate, t }: { data: ConditionNodeData; onUpd
                     </button>
                   )}
                 </div>
-                <input
-                  type="text"
-                  value={branch.expression}
-                  onChange={(e) => updateBranch(branch.id, 'expression', e.target.value)}
-                  placeholder={t('branchExpression') || "Expression (e.g., input.classification == 'return')"}
-                  className="font-mono"
-                  style={{ borderRadius: '8px', fontSize: '12px' }}
-                />
+
+                {/* Expression Builder or Advanced Mode */}
+                {advancedMode[branch.id] ? (
+                  // Advanced mode - raw expression input
+                  <div className="space-y-2">
+                    <input
+                      type="text"
+                      value={branch.expression}
+                      onChange={(e) => updateBranch(branch.id, 'expression', e.target.value)}
+                      placeholder={t('branchExpression') || "Expression (e.g., input.classification == 'return')"}
+                      className="font-mono w-full"
+                      style={{ borderRadius: '8px', fontSize: '12px' }}
+                    />
+                    <button
+                      onClick={() => setAdvancedMode(prev => ({ ...prev, [branch.id]: false }))}
+                      className="text-xs px-2 py-1 rounded-md"
+                      style={{ background: 'var(--info-dim)', color: 'var(--info)' }}
+                    >
+                      ← Конструктор
+                    </button>
+                  </div>
+                ) : (
+                  // Expression Builder mode
+                  <ExpressionBuilder
+                    expression={branch.expression}
+                    onChange={(expr) => updateBranch(branch.id, 'expression', expr)}
+                    onAdvancedMode={() => setAdvancedMode(prev => ({ ...prev, [branch.id]: true }))}
+                    t={t}
+                  />
+                )}
+
                 <div className="flex items-center justify-between mt-2">
                   <button
                     onClick={() => removeBranch(branch.id)}

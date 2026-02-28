@@ -762,7 +762,7 @@ Hello [ИМЯ]. We noticed you were interested in our products but didn't get a 
 {{"slide_type": "bought" или "inquired", "language": "ru" или "uz" или "en", "message": "готовый текст сообщения НА ЯЗЫКЕ КЛИЕНТА", "customer_name": "имя или null", "product_name": "товар или null"}}"""
 
     try:
-        llm = LLMService(provider="gemini", model="gemini-2.5-flash")
+        llm = LLMService(provider="gemini", model="gemini-2.5-flash", datacenter=user.get("datacenter"))
         result = await llm.chat([
             {"role": "user", "content": prompt}
         ])

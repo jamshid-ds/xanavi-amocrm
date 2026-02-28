@@ -7,7 +7,8 @@ Documents Routes - RAG Feature
 - Document processing (text extraction, OCR, chunking, embedding)
 """
 
-from fastapi import APIRouter, HTTPException, Depends, UploadFile, File, BackgroundTasks, Query
+from fastapi import APIRouter, HTTPException, Depends, UploadFile, File, BackgroundTasks, Query, Form
+from pydantic import BaseModel
 from typing import List, Optional
 import os
 import uuid
@@ -57,6 +58,7 @@ FILE_SIGNATURES = {
 @router.post("", status_code=201)
 async def upload_document(
     file: UploadFile = File(...),
+    display_name: Optional[str] = Form(None),
     background_tasks: BackgroundTasks = BackgroundTasks(),
     current_user: dict = Depends(get_current_user)
 ):
@@ -119,6 +121,7 @@ async def upload_document(
         doc = Document(
             filename=unique_filename,
             original_filename=file.filename,
+            display_name=display_name,
             file_type=file_ext,
             file_size=file_size,
             file_path=file_path,
@@ -139,6 +142,7 @@ async def upload_document(
         "id": document_id,
         "filename": unique_filename,
         "original_filename": file.filename,
+        "display_name": display_name,
         "file_type": file_ext,
         "file_size": file_size,
         "upload_date": int(datetime.now().timestamp()),
@@ -188,6 +192,7 @@ async def list_documents(
                 "id": doc.id,
                 "filename": doc.filename,
                 "original_filename": doc.original_filename,
+                "display_name": doc.display_name,
                 "file_type": doc.file_type,
                 "file_size": doc.file_size,
                 "upload_date": doc.upload_date.isoformat() if doc.upload_date else None,
@@ -326,3 +331,34 @@ async def assign_documents_to_column(
 
         await session.flush()
         return {"message": f"Assigned {assigned_count} documents to column"}
+
+
+class UpdateDisplayNameRequest(BaseModel):
+    display_name: str
+
+
+@router.put("/{document_id}/display-name")
+async def update_document_display_name(
+    document_id: int,
+    request: UpdateDisplayNameRequest,
+    current_user: dict = Depends(get_current_user)
+):
+    """Update document display name"""
+    user_id = current_user['id']
+
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(Document).where(Document.id == document_id, Document.user_id == user_id)
+        )
+        doc = result.scalar_one_or_none()
+        if not doc:
+            raise HTTPException(status_code=404, detail="Document not found")
+
+        doc.display_name = request.display_name
+        await session.flush()
+
+        return {
+            "id": doc.id,
+            "display_name": doc.display_name,
+            "message": "Display name updated"
+        }

@@ -543,6 +543,38 @@ export const translations = {
     usageEmbedding: 'Embedding',
     usageVoice: 'Ovoz',
     usageRagSearch: 'RAG Qidiruv',
+
+    // Expression Builder - Condition variables
+    conditionVarClassification: 'Classification (Classifier dan)',
+    conditionVarUserInput: 'Foydalanuvchi kirishi',
+    conditionVarClientName: 'Klient ismi (Xotira)',
+    conditionVarClientPhone: 'Klient telefoni (Xotira)',
+    conditionVarLeadTemp: 'Lid harorati',
+    conditionVarLeadScore: 'Lid balli',
+    conditionVarLlmResponse: 'LLM javobi',
+    conditionVarKnowledge: 'Bilimlar konteksti',
+    conditionVarOrderItems: 'Buyurtma mahsulotlari',
+    conditionVarOrderTotal: 'Buyurtma summasi',
+
+    // Expression Builder - Operators
+    conditionOpEquals: '== (teng)',
+    conditionOpNotEquals: '!= (teng emas)',
+    conditionOpGreater: '> (katta)',
+    conditionOpLess: '< (kichik)',
+    conditionOpGreaterEqual: '>= (katta yoki teng)',
+    conditionOpLessEqual: '<= (kichik yoki teng)',
+    conditionOpContains: 'o\'z ichiga oladi',
+    conditionOpIsEmpty: 'bo\'sh',
+    conditionOpIsNotEmpty: 'bo\'sh emas',
+
+    // Expression Builder - UI
+    customCondition: 'Maxsus shart',
+    editCondition: 'Tahrirlash',
+    resetCondition: 'Tiklash',
+    selectVariable: '-- O\'zgaruvchini tanlang --',
+    valuePlaceholder: 'Qiymat (masalan: product_expert)',
+    advancedMode: 'Kengaytirilgan →',
+    branch: 'Tarmoq',
   },
 
   en: {
@@ -1086,6 +1118,38 @@ export const translations = {
     usageEmbedding: 'Embedding',
     usageVoice: 'Voice',
     usageRagSearch: 'RAG Search',
+
+    // Expression Builder - Condition variables
+    conditionVarClassification: 'Classification (from Classifier)',
+    conditionVarUserInput: 'User Input',
+    conditionVarClientName: 'Client Name (Memory)',
+    conditionVarClientPhone: 'Client Phone (Memory)',
+    conditionVarLeadTemp: 'Lead Temperature',
+    conditionVarLeadScore: 'Lead Score',
+    conditionVarLlmResponse: 'LLM Response',
+    conditionVarKnowledge: 'Knowledge Context',
+    conditionVarOrderItems: 'Order Items',
+    conditionVarOrderTotal: 'Order Total',
+
+    // Expression Builder - Operators
+    conditionOpEquals: '== (equals)',
+    conditionOpNotEquals: '!= (not equals)',
+    conditionOpGreater: '> (greater)',
+    conditionOpLess: '< (less)',
+    conditionOpGreaterEqual: '>= (greater or equal)',
+    conditionOpLessEqual: '<= (less or equal)',
+    conditionOpContains: 'contains',
+    conditionOpIsEmpty: 'isEmpty (empty)',
+    conditionOpIsNotEmpty: 'isNotEmpty (not empty)',
+
+    // Expression Builder - UI
+    customCondition: 'Custom Condition',
+    editCondition: 'Edit',
+    resetCondition: 'Reset',
+    selectVariable: '-- Select variable --',
+    valuePlaceholder: 'Value (e.g.: product_expert)',
+    advancedMode: 'Advanced →',
+    branch: 'Branch',
   },
 
   ru: {
@@ -1629,6 +1693,38 @@ export const translations = {
     usageEmbedding: 'Эмбеддинг',
     usageVoice: 'Голос',
     usageRagSearch: 'RAG Поиск',
+
+    // Expression Builder - Condition variables
+    conditionVarClassification: 'Классификация (из Classifier)',
+    conditionVarUserInput: 'Ввод пользователя',
+    conditionVarClientName: 'Имя клиента (Память)',
+    conditionVarClientPhone: 'Телефон клиента (Память)',
+    conditionVarLeadTemp: 'Температура лида',
+    conditionVarLeadScore: 'Балл лида',
+    conditionVarLlmResponse: 'Ответ LLM',
+    conditionVarKnowledge: 'Контекст знаний',
+    conditionVarOrderItems: 'Товары заказа',
+    conditionVarOrderTotal: 'Сумма заказа',
+
+    // Expression Builder - Operators
+    conditionOpEquals: '== (равно)',
+    conditionOpNotEquals: '!= (не равно)',
+    conditionOpGreater: '> (больше)',
+    conditionOpLess: '< (меньше)',
+    conditionOpGreaterEqual: '>= (больше или равно)',
+    conditionOpLessEqual: '<= (меньше или равно)',
+    conditionOpContains: 'содержит',
+    conditionOpIsEmpty: 'пусто',
+    conditionOpIsNotEmpty: 'не пусто',
+
+    // Expression Builder - UI
+    customCondition: 'Кастомное условие',
+    editCondition: 'Редактировать',
+    resetCondition: 'Сбросить',
+    selectVariable: '-- Выберите переменную --',
+    valuePlaceholder: 'Значение (например: product_expert)',
+    advancedMode: 'Расширенный →',
+    branch: 'Ветка',
   }
 } as const;
 

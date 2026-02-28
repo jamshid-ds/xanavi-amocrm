@@ -39,7 +39,8 @@ class IntentClassifier:
         self,
         provider: str = "gemini",
         model: str = "gemini-2.0-flash",
-        custom_agents: List[Dict[str, Any]] = None
+        custom_agents: List[Dict[str, Any]] = None,
+        datacenter: str = None
     ):
         """
         Initialize classifier with fast model.
@@ -48,10 +49,12 @@ class IntentClassifier:
             provider: LLM provider (default: gemini)
             model: Model to use (default: gemini-2.0-flash for speed)
             custom_agents: Optional list of custom agents with their descriptions
+            datacenter: Vertex AI region for LLM requests
         """
         self.provider = provider
         self.model = model
         self.custom_agents = custom_agents
+        self.datacenter = datacenter
 
         # Build prompt based on mode
         if custom_agents:
@@ -161,7 +164,8 @@ RESPONSE FORMAT (JSON only, no other text):
                     "temperature": 0.1,  # Low temperature for consistent classification
                     "max_tokens": 100,   # Short response expected
                     "system_prompt": prompt
-                }
+                },
+                datacenter=self.datacenter
             )
 
             # Send classification request

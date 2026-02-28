@@ -134,9 +134,10 @@ class BaseLLMProvider(ABC):
 class GeminiProvider(BaseLLMProvider):
     """Google Gemini API provider (supports Vertex AI and Gemini API)"""
 
-    def __init__(self, model: str, config: Dict[str, Any]):
+    def __init__(self, model: str, config: Dict[str, Any], datacenter: str = None):
         super().__init__(model, config)
-        self.client = get_gemini_client()
+        self.datacenter = datacenter
+        self.client = get_gemini_client(location=datacenter)
 
     def _build_gemini_tools(self, tools: List[Dict]) -> List[genai_types.Tool]:
         """Convert tool definitions to Gemini format"""
@@ -428,16 +429,22 @@ class LLMService:
         self,
         provider: str = "gemini",
         model: str = "gemini-2.5-flash",
-        config: Dict[str, Any] = None
+        config: Dict[str, Any] = None,
+        datacenter: str = None
     ):
         self.provider_name = provider
         self.model = model
         self.config = config or {}
+        self.datacenter = datacenter
 
         if provider not in self.PROVIDERS:
             raise ValueError(f"Unknown provider: {provider}. Available: {list(self.PROVIDERS.keys())}")
 
-        self.provider = self.PROVIDERS[provider](model, self.config)
+        # Pass datacenter only to Gemini provider (other providers don't use it)
+        if provider == "gemini":
+            self.provider = self.PROVIDERS[provider](model, self.config, datacenter=datacenter)
+        else:
+            self.provider = self.PROVIDERS[provider](model, self.config)
 
     def get_tools_for_enabled(self, enabled_tools: List[str]) -> List[Dict]:
         """Get tool definitions for enabled tools"""

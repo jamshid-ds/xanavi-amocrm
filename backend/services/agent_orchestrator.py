@@ -44,7 +44,8 @@ class AgentOrchestrator:
         classifier_model: str = "gemini-2.0-flash",
         agent_ids: List[str] = None,
         inline_agents: List[Dict[str, Any]] = None,
-        default_agent_index: int = None
+        default_agent_index: int = None,
+        datacenter: str = None
     ):
         """
         Initialize orchestrator.
@@ -60,6 +61,7 @@ class AgentOrchestrator:
             inline_agents: Optional list of inline agent configurations (from node data)
                           Takes precedence over agent_ids
             default_agent_index: Index of default agent in inline_agents list
+            datacenter: Vertex AI region for LLM requests
         """
         self.bot_id = bot_id
         self.user_id = user_id
@@ -67,6 +69,7 @@ class AgentOrchestrator:
         self.model = model
         self.agent_ids = agent_ids
         self.default_agent_index = default_agent_index
+        self.datacenter = datacenter
 
         # Use inline agents if provided, otherwise load from DB
         self.custom_agents = None
@@ -83,7 +86,8 @@ class AgentOrchestrator:
         self.classifier = IntentClassifier(
             provider=provider,
             model=classifier_model,
-            custom_agents=self.custom_agents
+            custom_agents=self.custom_agents,
+            datacenter=datacenter
         )
 
     def _transform_inline_agents(
@@ -330,7 +334,8 @@ class AgentOrchestrator:
                 "temperature": llm_settings["temperature"],
                 "max_tokens": llm_settings["max_tokens"],
                 "system_prompt": system_prompt
-            }
+            },
+            datacenter=self.datacenter
         )
 
         messages = [{"role": "user", "content": message}]
@@ -621,7 +626,8 @@ async def orchestrate_message(
     instagram_context: str = None,
     conversation_summary: str = None,
     provider: str = "gemini",
-    model: str = "gemini-2.5-flash"
+    model: str = "gemini-2.5-flash",
+    datacenter: str = None
 ) -> Dict[str, Any]:
     """
     Convenience function to orchestrate a message.
@@ -637,6 +643,7 @@ async def orchestrate_message(
         conversation_summary: Conversation summary
         provider: LLM provider
         model: LLM model
+        datacenter: Vertex AI region for LLM requests
 
     Returns:
         Orchestrator response dict
@@ -645,7 +652,8 @@ async def orchestrate_message(
         bot_id=bot_id,
         user_id=user_id,
         provider=provider,
-        model=model
+        model=model,
+        datacenter=datacenter
     )
 
     return await orchestrator.process_message(

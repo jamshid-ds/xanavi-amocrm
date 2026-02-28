@@ -312,11 +312,12 @@ class ChatResponse(BaseModel):
 class FlowExecutor:
     """Execute bot flows step by step"""
 
-    def __init__(self, nodes: List[dict], edges: List[dict], variables: Dict[str, Any] = None, bot_id: str = None):
+    def __init__(self, nodes: List[dict], edges: List[dict], variables: Dict[str, Any] = None, bot_id: str = None, datacenter: str = None):
         self.nodes = {n["id"]: n for n in nodes}
         self.edges = edges
         self.variables = variables or {}
         self.bot_id = bot_id  # For RAG document filtering
+        self.datacenter = datacenter  # For per-user Vertex AI region
         self.trace = []
 
     def get_next_nodes(self, current_id: str, handle_id: str = None) -> List[str]:
@@ -529,7 +530,8 @@ class FlowExecutor:
                     bot_id=self.bot_id,
                     user_id=self.variables.get("user_id", 0),
                     provider=provider,
-                    model=model
+                    model=model,
+                    datacenter=self.datacenter
                 )
 
                 # Process message through orchestrator
@@ -651,7 +653,8 @@ Use this summary to maintain context about the customer."""
                     "temperature": temperature,
                     "max_tokens": data.get("maxTokens", 2048),
                     "system_prompt": system_prompt
-                }
+                },
+                datacenter=self.datacenter
             )
 
             messages = [{"role": "user", "content": self.variables.get("user_input", "")}]
@@ -738,7 +741,7 @@ Use this summary to maintain context about the customer."""
             llm = LLMService(provider="gemini", model="gemini-2.5-flash", config={
                 "temperature": 0,
                 "system_prompt": f"Classify the user message into one of these routes. Reply with ONLY the route name.\n\nRoutes:\n{routes_text}"
-            })
+            }, datacenter=self.datacenter)
 
             # Add timeout to router classification
             response = await asyncio.wait_for(
@@ -1252,18 +1255,23 @@ Use this summary to maintain context about the customer."""
             traceback.print_exc()
             return f"Knowledge retrieval error: {str(e)}"
 
-    async def _get_rag_context(self, query: str, top_k: int = 3, threshold: float = 0.7) -> str:
+    async def _get_rag_context(self, query: str, top_k: int = 3, threshold: float = 0.7, agent_id: str = None, document_ids: list = None) -> str:
         """
-        Get RAG context from bot's knowledge base.
+        Get RAG context from agent's linked documents.
 
         Simple helper method for AgentRouter node.
         Returns formatted context string or empty string if no results.
+
+        Priority for document selection:
+        1. document_ids - if provided directly (from node data)
+        2. agent_id - lookup from agent_documents table
+        3. bot_id - legacy fallback
         """
         try:
             from backend.vector_db import get_vector_db
             from backend.gemini_client import get_gemini_client
 
-            if not query or not self.bot_id:
+            if not query:
                 return ""
 
             # Generate embedding for the query
@@ -1281,12 +1289,51 @@ Use this summary to maintain context about the customer."""
             if vdb is None:
                 return ""
 
-            chunks = vdb.search_documents_by_bot(
-                query_embedding=query_embedding,
-                bot_id=self.bot_id,
-                n_results=top_k,
-                query_text=query
-            )
+            chunks = []
+
+            # Priority 1: Use document_ids if provided directly (from node data)
+            if document_ids and len(document_ids) > 0:
+                print(f"  📚 RAG: Searching in {len(document_ids)} documents from node data")
+                chunks = vdb.search_documents_by_ids(
+                    query_embedding=query_embedding,
+                    document_ids=document_ids,
+                    n_results=top_k,
+                    query_text=query
+                )
+            # Priority 2: If agent_id provided, get documents linked to this agent
+            elif agent_id:
+                from backend.db import get_async_db
+                from backend.db.models import AgentDocument
+                from sqlalchemy import select
+
+                async with get_async_db() as session:
+                    result_db = await session.execute(
+                        select(AgentDocument.document_id)
+                        .where(AgentDocument.agent_id == agent_id)
+                    )
+                    agent_document_ids = [row[0] for row in result_db.fetchall()]
+
+                if agent_document_ids:
+                    print(f"  📚 RAG: Searching in {len(agent_document_ids)} documents linked to agent {agent_id}")
+                    chunks = vdb.search_documents_by_ids(
+                        query_embedding=query_embedding,
+                        document_ids=agent_document_ids,
+                        n_results=top_k,
+                        query_text=query
+                    )
+                else:
+                    print(f"  ⚠️ RAG: No documents linked to agent {agent_id}")
+                    return ""
+            elif self.bot_id:
+                # Legacy fallback: search by bot_id
+                chunks = vdb.search_documents_by_bot(
+                    query_embedding=query_embedding,
+                    bot_id=self.bot_id,
+                    n_results=top_k,
+                    query_text=query
+                )
+            else:
+                return ""
 
             if not chunks:
                 return ""
@@ -1309,6 +1356,8 @@ Use this summary to maintain context about the customer."""
 
         except Exception as e:
             print(f"  ⚠️ RAG context error: {e}")
+            import traceback
+            traceback.print_exc()
             return ""
 
     async def _execute_extractor(self, data: dict) -> str:
@@ -1325,7 +1374,7 @@ Use this summary to maintain context about the customer."""
             llm = LLMService(provider="gemini", model="gemini-2.5-flash", config={
                 "temperature": 0,
                 "system_prompt": f"Extract data from the text according to this schema. Reply with ONLY valid JSON.\n\nSchema:\n{schema_str}"
-            })
+            }, datacenter=self.datacenter)
 
             response = await llm.chat([{"role": "user", "content": input_text}])
             result = response.get("content", "{}")
@@ -1840,7 +1889,14 @@ Use this summary to maintain context about the customer."""
 
             # Add RAG context if enabled
             if use_rag:
-                rag_context = await self._get_rag_context(user_input, rag_top_k)
+                agent_id = agent.get("id")
+                rag_document_ids = agent.get("rag_document_ids", [])
+                rag_context = await self._get_rag_context(
+                    user_input,
+                    rag_top_k,
+                    agent_id=agent_id,
+                    document_ids=rag_document_ids
+                )
                 if rag_context:
                     enhanced_prompt += f"\n\n## Knowledge Base\n{rag_context}"
 
@@ -1867,7 +1923,8 @@ Use this summary to maintain context about the customer."""
                     "temperature": temperature,
                     "max_tokens": max_tokens,
                     "system_prompt": enhanced_prompt
-                }
+                },
+                datacenter=self.datacenter
             )
 
             result = await llm_service.chat(
@@ -1943,7 +2000,8 @@ Respond with ONLY the classification value, nothing else."""
                     "temperature": temperature,
                     "max_tokens": 100,
                     "system_prompt": system_prompt
-                }
+                },
+                datacenter=self.datacenter
             )
             result = await llm_service.chat(
                 messages=[{"role": "user", "content": user_input}]
@@ -2123,7 +2181,7 @@ async def test_bot(bot_id: str, data: TestRequest, user: dict = Depends(get_curr
         edges = flow.edges or []
         variables = flow.variables or {}
 
-    executor = FlowExecutor(nodes, edges, variables, bot_id=bot_id)
+    executor = FlowExecutor(nodes, edges, variables, bot_id=bot_id, datacenter=user.get("datacenter"))
     response = await executor.execute(data.message, user["id"])
 
     return {
@@ -2259,7 +2317,7 @@ async def chat_with_bot(bot_id: str, data: ChatRequest, user: dict = Depends(get
     if instagram_context:
         variables["instagram_context"] = instagram_context
 
-    executor = FlowExecutor(nodes, edges, variables, bot_id=bot_id)
+    executor = FlowExecutor(nodes, edges, variables, bot_id=bot_id, datacenter=user.get("datacenter"))
     response = await executor.execute(clean_user_text, user["id"])
 
     # Get intent from orchestrator (saved in executor.variables)

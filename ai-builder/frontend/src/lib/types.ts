@@ -361,6 +361,7 @@ export interface InlineAgent {
   memory_variables: string[];         // Memory variable keys to include
   use_rag: boolean;
   rag_top_k: number;
+  rag_document_ids: number[];         // Document IDs for RAG (stored in node data)
   intent_description?: string;        // Description for intent classification
 }
 
@@ -660,3 +661,32 @@ export const NODE_LIBRARY: NodeLibraryItem[] = [
     category: 'flow'
   }
 ];
+
+// User Documents (for RAG)
+export interface UserDocument {
+  id: number;
+  user_id: number;
+  filename: string;
+  original_filename: string;
+  display_name: string | null;
+  file_type: string;
+  file_size: number;
+  upload_date: string;
+  processing_status: 'pending' | 'processing' | 'completed' | 'failed';
+  processing_error: string | null;
+  num_chunks: number;
+  num_tokens: number | null;
+}
+
+// Agent-Document link
+export interface AgentDocument {
+  id: number;
+  agent_id: string;
+  document_id: number;
+  filename: string;
+  original_filename: string;
+  display_name: string | null;
+  file_type: string;
+  processing_status: string;
+  created_at: string;
+}
