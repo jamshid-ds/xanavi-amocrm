@@ -507,7 +507,7 @@ export default function DocumentsPage() {
 
                     {menuOpen === doc.id && (
                       <div
-                        className="absolute right-0 top-full mt-2 w-40 overflow-hidden z-50 animate-scale-in"
+                        className="absolute right-full top-0 mr-2 w-40 overflow-hidden z-50 animate-scale-in"
                         style={{
                           background: 'var(--background-secondary)',
                           border: '1px solid var(--border)',

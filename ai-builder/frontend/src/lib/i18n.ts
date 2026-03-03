@@ -498,6 +498,7 @@ export const translations = {
     deleteVersion: 'Versiyani o\'chirish',
     setActive: 'Faol qilish',
     download: 'Yuklab olish',
+    editName: 'Nomini o\'zgartirish',
 
     responseOrder: 'Javob tartibi',
     priorityMode: 'Priority Mode',
@@ -1087,6 +1088,7 @@ export const translations = {
     deleteVersion: 'Delete version',
     setActive: 'Set active',
     download: 'Download',
+    editName: 'Edit name',
 
     responseOrder: 'Response Order',
     priorityMode: 'Priority Mode',
@@ -1676,6 +1678,7 @@ export const translations = {
     deleteVersion: 'Удалить версию',
     setActive: 'Сделать активной',
     download: 'Скачать',
+    editName: 'Изменить название',
 
     responseOrder: 'Порядок ответов',
     priorityMode: 'Приоритетный режим',
