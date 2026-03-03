@@ -200,9 +200,22 @@ class CloudVectorDB:
                         content TEXT NOT NULL,
                         embedding vector(768),
                         metadata JSONB,
+                        version_id INTEGER,
                         created_at TIMESTAMP DEFAULT NOW()
                     )
                 ''')
+
+                # Add version_id column if missing (migration for existing tables)
+                has_version_col = await conn.fetchval('''
+                    SELECT EXISTS (
+                        SELECT FROM information_schema.columns
+                        WHERE table_name = 'document_chunks' AND column_name = 'version_id'
+                    )
+                ''')
+                if not has_version_col:
+                    await conn.execute('ALTER TABLE document_chunks ADD COLUMN version_id INTEGER')
+                    await conn.execute('CREATE INDEX IF NOT EXISTS idx_chunks_version ON document_chunks (version_id)')
+                    print("   - Added version_id column to document_chunks")
 
                 # Create indexes (IF NOT EXISTS for safety)
                 await conn.execute('''
@@ -210,6 +223,9 @@ class CloudVectorDB:
                 ''')
                 await conn.execute('''
                     CREATE INDEX IF NOT EXISTS idx_chunks_doc_id ON document_chunks (document_id)
+                ''')
+                await conn.execute('''
+                    CREATE INDEX IF NOT EXISTS idx_chunks_version ON document_chunks (version_id)
                 ''')
 
                 # Full-text search index
@@ -287,18 +303,20 @@ class CloudVectorDB:
                     meta.get('chunk_index', 0),
                     documents[i],
                     json.dumps(embeddings[i]),  # Convert to JSON string for vector
-                    json.dumps(meta)
+                    json.dumps(meta),
+                    meta.get('version_id')  # Extract version_id from metadata
                 ))
 
             # Batch upsert
             await conn.executemany('''
                 INSERT INTO document_chunks
-                    (id, document_id, bot_id, user_id, chunk_index, content, embedding, metadata)
-                VALUES ($1, $2, $3, $4, $5, $6, $7::vector, $8::jsonb)
+                    (id, document_id, bot_id, user_id, chunk_index, content, embedding, metadata, version_id)
+                VALUES ($1, $2, $3, $4, $5, $6, $7::vector, $8::jsonb, $9)
                 ON CONFLICT (id) DO UPDATE SET
                     content = EXCLUDED.content,
                     embedding = EXCLUDED.embedding,
-                    metadata = EXCLUDED.metadata
+                    metadata = EXCLUDED.metadata,
+                    version_id = EXCLUDED.version_id
             ''', records)
 
             print(f"CloudVectorDB: Added/updated {len(ids)} chunks")
@@ -470,6 +488,18 @@ class CloudVectorDB:
             count = int(result.split()[-1])
             print(f"CloudVectorDB: Deleted {count} chunks for document {document_id}")
 
+    async def delete_version_chunks(self, document_id: int, version_id: int):
+        """Delete all chunks for a specific version of a document"""
+        await self.ensure_connected()
+
+        async with self.pool.acquire() as conn:
+            result = await conn.execute(
+                'DELETE FROM document_chunks WHERE document_id = $1 AND version_id = $2',
+                document_id, version_id
+            )
+            count = int(result.split()[-1])
+            print(f"CloudVectorDB: Deleted {count} chunks for document {document_id}, version {version_id}")
+
     async def get_document_count(self, bot_id: Optional[str] = None) -> int:
         """Get total document chunk count"""
         await self.ensure_connected()
@@ -588,6 +618,11 @@ class CloudVectorDBSync:
         """Delete chunks for a document"""
         self.connect()
         self._run(self._db.delete_document_chunks(document_id))
+
+    def delete_version_chunks(self, document_id: int, version_id: int):
+        """Delete chunks for a specific version of a document"""
+        self.connect()
+        self._run(self._db.delete_version_chunks(document_id, version_id))
 
     def invalidate_bm25_cache(self, bot_id: str = None):
         """No-op for compatibility with ChromaDB VectorDB"""

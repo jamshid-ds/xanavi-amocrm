@@ -868,6 +868,37 @@ class VectorDB:
             # Invalidate BM25 cache
             self._bm25_cache.clear()
 
+    def delete_version_chunks(self, document_id: int, version_id: int):
+        """Delete all chunks for a specific version of a document"""
+        # ChromaDB doesn't support $and operator well, so we use id pattern matching
+        # Chunk IDs are in format: doc_{document_id}_v{version_id}_chunk_{i}
+        prefix = f"doc_{document_id}_v{version_id}_chunk_"
+
+        # Get all chunks for this document and filter by version_id in metadata
+        results = self.documents_collection.get(
+            where={"document_id": document_id}
+        )
+
+        # Filter by version_id in metadata or by ID prefix
+        ids_to_delete = []
+        for i, chunk_id in enumerate(results.get('ids', [])):
+            # Check ID prefix or metadata
+            if chunk_id.startswith(prefix):
+                ids_to_delete.append(chunk_id)
+            elif results.get('metadatas') and i < len(results['metadatas']):
+                metadata = results['metadatas'][i]
+                if metadata.get('version_id') == version_id:
+                    ids_to_delete.append(chunk_id)
+
+        if ids_to_delete:
+            self.documents_collection.delete(ids=ids_to_delete)
+            print(f"🗑️  Deleted {len(ids_to_delete)} chunks for document {document_id}, version {version_id}")
+
+            # Invalidate BM25 cache
+            self._bm25_cache.clear()
+        else:
+            print(f"ℹ️  No chunks found for document {document_id}, version {version_id}")
+
 
 # Global instance
 _vector_db = None

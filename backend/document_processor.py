@@ -51,6 +51,7 @@ from sqlalchemy import select, update
 
 from backend.db import get_async_db
 from backend.db.models import Document, Bot
+from backend.db.models.document import DocumentVersion
 from backend.vector_db import get_vector_db
 from backend.gemini_client import get_gemini_client
 
@@ -444,7 +445,7 @@ Hujjat:
             traceback.print_exc()
             return {}
 
-    async def process_document(self, document_id: int):
+    async def process_document(self, document_id: int, version_id: Optional[int] = None):
         """
         Main processing pipeline:
         1. Extract text
@@ -453,19 +454,17 @@ Hujjat:
         4. Generate embeddings
         5. Store in VectorDB
         6. Update database status
+
+        Args:
+            document_id: Document ID
+            version_id: Optional version ID (if None, uses deprecated Document fields for backward compatibility)
         """
-        print(f"📄 Processing document {document_id}...")
+        version_info = f", version {version_id}" if version_id else ""
+        print(f"📄 Processing document {document_id}{version_info}...")
 
         try:
-            # Get document info from PostgreSQL
+            # Get document/version info from PostgreSQL
             async with get_async_db() as session:
-                # Update status to processing
-                await session.execute(
-                    update(Document)
-                    .where(Document.id == document_id)
-                    .values(processing_status='processing')
-                )
-
                 # Get document info
                 result = await session.execute(
                     select(Document).where(Document.id == document_id)
@@ -475,11 +474,41 @@ Hujjat:
                 if not doc:
                     raise ValueError(f"Document {document_id} not found")
 
-                file_path = doc.file_path
-                file_type = doc.file_type
                 user_id = doc.user_id
-                original_filename = doc.original_filename
                 bot_id = doc.bot_id
+
+                # If version_id provided, get version info
+                if version_id:
+                    result = await session.execute(
+                        select(DocumentVersion).where(DocumentVersion.id == version_id)
+                    )
+                    version = result.scalar_one_or_none()
+
+                    if not version:
+                        raise ValueError(f"Version {version_id} not found")
+
+                    file_path = version.file_path
+                    file_type = version.file_type
+                    original_filename = version.original_filename
+
+                    # Update version status to processing
+                    await session.execute(
+                        update(DocumentVersion)
+                        .where(DocumentVersion.id == version_id)
+                        .values(processing_status='processing')
+                    )
+                else:
+                    # Backward compatibility: use deprecated Document fields
+                    file_path = doc.file_path
+                    file_type = doc.file_type
+                    original_filename = doc.original_filename
+
+                    # Update document status to processing
+                    await session.execute(
+                        update(Document)
+                        .where(Document.id == document_id)
+                        .values(processing_status='processing')
+                    )
 
             # 1. Extract text
             print(f"  📝 Extracting text from {file_type}...")
@@ -508,10 +537,11 @@ Hujjat:
             if vdb is None:
                 raise ValueError("VectorDB not available")
 
-            # Store with metadata
+            # Store with metadata (include version_id for filtering)
             for i, (chunk, embedding) in enumerate(zip(chunks, embeddings)):
                 metadata = {
                     'document_id': document_id,
+                    'version_id': version_id,  # For RAG filtering by version
                     'user_id': user_id,
                     'bot_id': bot_id,  # For RAG filtering by bot
                     'chunk_index': i,
@@ -520,8 +550,12 @@ Hujjat:
                     'type': 'document'
                 }
 
-                # Add to VectorDB with unique ID
-                chunk_id = f"doc_{document_id}_chunk_{i}"
+                # Add to VectorDB with unique ID (include version for uniqueness)
+                if version_id:
+                    chunk_id = f"doc_{document_id}_v{version_id}_chunk_{i}"
+                else:
+                    chunk_id = f"doc_{document_id}_chunk_{i}"
+
                 vdb.add(
                     ids=[chunk_id],
                     embeddings=[embedding],
@@ -547,19 +581,46 @@ Hujjat:
             # 7. Update database - mark as completed with keywords
             token_count = self.count_tokens(text)
             async with get_async_db() as session:
-                await session.execute(
-                    update(Document)
-                    .where(Document.id == document_id)
-                    .values(
-                        processing_status='completed',
-                        extracted_text=text,
-                        num_chunks=len(chunks),
-                        num_tokens=token_count,
-                        keywords=keywords
+                if version_id:
+                    # Update DocumentVersion
+                    await session.execute(
+                        update(DocumentVersion)
+                        .where(DocumentVersion.id == version_id)
+                        .values(
+                            processing_status='completed',
+                            extracted_text=text,
+                            num_chunks=len(chunks),
+                            num_tokens=token_count,
+                            keywords=keywords
+                        )
                     )
-                )
+                    # Also update deprecated Document fields for backward compatibility
+                    await session.execute(
+                        update(Document)
+                        .where(Document.id == document_id)
+                        .values(
+                            processing_status='completed',
+                            extracted_text=text,
+                            num_chunks=len(chunks),
+                            num_tokens=token_count,
+                            keywords=keywords
+                        )
+                    )
+                else:
+                    # Backward compatibility: update Document only
+                    await session.execute(
+                        update(Document)
+                        .where(Document.id == document_id)
+                        .values(
+                            processing_status='completed',
+                            extracted_text=text,
+                            num_chunks=len(chunks),
+                            num_tokens=token_count,
+                            keywords=keywords
+                        )
+                    )
 
-            print(f"✅ Document {document_id} processed successfully!")
+            print(f"✅ Document {document_id}{version_info} processed successfully!")
 
         except Exception as e:
             # Update status to failed
@@ -567,6 +628,16 @@ Hujjat:
             print(f"❌ Processing failed: {error_msg}")
 
             async with get_async_db() as session:
+                if version_id:
+                    await session.execute(
+                        update(DocumentVersion)
+                        .where(DocumentVersion.id == version_id)
+                        .values(
+                            processing_status='failed',
+                            processing_error=error_msg
+                        )
+                    )
+                # Always update Document for backward compatibility
                 await session.execute(
                     update(Document)
                     .where(Document.id == document_id)
@@ -588,7 +659,12 @@ def get_document_processor() -> DocumentProcessor:
     return _processor
 
 
-async def process_document(document_id: int):
-    """Process a document (wrapper for background task)"""
+async def process_document(document_id: int, version_id: Optional[int] = None):
+    """Process a document (wrapper for background task)
+
+    Args:
+        document_id: Document ID
+        version_id: Optional version ID (if None, uses deprecated Document fields)
+    """
     processor = get_document_processor()
-    await processor.process_document(document_id)
+    await processor.process_document(document_id, version_id)

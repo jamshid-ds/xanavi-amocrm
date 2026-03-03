@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   FileText, Plus, MoreVertical, Trash2, Edit3, Search,
-  ArrowLeft, Upload, Check, X, AlertCircle, Loader2
+  ArrowLeft, Upload, Check, X, AlertCircle, Loader2,
+  ChevronDown, ChevronRight, Download
 } from 'lucide-react';
 import { useDropzone } from 'react-dropzone';
 import api from '@/lib/api';
@@ -22,6 +23,19 @@ interface UserDocument {
   processing_error: string | null;
   num_chunks: number;
   num_tokens: number | null;
+  active_version_id?: number | null;
+  active_version_number?: number;
+}
+
+interface DocumentVersion {
+  id: number;
+  version_number: number;
+  original_filename: string;
+  file_type: string;
+  file_size: number;
+  processing_status: string;
+  created_at: string;
+  is_active: boolean;
 }
 
 export default function DocumentsPage() {
@@ -35,6 +49,13 @@ export default function DocumentsPage() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editName, setEditName] = useState('');
 
+  // Version management state
+  const [expandedDocId, setExpandedDocId] = useState<number | null>(null);
+  const [docVersions, setDocVersions] = useState<Record<number, DocumentVersion[]>>({});
+  const [uploadingVersion, setUploadingVersion] = useState<number | null>(null);
+  const [makeVersionActive, setMakeVersionActive] = useState(true);
+  const versionFileInputRef = useRef<HTMLInputElement>(null);
+
   useEffect(() => {
     const token = api.getToken();
     if (!token) {
@@ -43,6 +64,15 @@ export default function DocumentsPage() {
     }
     loadDocuments();
   }, []);
+
+  // Poll for document processing status
+  useEffect(() => {
+    const hasProcessing = documents.some(d => d.processing_status === 'processing' || d.processing_status === 'pending');
+    if (!hasProcessing) return;
+
+    const interval = setInterval(loadDocuments, 3000);
+    return () => clearInterval(interval);
+  }, [documents]);
 
   const loadDocuments = async () => {
     try {
@@ -123,6 +153,85 @@ export default function DocumentsPage() {
     setEditName('');
   };
 
+  // Version management functions
+  const loadDocumentVersions = async (docId: number) => {
+    try {
+      const response = await api.getDocumentVersions(docId);
+      setDocVersions(prev => ({ ...prev, [docId]: response.versions }));
+    } catch (error) {
+      console.error('Failed to load versions:', error);
+    }
+  };
+
+  const toggleDocExpanded = async (docId: number) => {
+    if (expandedDocId === docId) {
+      setExpandedDocId(null);
+    } else {
+      setExpandedDocId(docId);
+      if (!docVersions[docId]) {
+        await loadDocumentVersions(docId);
+      }
+    }
+  };
+
+  const handleVersionUpload = async (docId: number, files: FileList | null) => {
+    if (!files || files.length === 0) return;
+
+    const file = files[0];
+    const allowedTypes = ['pdf', 'docx', 'doc', 'txt', 'xlsx', 'xls'];
+    const ext = file.name.split('.').pop()?.toLowerCase();
+
+    if (!ext || !allowedTypes.includes(ext)) {
+      alert(t('supportedFormats'));
+      return;
+    }
+
+    if (file.size > 25 * 1024 * 1024) {
+      alert(t('supportedFormats'));
+      return;
+    }
+
+    setUploadingVersion(docId);
+    try {
+      await api.uploadDocumentVersion(docId, file, makeVersionActive);
+      await loadDocuments();
+      await loadDocumentVersions(docId);
+    } catch (error) {
+      console.error('Failed to upload version:', error);
+      alert(t('uploadError') || 'Ошибка загрузки');
+    } finally {
+      setUploadingVersion(null);
+      if (versionFileInputRef.current) {
+        versionFileInputRef.current.value = '';
+      }
+    }
+  };
+
+  const handleSetActiveVersion = async (docId: number, versionId: number) => {
+    try {
+      await api.setActiveVersion(docId, versionId);
+      await loadDocuments();
+      await loadDocumentVersions(docId);
+    } catch (error) {
+      console.error('Failed to set active version:', error);
+    }
+  };
+
+  const handleDeleteVersion = async (docId: number, versionId: number) => {
+    if (!confirm(t('deleteVersionConfirm') || 'Удалить эту версию?')) return;
+
+    try {
+      await api.deleteDocumentVersion(docId, versionId);
+      await loadDocuments();
+      await loadDocumentVersions(docId);
+    } catch (error: any) {
+      console.error('Failed to delete version:', error);
+      if (error.message?.includes('active')) {
+        alert(t('cannotDeleteActiveVersion') || 'Нельзя удалить активную версию');
+      }
+    }
+  };
+
   const filteredDocuments = documents.filter(doc => {
     const searchLower = search.toLowerCase();
     return (
@@ -197,6 +306,19 @@ export default function DocumentsPage() {
 
       {/* Main Content */}
       <main className="max-w-6xl mx-auto" style={{ padding: 'var(--spacer-lg)' }}>
+        {/* Hidden file input for version uploads */}
+        <input
+          ref={versionFileInputRef}
+          type="file"
+          accept=".pdf,.docx,.doc,.txt,.xlsx,.xls"
+          onChange={(e) => {
+            if (expandedDocId) {
+              handleVersionUpload(expandedDocId, e.target.files);
+            }
+          }}
+          className="hidden"
+        />
+
         {/* Upload Zone */}
         <div
           {...getRootProps()}
@@ -267,13 +389,13 @@ export default function DocumentsPage() {
             {filteredDocuments.map((doc) => (
               <div
                 key={doc.id}
-                className="group relative p-4 rounded-xl transition-all"
+                className="group relative rounded-xl transition-all overflow-hidden"
                 style={{
                   background: 'var(--card)',
                   border: '1px solid var(--border)',
                 }}
               >
-                <div className="flex items-center gap-4">
+                <div className="p-4 flex items-center gap-4">
                   {/* File Type Icon */}
                   <div
                     className="w-12 h-12 rounded-lg flex items-center justify-center flex-shrink-0"
@@ -329,7 +451,7 @@ export default function DocumentsPage() {
                         )}
                       </>
                     )}
-                    <div className="flex items-center gap-3 mt-1 text-xs text-muted">
+                    <div className="flex items-center gap-3 mt-1 text-xs text-muted flex-wrap">
                       <span>{formatFileSize(doc.file_size)}</span>
                       <span className="flex items-center gap-1">
                         {getStatusIcon(doc.processing_status)}
@@ -338,11 +460,41 @@ export default function DocumentsPage() {
                       {doc.processing_status === 'completed' && (
                         <span>{doc.num_chunks} {t('chunks')}</span>
                       )}
+                      {doc.active_version_number && (
+                        <span
+                          className="px-1.5 py-0.5 rounded-full font-medium"
+                          style={{ background: 'rgba(59, 130, 246, 0.2)', color: '#3b82f6' }}
+                        >
+                          v{doc.active_version_number}
+                        </span>
+                      )}
                       {doc.processing_error && (
                         <span className="text-red-500 truncate">{doc.processing_error}</span>
                       )}
                     </div>
                   </div>
+
+                  {/* Expand versions button */}
+                  <button
+                    onClick={() => toggleDocExpanded(doc.id)}
+                    className="w-8 h-8 rounded-lg flex items-center justify-center transition-all hover:bg-[var(--background)] flex-shrink-0"
+                    title={t('versions') || 'Версии'}
+                  >
+                    {expandedDocId === doc.id ? (
+                      <ChevronDown className="w-5 h-5 text-muted" />
+                    ) : (
+                      <ChevronRight className="w-5 h-5 text-muted" />
+                    )}
+                  </button>
+
+                  {/* Download button */}
+                  <button
+                    onClick={() => api.downloadUserDocument(doc.id, doc.display_name || doc.original_filename)}
+                    className="w-8 h-8 rounded-lg flex items-center justify-center transition-all hover:bg-[var(--background)] flex-shrink-0"
+                    title={t('download') || 'Скачать'}
+                  >
+                    <Download className="w-5 h-5 text-muted" />
+                  </button>
 
                   {/* Actions */}
                   <div className="relative">
@@ -382,6 +534,114 @@ export default function DocumentsPage() {
                     )}
                   </div>
                 </div>
+
+                {/* Expanded versions section */}
+                {expandedDocId === doc.id && (
+                  <div
+                    className="px-4 pb-4 pt-0"
+                    style={{ borderTop: '1px solid var(--border)' }}
+                  >
+                    {/* Upload new version */}
+                    <div className="flex items-center gap-3 mt-3 mb-3">
+                      <button
+                        onClick={() => versionFileInputRef.current?.click()}
+                        disabled={uploadingVersion === doc.id}
+                        className="flex items-center gap-2 px-3 py-1.5 text-sm rounded-lg transition-all"
+                        style={{
+                          background: 'var(--background)',
+                          border: '1px solid var(--border)',
+                        }}
+                      >
+                        {uploadingVersion === doc.id ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Upload className="w-4 h-4" />
+                        )}
+                        {t('addVersion') || 'Добавить версию'}
+                      </button>
+                      <label className="flex items-center gap-2 text-sm text-muted cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={makeVersionActive}
+                          onChange={(e) => setMakeVersionActive(e.target.checked)}
+                          className="rounded"
+                        />
+                        {t('makeActive') || 'Сделать активной'}
+                      </label>
+                    </div>
+
+                    {/* Version list */}
+                    <div className="space-y-2">
+                      {!docVersions[doc.id] ? (
+                        <div className="flex items-center justify-center py-3">
+                          <Loader2 className="w-5 h-5 animate-spin text-muted" />
+                        </div>
+                      ) : docVersions[doc.id].length === 0 ? (
+                        <p className="text-sm text-muted py-2">{t('noVersions') || 'Нет версий'}</p>
+                      ) : (
+                        docVersions[doc.id].map((version) => (
+                          <div
+                            key={version.id}
+                            className="flex items-center gap-3 p-3 rounded-lg"
+                            style={{
+                              background: version.is_active ? 'rgba(59, 130, 246, 0.1)' : 'var(--background)',
+                              border: version.is_active ? '1px solid #3b82f6' : '1px solid transparent'
+                            }}
+                          >
+                            <span
+                              className="text-xs font-medium px-2 py-0.5 rounded"
+                              style={{
+                                background: version.is_active ? '#3b82f6' : 'var(--border)',
+                                color: version.is_active ? 'white' : 'inherit'
+                              }}
+                            >
+                              v{version.version_number}
+                            </span>
+                            <span className="text-sm flex-1 truncate" title={version.original_filename}>
+                              {version.original_filename}
+                            </span>
+                            <span className="text-xs text-muted">
+                              {formatFileSize(version.file_size)}
+                            </span>
+                            {version.processing_status === 'processing' && (
+                              <Loader2 className="w-4 h-4 animate-spin text-blue-500" />
+                            )}
+                            {version.processing_status === 'failed' && (
+                              <AlertCircle className="w-4 h-4 text-red-500" />
+                            )}
+                            {!version.is_active && version.processing_status === 'completed' && (
+                              <button
+                                onClick={() => handleSetActiveVersion(doc.id, version.id)}
+                                className="text-xs px-2 py-1 rounded transition-all"
+                                style={{ background: 'rgba(34, 197, 94, 0.1)', color: '#22c55e' }}
+                                title={t('setActive') || 'Сделать активной'}
+                              >
+                                {t('activate') || 'Активировать'}
+                              </button>
+                            )}
+                            {!version.is_active && (
+                              <button
+                                onClick={() => handleDeleteVersion(doc.id, version.id)}
+                                className="p-1 rounded hover:bg-red-500/10 transition-all"
+                                title={t('deleteVersion') || 'Удалить версию'}
+                              >
+                                <Trash2 className="w-4 h-4 text-red-500" />
+                              </button>
+                            )}
+                            {version.is_active && (
+                              <span
+                                className="text-xs px-2 py-1 rounded"
+                                style={{ background: '#3b82f6', color: 'white' }}
+                              >
+                                {t('active') || 'Активна'}
+                              </span>
+                            )}
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             ))}
           </div>

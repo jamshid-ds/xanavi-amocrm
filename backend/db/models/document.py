@@ -1,7 +1,7 @@
 """
 Document Models
 
-RAG documents and knowledge bases.
+RAG documents and knowledge bases with versioning support.
 """
 
 from datetime import datetime
@@ -19,25 +19,111 @@ if TYPE_CHECKING:
     from backend.db.models.agent import UserAgent
 
 
+class DocumentVersion(Base):
+    """
+    Version of a document with actual file data.
+
+    Documents can have multiple versions, allowing users to upload new versions
+    and switch between them without breaking agent/flow references.
+
+    Attributes:
+        id: Primary key
+        document_id: Parent document ID
+        user_id: Owner user ID
+        version_number: Version number (1, 2, 3...)
+        filename: System filename (UUID_originalname)
+        original_filename: Original uploaded filename
+        file_type: File extension (pdf, docx, txt, etc.)
+        file_size: File size in bytes
+        file_path: Local filesystem path
+        processing_status: pending, processing, completed, failed
+        processing_error: Error message if failed
+        extracted_text: Full extracted text content
+        num_chunks: Number of vector chunks created
+        num_tokens: Total tokens in document
+        keywords: Extracted keywords for search
+        created_at: Version creation timestamp
+    """
+
+    __tablename__ = "document_versions"
+
+    __table_args__ = (
+        UniqueConstraint('document_id', 'version_number', name='uq_document_version'),
+        Index('idx_doc_versions_document', 'document_id'),
+        Index('idx_doc_versions_user', 'user_id'),
+        Index('idx_doc_versions_status', 'processing_status'),
+    )
+
+    # Primary key
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+
+    # Foreign keys
+    document_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey('documents.id', ondelete='CASCADE'),
+        nullable=False
+    )
+    user_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey('users.id', ondelete='CASCADE'),
+        nullable=False
+    )
+
+    # Version number
+    version_number: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+
+    # File info
+    filename: Mapped[str] = mapped_column(String(500), nullable=False)
+    original_filename: Mapped[str] = mapped_column(String(500), nullable=False)
+    file_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    file_size: Mapped[int] = mapped_column(Integer, nullable=False)
+    file_path: Mapped[str] = mapped_column(Text, nullable=False)
+
+    # Processing status
+    processing_status: Mapped[str] = mapped_column(String(50), default='pending', nullable=False)
+    processing_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    # Extracted content
+    extracted_text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    num_chunks: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    num_tokens: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    keywords: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    # Timestamp
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+
+    # Relationships
+    document: Mapped["Document"] = relationship(
+        "Document",
+        back_populates="versions",
+        foreign_keys=[document_id]
+    )
+    user: Mapped["User"] = relationship("User")
+
+    def __repr__(self) -> str:
+        return f"<DocumentVersion(id={self.id}, document_id={self.document_id}, v{self.version_number}, status='{self.processing_status}')>"
+
+
 class Document(Base):
     """
-    RAG document model.
+    RAG document container model with versioning support.
+
+    The document acts as a container that can have multiple versions.
+    The active_version_id points to the currently active version.
+    Agents/flows reference the document ID, and automatically use the active version.
 
     Attributes:
         id: Primary key
         user_id: Owner user ID
-        filename: System filename
-        original_filename: Original uploaded filename
-        file_type: File type (pdf, docx, txt, etc.)
-        file_size: File size in bytes
-        file_path: Local path to file
-        upload_date: Upload timestamp
-        processing_status: pending, processing, completed, failed
-        processing_error: Error message if failed
-        extracted_text: Full extracted text
-        num_chunks: Number of chunks created
-        num_tokens: Total tokens in document
-        metadata: JSON metadata
+        display_name: Display name for UI
+        upload_date: Document creation timestamp
+        active_version_id: Currently active version FK
+        doc_metadata: JSON metadata
+
+        # DEPRECATED - these columns are kept for backward compatibility during migration
+        # File data is now stored in DocumentVersion
+        filename, original_filename, file_type, file_size, file_path,
+        processing_status, processing_error, extracted_text, num_chunks, num_tokens, keywords
     """
 
     __tablename__ = "documents"
@@ -60,34 +146,59 @@ class Document(Base):
     # Bot association (for RAG per bot) - DEPRECATED, use agent_documents instead
     bot_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
 
-    # Keywords extracted from document
-    keywords: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-
     # Display name for UI
     display_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
 
-    # File info
-    filename: Mapped[str] = mapped_column(String(500), nullable=False)
-    original_filename: Mapped[str] = mapped_column(String(500), nullable=False)
-    file_type: Mapped[str] = mapped_column(String(50), nullable=False)
-    file_size: Mapped[int] = mapped_column(Integer, nullable=False)
-    file_path: Mapped[str] = mapped_column(Text, nullable=False)
+    # Upload date (document creation)
     upload_date: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
-
-    # Processing status
-    processing_status: Mapped[str] = mapped_column(String(50), default='pending', nullable=False)
-    processing_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-
-    # Extracted content
-    extracted_text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    num_chunks: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    num_tokens: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
 
     # Metadata (renamed to avoid SQLAlchemy reserved name conflict)
     doc_metadata: Mapped[Optional[Any]] = mapped_column('metadata', JSONB, nullable=True)
 
+    # Active version FK (circular reference, use use_alter)
+    active_version_id: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        ForeignKey('document_versions.id', ondelete='SET NULL', use_alter=True, name='fk_documents_active_version'),
+        nullable=True
+    )
+
+    # ============================================================
+    # DEPRECATED COLUMNS - kept for backward compatibility
+    # After migration, these can be removed
+    # ============================================================
+    keywords: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    filename: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)  # Made nullable
+    original_filename: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)  # Made nullable
+    file_type: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)  # Made nullable
+    file_size: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # Made nullable
+    file_path: Mapped[Optional[str]] = mapped_column(Text, nullable=True)  # Made nullable
+    processing_status: Mapped[str] = mapped_column(String(50), default='pending', nullable=False)
+    processing_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    extracted_text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    num_chunks: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    num_tokens: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # ============================================================
+
     # Relationships
     user: Mapped["User"] = relationship("User", back_populates="documents")
+
+    # Versions relationship
+    versions: Mapped[List["DocumentVersion"]] = relationship(
+        "DocumentVersion",
+        back_populates="document",
+        cascade="all, delete-orphan",
+        foreign_keys="DocumentVersion.document_id",
+        lazy="noload"
+    )
+
+    # Active version relationship (separate from versions to avoid conflicts)
+    active_version: Mapped[Optional["DocumentVersion"]] = relationship(
+        "DocumentVersion",
+        foreign_keys=[active_version_id],
+        post_update=True,
+        lazy="joined"
+    )
+
     column_assignments: Mapped[List["ColumnDocument"]] = relationship(
         "ColumnDocument",
         back_populates="document",
@@ -102,7 +213,51 @@ class Document(Base):
     )
 
     def __repr__(self) -> str:
-        return f"<Document(id={self.id}, filename='{self.original_filename}', status='{self.processing_status}')>"
+        version_info = f", active_v={self.active_version_id}" if self.active_version_id else ""
+        name = self.display_name or (self.active_version.original_filename if self.active_version else self.original_filename)
+        return f"<Document(id={self.id}, name='{name}'{version_info})>"
+
+    @property
+    def current_filename(self) -> Optional[str]:
+        """Get filename from active version or fallback to deprecated column"""
+        if self.active_version:
+            return self.active_version.original_filename
+        return self.original_filename
+
+    @property
+    def current_file_type(self) -> Optional[str]:
+        """Get file_type from active version or fallback to deprecated column"""
+        if self.active_version:
+            return self.active_version.file_type
+        return self.file_type
+
+    @property
+    def current_file_size(self) -> Optional[int]:
+        """Get file_size from active version or fallback to deprecated column"""
+        if self.active_version:
+            return self.active_version.file_size
+        return self.file_size
+
+    @property
+    def current_processing_status(self) -> str:
+        """Get processing_status from active version or fallback to deprecated column"""
+        if self.active_version:
+            return self.active_version.processing_status
+        return self.processing_status
+
+    @property
+    def current_num_chunks(self) -> int:
+        """Get num_chunks from active version or fallback to deprecated column"""
+        if self.active_version:
+            return self.active_version.num_chunks
+        return self.num_chunks
+
+    @property
+    def current_keywords(self) -> Optional[str]:
+        """Get keywords from active version or fallback to deprecated column"""
+        if self.active_version:
+            return self.active_version.keywords
+        return self.keywords
 
 
 class ColumnDocument(Base):

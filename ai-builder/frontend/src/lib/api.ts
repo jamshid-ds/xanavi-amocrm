@@ -765,23 +765,94 @@ class ApiClient {
     });
   }
 
-  async downloadUserDocument(docId: number, filename: string): Promise<void> {
+  async downloadUserDocument(docId: number, filename: string, versionId?: number): Promise<void> {
     const token = this.getToken();
-    const response = await fetch(`${API_BASE}/api/documents/${docId}/download`, {
+    const url = versionId
+      ? `${API_BASE}/api/documents/${docId}/download?version_id=${versionId}`
+      : `${API_BASE}/api/documents/${docId}/download`;
+    const response = await fetch(url, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
 
     if (!response.ok) throw new Error('Download failed');
 
     const blob = await response.blob();
-    const url = window.URL.createObjectURL(blob);
+    const blobUrl = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url;
+    a.href = blobUrl;
     a.download = filename;
     document.body.appendChild(a);
     a.click();
-    window.URL.revokeObjectURL(url);
+    window.URL.revokeObjectURL(blobUrl);
     document.body.removeChild(a);
+  }
+
+  // Document Versions
+  async getDocumentVersions(docId: number): Promise<{
+    document_id: number;
+    active_version_id: number | null;
+    versions: Array<{
+      id: number;
+      version_number: number;
+      original_filename: string;
+      file_type: string;
+      file_size: number;
+      processing_status: string;
+      processing_error?: string | null;
+      num_chunks: number;
+      num_tokens?: number | null;
+      keywords?: string | null;
+      created_at: string;
+      is_active: boolean;
+    }>;
+  }> {
+    return this.request(`/api/documents/${docId}/versions`);
+  }
+
+  async uploadDocumentVersion(docId: number, file: File, makeActive: boolean = true): Promise<{
+    document_id: number;
+    version_id: number;
+    version_number: number;
+    original_filename: string;
+    file_type: string;
+    file_size: number;
+    processing_status: string;
+    is_active: boolean;
+  }> {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('make_active', makeActive.toString());
+
+    const token = this.getToken();
+    const response = await fetch(`${API_BASE}/api/documents/${docId}/versions`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: formData,
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.detail || 'Upload failed');
+    }
+
+    return response.json();
+  }
+
+  async setActiveVersion(docId: number, versionId: number): Promise<{
+    document_id: number;
+    active_version_id: number;
+    message: string;
+  }> {
+    return this.request(`/api/documents/${docId}/active`, {
+      method: 'PUT',
+      body: JSON.stringify({ version_id: versionId }),
+    });
+  }
+
+  async deleteDocumentVersion(docId: number, versionId: number): Promise<void> {
+    return this.request(`/api/documents/${docId}/versions/${versionId}`, {
+      method: 'DELETE',
+    });
   }
 
   // Agent-Document links

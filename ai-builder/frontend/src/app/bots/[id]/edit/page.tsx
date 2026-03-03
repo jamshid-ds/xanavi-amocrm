@@ -160,13 +160,29 @@ export default function BotEditPage() {
     num_chunks?: number;
     num_tokens?: number | null;
     keywords?: string;
+    active_version_id?: number | null;
+    active_version_number?: number;
   }>>([]);
   const [loadingDocs, setLoadingDocs] = useState(false);
   const [uploadingDoc, setUploadingDoc] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [editingDocId, setEditingDocId] = useState<number | null>(null);
   const [editDocName, setEditDocName] = useState('');
+  const [expandedDocId, setExpandedDocId] = useState<number | null>(null);
+  const [docVersions, setDocVersions] = useState<Record<number, Array<{
+    id: number;
+    version_number: number;
+    original_filename: string;
+    file_type: string;
+    file_size: number;
+    processing_status: string;
+    created_at: string;
+    is_active: boolean;
+  }>>>({});
+  const [uploadingVersion, setUploadingVersion] = useState<number | null>(null);
+  const [makeVersionActive, setMakeVersionActive] = useState(true);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const versionFileInputRef = useRef<HTMLInputElement>(null);
 
   const { bot, setBot, nodes, edges, setNodes, setEdges, isDirty, setDirty } = useFlowStore();
 
@@ -404,6 +420,85 @@ export default function BotEditPage() {
   const cancelEditingDoc = () => {
     setEditingDocId(null);
     setEditDocName('');
+  };
+
+  // Version management functions
+  const loadDocumentVersions = async (docId: number) => {
+    try {
+      const response = await api.getDocumentVersions(docId);
+      setDocVersions(prev => ({ ...prev, [docId]: response.versions }));
+    } catch (error) {
+      console.error('Failed to load versions:', error);
+    }
+  };
+
+  const toggleDocExpanded = async (docId: number) => {
+    if (expandedDocId === docId) {
+      setExpandedDocId(null);
+    } else {
+      setExpandedDocId(docId);
+      if (!docVersions[docId]) {
+        await loadDocumentVersions(docId);
+      }
+    }
+  };
+
+  const handleVersionUpload = async (docId: number, files: FileList | null) => {
+    if (!files || files.length === 0) return;
+
+    const file = files[0];
+    const allowedTypes = ['pdf', 'docx', 'doc', 'txt', 'xlsx', 'xls'];
+    const ext = file.name.split('.').pop()?.toLowerCase();
+
+    if (!ext || !allowedTypes.includes(ext)) {
+      alert(t('supportedFormats'));
+      return;
+    }
+
+    if (file.size > 25 * 1024 * 1024) {
+      alert(t('supportedFormats'));
+      return;
+    }
+
+    setUploadingVersion(docId);
+    try {
+      await api.uploadDocumentVersion(docId, file, makeVersionActive);
+      await loadDocuments();
+      await loadDocumentVersions(docId);
+    } catch (error) {
+      console.error('Failed to upload version:', error);
+      alert(t('uploadError'));
+    } finally {
+      setUploadingVersion(null);
+      if (versionFileInputRef.current) {
+        versionFileInputRef.current.value = '';
+      }
+    }
+  };
+
+  const handleSetActiveVersion = async (docId: number, versionId: number) => {
+    try {
+      await api.setActiveVersion(docId, versionId);
+      await loadDocuments();
+      await loadDocumentVersions(docId);
+    } catch (error) {
+      console.error('Failed to set active version:', error);
+    }
+  };
+
+  const handleDeleteVersion = async (docId: number, versionId: number) => {
+    if (!confirm(t('deleteVersionConfirm') || 'Удалить эту версию?')) return;
+
+    try {
+      await api.deleteDocumentVersion(docId, versionId);
+      await loadDocuments();
+      await loadDocumentVersions(docId);
+    } catch (error: any) {
+      console.error('Failed to delete version:', error);
+      if (error.response?.status === 400) {
+        alert(t('cannotDeleteActiveVersion') || 'Нельзя удалить активную версию');
+      }
+    }
   };
 
   const formatFileSize = (bytes: number) => {
@@ -1223,6 +1318,17 @@ export default function BotEditPage() {
                 onChange={(e) => handleFileUpload(e.target.files)}
                 className="hidden"
               />
+              <input
+                ref={versionFileInputRef}
+                type="file"
+                accept=".pdf,.docx,.doc,.txt,.xlsx,.xls"
+                onChange={(e) => {
+                  if (expandedDocId) {
+                    handleVersionUpload(expandedDocId, e.target.files);
+                  }
+                }}
+                className="hidden"
+              />
               <div
                 onClick={() => !uploadingDoc && fileInputRef.current?.click()}
                 onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
@@ -1277,115 +1383,245 @@ export default function BotEditPage() {
                   {documents.map((doc) => (
                     <div
                       key={doc.id}
-                      className="rounded-xl p-3 flex items-start gap-3"
+                      className="rounded-xl overflow-hidden"
                       style={{
                         background: 'var(--background)',
                         border: '1px solid var(--border)'
                       }}
                     >
-                      <div
-                        className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0"
-                        style={{
-                          background: doc.processing_status === 'completed'
-                            ? 'var(--success-dim)'
-                            : doc.processing_status === 'failed'
-                              ? 'var(--danger-dim)'
-                              : 'var(--warning-dim)'
-                        }}
-                      >
-                        {doc.processing_status === 'completed' ? (
-                          <CheckCircle className="w-5 h-5" style={{ color: 'var(--success)' }} />
-                        ) : doc.processing_status === 'failed' ? (
-                          <AlertCircle className="w-5 h-5" style={{ color: 'var(--danger)' }} />
-                        ) : (
-                          <Loader2 className="w-5 h-5 animate-spin" style={{ color: 'var(--warning)' }} />
-                        )}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        {editingDocId === doc.id ? (
-                          <div className="flex items-center gap-1">
-                            <input
-                              type="text"
-                              value={editDocName}
-                              onChange={(e) => setEditDocName(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') saveDocDisplayName(doc.id);
-                                if (e.key === 'Escape') cancelEditingDoc();
-                              }}
-                              className="flex-1 px-2 py-1 text-sm rounded"
-                              style={{ background: 'var(--card)', border: '1px solid var(--primary)' }}
-                              autoFocus
-                            />
-                            <button
-                              onClick={() => saveDocDisplayName(doc.id)}
-                              className="p-1 rounded"
-                              style={{ background: 'var(--primary)' }}
-                            >
-                              <Check className="w-3 h-3 text-black" />
-                            </button>
-                            <button
-                              onClick={cancelEditingDoc}
-                              className="p-1 rounded"
-                              style={{ background: 'var(--border)' }}
-                            >
-                              <X className="w-3 h-3" />
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-1 group">
-                            <p className="font-medium text-sm truncate flex-1" title={doc.display_name || doc.original_filename}>
-                              {doc.display_name || doc.original_filename}
-                            </p>
-                            <button
-                              onClick={() => startEditingDoc(doc)}
-                              className="p-1 rounded opacity-0 group-hover:opacity-100 transition-opacity"
-                              style={{ background: 'var(--card)' }}
-                              title={t('editName')}
-                            >
-                              <Pencil className="w-3 h-3 text-muted" />
-                            </button>
-                          </div>
-                        )}
-                        <div className="flex items-center gap-2 mt-1">
-                          <span className="text-xs text-muted uppercase">{doc.file_type}</span>
-                          <span className="text-xs text-muted">•</span>
-                          <span className="text-xs text-muted">{formatFileSize(doc.file_size)}</span>
+                      {/* Main document row */}
+                      <div className="p-3 flex items-start gap-3">
+                        <div
+                          className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0"
+                          style={{
+                            background: doc.processing_status === 'completed'
+                              ? 'var(--success-dim)'
+                              : doc.processing_status === 'failed'
+                                ? 'var(--danger-dim)'
+                                : 'var(--warning-dim)'
+                          }}
+                        >
+                          {doc.processing_status === 'completed' ? (
+                            <CheckCircle className="w-5 h-5" style={{ color: 'var(--success)' }} />
+                          ) : doc.processing_status === 'failed' ? (
+                            <AlertCircle className="w-5 h-5" style={{ color: 'var(--danger)' }} />
+                          ) : (
+                            <Loader2 className="w-5 h-5 animate-spin" style={{ color: 'var(--warning)' }} />
+                          )}
                         </div>
-                        {doc.processing_status === 'completed' && doc.num_chunks && (
-                          <p className="text-xs text-muted mt-1">
-                            {doc.num_chunks} {t('chunks')} • {doc.num_tokens?.toLocaleString()} {t('tokens')}
-                          </p>
-                        )}
-                        {doc.processing_status === 'completed' && doc.keywords && (
-                          <p className="text-xs mt-1" style={{ color: 'var(--primary)' }} title={doc.keywords}>
-                            🔑 {doc.keywords.length > 60 ? doc.keywords.substring(0, 60) + '...' : doc.keywords}
-                          </p>
-                        )}
-                        {doc.processing_status === 'processing' && (
-                          <p className="text-xs mt-1" style={{ color: 'var(--warning)' }}>
-                            {t('processingDoc')}...
-                          </p>
-                        )}
-                        {doc.processing_status === 'failed' && doc.processing_error && (
-                          <p className="text-xs mt-1" style={{ color: 'var(--danger)' }}>
-                            {doc.processing_error}
-                          </p>
-                        )}
+                        <div className="flex-1 min-w-0">
+                          {editingDocId === doc.id ? (
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="text"
+                                value={editDocName}
+                                onChange={(e) => setEditDocName(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') saveDocDisplayName(doc.id);
+                                  if (e.key === 'Escape') cancelEditingDoc();
+                                }}
+                                className="flex-1 px-2 py-1 text-sm rounded"
+                                style={{ background: 'var(--card)', border: '1px solid var(--primary)' }}
+                                autoFocus
+                              />
+                              <button
+                                onClick={() => saveDocDisplayName(doc.id)}
+                                className="p-1 rounded"
+                                style={{ background: 'var(--primary)' }}
+                              >
+                                <Check className="w-3 h-3 text-black" />
+                              </button>
+                              <button
+                                onClick={cancelEditingDoc}
+                                className="p-1 rounded"
+                                style={{ background: 'var(--border)' }}
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1 group">
+                              <p className="font-medium text-sm truncate flex-1" title={doc.display_name || doc.original_filename}>
+                                {doc.display_name || doc.original_filename}
+                              </p>
+                              <button
+                                onClick={() => startEditingDoc(doc)}
+                                className="p-1 rounded opacity-0 group-hover:opacity-100 transition-opacity"
+                                style={{ background: 'var(--card)' }}
+                                title={t('editName')}
+                              >
+                                <Pencil className="w-3 h-3 text-muted" />
+                              </button>
+                            </div>
+                          )}
+                          <div className="flex items-center gap-2 mt-1 flex-wrap">
+                            <span className="text-xs text-muted uppercase">{doc.file_type}</span>
+                            <span className="text-xs text-muted">•</span>
+                            <span className="text-xs text-muted">{formatFileSize(doc.file_size)}</span>
+                            {doc.active_version_number && (
+                              <>
+                                <span className="text-xs text-muted">•</span>
+                                <span
+                                  className="text-xs px-1.5 py-0.5 rounded-full font-medium"
+                                  style={{ background: 'var(--primary-dim)', color: 'var(--primary)' }}
+                                >
+                                  v{doc.active_version_number}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                          {doc.processing_status === 'completed' && doc.num_chunks && (
+                            <p className="text-xs text-muted mt-1">
+                              {doc.num_chunks} {t('chunks')} • {doc.num_tokens?.toLocaleString()} {t('tokens')}
+                            </p>
+                          )}
+                          {doc.processing_status === 'completed' && doc.keywords && (
+                            <p className="text-xs mt-1" style={{ color: 'var(--primary)' }} title={doc.keywords}>
+                              {doc.keywords.length > 60 ? doc.keywords.substring(0, 60) + '...' : doc.keywords}
+                            </p>
+                          )}
+                          {doc.processing_status === 'processing' && (
+                            <p className="text-xs mt-1" style={{ color: 'var(--warning)' }}>
+                              {t('processingDoc')}...
+                            </p>
+                          )}
+                          {doc.processing_status === 'failed' && doc.processing_error && (
+                            <p className="text-xs mt-1" style={{ color: 'var(--danger)' }}>
+                              {doc.processing_error}
+                            </p>
+                          )}
+                        </div>
+                        {/* Expand versions button */}
+                        <button
+                          onClick={() => toggleDocExpanded(doc.id)}
+                          className="icon-btn flex-shrink-0"
+                          title={t('versions') || 'Версии'}
+                        >
+                          {expandedDocId === doc.id ? (
+                            <ChevronDown className="w-4 h-4" />
+                          ) : (
+                            <ChevronRight className="w-4 h-4" />
+                          )}
+                        </button>
+                        <button
+                          onClick={() => api.downloadUserDocument(doc.id, doc.display_name || doc.original_filename)}
+                          className="icon-btn flex-shrink-0"
+                          title={t('download')}
+                        >
+                          <Download className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => deleteDocument(doc.id)}
+                          className="icon-btn flex-shrink-0"
+                          title={t('delete')}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
                       </div>
-                      <button
-                        onClick={() => api.downloadUserDocument(doc.id, doc.display_name || doc.original_filename)}
-                        className="icon-btn flex-shrink-0"
-                        title={t('download')}
-                      >
-                        <Download className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => deleteDocument(doc.id)}
-                        className="icon-btn flex-shrink-0"
-                        title={t('delete')}
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+
+                      {/* Expanded versions section */}
+                      {expandedDocId === doc.id && (
+                        <div
+                          className="px-3 pb-3 pt-0"
+                          style={{ borderTop: '1px solid var(--border)' }}
+                        >
+                          {/* Upload new version */}
+                          <div className="flex items-center gap-2 mt-3 mb-2">
+                            <button
+                              onClick={() => versionFileInputRef.current?.click()}
+                              disabled={uploadingVersion === doc.id}
+                              className="btn btn-secondary text-xs py-1.5 px-3"
+                            >
+                              {uploadingVersion === doc.id ? (
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                              ) : (
+                                <Upload className="w-3 h-3" />
+                              )}
+                              {t('addVersion') || 'Добавить версию'}
+                            </button>
+                            <label className="flex items-center gap-1.5 text-xs text-muted cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={makeVersionActive}
+                                onChange={(e) => setMakeVersionActive(e.target.checked)}
+                                className="rounded"
+                              />
+                              {t('makeActive') || 'Сделать активной'}
+                            </label>
+                          </div>
+
+                          {/* Version list */}
+                          <div className="space-y-1.5">
+                            {!docVersions[doc.id] ? (
+                              <div className="flex items-center justify-center py-2">
+                                <Loader2 className="w-4 h-4 animate-spin text-muted" />
+                              </div>
+                            ) : docVersions[doc.id].length === 0 ? (
+                              <p className="text-xs text-muted py-2">{t('noVersions') || 'Нет версий'}</p>
+                            ) : (
+                              docVersions[doc.id].map((version) => (
+                                <div
+                                  key={version.id}
+                                  className="flex items-center gap-2 p-2 rounded-lg"
+                                  style={{
+                                    background: version.is_active ? 'var(--primary-dim)' : 'var(--card)',
+                                    border: version.is_active ? '1px solid var(--primary)' : '1px solid transparent'
+                                  }}
+                                >
+                                  <span
+                                    className="text-xs font-medium px-1.5 py-0.5 rounded"
+                                    style={{
+                                      background: version.is_active ? 'var(--primary)' : 'var(--border)',
+                                      color: version.is_active ? 'black' : 'var(--foreground)'
+                                    }}
+                                  >
+                                    v{version.version_number}
+                                  </span>
+                                  <span className="text-xs flex-1 truncate" title={version.original_filename}>
+                                    {version.original_filename}
+                                  </span>
+                                  <span className="text-xs text-muted">
+                                    {formatFileSize(version.file_size)}
+                                  </span>
+                                  {version.processing_status === 'processing' && (
+                                    <Loader2 className="w-3 h-3 animate-spin" style={{ color: 'var(--warning)' }} />
+                                  )}
+                                  {version.processing_status === 'failed' && (
+                                    <AlertCircle className="w-3 h-3" style={{ color: 'var(--danger)' }} />
+                                  )}
+                                  {!version.is_active && version.processing_status === 'completed' && (
+                                    <button
+                                      onClick={() => handleSetActiveVersion(doc.id, version.id)}
+                                      className="text-xs px-2 py-0.5 rounded"
+                                      style={{ background: 'var(--success-dim)', color: 'var(--success)' }}
+                                      title={t('setActive') || 'Сделать активной'}
+                                    >
+                                      {t('activate') || 'Активировать'}
+                                    </button>
+                                  )}
+                                  {!version.is_active && (
+                                    <button
+                                      onClick={() => handleDeleteVersion(doc.id, version.id)}
+                                      className="p-1 rounded hover:bg-red-500/10"
+                                      title={t('deleteVersion') || 'Удалить версию'}
+                                    >
+                                      <Trash2 className="w-3 h-3" style={{ color: 'var(--danger)' }} />
+                                    </button>
+                                  )}
+                                  {version.is_active && (
+                                    <span
+                                      className="text-xs px-2 py-0.5 rounded"
+                                      style={{ background: 'var(--primary)', color: 'black' }}
+                                    >
+                                      {t('active') || 'Активна'}
+                                    </span>
+                                  )}
+                                </div>
+                              ))
+                            )}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
