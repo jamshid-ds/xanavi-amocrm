@@ -8,17 +8,20 @@ Documents Routes - RAG Feature
 """
 
 from fastapi import APIRouter, HTTPException, Depends, UploadFile, File, BackgroundTasks, Query, Form
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from typing import List, Optional
 import os
 import uuid
 from datetime import datetime
 from sqlalchemy import select, delete, func
+from sqlalchemy.orm.attributes import flag_modified
 
 from backend.dependencies import get_current_user
 from backend.db import get_async_db
-from backend.db.models import Document, DynamicColumn, ColumnDocument
+from backend.db.models import Document, DynamicColumn, ColumnDocument, BotFlow, Bot
 from backend.document_processor import process_document
+import json
 
 
 router = APIRouter(prefix="/api/documents", tags=["Documents"])
@@ -249,10 +252,89 @@ async def delete_document(
             print(f"Failed to delete from VectorDB: {e}")
             # Continue anyway
 
+        # Clean up document references in bot_flows.nodes (rag_document_ids)
+        try:
+            # Get all bots owned by user
+            bots_result = await session.execute(
+                select(Bot.id).where(Bot.user_id == user_id)
+            )
+            bot_ids = [row[0] for row in bots_result.fetchall()]
+
+            if bot_ids:
+                # Get all flows for these bots
+                flows_result = await session.execute(
+                    select(BotFlow).where(BotFlow.bot_id.in_(bot_ids))
+                )
+                flows = flows_result.scalars().all()
+
+                for flow in flows:
+                    if flow.nodes:
+                        try:
+                            nodes = json.loads(flow.nodes) if isinstance(flow.nodes, str) else flow.nodes
+                            modified = False
+
+                            for node in nodes:
+                                if isinstance(node, dict) and 'data' in node:
+                                    data = node['data']
+
+                                    # Check direct rag_document_ids in data
+                                    if 'rag_document_ids' in data and isinstance(data['rag_document_ids'], list):
+                                        if document_id in data['rag_document_ids']:
+                                            data['rag_document_ids'].remove(document_id)
+                                            modified = True
+                                            print(f"  Removed doc {document_id} from flow {flow.id}, node {node.get('id')}")
+
+                                    # Check rag_document_ids inside data.agent (agentRouter nodes)
+                                    if 'agent' in data and isinstance(data['agent'], dict):
+                                        agent = data['agent']
+                                        if 'rag_document_ids' in agent and isinstance(agent['rag_document_ids'], list):
+                                            if document_id in agent['rag_document_ids']:
+                                                agent['rag_document_ids'].remove(document_id)
+                                                modified = True
+                                                print(f"  Removed doc {document_id} from flow {flow.id}, agent node {node.get('id')}")
+
+                            if modified:
+                                flow.nodes = json.dumps(nodes) if isinstance(flow.nodes, str) else nodes
+                                flow.updated_at = datetime.utcnow()
+                                flag_modified(flow, "nodes")  # Tell SQLAlchemy JSONB changed
+
+                        except (json.JSONDecodeError, TypeError) as e:
+                            print(f"Failed to parse nodes for flow {flow.id}: {e}")
+
+        except Exception as e:
+            print(f"Failed to clean up bot_flows references: {e}")
+            # Continue anyway - main deletion is more important
+
         # Delete from database (CASCADE will delete column_documents entries)
         await session.delete(doc)
 
         # 204 No Content - don't return body
+
+
+@router.get("/{document_id}/download")
+async def download_document(
+    document_id: int,
+    current_user: dict = Depends(get_current_user)
+):
+    """Download a document file"""
+    user_id = current_user['id']
+
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(Document).where(Document.id == document_id, Document.user_id == user_id)
+        )
+        doc = result.scalar_one_or_none()
+        if not doc:
+            raise HTTPException(status_code=404, detail="Document not found")
+
+        if not doc.file_path or not os.path.exists(doc.file_path):
+            raise HTTPException(status_code=404, detail="File not found on disk")
+
+        return FileResponse(
+            doc.file_path,
+            filename=doc.original_filename,
+            media_type='application/octet-stream'
+        )
 
 
 @router.get("/column/{column_id}")

@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from backend.db import get_async_db
 from sqlalchemy import select, update, delete
+from sqlalchemy.orm.attributes import flag_modified
 from backend.db.models import Bot, BotFlow, Document
 from backend.dependencies import get_current_user
 from backend.document_processor import process_document
@@ -675,6 +676,48 @@ async def delete_bot_document(bot_id: str, doc_id: int, user: dict = Depends(get
             vdb.delete_document_chunks(doc_id)
         except Exception as e:
             print(f"Warning: Failed to delete from VectorDB: {e}")
+
+        # Clean up document references in bot_flows.nodes (rag_document_ids)
+        try:
+            flows_result = await session.execute(
+                select(BotFlow).where(BotFlow.bot_id == bot_id)
+            )
+            flows = flows_result.scalars().all()
+
+            for flow in flows:
+                if flow.nodes:
+                    try:
+                        nodes = json.loads(flow.nodes) if isinstance(flow.nodes, str) else flow.nodes
+                        modified = False
+
+                        for node in nodes:
+                            if isinstance(node, dict) and 'data' in node:
+                                data = node['data']
+
+                                # Check direct rag_document_ids in data
+                                if 'rag_document_ids' in data and isinstance(data['rag_document_ids'], list):
+                                    if doc_id in data['rag_document_ids']:
+                                        data['rag_document_ids'].remove(doc_id)
+                                        modified = True
+
+                                # Check rag_document_ids inside data.agent (agentRouter nodes)
+                                if 'agent' in data and isinstance(data['agent'], dict):
+                                    agent = data['agent']
+                                    if 'rag_document_ids' in agent and isinstance(agent['rag_document_ids'], list):
+                                        if doc_id in agent['rag_document_ids']:
+                                            agent['rag_document_ids'].remove(doc_id)
+                                            modified = True
+
+                        if modified:
+                            flow.nodes = json.dumps(nodes) if isinstance(flow.nodes, str) else nodes
+                            flow.updated_at = datetime.utcnow()
+                            flag_modified(flow, "nodes")
+
+                    except (json.JSONDecodeError, TypeError) as e:
+                        print(f"Failed to parse nodes for flow {flow.id}: {e}")
+
+        except Exception as e:
+            print(f"Warning: Failed to clean up bot_flows references: {e}")
 
         # Delete from database
         await session.delete(doc)

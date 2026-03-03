@@ -4,6 +4,7 @@ Vector DB Service - Hybrid Search with BM25 + Vector Similarity
 Supports multilingual text (Uzbek, Russian, English)
 """
 
+import os
 import chromadb
 from typing import List, Dict, Any, Optional
 import json
@@ -873,14 +874,50 @@ _vector_db = None
 
 
 def get_vector_db() -> Optional[VectorDB]:
-    """Get global vector DB instance"""
+    """
+    Get global vector DB instance.
+
+    Uses VECTOR_DB_PROVIDER environment variable to choose implementation:
+    - "cloud" or "postgres": Use PostgreSQL + pgvector (CloudVectorDB)
+    - "local" or unset: Use local ChromaDB (VectorDB)
+    """
     global _vector_db
+
     if _vector_db is None:
-        try:
-            _vector_db = VectorDB()
-        except Exception as e:
-            print(f"❌ VectorDB init failed: {e}")
-            return None
+        provider = os.getenv("VECTOR_DB_PROVIDER", "local").lower()
+
+        if provider in ("cloud", "postgres"):
+            # Use cloud PostgreSQL + pgvector
+            try:
+                # Try different import paths depending on how the app is run
+                try:
+                    # When run from project root (python -m backend.main)
+                    from backend.cloud_vector_db import get_cloud_vector_db
+                except ImportError:
+                    # When run from backend directory
+                    from cloud_vector_db import get_cloud_vector_db
+
+                _vector_db = get_cloud_vector_db()
+                if _vector_db:
+                    print("✅ Using CloudVectorDB (PostgreSQL + pgvector)")
+                else:
+                    print("⚠️ CloudVectorDB not available, falling back to local ChromaDB")
+                    _vector_db = VectorDB()
+            except ImportError as e:
+                print(f"⚠️ CloudVectorDB import failed: {e}, using local ChromaDB")
+                _vector_db = VectorDB()
+            except Exception as e:
+                print(f"⚠️ CloudVectorDB init failed: {e}, using local ChromaDB")
+                _vector_db = VectorDB()
+        else:
+            # Use local ChromaDB
+            try:
+                _vector_db = VectorDB()
+                print("✅ Using local VectorDB (ChromaDB)")
+            except Exception as e:
+                print(f"❌ VectorDB init failed: {e}")
+                return None
+
     return _vector_db
 
 

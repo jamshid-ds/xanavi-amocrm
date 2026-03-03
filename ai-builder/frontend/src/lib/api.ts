@@ -765,6 +765,25 @@ class ApiClient {
     });
   }
 
+  async downloadUserDocument(docId: number, filename: string): Promise<void> {
+    const token = this.getToken();
+    const response = await fetch(`${API_BASE}/api/documents/${docId}/download`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+
+    if (!response.ok) throw new Error('Download failed');
+
+    const blob = await response.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    window.URL.revokeObjectURL(url);
+    document.body.removeChild(a);
+  }
+
   // Agent-Document links
   async getAgentDocuments(agentId: string): Promise<Array<{
     id: number;

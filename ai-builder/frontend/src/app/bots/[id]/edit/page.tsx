@@ -146,22 +146,26 @@ export default function BotEditPage() {
   const [editingItem, setEditingItem] = useState<{ category: string; index: number } | null>(null);
   const [editForm, setEditForm] = useState<Record<string, string>>({});
 
-  // Documents (RAG)
+  // Documents (RAG) - all user documents
   const [documents, setDocuments] = useState<Array<{
     id: number;
+    filename: string;
     original_filename: string;
+    display_name: string | null;
     file_type: string;
     file_size: number;
+    upload_date: string;
     processing_status: string;
-    processing_error?: string;
+    processing_error?: string | null;
     num_chunks?: number;
-    num_tokens?: number;
+    num_tokens?: number | null;
     keywords?: string;
-    created_at: string;
   }>>([]);
   const [loadingDocs, setLoadingDocs] = useState(false);
   const [uploadingDoc, setUploadingDoc] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [editingDocId, setEditingDocId] = useState<number | null>(null);
+  const [editDocName, setEditDocName] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { bot, setBot, nodes, edges, setNodes, setEdges, isDirty, setDirty } = useFlowStore();
@@ -323,12 +327,13 @@ export default function BotEditPage() {
     setConversationId(undefined);
   };
 
-  // Document functions
+  // Document functions - load ALL user documents (not just bot-specific)
   const loadDocuments = async () => {
     setLoadingDocs(true);
     try {
-      const docs = await api.getBotDocuments(botId);
-      setDocuments(docs);
+      const response = await api.getUserDocuments();
+      const data = (response as any).data || response;
+      setDocuments(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error('Failed to load documents:', error);
     } finally {
@@ -355,7 +360,7 @@ export default function BotEditPage() {
 
     setUploadingDoc(true);
     try {
-      await api.uploadBotDocument(botId, file);
+      await api.uploadUserDocument(file);
       await loadDocuments();
     } catch (error) {
       console.error('Failed to upload document:', error);
@@ -372,11 +377,33 @@ export default function BotEditPage() {
     if (!confirm(t('deleteDocConfirm'))) return;
 
     try {
-      await api.deleteBotDocument(botId, docId);
+      await api.deleteUserDocument(docId);
       setDocuments(docs => docs.filter(d => d.id !== docId));
     } catch (error) {
       console.error('Failed to delete document:', error);
     }
+  };
+
+  const startEditingDoc = (doc: typeof documents[0]) => {
+    setEditingDocId(doc.id);
+    setEditDocName(doc.display_name || doc.original_filename);
+  };
+
+  const saveDocDisplayName = async (docId: number) => {
+    try {
+      await api.updateDocumentDisplayName(docId, editDocName);
+      setDocuments(docs => docs.map(d =>
+        d.id === docId ? { ...d, display_name: editDocName } : d
+      ));
+    } catch (error) {
+      console.error('Failed to update display name:', error);
+    }
+    setEditingDocId(null);
+  };
+
+  const cancelEditingDoc = () => {
+    setEditingDocId(null);
+    setEditDocName('');
   };
 
   const formatFileSize = (bytes: number) => {
@@ -1275,9 +1302,50 @@ export default function BotEditPage() {
                         )}
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="font-medium text-sm truncate" title={doc.original_filename}>
-                          {doc.original_filename}
-                        </p>
+                        {editingDocId === doc.id ? (
+                          <div className="flex items-center gap-1">
+                            <input
+                              type="text"
+                              value={editDocName}
+                              onChange={(e) => setEditDocName(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') saveDocDisplayName(doc.id);
+                                if (e.key === 'Escape') cancelEditingDoc();
+                              }}
+                              className="flex-1 px-2 py-1 text-sm rounded"
+                              style={{ background: 'var(--card)', border: '1px solid var(--primary)' }}
+                              autoFocus
+                            />
+                            <button
+                              onClick={() => saveDocDisplayName(doc.id)}
+                              className="p-1 rounded"
+                              style={{ background: 'var(--primary)' }}
+                            >
+                              <Check className="w-3 h-3 text-black" />
+                            </button>
+                            <button
+                              onClick={cancelEditingDoc}
+                              className="p-1 rounded"
+                              style={{ background: 'var(--border)' }}
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1 group">
+                            <p className="font-medium text-sm truncate flex-1" title={doc.display_name || doc.original_filename}>
+                              {doc.display_name || doc.original_filename}
+                            </p>
+                            <button
+                              onClick={() => startEditingDoc(doc)}
+                              className="p-1 rounded opacity-0 group-hover:opacity-100 transition-opacity"
+                              style={{ background: 'var(--card)' }}
+                              title={t('editName')}
+                            >
+                              <Pencil className="w-3 h-3 text-muted" />
+                            </button>
+                          </div>
+                        )}
                         <div className="flex items-center gap-2 mt-1">
                           <span className="text-xs text-muted uppercase">{doc.file_type}</span>
                           <span className="text-xs text-muted">•</span>
@@ -1305,9 +1373,9 @@ export default function BotEditPage() {
                         )}
                       </div>
                       <button
-                        onClick={() => api.downloadBotDocument(botId, doc.id, doc.original_filename)}
+                        onClick={() => api.downloadUserDocument(doc.id, doc.display_name || doc.original_filename)}
                         className="icon-btn flex-shrink-0"
-                        title="Download"
+                        title={t('download')}
                       >
                         <Download className="w-4 h-4" />
                       </button>
