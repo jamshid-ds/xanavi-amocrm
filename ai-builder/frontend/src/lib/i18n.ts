@@ -486,6 +486,19 @@ export const translations = {
     deleteDocConfirm: 'Bu hujjatni o\'chirmoqchimisiz?',
     uploadSuccess: 'Hujjat yuklandi',
     uploadError: 'Yuklashda xatolik',
+
+    // Document Versions
+    versions: 'Versiyalar',
+    addVersion: 'Versiya qo\'shish',
+    makeActive: 'Faol qilish',
+    deleteVersionConfirm: 'Bu versiyani o\'chirmoqchimisiz?',
+    cannotDeleteActiveVersion: 'Faol versiyani o\'chirib bo\'lmaydi',
+    noVersions: 'Versiyalar yo\'q',
+    activate: 'Faollashtirish',
+    deleteVersion: 'Versiyani o\'chirish',
+    setActive: 'Faol qilish',
+    download: 'Yuklab olish',
+
     responseOrder: 'Javob tartibi',
     priorityMode: 'Priority Mode',
     priorityModeDesc: 'Javob bergan user qaytib yozsa — darhol javob beradi, keyin qolganlarni davom ettiradi',
@@ -1063,6 +1076,18 @@ export const translations = {
     uploadSuccess: 'Document uploaded',
     uploadError: 'Upload failed',
 
+    // Document Versions
+    versions: 'Versions',
+    addVersion: 'Add version',
+    makeActive: 'Make active',
+    deleteVersionConfirm: 'Delete this version?',
+    cannotDeleteActiveVersion: 'Cannot delete active version',
+    noVersions: 'No versions',
+    activate: 'Activate',
+    deleteVersion: 'Delete version',
+    setActive: 'Set active',
+    download: 'Download',
+
     responseOrder: 'Response Order',
     priorityMode: 'Priority Mode',
     priorityModeDesc: 'If a responded user writes back — responds immediately, then continues with others',
@@ -1639,6 +1664,18 @@ export const translations = {
     deleteDocConfirm: 'Вы уверены, что хотите удалить этот документ?',
     uploadSuccess: 'Документ загружен',
     uploadError: 'Ошибка загрузки',
+
+    // Document Versions
+    versions: 'Версии',
+    addVersion: 'Добавить версию',
+    makeActive: 'Сделать активной',
+    deleteVersionConfirm: 'Удалить эту версию?',
+    cannotDeleteActiveVersion: 'Нельзя удалить активную версию',
+    noVersions: 'Нет версий',
+    activate: 'Активировать',
+    deleteVersion: 'Удалить версию',
+    setActive: 'Сделать активной',
+    download: 'Скачать',
 
     responseOrder: 'Порядок ответов',
     priorityMode: 'Приоритетный режим',
