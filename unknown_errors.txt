@@ -1,1 +1,167 @@
-2025-12-27 16:14:56.460956	[406 SEND_CODE_UNAVAILABLE]	auth.ResendCode
+Mar 04 14:10:45 redteam-agent-gemini uvicorn[301787]: 🚀 Started background processing for document 45, version 25
+Mar 04 14:10:45 redteam-agent-gemini uvicorn[301787]: INFO:     84.54.86.192:0 - "POST /api/documents HTTP/1.1" 201 Created
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: Traceback (most recent call last):
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:   File "/root/xanavi-amocrm/backend/document_processor.py", line 564, in process_document
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:     vdb.add(
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:     ~~~~~~~^
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:         ids=[chunk_id],
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:         ^^^^^^^^^^^^^^^
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:     ...<2 lines>...
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:         metadatas=[metadata]
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:         ^^^^^^^^^^^^^^^^^^^^
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:     )
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:     ^
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:   File "/root/xanavi-amocrm/backend/cloud_vector_db.py", line 589, in add
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:     self._run(self._db.add(ids, embeddings, documents, metadatas))
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:     ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:   File "/root/xanavi-amocrm/backend/cloud_vector_db.py", line 574, in _run
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:     return future.result(timeout=60)  # 60 second timeout
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:            ~~~~~~~~~~~~~^^^^^^^^^^^^
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:   File "/usr/lib/python3.13/concurrent/futures/_base.py", line 458, in result
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:     raise TimeoutError()
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: TimeoutError
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: 📄 Processing document 45, version 25...
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:   📝 Extracting text from txt...
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:   🔑 Extracting keywords...
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:   🔑 Extracted keywords: SOFT LOVE, феромонли атир, SOFT, презерватив, лубрикант, SOFT спрей, SOFT лубрикант, SOFT Vibra, Сов...
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:   ✂️  Chunking text...
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:   ✅ Created 14 chunks
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:   🧠 Generating embeddings...
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:   ✓ Generated embedding 1/14
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:   ✓ Generated embedding 2/14
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:   ✓ Generated embedding 3/14
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:   ✓ Generated embedding 4/14
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:   ✓ Generated embedding 5/14
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:   ✓ Generated embedding 6/14
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:   ✓ Generated embedding 7/14
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:   ✓ Generated embedding 8/14
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:   ✓ Generated embedding 9/14
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:   ✓ Generated embedding 10/14
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:   ✓ Generated embedding 11/14
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:   ✓ Generated embedding 12/14
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:   ✓ Generated embedding 13/14
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:   ✓ Generated embedding 14/14
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:   💾 Storing in VectorDB...
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:      DEBUG: About to call get_vector_db()
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:      DEBUG: get_vector_db() returned: CloudVectorDBSync
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:      DEBUG: Starting to process 14 chunks...
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:      DEBUG: Adding chunk 1/14 (id=doc_45_v25_chunk_0)...
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:      DEBUG: ERROR adding chunk 1: TimeoutError:
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]:      DEBUG: Full traceback:
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: ❌ Processing failed:
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: 📱 [DEBUG] Checking for pending recordings...
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: 📱 [DEBUG] Pool status: size=20, checkedin=1, checkedout=1, overflow=-18
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: user_id=8, _telegram_clients keys=[8]
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: REUSING existing client for user_id=8, client.client=None
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] check_session: self.client is None
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [14:12:02] No session file found
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: INFO:     84.54.86.192:0 - "GET /api/telegram/status HTTP/1.1" 200 OK
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: user_id=8, _telegram_clients keys=[8]
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: REUSING existing client for user_id=8, client.client=None
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] check_session: self.client is None
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [14:12:02] No session file found
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: INFO:     185.203.239.43:0 - "GET /api/telegram/status HTTP/1.1" 200 OK
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: user_id=8, _telegram_clients keys=[8]
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: REUSING existing client for user_id=8, client.client=None
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] check_session: self.client is None
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [14:12:02] No session file found
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: INFO:     84.54.86.192:0 - "GET /api/telegram/status HTTP/1.1" 200 OK
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: user_id=8, _telegram_clients keys=[8]
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: REUSING existing client for user_id=8, client.client=None
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] check_session: self.client is None
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [14:12:02] No session file found
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: INFO:     84.54.86.192:0 - "GET /api/telegram/status HTTP/1.1" 200 OK
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: user_id=8, _telegram_clients keys=[8]
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: REUSING existing client for user_id=8, client.client=None
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] check_session: self.client is None
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [14:12:02] No session file found
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: INFO:     84.54.86.192:0 - "GET /api/telegram/status HTTP/1.1" 200 OK
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: user_id=8, _telegram_clients keys=[8]
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: REUSING existing client for user_id=8, client.client=None
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] check_session: self.client is None
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [14:12:02] No session file found
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: INFO:     84.54.86.192:0 - "GET /api/telegram/status HTTP/1.1" 200 OK
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: user_id=8, _telegram_clients keys=[8]
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: REUSING existing client for user_id=8, client.client=None
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] check_session: self.client is None
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [14:12:02] No session file found
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: INFO:     84.54.86.192:0 - "GET /api/telegram/status HTTP/1.1" 200 OK
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: user_id=8, _telegram_clients keys=[8]
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: REUSING existing client for user_id=8, client.client=None
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] check_session: self.client is None
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [14:12:02] No session file found
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: INFO:     84.54.86.192:0 - "GET /api/telegram/status HTTP/1.1" 200 OK
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: user_id=8, _telegram_clients keys=[8]
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: REUSING existing client for user_id=8, client.client=None
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] check_session: self.client is None
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [14:12:02] No session file found
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: INFO:     84.54.86.192:0 - "GET /api/telegram/status HTTP/1.1" 200 OK
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: user_id=8, _telegram_clients keys=[8]
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: REUSING existing client for user_id=8, client.client=None
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] check_session: self.client is None
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [14:12:02] No session file found
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: INFO:     84.54.86.192:0 - "GET /api/telegram/status HTTP/1.1" 200 OK
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: 📱 [DEBUG] Processed: 0
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: user_id=8, _telegram_clients keys=[8]
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: REUSING existing client for user_id=8, client.client=None
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] check_session: self.client is None
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [14:12:02] No session file found
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: INFO:     84.54.86.192:0 - "GET /api/telegram/status HTTP/1.1" 200 OK
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: user_id=8, _telegram_clients keys=[8]
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: REUSING existing client for user_id=8, client.client=None
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] check_session: self.client is None
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [14:12:02] No session file found
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: INFO:     84.54.86.192:0 - "GET /api/telegram/status HTTP/1.1" 200 OK
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: user_id=8, _telegram_clients keys=[8]
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: REUSING existing client for user_id=8, client.client=None
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] check_session: self.client is None
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [14:12:02] No session file found
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: INFO:     84.54.86.192:0 - "GET /api/telegram/status HTTP/1.1" 200 OK
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: user_id=8, _telegram_clients keys=[8]
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: REUSING existing client for user_id=8, client.client=None
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] check_session: self.client is None
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [14:12:02] No session file found
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: INFO:     185.203.239.43:0 - "GET /api/telegram/status HTTP/1.1" 200 OK
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: user_id=8, _telegram_clients keys=[8]
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: REUSING existing client for user_id=8, client.client=None
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [DEBUG] check_session: self.client is None
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: [14:12:02] No session file found
+Mar 04 14:12:02 redteam-agent-gemini uvicorn[301787]: INFO:     84.54.86.192:0 - "GET /api/telegram/status HTTP/1.1" 200 OK
+Mar 04 14:12:03 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: user_id=8, _telegram_clients keys=[8]
+Mar 04 14:12:03 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: REUSING existing client for user_id=8, client.client=None
+Mar 04 14:12:03 redteam-agent-gemini uvicorn[301787]: [DEBUG] check_session: self.client is None
+Mar 04 14:12:03 redteam-agent-gemini uvicorn[301787]: [14:12:03] No session file found
+Mar 04 14:12:03 redteam-agent-gemini uvicorn[301787]: INFO:     84.54.86.192:0 - "GET /api/telegram/status HTTP/1.1" 200 OK
+Mar 04 14:12:03 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: user_id=8, _telegram_clients keys=[8]
+Mar 04 14:12:03 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: REUSING existing client for user_id=8, client.client=None
+Mar 04 14:12:03 redteam-agent-gemini uvicorn[301787]: [DEBUG] check_session: self.client is None
+Mar 04 14:12:03 redteam-agent-gemini uvicorn[301787]: [14:12:03] No session file found
+Mar 04 14:12:03 redteam-agent-gemini uvicorn[301787]: INFO:     84.54.86.192:0 - "GET /api/telegram/status HTTP/1.1" 200 OK
+Mar 04 14:12:03 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: user_id=8, _telegram_clients keys=[8]
+Mar 04 14:12:03 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: REUSING existing client for user_id=8, client.client=None
+Mar 04 14:12:03 redteam-agent-gemini uvicorn[301787]: [DEBUG] check_session: self.client is None
+Mar 04 14:12:03 redteam-agent-gemini uvicorn[301787]: [14:12:03] No session file found
+Mar 04 14:12:03 redteam-agent-gemini uvicorn[301787]: INFO:     84.54.86.192:0 - "GET /api/telegram/status HTTP/1.1" 200 OK
+Mar 04 14:12:05 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: user_id=8, _telegram_clients keys=[8]
+Mar 04 14:12:05 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: REUSING existing client for user_id=8, client.client=None
+Mar 04 14:12:05 redteam-agent-gemini uvicorn[301787]: [DEBUG] check_session: self.client is None
+Mar 04 14:12:05 redteam-agent-gemini uvicorn[301787]: [14:12:05] No session file found
+Mar 04 14:12:05 redteam-agent-gemini uvicorn[301787]: INFO:     84.54.86.192:0 - "GET /api/telegram/status HTTP/1.1" 200 OK
+Mar 04 14:12:10 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: user_id=8, _telegram_clients keys=[8]
+Mar 04 14:12:10 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: REUSING existing client for user_id=8, client.client=None
+Mar 04 14:12:10 redteam-agent-gemini uvicorn[301787]: [DEBUG] check_session: self.client is None
+Mar 04 14:12:10 redteam-agent-gemini uvicorn[301787]: [14:12:10] No session file found
+Mar 04 14:12:10 redteam-agent-gemini uvicorn[301787]: INFO:     84.54.86.192:0 - "GET /api/telegram/status HTTP/1.1" 200 OK
+Mar 04 14:12:15 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: user_id=8, _telegram_clients keys=[8]
+Mar 04 14:12:15 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: REUSING existing client for user_id=8, client.client=None
+Mar 04 14:12:15 redteam-agent-gemini uvicorn[301787]: [DEBUG] check_session: self.client is None
+Mar 04 14:12:15 redteam-agent-gemini uvicorn[301787]: [14:12:15] No session file found
+Mar 04 14:12:15 redteam-agent-gemini uvicorn[301787]: INFO:     84.54.86.192:0 - "GET /api/telegram/status HTTP/1.1" 200 OK
+Mar 04 14:12:17 redteam-agent-gemini uvicorn[301787]: 📱 [DEBUG] Checking for pending recordings...
+Mar 04 14:12:17 redteam-agent-gemini uvicorn[301787]: 📱 [DEBUG] Pool status: size=20, checkedin=3, checkedout=0, overflow=-17
+Mar 04 14:12:17 redteam-agent-gemini uvicorn[301787]: 📱 [DEBUG] Processed: 0
+Mar 04 14:12:20 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: user_id=8, _telegram_clients keys=[8]
+Mar 04 14:12:20 redteam-agent-gemini uvicorn[301787]: [DEBUG] get_telegram_client: REUSING existing client for user_id=8, client.client=None
+Mar 04 14:12:20 redteam-agent-gemini uvicorn[301787]: [DEBUG] check_session: self.client is None
+Mar 04 14:12:20 redteam-agent-gemini uvicorn[301787]: [14:12:20] No session file found
+Mar 04 14:12:20 redteam-agent-gemini uvicorn[301787]: INFO:     84.54.86.192:0 - "GET /api/telegram/status HTTP/1.1" 200 OK

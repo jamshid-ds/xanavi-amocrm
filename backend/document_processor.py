@@ -532,12 +532,25 @@ Hujjat:
 
             # 5. Store in VectorDB
             print(f"  💾 Storing in VectorDB...")
-            print(f"     DEBUG: About to call get_vector_db()")
-            vdb = get_vector_db()
-            print(f"     DEBUG: get_vector_db() returned: {type(vdb).__name__ if vdb else 'None'}")
 
-            if vdb is None:
-                raise ValueError("VectorDB not available")
+            # Check if using CloudVectorDB (async) - use directly to avoid timeout issues
+            import os
+            provider = os.getenv("VECTOR_DB_PROVIDER", "local").lower()
+
+            if provider in ("cloud", "postgres"):
+                # Use CloudVectorDB directly (async) instead of sync wrapper
+                print(f"     DEBUG: Using CloudVectorDB (async) directly")
+                from backend.cloud_vector_db import CloudVectorDB
+                vdb_async = CloudVectorDB()
+                await vdb_async.connect()
+                use_async = True
+            else:
+                # Use ChromaDB (sync)
+                print(f"     DEBUG: Using ChromaDB (sync wrapper)")
+                vdb = get_vector_db()
+                if vdb is None:
+                    raise ValueError("VectorDB not available")
+                use_async = False
 
             print(f"     DEBUG: Starting to process {len(chunks)} chunks...")
             # Store with metadata (include version_id for filtering)
@@ -561,12 +574,22 @@ Hujjat:
 
                 print(f"     DEBUG: Adding chunk {i+1}/{len(chunks)} (id={chunk_id})...")
                 try:
-                    vdb.add(
-                        ids=[chunk_id],
-                        embeddings=[embedding],
-                        documents=[chunk],
-                        metadatas=[metadata]
-                    )
+                    if use_async:
+                        # Async call - no timeout issues
+                        await vdb_async.add(
+                            ids=[chunk_id],
+                            embeddings=[embedding],
+                            documents=[chunk],
+                            metadatas=[metadata]
+                        )
+                    else:
+                        # Sync call
+                        vdb.add(
+                            ids=[chunk_id],
+                            embeddings=[embedding],
+                            documents=[chunk],
+                            metadatas=[metadata]
+                        )
                     print(f"     DEBUG: Chunk {i+1} added successfully")
                 except Exception as e:
                     print(f"     DEBUG: ERROR adding chunk {i+1}: {type(e).__name__}: {e}")
@@ -574,6 +597,10 @@ Hujjat:
                     print("     DEBUG: Full traceback:")
                     traceback.print_exc()
                     raise
+
+            # Close async connection if used
+            if use_async:
+                await vdb_async.close()
 
             print(f"     DEBUG: All {len(chunks)} chunks processed successfully")
 
