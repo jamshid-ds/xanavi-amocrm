@@ -292,9 +292,22 @@ async def delete_document(
 
         # Delete from VectorDB first (before DB delete)
         try:
-            from backend.vector_db import get_vector_db
-            vdb = get_vector_db()
-            vdb.delete_document_chunks(document_id)
+            import os
+            provider = os.getenv("VECTOR_DB_PROVIDER", "local").lower()
+
+            if provider in ("cloud", "postgres"):
+                # Use CloudVectorDB directly (async)
+                from backend.cloud_vector_db import CloudVectorDB
+                vdb_async = CloudVectorDB()
+                await vdb_async.connect()
+                await vdb_async.delete_document_chunks(document_id)
+                await vdb_async.close()
+            else:
+                # Use ChromaDB (sync wrapper)
+                from backend.vector_db import get_vector_db
+                vdb = get_vector_db()
+                if vdb:
+                    vdb.delete_document_chunks(document_id)
         except Exception as e:
             print(f"Failed to delete from VectorDB: {e}")
             # Continue anyway
@@ -782,9 +795,22 @@ async def delete_document_version(
 
         # Delete from VectorDB (chunks with this version_id)
         try:
-            from backend.vector_db import get_vector_db
-            vdb = get_vector_db()
-            vdb.delete_version_chunks(document_id, version_id)
+            import os
+            provider = os.getenv("VECTOR_DB_PROVIDER", "local").lower()
+
+            if provider in ("cloud", "postgres"):
+                # Use CloudVectorDB directly (async)
+                from backend.cloud_vector_db import CloudVectorDB
+                vdb_async = CloudVectorDB()
+                await vdb_async.connect()
+                await vdb_async.delete_version_chunks(document_id, version_id)
+                await vdb_async.close()
+            else:
+                # Use ChromaDB (sync wrapper)
+                from backend.vector_db import get_vector_db
+                vdb = get_vector_db()
+                if vdb:
+                    vdb.delete_version_chunks(document_id, version_id)
         except Exception as e:
             print(f"Failed to delete version chunks from VectorDB: {e}")
 

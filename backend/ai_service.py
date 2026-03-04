@@ -279,7 +279,7 @@ Your answer (value only):"""
             "confidence": 0.5
         }
 
-    def _get_rag_context(
+    async def _get_rag_context(
         self,
         transcription: str,
         columns: List[Dict[str, Any]],
@@ -296,9 +296,10 @@ Your answer (value only):"""
         Returns:
             Formatted RAG context string to inject into prompt
         """
+        vdb_async = None  # Track async connection for cleanup
         try:
             from backend.database import get_db
-            from backend.vector_db import get_vector_db
+            import os
 
             # Get all column IDs with assigned documents
             column_ids = [col.get('column_id') for col in columns if col.get('column_id')]
@@ -333,16 +334,37 @@ Your answer (value only):"""
             )
             query_embedding = query_embedding_result.embeddings[0].values
 
-            # Search VectorDB for relevant chunks
-            vdb = get_vector_db()
-            chunks = vdb.search_documents(
-                query_embedding=query_embedding,
-                user_id=user_id,
-                document_ids=document_ids,
-                n_results=5  # Get top 5 relevant chunks
-            )
+            # Use CloudVectorDB directly in async context to avoid timeout issues
+            provider = os.getenv("VECTOR_DB_PROVIDER", "local").lower()
+
+            if provider in ("cloud", "postgres"):
+                # Use CloudVectorDB directly (async)
+                from backend.cloud_vector_db import CloudVectorDB
+                vdb_async = CloudVectorDB()
+                await vdb_async.connect()
+                chunks = await vdb_async.search_documents(
+                    query_embedding=query_embedding,
+                    user_id=user_id,
+                    document_ids=document_ids,
+                    n_results=5  # Get top 5 relevant chunks
+                )
+            else:
+                # Use ChromaDB (sync wrapper)
+                from backend.vector_db import get_vector_db
+                vdb = get_vector_db()
+                if not vdb:
+                    return ""
+                chunks = vdb.search_documents(
+                    query_embedding=query_embedding,
+                    user_id=user_id,
+                    document_ids=document_ids,
+                    n_results=5  # Get top 5 relevant chunks
+                )
 
             if not chunks:
+                # Close async connection if used
+                if vdb_async:
+                    await vdb_async.close()
                 return ""
 
             # Format chunks as context
@@ -352,15 +374,25 @@ Your answer (value only):"""
                 text = chunk.get('text', '')
                 context_parts.append(f"\nDocument {i} ({source}):\n{text}")
 
+            # Close async connection if used
+            if vdb_async:
+                await vdb_async.close()
+
             return '\n'.join(context_parts) + "\n"
 
         except Exception as e:
             print(f"⚠️  Error getting RAG context: {e}")
             import traceback
             traceback.print_exc()
+            # Close async connection on error
+            if vdb_async:
+                try:
+                    await vdb_async.close()
+                except:
+                    pass
             return ""
 
-    def extract_all_dynamic_fields(
+    async def extract_all_dynamic_fields(
         self,
         transcription: str,
         columns: List[Dict[str, Any]],
@@ -400,7 +432,7 @@ Your answer (value only):"""
 
         try:
             # RAG: Get document context for columns
-            rag_context = self._get_rag_context(transcription, columns, user_id) if user_id else ""
+            rag_context = await self._get_rag_context(transcription, columns, user_id) if user_id else ""
 
             # Build batch prompt
             column_descriptions = []

@@ -1267,9 +1267,10 @@ Use this summary to maintain context about the customer."""
         2. agent_id - lookup from agent_documents table
         3. bot_id - legacy fallback
         """
+        vdb_async = None  # Track async connection for cleanup
         try:
-            from backend.vector_db import get_vector_db
             from backend.gemini_client import get_gemini_client
+            import os
 
             if not query:
                 return ""
@@ -1284,22 +1285,42 @@ Use this summary to maintain context about the customer."""
             )
             query_embedding = result.embeddings[0].values
 
-            # Search documents
-            vdb = get_vector_db()
-            if vdb is None:
-                return ""
+            # Use CloudVectorDB directly in async context to avoid timeout issues
+            provider = os.getenv("VECTOR_DB_PROVIDER", "local").lower()
+
+            if provider in ("cloud", "postgres"):
+                # Use CloudVectorDB directly (async)
+                from backend.cloud_vector_db import CloudVectorDB
+                vdb_async = CloudVectorDB()
+                await vdb_async.connect()
+                use_async = True
+            else:
+                # Use ChromaDB (sync wrapper)
+                from backend.vector_db import get_vector_db
+                vdb = get_vector_db()
+                if vdb is None:
+                    return ""
+                use_async = False
 
             chunks = []
 
             # Priority 1: Use document_ids if provided directly (from node data)
             if document_ids and len(document_ids) > 0:
                 print(f"  📚 RAG: Searching in {len(document_ids)} documents from node data")
-                chunks = vdb.search_documents_by_ids(
-                    query_embedding=query_embedding,
-                    document_ids=document_ids,
-                    n_results=top_k,
-                    query_text=query
-                )
+                if use_async:
+                    chunks = await vdb_async.search_documents_by_ids(
+                        query_embedding=query_embedding,
+                        document_ids=document_ids,
+                        n_results=top_k,
+                        query_text=query
+                    )
+                else:
+                    chunks = vdb.search_documents_by_ids(
+                        query_embedding=query_embedding,
+                        document_ids=document_ids,
+                        n_results=top_k,
+                        query_text=query
+                    )
             # Priority 2: If agent_id provided, get documents linked to this agent
             elif agent_id:
                 from backend.db import get_async_db
@@ -1315,27 +1336,49 @@ Use this summary to maintain context about the customer."""
 
                 if agent_document_ids:
                     print(f"  📚 RAG: Searching in {len(agent_document_ids)} documents linked to agent {agent_id}")
-                    chunks = vdb.search_documents_by_ids(
+                    if use_async:
+                        chunks = await vdb_async.search_documents_by_ids(
+                            query_embedding=query_embedding,
+                            document_ids=agent_document_ids,
+                            n_results=top_k,
+                            query_text=query
+                        )
+                    else:
+                        chunks = vdb.search_documents_by_ids(
+                            query_embedding=query_embedding,
+                            document_ids=agent_document_ids,
+                            n_results=top_k,
+                            query_text=query
+                        )
+                else:
+                    print(f"  ⚠️ RAG: No documents linked to agent {agent_id}")
+                    if vdb_async:
+                        await vdb_async.close()
+                    return ""
+            elif self.bot_id:
+                # Legacy fallback: search by bot_id
+                if use_async:
+                    chunks = await vdb_async.search_documents_by_bot(
                         query_embedding=query_embedding,
-                        document_ids=agent_document_ids,
+                        bot_id=self.bot_id,
                         n_results=top_k,
                         query_text=query
                     )
                 else:
-                    print(f"  ⚠️ RAG: No documents linked to agent {agent_id}")
-                    return ""
-            elif self.bot_id:
-                # Legacy fallback: search by bot_id
-                chunks = vdb.search_documents_by_bot(
-                    query_embedding=query_embedding,
-                    bot_id=self.bot_id,
-                    n_results=top_k,
-                    query_text=query
-                )
+                    chunks = vdb.search_documents_by_bot(
+                        query_embedding=query_embedding,
+                        bot_id=self.bot_id,
+                        n_results=top_k,
+                        query_text=query
+                    )
             else:
+                if vdb_async:
+                    await vdb_async.close()
                 return ""
 
             if not chunks:
+                if vdb_async:
+                    await vdb_async.close()
                 return ""
 
             # Filter by threshold
@@ -1343,6 +1386,8 @@ Use this summary to maintain context about the customer."""
             relevant_chunks = [c for c in chunks if c.get('distance', 2) <= max_distance]
 
             if not relevant_chunks:
+                if vdb_async:
+                    await vdb_async.close()
                 return ""
 
             # Format context
@@ -1352,12 +1397,22 @@ Use this summary to maintain context about the customer."""
                 text_content = chunk.get('text', '')
                 context_parts.append(f"[{source}] {text_content}")
 
+            # Close async connection
+            if vdb_async:
+                await vdb_async.close()
+
             return "\n\n".join(context_parts)
 
         except Exception as e:
             print(f"  ⚠️ RAG context error: {e}")
             import traceback
             traceback.print_exc()
+            # Close async connection on error
+            if vdb_async:
+                try:
+                    await vdb_async.close()
+                except:
+                    pass
             return ""
 
     async def _execute_extractor(self, data: dict) -> str:

@@ -554,10 +554,11 @@ CONVERSATION SUMMARY:
         Returns:
             Relevant context from documents
         """
+        vdb_async = None  # Track async connection for cleanup
         try:
-            from backend.vector_db import get_vector_db
             from backend.database import get_db
             from backend.gemini_client import get_gemini_client
+            import os
 
             # Check if bot has documents
             with get_db() as conn:
@@ -580,17 +581,37 @@ CONVERSATION SUMMARY:
             )
             query_embedding = embedding_response.embeddings[0].values
 
-            # Search vector DB
-            vector_db = get_vector_db()
-            collection_name = f"bot_{self.bot_id}"
+            # Use CloudVectorDB directly in async context to avoid timeout issues
+            provider = os.getenv("VECTOR_DB_PROVIDER", "local").lower()
 
-            results = vector_db.search_similar(
-                collection_name=collection_name,
-                embedding=query_embedding,
-                top_k=3
-            )
+            if provider in ("cloud", "postgres"):
+                # Use CloudVectorDB directly (async)
+                from backend.cloud_vector_db import CloudVectorDB
+                vdb_async = CloudVectorDB()
+                await vdb_async.connect()
+                collection_name = f"bot_{self.bot_id}"
+                results = await vdb_async.search_similar(
+                    collection_name=collection_name,
+                    embedding=query_embedding,
+                    top_k=3
+                )
+            else:
+                # Use ChromaDB (sync wrapper)
+                from backend.vector_db import get_vector_db
+                vector_db = get_vector_db()
+                if not vector_db:
+                    return ""
+                collection_name = f"bot_{self.bot_id}"
+                results = vector_db.search_similar(
+                    collection_name=collection_name,
+                    embedding=query_embedding,
+                    top_k=3
+                )
 
             if not results:
+                # Close async connection if used
+                if vdb_async:
+                    await vdb_async.close()
                 return ""
 
             # Build context from results
@@ -608,10 +629,20 @@ CONVERSATION SUMMARY:
                 context_parts.append(text)
                 total_chars += len(text)
 
+            # Close async connection if used
+            if vdb_async:
+                await vdb_async.close()
+
             return "\n\n".join(context_parts)
 
         except Exception as e:
             print(f"  ⚠️ RAG search error: {e}")
+            # Close async connection on error
+            if vdb_async:
+                try:
+                    await vdb_async.close()
+                except:
+                    pass
             return ""
 
 

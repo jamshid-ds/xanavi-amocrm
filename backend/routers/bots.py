@@ -671,9 +671,22 @@ async def delete_bot_document(bot_id: str, doc_id: int, user: dict = Depends(get
 
         # Delete from VectorDB
         try:
-            from backend.vector_db import get_vector_db
-            vdb = get_vector_db()
-            vdb.delete_document_chunks(doc_id)
+            import os
+            provider = os.getenv("VECTOR_DB_PROVIDER", "local").lower()
+
+            if provider in ("cloud", "postgres"):
+                # Use CloudVectorDB directly (async)
+                from backend.cloud_vector_db import CloudVectorDB
+                vdb_async = CloudVectorDB()
+                await vdb_async.connect()
+                await vdb_async.delete_document_chunks(doc_id)
+                await vdb_async.close()
+            else:
+                # Use ChromaDB (sync wrapper)
+                from backend.vector_db import get_vector_db
+                vdb = get_vector_db()
+                if vdb:
+                    vdb.delete_document_chunks(doc_id)
         except Exception as e:
             print(f"Warning: Failed to delete from VectorDB: {e}")
 
