@@ -569,7 +569,10 @@ Hujjat:
                     )
                     print(f"     DEBUG: Chunk {i+1} added successfully")
                 except Exception as e:
-                    print(f"     DEBUG: ERROR adding chunk {i+1}: {e}")
+                    print(f"     DEBUG: ERROR adding chunk {i+1}: {type(e).__name__}: {e}")
+                    import traceback
+                    print("     DEBUG: Full traceback:")
+                    traceback.print_exc()
                     raise
 
             print(f"     DEBUG: All {len(chunks)} chunks processed successfully")
