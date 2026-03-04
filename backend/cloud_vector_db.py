@@ -628,6 +628,21 @@ class CloudVectorDBSync:
         """No-op for compatibility with ChromaDB VectorDB"""
         pass
 
+    def get_count(self) -> int:
+        """
+        Get count of indexed items.
+        CloudVectorDB only stores documents, not calls.
+        Returns 0 for compatibility with sync_calls_to_vector_db.
+        """
+        return 0
+
+    def add_call(self, call_id: str, call_data: Dict[str, Any]) -> bool:
+        """
+        CloudVectorDB only stores documents, not calls.
+        Returns False for compatibility with sync_calls_to_vector_db.
+        """
+        return False
+
 
 # Global instance
 _cloud_vector_db: Optional[CloudVectorDBSync] = None
