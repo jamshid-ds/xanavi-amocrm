@@ -558,7 +558,6 @@ CONVERSATION SUMMARY:
         try:
             from backend.database import get_db
             from backend.gemini_client import get_gemini_client
-            import os
 
             # Check if bot has documents
             with get_db() as conn:

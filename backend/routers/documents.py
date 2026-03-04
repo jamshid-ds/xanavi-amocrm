@@ -292,7 +292,6 @@ async def delete_document(
 
         # Delete from VectorDB first (before DB delete)
         try:
-            import os
             provider = os.getenv("VECTOR_DB_PROVIDER", "local").lower()
 
             if provider in ("cloud", "postgres"):
@@ -795,7 +794,6 @@ async def delete_document_version(
 
         # Delete from VectorDB (chunks with this version_id)
         try:
-            import os
             provider = os.getenv("VECTOR_DB_PROVIDER", "local").lower()
 
             if provider in ("cloud", "postgres"):

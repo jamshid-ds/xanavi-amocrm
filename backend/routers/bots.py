@@ -671,7 +671,6 @@ async def delete_bot_document(bot_id: str, doc_id: int, user: dict = Depends(get
 
         # Delete from VectorDB
         try:
-            import os
             provider = os.getenv("VECTOR_DB_PROVIDER", "local").lower()
 
             if provider in ("cloud", "postgres"):
