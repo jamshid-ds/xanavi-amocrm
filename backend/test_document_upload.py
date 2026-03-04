@@ -24,7 +24,9 @@ async def test_document_processing():
 
     try:
         # Find the most recent document version
+        print("  Connecting to database...")
         async with get_async_db() as session:
+            print("  Connected! Querying document versions...")
             result = await session.execute(
                 select(DocumentVersion)
                 .order_by(DocumentVersion.id.desc())

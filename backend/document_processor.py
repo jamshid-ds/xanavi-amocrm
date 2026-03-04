@@ -532,11 +532,14 @@ Hujjat:
 
             # 5. Store in VectorDB
             print(f"  💾 Storing in VectorDB...")
+            print(f"     DEBUG: About to call get_vector_db()")
             vdb = get_vector_db()
+            print(f"     DEBUG: get_vector_db() returned: {type(vdb).__name__ if vdb else 'None'}")
 
             if vdb is None:
                 raise ValueError("VectorDB not available")
 
+            print(f"     DEBUG: Starting to process {len(chunks)} chunks...")
             # Store with metadata (include version_id for filtering)
             for i, (chunk, embedding) in enumerate(zip(chunks, embeddings)):
                 metadata = {
@@ -556,12 +559,20 @@ Hujjat:
                 else:
                     chunk_id = f"doc_{document_id}_chunk_{i}"
 
-                vdb.add(
-                    ids=[chunk_id],
-                    embeddings=[embedding],
-                    documents=[chunk],
-                    metadatas=[metadata]
-                )
+                print(f"     DEBUG: Adding chunk {i+1}/{len(chunks)} (id={chunk_id})...")
+                try:
+                    vdb.add(
+                        ids=[chunk_id],
+                        embeddings=[embedding],
+                        documents=[chunk],
+                        metadatas=[metadata]
+                    )
+                    print(f"     DEBUG: Chunk {i+1} added successfully")
+                except Exception as e:
+                    print(f"     DEBUG: ERROR adding chunk {i+1}: {e}")
+                    raise
+
+            print(f"     DEBUG: All {len(chunks)} chunks processed successfully")
 
             # 6. Extract structured variables (prices, contacts, etc.)
             if bot_id:
