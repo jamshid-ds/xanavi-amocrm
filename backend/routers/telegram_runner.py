@@ -398,9 +398,10 @@ async def get_ai_response(bot_id: str, user_id: int, message: str, username: str
         if not flow:
             return None
 
-        nodes = json.loads(flow[0] or "[]")
-        edges = json.loads(flow[1] or "[]")
-        variables = json.loads(flow[2]) if flow[2] else {}
+        # PostgreSQL JSONB returns native Python objects, SQLite returns strings
+        nodes = flow[0] if isinstance(flow[0], list) else json.loads(flow[0] or "[]")
+        edges = flow[1] if isinstance(flow[1], list) else json.loads(flow[1] or "[]")
+        variables = flow[2] if isinstance(flow[2], dict) else (json.loads(flow[2]) if flow[2] else {})
 
         # Add context to variables
         variables["telegram_username"] = username
