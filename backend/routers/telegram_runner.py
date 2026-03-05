@@ -465,7 +465,7 @@ def clear_logs(user_id: int):
 async def get_config(user: dict = Depends(get_current_user)):
     """Check if Telegram API is configured (user-specific or from env)"""
     user_id = user["id"]
-    api_id, api_hash = get_user_telegram_config(user_id)
+    api_id, api_hash = await get_user_telegram_config(user_id)
     is_configured = bool(api_id and api_hash)
 
     return {
@@ -504,7 +504,7 @@ async def get_status(user: dict = Depends(get_current_user)):
     """Get current Telegram bot status"""
     user_id = user["id"]
 
-    api_id, api_hash = get_user_telegram_config(user_id)
+    api_id, api_hash = await get_user_telegram_config(user_id)
     is_configured = bool(api_id and api_hash)
 
     # Check if we have an active client
@@ -820,7 +820,7 @@ async def logout(user: dict = Depends(get_current_user)):
         await stop_bot(user)
 
     try:
-        api_id, api_hash = get_user_telegram_config(user_id)
+        api_id, api_hash = await get_user_telegram_config(user_id)
         if api_id and api_hash:
             client = get_telegram_client(
                 user_id=user_id,
@@ -943,7 +943,7 @@ async def stop_bot(user: dict = Depends(get_current_user)):
 
     # Stop the client
     try:
-        api_id, api_hash = get_user_telegram_config(user_id)
+        api_id, api_hash = await get_user_telegram_config(user_id)
         if api_id and api_hash:
             client = get_telegram_client(
                 user_id=user_id,
