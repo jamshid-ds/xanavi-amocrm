@@ -8,9 +8,8 @@ Single-user version (multi-user qo'shiladi keyinchalik)
 from dotenv import load_dotenv
 from pathlib import Path
 
-# Try to load from backend/.env first (when run from project root)
-# then fall back to .env in current directory
-env_path = Path(__file__).parent / '.env'
+# Load .env from project root (parent of backend/)
+env_path = Path(__file__).parent.parent / '.env'
 if env_path.exists():
     load_dotenv(env_path)
 else:

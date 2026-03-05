@@ -3,7 +3,7 @@
 import { memo, useState, useEffect } from 'react';
 import { Node } from '@xyflow/react';
 import { X, Trash2, Settings, Tag, AlertTriangle, Plus, RefreshCw, Check, Brain, ChevronDown, ChevronUp, Star, Edit2, Copy, Package, Percent, MessageCircle, Bot, Sparkles, Zap, Info, FileText } from 'lucide-react';
-import { NodeData, NodeType, LLMNodeData, RouterNodeData, KnowledgeNodeData, APINodeData, InputNodeData, LogicNodeData, ExtractorNodeData, HumanNodeData, ResponseNodeData, StartNodeData, MemoryStoreNodeData, LeadScoringNodeData, OrderCollectorNodeData, AgentRouterNodeData, ClassifierNodeData, ConditionNodeData, NODE_LIBRARY, Agent, InlineAgent } from '@/lib/types';
+import { NodeData, NodeType, LLMNodeData, RouterNodeData, KnowledgeNodeData, APINodeData, InputNodeData, LogicNodeData, ExtractorNodeData, HumanNodeData, ResponseNodeData, StartNodeData, MemoryStoreNodeData, LeadScoringNodeData, OrderCollectorNodeData, AgentRouterNodeData, ClassifierNodeData, ConditionNodeData, ResponseSynthesizerNodeData, NODE_LIBRARY, Agent, InlineAgent } from '@/lib/types';
 import { useFlowStore } from '@/lib/store';
 import { useLanguage } from '@/lib/LanguageContext';
 import { v4 as uuid } from 'uuid';
@@ -31,7 +31,8 @@ const nodeDescKeys: Record<NodeType, string> = {
   orderCollector: 'nodeOrderCollectorDesc',
   agentRouter: 'nodeAgentRouterDesc',
   classifier: 'nodeClassifierDesc',
-  condition: 'nodeConditionDesc'
+  condition: 'nodeConditionDesc',
+  responseSynthesizer: 'nodeResponseSynthesizerDesc'
 };
 
 function NodeConfigPanel({ node, onClose }: NodeConfigPanelProps) {
@@ -86,6 +87,8 @@ function NodeConfigPanel({ node, onClose }: NodeConfigPanelProps) {
         return <ClassifierConfig data={node.data as ClassifierNodeData} onUpdate={handleUpdate} t={t} />;
       case 'condition':
         return <ConditionConfig data={node.data as ConditionNodeData} onUpdate={handleUpdate} t={t} />;
+      case 'responseSynthesizer':
+        return <ResponseSynthesizerConfig data={node.data as ResponseSynthesizerNodeData} onUpdate={handleUpdate} t={t} />;
       default:
         return <div>{t('errorUnknown')}</div>;
     }
@@ -2253,6 +2256,154 @@ function ConditionConfig({ data, onUpdate, t }: { data: ConditionNodeData; onUpd
         <AlertTriangle className="w-4 h-4 mb-1" style={{ color: 'var(--warning)' }} />
         <p style={{ color: 'var(--muted)' }}>
           {t('conditionRoutingInfo') || 'Branches are evaluated in order. First matching expression wins. If none match, default branch is used.'}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+// Response Synthesizer Configuration
+function ResponseSynthesizerConfig({ data, onUpdate, t }: { data: ResponseSynthesizerNodeData; onUpdate: (d: Partial<ResponseSynthesizerNodeData>) => void; t: TFunc }) {
+  const PROVIDERS = [
+    { id: 'gemini', label: 'Google Gemini' },
+    { id: 'openai', label: 'OpenAI' },
+    { id: 'anthropic', label: 'Anthropic' },
+  ];
+
+  const MODELS_BY_PROVIDER: Record<string, Array<{ id: string; label: string }>> = {
+    gemini: [
+      { id: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash' },
+      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
+      { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
+    ],
+    openai: [
+      { id: 'gpt-4.1-mini', label: 'GPT-4.1 Mini' },
+      { id: 'gpt-4o-mini', label: 'GPT-4o Mini' },
+      { id: 'gpt-4o', label: 'GPT-4o' },
+    ],
+    anthropic: [
+      { id: 'claude-3-5-haiku-20241022', label: 'Claude 3.5 Haiku' },
+      { id: 'claude-3-5-sonnet-20241022', label: 'Claude 3.5 Sonnet' },
+    ],
+  };
+
+  const currentProvider = data.provider || 'gemini';
+  const availableModels = MODELS_BY_PROVIDER[currentProvider] || [];
+
+  return (
+    <div className="space-y-4">
+      {/* Provider & Model */}
+      <div className="grid grid-cols-2 gap-2">
+        <FormSection label={t('provider') || 'Provider'}>
+          <select
+            value={currentProvider}
+            onChange={(e) => {
+              const newProvider = e.target.value as 'gemini' | 'openai' | 'anthropic';
+              const models = MODELS_BY_PROVIDER[newProvider] || [];
+              onUpdate({
+                provider: newProvider,
+                model: models[0]?.id || ''
+              });
+            }}
+            style={{ borderRadius: '10px' }}
+          >
+            {PROVIDERS.map(p => (
+              <option key={p.id} value={p.id}>{p.label}</option>
+            ))}
+          </select>
+        </FormSection>
+        <FormSection label={t('model') || 'Model'}>
+          <select
+            value={data.model || availableModels[0]?.id}
+            onChange={(e) => onUpdate({ model: e.target.value })}
+            style={{ borderRadius: '10px' }}
+          >
+            {availableModels.map(m => (
+              <option key={m.id} value={m.id}>{m.label}</option>
+            ))}
+          </select>
+        </FormSection>
+      </div>
+
+      {/* Temperature */}
+      <FormSection label={t('temperature') || 'Temperature'} hint={`${data.temperature ?? 0.3}`}>
+        <input
+          type="range"
+          min="0"
+          max="1"
+          step="0.1"
+          value={data.temperature ?? 0.3}
+          onChange={(e) => onUpdate({ temperature: parseFloat(e.target.value) })}
+          style={{ width: '100%' }}
+        />
+      </FormSection>
+
+      {/* Max Tokens */}
+      <FormSection label={t('maxTokens') || 'Max Tokens'}>
+        <input
+          type="number"
+          value={data.maxTokens ?? 1024}
+          onChange={(e) => onUpdate({ maxTokens: parseInt(e.target.value) || 1024 })}
+          placeholder="1024"
+          style={{ borderRadius: '10px' }}
+        />
+      </FormSection>
+
+      {/* Skip if Single */}
+      <FormSection label={t('synthesisMode') || 'Synthesis Mode'}>
+        <label className="flex items-center gap-2 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={data.skipIfSingle ?? true}
+            onChange={(e) => onUpdate({ skipIfSingle: e.target.checked })}
+            className="rounded"
+          />
+          <span className="text-sm">{t('skipIfSingleResponse') || 'Skip synthesis if single response'}</span>
+        </label>
+      </FormSection>
+
+      {/* Input Variable */}
+      <FormSection label={t('inputVariable') || 'Input Variable'} hint={t('responseSynthesizerInputHint') || 'Variable containing parallel agent responses'}>
+        <input
+          type="text"
+          value={data.inputVariable ?? 'parallel_responses'}
+          onChange={(e) => onUpdate({ inputVariable: e.target.value })}
+          placeholder="parallel_responses"
+          style={{ borderRadius: '10px' }}
+        />
+      </FormSection>
+
+      {/* Output Variable */}
+      <FormSection label={t('outputVariable') || 'Output Variable'} hint={t('responseSynthesizerOutputHint') || 'Variable to store synthesized response'}>
+        <input
+          type="text"
+          value={data.outputVariable ?? 'synthesized_response'}
+          onChange={(e) => onUpdate({ outputVariable: e.target.value })}
+          placeholder="synthesized_response"
+          style={{ borderRadius: '10px' }}
+        />
+      </FormSection>
+
+      {/* Custom Synthesis Prompt */}
+      <FormSection label={t('customPrompt') || 'Custom Synthesis Prompt (Optional)'} hint={t('responseSynthesizerPromptHint') || 'Leave empty for default synthesis prompt'}>
+        <textarea
+          rows={6}
+          value={data.synthesisPrompt ?? ''}
+          onChange={(e) => onUpdate({ synthesisPrompt: e.target.value })}
+          placeholder="Leave empty to use default synthesis prompt..."
+          className="font-mono text-xs"
+          style={{ borderRadius: '10px' }}
+        />
+      </FormSection>
+
+      {/* Info about synthesis */}
+      <div
+        className="p-3 rounded-xl text-xs"
+        style={{ background: 'var(--background)', border: '1px solid var(--border)' }}
+      >
+        <Info className="w-4 h-4 mb-1" style={{ color: 'var(--primary)' }} />
+        <p style={{ color: 'var(--muted)' }}>
+          {t('responseSynthesizerInfo') || 'Combines multiple agent responses into a single coherent answer. If only one agent responded and "Skip if single" is enabled, that response is returned directly without synthesis.'}
         </p>
       </div>
     </div>

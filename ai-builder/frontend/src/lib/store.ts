@@ -109,7 +109,7 @@ const getDefaultNodeData = (type: NodeType): NodeData => {
     case 'response':
       return {
         label: 'Response',
-        message: '',
+        message: '{{synthesized_response}}',
         markdown: true
       };
     case 'memoryStore':
@@ -173,6 +173,17 @@ const getDefaultNodeData = (type: NodeType): NodeData => {
         classificationMode: 'auto',
         defaultAgentId: undefined,
         outputVariable: 'agent_response'
+      };
+    case 'responseSynthesizer':
+      return {
+        label: 'Response Synthesizer',
+        provider: 'gemini',
+        model: 'gemini-2.5-flash',
+        temperature: 0.3,
+        inputVariable: 'parallel_responses',
+        outputVariable: 'synthesized_response',
+        skipIfSingle: true,
+        maxTokens: 1024
       };
     default:
       return { label: 'Unknown' } as NodeData;

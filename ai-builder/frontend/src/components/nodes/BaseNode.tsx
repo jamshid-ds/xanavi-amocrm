@@ -36,7 +36,8 @@ const nodeIcons: Record<NodeType, typeof Play> = {
   orderCollector: ShoppingCart,
   agentRouter: Sparkles,
   classifier: Crosshair,
-  condition: GitBranch
+  condition: GitBranch,
+  responseSynthesizer: Sparkles
 };
 
 const nodeColors: Record<NodeType, string> = {
@@ -55,7 +56,8 @@ const nodeColors: Record<NodeType, string> = {
   orderCollector: '#10b981',
   agentRouter: '#6366f1',
   classifier: '#f59e0b',
-  condition: '#06b6d4'
+  condition: '#06b6d4',
+  responseSynthesizer: '#a855f7'
 };
 
 // Translation keys for node type labels
@@ -75,7 +77,8 @@ const nodeTypeKeys: Record<NodeType, string> = {
   orderCollector: 'nodeOrderCollector',
   agentRouter: 'nodeAgentRouter',
   classifier: 'nodeClassifier',
-  condition: 'nodeCondition'
+  condition: 'nodeCondition',
+  responseSynthesizer: 'nodeResponseSynthesizer'
 };
 
 export function BaseNode({

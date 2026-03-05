@@ -192,7 +192,8 @@ const nodeTranslationKeys: Record<NodeType, { label: string; desc: string }> = {
   orderCollector: { label: 'nodeOrderCollector', desc: 'nodeOrderCollectorDesc' },
   agentRouter: { label: 'nodeAgentRouter', desc: 'nodeAgentRouterDesc' },
   classifier: { label: 'nodeClassifier', desc: 'nodeClassifierDesc' },
-  condition: { label: 'nodeCondition', desc: 'nodeConditionDesc' }
+  condition: { label: 'nodeCondition', desc: 'nodeConditionDesc' },
+  responseSynthesizer: { label: 'nodeResponseSynthesizer', desc: 'nodeResponseSynthesizerDesc' }
 };
 
 function NodeItem({
