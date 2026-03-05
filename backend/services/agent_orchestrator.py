@@ -213,7 +213,8 @@ class AgentOrchestrator:
         instagram_context: str = None,
         conversation_summary: str = None,
         previous_intent: str = None,
-        use_classifier_llm: bool = True
+        use_classifier_llm: bool = True,
+        media_attachments: list = None
     ) -> Dict[str, Any]:
         """
         Process customer message through orchestration pipeline.
@@ -339,7 +340,7 @@ class AgentOrchestrator:
         )
 
         messages = [{"role": "user", "content": message}]
-        response = await llm.chat(messages, history=chat_history)
+        response = await llm.chat(messages, history=chat_history, media_attachments=media_attachments)
 
         elapsed_ms = int((time.time() - start_time) * 1000)
         print(f"  ⏱️ Orchestrator total: {elapsed_ms}ms")

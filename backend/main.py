@@ -79,7 +79,7 @@ app.add_middleware(
 )
 
 # P2.1: Include routers (modular structure)
-from backend.routers import auth, documents, objections, rules, billing, dify_api, chat_ai, bots, execute, instagram_runner, telegram_runner, instagram_graph, usage, payments, lms, agents
+from backend.routers import auth, documents, objections, rules, billing, dify_api, chat_ai, bots, execute, instagram_runner, telegram_runner, instagram_graph, usage, payments, lms, agents, operators as operators_router
 app.include_router(auth.router)
 app.include_router(documents.router)
 app.include_router(objections.router)
@@ -96,6 +96,7 @@ app.include_router(instagram_graph.router)  # Instagram Graph API (official Meta
 app.include_router(usage.router)
 app.include_router(payments.router)
 app.include_router(lms.router)  # LMS - Course generation from objections
+app.include_router(operators_router.router)  # Operator CRUD + mobile app endpoints
 
 
 # Thread pool for blocking operations
@@ -2395,9 +2396,12 @@ async def get_call_audio(
             print(f"❌ Call {call_id} has no audio URL")
             raise HTTPException(status_code=404, detail="Audio URL not found")
 
-    # LOCAL FILE: Demo mode - serve directly from disk
-    if audio_url.startswith('/'):
-        import os
+    # LOCAL FILE: serve from disk (absolute path or relative like uploads/recordings/...)
+    import os
+    if audio_url.startswith('/') or not audio_url.startswith('http'):
+        # Resolve relative paths from project root
+        if not audio_url.startswith('/'):
+            audio_url = os.path.join(os.path.dirname(os.path.dirname(__file__)), audio_url)
         if not os.path.exists(audio_url):
             raise HTTPException(status_code=404, detail="Audio file not found on disk")
 
@@ -6186,6 +6190,13 @@ async def startup_event():
     init_database()
     # migrate_old_data()  # Disabled: using new main.db
 
+    # Initialize ORM tables in cloud PostgreSQL (operators, mobile_recordings, etc.)
+    try:
+        from backend.db.base import init_db
+        await init_db()
+    except Exception as e:
+        print(f"⚠️  Cloud DB init skipped (tables likely already exist): {e}")
+
     # Auto-sync columns to AmoCRM - DISABLED
     # AmoCRM sync is now OPTIONAL and controlled by user via UI checkbox
     # sync_columns_to_amocrm()
@@ -6211,6 +6222,16 @@ async def startup_event():
         print("🤖 Multi-user call updater started in background (thread)")
     except Exception as e:
         print(f"❌ Failed to start call updater: {e}")
+        import traceback
+        traceback.print_exc()
+
+    # Start mobile call updater as asyncio task (same event loop as FastAPI)
+    try:
+        from backend.mobile_updater import run_mobile_updater
+        asyncio.create_task(run_mobile_updater())
+        print("📱 Mobile call updater started in background (task)")
+    except Exception as e:
+        print(f"❌ Failed to start mobile updater: {e}")
         import traceback
         traceback.print_exc()
 

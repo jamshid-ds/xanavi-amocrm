@@ -23,6 +23,9 @@ aiohttp>=3.9.0
 # CORS
 fastapi-cors==0.0.6
 
+# Auth
+bcrypt>=4.0.0
+
 # Environment
 python-dotenv==1.0.0
 

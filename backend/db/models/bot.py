@@ -4,6 +4,7 @@ Bot Models
 Bot builder entities: bots, flows, conversations, messages.
 """
 
+import uuid
 from datetime import datetime
 from typing import Optional, List, Any, TYPE_CHECKING
 
@@ -209,7 +210,7 @@ class BotConversation(Base):
     )
 
     # Primary key (UUID)
-    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
 
     # References
     bot_id: Mapped[str] = mapped_column(
@@ -217,14 +218,14 @@ class BotConversation(Base):
         ForeignKey('bots.id', ondelete='CASCADE'),
         nullable=False
     )
-    session_id: Mapped[str] = mapped_column(String(255), nullable=False)
-    user_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    session_id: Mapped[str] = mapped_column(String(255), nullable=True)
+    user_id: Mapped[int] = mapped_column(Integer, nullable=True)
 
     # Session data
     variables: Mapped[Optional[Any]] = mapped_column(JSONB, nullable=True)
 
     # Timestamps
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime,
         default=datetime.utcnow,

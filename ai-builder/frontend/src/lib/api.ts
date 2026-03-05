@@ -597,64 +597,55 @@ class ApiClient {
     return this.request('/api/instagram-api/status');
   }
   // Instagram Graph API (Official Meta API - webhook-based)
-  async instagramGraphConfigure(config: {
+  async igSaveConfig(config: {
+    bot_id: string;
     page_id: string;
-    page_access_token: string;
-    instagram_account_id: string;
+    access_token: string;
     app_secret: string;
-    verify_token: string;
-  }): Promise<{ status: string; message: string }> {
-    return this.request('/api/instagram-graph/configure', {
+    webhook_verify_token?: string;
+  }): Promise<{
+    success: boolean;
+    webhook_verify_token: string;
+    webhook_url: string;
+    ig_business_account_id: string | null;
+  }> {
+    return this.request('/api/ig/config', {
       method: 'POST',
       body: JSON.stringify(config),
     });
   }
 
-  async instagramGraphGetConfig(): Promise<{
-    is_configured: boolean;
-    config: {
-      page_id: string;
-      instagram_account_id: string;
-      access_token_preview: string;
-      verify_token: string;
-    } | null;
-  }> {
-    return this.request('/api/instagram-graph/config');
+  async igGetConfig(botId: string): Promise<any> {
+    return this.request(`/api/ig/config?bot_id=${botId}`);
   }
 
-  async instagramGraphStart(botId: string): Promise<{ status: string; message: string }> {
-    return this.request('/api/instagram-graph/start', {
-      method: 'POST',
-      body: JSON.stringify({ bot_id: botId }),
-    });
-  }
-
-  async instagramGraphStop(): Promise<{ status: string }> {
-    return this.request('/api/instagram-graph/stop', {
-      method: 'POST',
-    });
-  }
-
-  async instagramGraphStatus(): Promise<{
-    is_configured: boolean;
-    is_active: boolean;
-    bot_id: string | null;
-    messages_received: number;
-    messages_sent: number;
-    started_at: string | null;
-    error: string | null;
-  }> {
-    return this.request('/api/instagram-graph/status');
-  }
-
-  async instagramGraphTestConfig(): Promise<{
+  async igGetStatus(botId: string): Promise<{
+    configured: boolean;
     status: string;
-    message: string;
-    conversations_found: number;
+    bot_name?: string;
+    page_id?: string;
+    ig_business_account_id?: string;
+    messages_sent?: number;
+    last_message_at?: string | null;
+    rate_limit?: { used: number; limit: number; remaining: number };
   }> {
-    return this.request('/api/instagram-graph/test-config', {
-      method: 'POST',
-    });
+    return this.request(`/api/ig/status?bot_id=${botId}`);
+  }
+
+  async igDeleteConfig(botId: string): Promise<{ success: boolean }> {
+    return this.request(`/api/ig/config?bot_id=${botId}`, { method: 'DELETE' });
+  }
+
+  async igGetLogs(): Promise<{ logs: string[] }> {
+    return this.request('/api/ig/logs');
+  }
+
+  async igClearLogs(): Promise<{ success: boolean }> {
+    return this.request('/api/ig/logs/clear', { method: 'POST' });
+  }
+
+  async igSubscribe(botId: string): Promise<any> {
+    return this.request(`/api/ig/subscribe?bot_id=${botId}`, { method: 'POST' });
   }
 
   // Agents (Multi-agent system)

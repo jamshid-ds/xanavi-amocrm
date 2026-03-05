@@ -283,9 +283,19 @@ class TestRequest(BaseModel):
     message: str
 
 
+class MediaAttachment(BaseModel):
+    """Media attachment for multimodal messages (image/audio)"""
+    media_type: str       # "image" or "audio"
+    mime_type: str        # "image/jpeg", "audio/mp4", etc.
+    data_base64: str      # Base64-encoded bytes
+    source_url: str = ""  # Original URL (for audit)
+    file_size: int = 0    # Size in bytes
+
+
 class ChatRequest(BaseModel):
     message: str
     conversation_id: Optional[str] = None
+    media_attachments: Optional[List[MediaAttachment]] = None
 
 
 class ExecutionTrace(BaseModel):
@@ -396,7 +406,14 @@ class FlowExecutor:
                     next_nodes.extend(self.get_next_nodes(node_id))
                 elif node_type == "condition":
                     # Condition returns branch_id for routing
-                    next_nodes.extend(self.get_next_nodes(node_id, result))
+                    matched_nodes = self.get_next_nodes(node_id, result)
+                    if not matched_nodes:
+                        # Branch matched but no edge connected — fallback to first available edge
+                        all_condition_targets = self.get_next_nodes(node_id)
+                        if all_condition_targets:
+                            print(f"  ⚠️ Condition: No edge for branch '{result}', falling back to first connected agent")
+                            matched_nodes = [all_condition_targets[0]]
+                    next_nodes.extend(matched_nodes)
                 elif node_type == "human":
                     # Human takeover - stop execution
                     final_response = result
@@ -542,7 +559,8 @@ class FlowExecutor:
                     memory=memory_variables,
                     instagram_context=self.variables.get("instagram_context", ""),
                     conversation_summary=self.variables.get("conversation_summary", ""),
-                    previous_intent=previous_intent
+                    previous_intent=previous_intent,
+                    media_attachments=self.variables.get("_media_attachments", None)
                 )
 
                 # Save intent to variables (will be retrieved after execute())
@@ -658,7 +676,8 @@ Use this summary to maintain context about the customer."""
             )
 
             messages = [{"role": "user", "content": self.variables.get("user_input", "")}]
-            response = await llm.chat(messages, enabled_tools=enabled_tools, history=parsed_history)
+            media_attachments = self.variables.get("_media_attachments", None)
+            response = await llm.chat(messages, enabled_tools=enabled_tools, history=parsed_history, media_attachments=media_attachments)
 
             # Track token usage
             user_id = self.variables.get("user_id", 0)
@@ -1008,14 +1027,15 @@ Use this summary to maintain context about the customer."""
     async def _load_memory_variables(self) -> Dict[str, Any]:
         """Load memory variables from bot_memory table (for orchestrator)."""
         try:
-            instagram_user_id = self.variables.get("instagram_user_id", "")
-            if not instagram_user_id:
+            # Use chat_id as session key (works for both Telegram and Instagram)
+            session_key = self.variables.get("chat_id", "") or self.variables.get("instagram_user_id", "")
+            if not session_key:
                 return {}
 
             async with get_async_db() as session:
                 result = await session.execute(
                     select(BotMemory.context)
-                    .where(BotMemory.bot_id == self.bot_id, BotMemory.session_key == instagram_user_id)
+                    .where(BotMemory.bot_id == self.bot_id, BotMemory.session_key == session_key)
                 )
                 context = result.scalar_one_or_none()
 
@@ -1967,8 +1987,15 @@ Use this summary to maintain context about the customer."""
                     elif line.startswith("Assistant:"):
                         history_messages.append({"role": "assistant", "content": line[10:].strip()})
 
+            # Remove duplicate: if history ends with current user_input
+            if history_messages and history_messages[-1].get("role") == "user" and history_messages[-1].get("content") == user_input:
+                history_messages = history_messages[:-1]
+
             # Current message (separate from history)
             current_messages = [{"role": "user", "content": user_input}]
+
+            # Get media attachments from variables (image/audio from Instagram)
+            media_attachments = self.variables.get("_media_attachments", None)
 
             # Call LLM with history passed separately
             llm_service = LLMService(
@@ -1984,7 +2011,8 @@ Use this summary to maintain context about the customer."""
 
             result = await llm_service.chat(
                 messages=current_messages,
-                history=history_messages if history_messages else None
+                history=history_messages if history_messages else None,
+                media_attachments=media_attachments
             )
 
             if result.get("type") == "error":
@@ -2070,12 +2098,30 @@ Respond with ONLY the classification value, nothing else."""
             if response_text.startswith("'") and response_text.endswith("'"):
                 response_text = response_text[1:-1]
 
+            # Handle JSON responses from LLM (e.g. {"type": "general", "confidence": 0.5})
+            if response_text.startswith("{"):
+                try:
+                    parsed = json.loads(response_text)
+                    # Extract the classification value from JSON
+                    response_text = parsed.get("type") or parsed.get("classification") or parsed.get("intent") or response_text
+                except (json.JSONDecodeError, AttributeError):
+                    pass
+
+            # Remove markdown code block wrapping if present
+            if response_text.startswith("```"):
+                response_text = response_text.strip("`").strip()
+                if response_text.startswith("json"):
+                    response_text = response_text[4:].strip()
+
             print(f"  🎯 Classifier: LLM -> '{response_text}'")
 
             # Save result to variable (OpenAI style: output_parsed.classification)
             self.variables[output_variable] = {
                 "classification": response_text
             }
+            # Also store at top level so condition expressions like
+            # input.classification == 'value' work directly
+            self.variables["classification"] = response_text
 
             # Track usage
             try:
@@ -2324,11 +2370,26 @@ async def chat_with_bot(bot_id: str, data: ChatRequest, user: dict = Depends(get
                 await session.flush()
                 conv_id = conversation.id
 
+        # Build media metadata for DB storage (audit trail, no raw bytes)
+        media_metadata = None
+        if data.media_attachments:
+            media_metadata = {
+                "attachments": [
+                    {
+                        "media_type": att.media_type,
+                        "mime_type": att.mime_type,
+                        "file_size": att.file_size,
+                    }
+                    for att in data.media_attachments
+                ]
+            }
+
         # Save CLEAN user message (not the full [SUHBAT TARIXI] blob)
         user_msg = BotMessage(
             conversation_id=conv_id,
             role="user",
             content=clean_user_text,
+            message_metadata=media_metadata,
             created_at=now
         )
         session.add(user_msg)
@@ -2367,6 +2428,12 @@ async def chat_with_bot(bot_id: str, data: ChatRequest, user: dict = Depends(get
     variables["chat_history"] = chat_history
     variables["chat_id"] = conversation_id
     variables["_previous_intent"] = previous_intent  # Pass to orchestrator
+
+    # Pass media attachments for multimodal LLM (image/audio from Instagram)
+    if data.media_attachments:
+        variables["_media_attachments"] = [
+            att.model_dump() for att in data.media_attachments
+        ]
 
     # Pass Instagram operator context separately (for first message when bot takes over)
     if instagram_context:

@@ -112,7 +112,8 @@ class BaseLLMProvider(ABC):
         self,
         messages: List[Dict[str, str]],
         tools: List[Dict] = None,
-        history: List[Dict[str, str]] = None
+        history: List[Dict[str, str]] = None,
+        media_attachments: list = None
     ) -> Dict[str, Any]:
         """Send chat request and return response"""
         pass
@@ -189,7 +190,8 @@ class GeminiProvider(BaseLLMProvider):
         self,
         messages: List[Dict[str, str]],
         tools: List[Dict] = None,
-        history: List[Dict[str, str]] = None
+        history: List[Dict[str, str]] = None,
+        media_attachments: list = None
     ) -> Dict[str, Any]:
         """Send chat request to Gemini using Chat API with separate history"""
         try:
@@ -235,8 +237,31 @@ class GeminiProvider(BaseLLMProvider):
             if messages:
                 current_message = messages[-1].get("content", "")
 
-            # Send current message to chat
-            response = chat.send_message(current_message)
+            # Build multimodal message if media attachments present
+            if media_attachments:
+                import base64
+                parts = []
+
+                for attachment in media_attachments:
+                    try:
+                        media_bytes = base64.b64decode(attachment["data_base64"])
+                        mime_type = attachment["mime_type"]
+                        parts.append(
+                            genai_types.Part.from_bytes(data=media_bytes, mime_type=mime_type)
+                        )
+                        print(f"  🖼️ Added {attachment.get('media_type', 'media')} part ({len(media_bytes)} bytes, {mime_type})")
+                    except Exception as e:
+                        print(f"  ⚠️ Failed to build media part: {e}")
+
+                # Add text part
+                if current_message:
+                    parts.append(genai_types.Part.from_text(text=current_message))
+
+                # send_message accepts list of Parts
+                response = chat.send_message(parts) if parts else chat.send_message(current_message)
+            else:
+                # Standard text-only path (backward compatible)
+                response = chat.send_message(current_message)
 
             # Check for function calls
             if response.candidates and response.candidates[0].content.parts:
@@ -317,7 +342,8 @@ class OpenAIProvider(BaseLLMProvider):
         self,
         messages: List[Dict[str, str]],
         tools: List[Dict] = None,
-        history: List[Dict[str, str]] = None
+        history: List[Dict[str, str]] = None,
+        media_attachments: list = None
     ) -> Dict[str, Any]:
         """Send chat request to OpenAI"""
         try:
@@ -458,7 +484,8 @@ class LLMService:
         self,
         messages: List[Dict[str, str]],
         enabled_tools: List[str] = None,
-        history: List[Dict[str, str]] = None
+        history: List[Dict[str, str]] = None,
+        media_attachments: list = None
     ) -> Dict[str, Any]:
         """
         Send chat request with optional function calling
@@ -467,6 +494,7 @@ class LLMService:
             messages: Current message(s) to send
             enabled_tools: List of enabled tool IDs
             history: Conversation history (separate from system prompt!)
+            media_attachments: Optional list of media dicts with data_base64, mime_type
 
         Returns:
             {
@@ -479,7 +507,7 @@ class LLMService:
             }
         """
         tools = self.get_tools_for_enabled(enabled_tools) if enabled_tools else None
-        return await self.provider.chat(messages, tools, history=history)
+        return await self.provider.chat(messages, tools, history=history, media_attachments=media_attachments)
 
     async def chat_with_tools(
         self,
@@ -548,6 +576,27 @@ class LLMService:
             "tokens_input": total_input_tokens,
             "tokens_output": total_output_tokens
         }
+
+    async def generate(
+        self,
+        prompt: str,
+        model: str = None,
+        temperature: float = None,
+        max_tokens: int = None,
+    ) -> Dict[str, Any]:
+        """
+        Simple generate method — wraps chat() for single-prompt use cases.
+        Used by classifier nodes and other simple LLM calls.
+        """
+        if temperature is not None:
+            self.provider.temperature = temperature
+        if max_tokens is not None:
+            self.provider.max_tokens = max_tokens
+        if model:
+            self.provider.model = model
+
+        messages = [{"role": "user", "content": prompt}]
+        return await self.provider.chat(messages, tools=None, history=None)
 
     @classmethod
     def get_available_models(cls) -> Dict[str, List[Dict]]:

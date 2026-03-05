@@ -14,6 +14,7 @@ from backend.db.base import Base
 
 if TYPE_CHECKING:
     from backend.db.models.user import User
+    from backend.db.models.operator import Operator
     from backend.db.models.dynamic_column import DynamicColumnValue
     from backend.db.models.quality import CallQualityScore
     from backend.db.models.objection import ObjectionInstance
@@ -89,6 +90,13 @@ class Call(Base):
     call_direction: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     is_conversational: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
+    # Operator (for mobile uploads)
+    operator_id: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        ForeignKey('operators.id', ondelete='SET NULL'),
+        nullable=True
+    )
+
     # Owner
     user_id: Mapped[int] = mapped_column(
         Integer,
@@ -98,6 +106,7 @@ class Call(Base):
 
     # Relationships
     user: Mapped["User"] = relationship("User", back_populates="calls")
+    operator: Mapped[Optional["Operator"]] = relationship("Operator", back_populates="calls")
 
     dynamic_values: Mapped[List["DynamicColumnValue"]] = relationship(
         "DynamicColumnValue",

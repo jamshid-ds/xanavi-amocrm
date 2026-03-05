@@ -130,6 +130,45 @@ class InstagramGraphClient:
 
             return data
 
+    async def download_media(self, media_url: str, timeout: int = 30) -> tuple:
+        """
+        Download media from Meta CDN URL.
+
+        Meta CDN URLs expire in ~300 seconds, so this must be called
+        immediately when the webhook arrives.
+
+        Args:
+            media_url: Meta CDN URL from attachments[0].payload.url
+            timeout: Download timeout in seconds
+
+        Returns:
+            Tuple of (bytes, content_type) e.g. (b'...', 'image/jpeg')
+
+        Raises:
+            InstagramGraphAPIError: If download fails or media too large
+        """
+        max_size = 20 * 1024 * 1024  # 20MB
+
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            response = await client.get(media_url)
+
+            if response.status_code != 200:
+                raise InstagramGraphAPIError(
+                    message=f"Media download failed: HTTP {response.status_code}",
+                    code=response.status_code
+                )
+
+            content_type = response.headers.get("content-type", "application/octet-stream")
+            data = response.content
+
+            if len(data) > max_size:
+                raise InstagramGraphAPIError(
+                    message=f"Media too large: {len(data)} bytes (max {max_size})",
+                    code=413
+                )
+
+            return data, content_type
+
     async def get_user_profile(self, user_id: str) -> dict:
         """
         Get Instagram user profile info.
