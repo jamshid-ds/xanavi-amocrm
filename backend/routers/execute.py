@@ -2024,7 +2024,7 @@ Use this summary to maintain context about the customer."""
             provider = agent.get("provider", "gemini")
             model = agent.get("model", "gemini-2.5-flash")
             temperature = agent.get("temperature", 0.4)
-            max_tokens = agent.get("max_tokens", 1024)
+            max_tokens = agent.get("max_tokens", 4096)
             system_prompt = agent.get("system_prompt", "")
             use_rag = agent.get("use_rag", False)
             rag_top_k = agent.get("rag_top_k", 3)
