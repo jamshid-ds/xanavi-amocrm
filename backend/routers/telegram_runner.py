@@ -18,7 +18,8 @@ from backend.dependencies import get_current_user
 from backend.services.telegram_client import (
     TelegramUserClient,
     get_telegram_client,
-    remove_telegram_client
+    remove_telegram_client,
+    _telegram_clients
 )
 
 router = APIRouter(prefix="/api/telegram", tags=["Telegram Runner"])
@@ -525,30 +526,38 @@ async def get_status(user: dict = Depends(get_current_user)):
             error=state.get('error')
         )
 
-    # Check for existing session
+    # Check for existing session (lightweight — no connect/disconnect)
     if is_configured:
-        try:
-            client = get_telegram_client(
-                user_id=user_id,
-                bot_id="",
-                api_id=int(api_id),
-                api_hash=api_hash
-            )
-            is_authorized = await client.check_session()
+        import os
+        from pathlib import Path
+        sessions_dir = Path(__file__).parent.parent.parent / "telegram_sessions"
+        session_string_file = sessions_dir / f"user_{user_id}.session_string"
+        session_file = sessions_dir / f"user_{user_id}.session"
 
-            if is_authorized:
-                return TelegramStatus(
-                    is_configured=True,
-                    is_authorized=True,
-                    is_running=False,
-                    phone=client.state.get('phone'),
-                    username=client.state.get('username'),
-                    status='connected',
-                    messages_sent=0,
-                    current_step='Ready'
-                )
-        except Exception as e:
-            print(f"Session check error: {e}")
+        has_session = session_string_file.exists() or session_file.exists()
+
+        if has_session:
+            # Check if client has cached state
+            if user_id in _telegram_clients:
+                client = _telegram_clients[user_id]
+                username = client.state.get('username')
+                phone = client.state.get('phone')
+                is_auth = client.state.get('is_authorized', False)
+            else:
+                username = None
+                phone = None
+                is_auth = True  # session file exists, assume authorized
+
+            return TelegramStatus(
+                is_configured=True,
+                is_authorized=is_auth,
+                is_running=False,
+                phone=phone,
+                username=username,
+                status='connected',
+                messages_sent=0,
+                current_step='Ready'
+            )
 
     return TelegramStatus(
         is_configured=is_configured,
@@ -885,8 +894,11 @@ async def start_bot(data: StartRequest, user: dict = Depends(get_current_user)):
         generate_response=response_generator
     )
 
-    # Check if authorized
-    if not await client.check_session():
+    # Check if session files exist (don't call check_session — it races with status polling)
+    import os
+    session_string_file = f"{client.session_name}.session_string"
+    session_file = f"{client.session_name}.session"
+    if not os.path.exists(session_string_file) and not os.path.exists(session_file):
         raise HTTPException(status_code=401, detail="Not authorized. Please login first.")
 
     # Initialize state
