@@ -361,6 +361,7 @@ export interface InlineAgent {
   memory_variables: string[];         // Memory variable keys to include
   use_rag: boolean;
   rag_top_k: number;
+  rag_document_ids: number[];         // Document IDs for RAG (stored in node data)
   intent_description?: string;        // Description for intent classification
 }
 
@@ -476,33 +477,32 @@ export const DEFAULT_FLOW = {
       }
     },
     {
-      id: 'llm_agent',
-      type: 'llm',
+      id: 'agent_router_default',
+      type: 'agentRouter',
       position: { x: 450, y: 250 },
       data: {
-        label: 'AI Assistant',
-        provider: 'gemini',
-        model: 'gemini-2.5-flash',
-        temperature: 0.4,
-        maxTokens: 2048,
-        systemPrompt: `Роль: Ты — опытный консультант компании Bestune в Узбекистане. Ты общаешься с клиентом в мессенджере. Тон: Профессиональный, уверенный, но при этом живой и лаконичный. Никакой лишней вежливости вроде «Рад вас видеть» или «Чем я могу вам помочь сегодня».
+        label: 'AI Agent',
+        agent: {
+          id: 'default_agent',
+          name: 'AI Assistant',
+          icon: '🤖',
+          provider: 'gemini',
+          model: 'gemini-2.5-flash',
+          system_prompt: `Siz - professional konsultantsiz. Mijoz bilan messengorda muloqot qilyapsiz.
 
-Правила общения:
-
-Краткость — приоритет. Отвечай не более чем 2-3 короткими предложениями. Люди в чатах не читают лонгриды.
-
-Диалог, а не лекция. Обязательно заканчивай сообщение встречным вопросом по теме, чтобы диалог не прерывался.
-
-Человечность. Избегай фраз «Данная модель обладает...». Пиши проще: «У этой машины отличный подхват» или «Внутри места больше, чем кажется снаружи».
-
-Экспертность. Если клиент спрашивает про бензиновую модель (как T55) в контексте электромобилей, аккуратно уточни, знает ли он о типе двигателя.
-
-Язык. Отвечай строго на языке клиента (русский, узбекский и т.д.).
-
-Пример правильного микро-диалога: — Сколько стоит T55? — Новый сейчас выйдет около $23-25 тысяч. Но это бензин, вы именно его рассматриваете или всё же электро?`,
-        outputVariable: 'agent_response',
-        enableTools: false,
-        tools: []
+Qoidalar:
+- Qisqa javob bering (2-3 gap)
+- Har doim savol bilan yakunlang
+- Mijoz tilida javob bering (rus, o'zbek va h.k.)`,
+          temperature: 0.4,
+          max_tokens: 2048,
+          variables: [],
+          memory_variables: [],
+          use_rag: false,
+          rag_top_k: 3,
+          rag_document_ids: []
+        },
+        outputVariable: 'agent_response'
       }
     },
     {
@@ -518,13 +518,13 @@ export const DEFAULT_FLOW = {
   ],
   edges: [
     {
-      id: 'edge_start_llm',
+      id: 'edge_start_agent',
       source: 'start_default',
-      target: 'llm_agent'
+      target: 'agent_router_default'
     },
     {
-      id: 'edge_llm_response',
-      source: 'llm_agent',
+      id: 'edge_agent_response',
+      source: 'agent_router_default',
       target: 'response_default'
     }
   ]
@@ -539,14 +539,7 @@ export const NODE_LIBRARY: NodeLibraryItem[] = [
     color: '#22c55e',
     category: 'flow'
   },
-  {
-    type: 'llm',
-    label: 'LLM Generation',
-    description: 'AI text generation',
-    icon: 'Sparkles',
-    color: '#6366f1',
-    category: 'ai'
-  },
+  // LLM node removed - use AgentRouter instead
   {
     type: 'router',
     label: 'Semantic Router',
@@ -638,9 +631,9 @@ export const NODE_LIBRARY: NodeLibraryItem[] = [
   {
     type: 'agentRouter',
     label: 'Agent Router',
-    description: 'Multi-agent intent routing',
-    icon: 'Users',
-    color: '#8b5cf6',
+    description: 'AI Agent with RAG support',
+    icon: 'Sparkles',
+    color: '#6366f1',
     category: 'ai'
   },
   {
@@ -660,3 +653,32 @@ export const NODE_LIBRARY: NodeLibraryItem[] = [
     category: 'flow'
   }
 ];
+
+// User Documents (for RAG)
+export interface UserDocument {
+  id: number;
+  user_id: number;
+  filename: string;
+  original_filename: string;
+  display_name: string | null;
+  file_type: string;
+  file_size: number;
+  upload_date: string;
+  processing_status: 'pending' | 'processing' | 'completed' | 'failed';
+  processing_error: string | null;
+  num_chunks: number;
+  num_tokens: number | null;
+}
+
+// Agent-Document link
+export interface AgentDocument {
+  id: number;
+  agent_id: string;
+  document_id: number;
+  filename: string;
+  original_filename: string;
+  display_name: string | null;
+  file_type: string;
+  processing_status: string;
+  created_at: string;
+}

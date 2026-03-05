@@ -5,7 +5,7 @@ User agents and bot memory.
 """
 
 from datetime import datetime
-from typing import Optional, Any, TYPE_CHECKING
+from typing import Optional, Any, List, TYPE_CHECKING
 
 from sqlalchemy import Integer, String, Text, Float, Boolean, ForeignKey, Index, DateTime, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
@@ -16,6 +16,7 @@ from backend.db.base import Base
 if TYPE_CHECKING:
     from backend.db.models.user import User
     from backend.db.models.bot import Bot
+    from backend.db.models.document import AgentDocument
 
 
 class UserAgent(Base):
@@ -97,6 +98,12 @@ class UserAgent(Base):
 
     # Relationships
     user: Mapped["User"] = relationship("User", back_populates="agents")
+    document_assignments: Mapped[List["AgentDocument"]] = relationship(
+        "AgentDocument",
+        back_populates="agent",
+        cascade="all, delete-orphan",
+        lazy="noload"
+    )
 
     def __repr__(self) -> str:
         return f"<UserAgent(id='{self.id}', name='{self.name}', is_active={self.is_active})>"

@@ -209,7 +209,7 @@ class BotConversation(Base):
         Index('idx_bot_conversations_session_id', 'session_id'),
     )
 
-    # Primary key (UUID string — matches existing PostgreSQL VARCHAR column)
+    # Primary key (UUID)
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
 
     # References
@@ -271,7 +271,7 @@ class BotMessage(Base):
     # Primary key
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
 
-    # Parent conversation (VARCHAR UUID — matches bot_conversations.id)
+    # Parent conversation (UUID)
     conversation_id: Mapped[str] = mapped_column(
         String(36),
         ForeignKey('bot_conversations.id', ondelete='CASCADE'),

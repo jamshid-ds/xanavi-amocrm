@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from sqlalchemy import select, update
 
 from backend.db import get_async_db
-from backend.db.models import UserAgent
+from backend.db.models import UserAgent, AgentDocument, Document
 from backend.dependencies import get_current_user
 
 router = APIRouter(prefix="/api/agents", tags=["Agents"])
@@ -221,6 +221,30 @@ async def create_from_template(
     return await create_agent(agent_data, user)
 
 
+@router.post("/custom", response_model=AgentResponse)
+async def create_custom_agent(user: dict = Depends(get_current_user)):
+    """Create a new custom agent with default parameters."""
+    agent_data = AgentCreate(
+        name="Custom Agent",
+        description="Your custom AI agent",
+        icon="sparkles",
+        provider="gemini",
+        model="gemini-2.5-flash",
+        system_prompt="You are a helpful AI assistant. Answer questions clearly and concisely. Always respond in the same language the user writes in.",
+        temperature=0.5,
+        max_tokens=1024,
+        variables=[],
+        memory_variables=[],
+        use_rag=False,
+        rag_top_k=3,
+        intent_keywords=[],
+        intent_description="",
+        is_default=False,
+    )
+
+    return await create_agent(agent_data, user)
+
+
 @router.get("/{agent_id}", response_model=AgentResponse)
 async def get_agent(agent_id: str, user: dict = Depends(get_current_user)):
     """Get a specific agent."""
@@ -419,3 +443,232 @@ async def bulk_create_agents(
             pass
 
     return {"created": len(created), "agents": created}
+
+
+# ============================================
+# Agent Documents (RAG)
+# ============================================
+
+class AgentDocumentResponse(BaseModel):
+    id: int
+    agent_id: str
+    document_id: int
+    filename: str
+    original_filename: str
+    display_name: Optional[str]
+    file_type: str
+    processing_status: str
+    created_at: str
+
+
+class LinkDocumentsRequest(BaseModel):
+    document_ids: List[int]
+
+
+@router.get("/{agent_id}/documents", response_model=List[AgentDocumentResponse])
+async def list_agent_documents(
+    agent_id: str,
+    user: dict = Depends(get_current_user)
+):
+    """List all documents linked to an agent."""
+    async with get_async_db() as session:
+        # Verify agent belongs to user
+        result = await session.execute(
+            select(UserAgent)
+            .where(UserAgent.id == agent_id, UserAgent.user_id == user["id"])
+        )
+        agent = result.scalar_one_or_none()
+        if not agent:
+            raise HTTPException(status_code=404, detail="Agent not found")
+
+        # Get linked documents
+        result = await session.execute(
+            select(AgentDocument, Document)
+            .join(Document, AgentDocument.document_id == Document.id)
+            .where(AgentDocument.agent_id == agent_id)
+            .order_by(AgentDocument.created_at.desc())
+        )
+        rows = result.all()
+
+        return [
+            {
+                "id": ad.id,
+                "agent_id": ad.agent_id,
+                "document_id": ad.document_id,
+                "filename": doc.filename,
+                "original_filename": doc.original_filename,
+                "display_name": doc.display_name,
+                "file_type": doc.file_type,
+                "processing_status": doc.processing_status,
+                "created_at": ad.created_at.isoformat() if ad.created_at else None
+            }
+            for ad, doc in rows
+        ]
+
+
+@router.post("/{agent_id}/documents", response_model=List[AgentDocumentResponse])
+async def link_documents_to_agent(
+    agent_id: str,
+    request: LinkDocumentsRequest,
+    user: dict = Depends(get_current_user)
+):
+    """Link documents to an agent for RAG."""
+    async with get_async_db() as session:
+        # Verify agent belongs to user
+        result = await session.execute(
+            select(UserAgent)
+            .where(UserAgent.id == agent_id, UserAgent.user_id == user["id"])
+        )
+        agent = result.scalar_one_or_none()
+        if not agent:
+            raise HTTPException(status_code=404, detail="Agent not found")
+
+        # Verify all documents belong to user and are completed
+        result = await session.execute(
+            select(Document)
+            .where(
+                Document.id.in_(request.document_ids),
+                Document.user_id == user["id"]
+            )
+        )
+        documents = result.scalars().all()
+
+        if len(documents) != len(request.document_ids):
+            raise HTTPException(
+                status_code=400,
+                detail="Some documents not found or don't belong to you"
+            )
+
+        # Link documents (skip already linked)
+        linked = []
+        for doc in documents:
+            # Check if already linked
+            result = await session.execute(
+                select(AgentDocument)
+                .where(
+                    AgentDocument.agent_id == agent_id,
+                    AgentDocument.document_id == doc.id
+                )
+            )
+            existing = result.scalar_one_or_none()
+
+            if not existing:
+                link = AgentDocument(
+                    agent_id=agent_id,
+                    document_id=doc.id,
+                    user_id=user["id"]
+                )
+                session.add(link)
+                await session.flush()
+                linked.append({
+                    "id": link.id,
+                    "agent_id": agent_id,
+                    "document_id": doc.id,
+                    "filename": doc.filename,
+                    "original_filename": doc.original_filename,
+                    "display_name": doc.display_name,
+                    "file_type": doc.file_type,
+                    "processing_status": doc.processing_status,
+                    "created_at": link.created_at.isoformat() if link.created_at else None
+                })
+
+        return linked
+
+
+@router.delete("/{agent_id}/documents/{document_id}")
+async def unlink_document_from_agent(
+    agent_id: str,
+    document_id: int,
+    user: dict = Depends(get_current_user)
+):
+    """Unlink a document from an agent."""
+    async with get_async_db() as session:
+        # Verify agent belongs to user
+        result = await session.execute(
+            select(UserAgent)
+            .where(UserAgent.id == agent_id, UserAgent.user_id == user["id"])
+        )
+        agent = result.scalar_one_or_none()
+        if not agent:
+            raise HTTPException(status_code=404, detail="Agent not found")
+
+        # Find and delete the link
+        result = await session.execute(
+            select(AgentDocument)
+            .where(
+                AgentDocument.agent_id == agent_id,
+                AgentDocument.document_id == document_id
+            )
+        )
+        link = result.scalar_one_or_none()
+
+        if not link:
+            raise HTTPException(status_code=404, detail="Document not linked to this agent")
+
+        await session.delete(link)
+        return {"message": "Document unlinked successfully"}
+
+
+@router.put("/{agent_id}/documents")
+async def update_agent_documents(
+    agent_id: str,
+    request: LinkDocumentsRequest,
+    user: dict = Depends(get_current_user)
+):
+    """Replace all linked documents for an agent (set operation)."""
+    print(f"📎 update_agent_documents: agent_id={agent_id}, document_ids={request.document_ids}, user_id={user['id']}")
+    async with get_async_db() as session:
+        # Verify agent belongs to user
+        result = await session.execute(
+            select(UserAgent)
+            .where(UserAgent.id == agent_id, UserAgent.user_id == user["id"])
+        )
+        agent = result.scalar_one_or_none()
+        if not agent:
+            print(f"  ❌ Agent not found")
+            raise HTTPException(status_code=404, detail="Agent not found")
+
+        print(f"  ✅ Agent found: {agent.name}")
+
+        # Delete all existing links
+        result = await session.execute(
+            select(AgentDocument)
+            .where(AgentDocument.agent_id == agent_id)
+        )
+        existing_links = result.scalars().all()
+        print(f"  🗑️ Deleting {len(existing_links)} existing links")
+        for link in existing_links:
+            await session.delete(link)
+
+        # Verify all new documents belong to user
+        if request.document_ids:
+            result = await session.execute(
+                select(Document)
+                .where(
+                    Document.id.in_(request.document_ids),
+                    Document.user_id == user["id"]
+                )
+            )
+            documents = result.scalars().all()
+            print(f"  📄 Found {len(documents)} of {len(request.document_ids)} requested documents")
+
+            if len(documents) != len(request.document_ids):
+                print(f"  ❌ Document count mismatch!")
+                raise HTTPException(
+                    status_code=400,
+                    detail="Some documents not found or don't belong to you"
+                )
+
+            # Create new links
+            for doc in documents:
+                link = AgentDocument(
+                    agent_id=agent_id,
+                    document_id=doc.id,
+                    user_id=user["id"]
+                )
+                session.add(link)
+                print(f"  ➕ Adding link: agent={agent_id}, doc={doc.id}")
+
+        await session.flush()
+        print(f"  ✅ Flushed. Agent now linked to {len(request.document_ids)} documents")
+        return {"message": f"Agent now linked to {len(request.document_ids)} documents"}

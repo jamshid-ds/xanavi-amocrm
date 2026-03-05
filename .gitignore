@@ -60,6 +60,7 @@ wby.py
 schema.sql
 schema_clean.sql
 main.db.backup
+main.db.kill
 
 # Backend static files (nginx serves frontend directly)
 backend/static/

@@ -7,8 +7,18 @@ import {
   Bot, Sparkles, Thermometer, Hash, FileText, Zap, Tag, Info
 } from 'lucide-react';
 import api from '@/lib/api';
-import { Agent, AgentUpdate } from '@/lib/types';
+import { Agent, AgentUpdate, UserDocument } from '@/lib/types';
 import { useLanguage, LanguageToggle } from '@/lib/LanguageContext';
+
+interface LinkedDocument {
+  id: number;
+  document_id: number;
+  filename: string;
+  original_filename: string;
+  display_name: string | null;
+  file_type: string;
+  processing_status: string;
+}
 
 const ICONS = [
   { id: 'brain', icon: Brain, label: 'Brain' },
@@ -100,11 +110,36 @@ export default function AgentEditorPage() {
   const [intentDescription, setIntentDescription] = useState('');
   const [isDefault, setIsDefault] = useState(false);
 
+  // Document states for RAG
+  const [linkedDocumentIds, setLinkedDocumentIds] = useState<number[]>([]);
+  const [allDocuments, setAllDocuments] = useState<UserDocument[]>([]);
+  const [documentsLoading, setDocumentsLoading] = useState(false);
+
   const [showIconPicker, setShowIconPicker] = useState(false);
 
   useEffect(() => {
     loadAgent();
+    loadDocuments();
   }, [agentId]);
+
+  // Load all user documents and agent's linked documents
+  const loadDocuments = async () => {
+    setDocumentsLoading(true);
+    try {
+      // Load all user documents
+      const response = await api.getUserDocuments();
+      const docs = (response as any).data || response;
+      setAllDocuments(Array.isArray(docs) ? docs.filter((d: UserDocument) => d.processing_status === 'completed') : []);
+
+      // Load agent's linked documents
+      const linkedDocs = await api.getAgentDocuments(agentId);
+      setLinkedDocumentIds(linkedDocs.map(d => d.document_id));
+    } catch (error) {
+      console.error('Failed to load documents:', error);
+    } finally {
+      setDocumentsLoading(false);
+    }
+  };
 
   const loadAgent = async () => {
     try {
@@ -152,6 +187,12 @@ export default function AgentEditorPage() {
         is_default: isDefault,
       };
       await api.updateAgent(agentId, update);
+
+      // Save linked documents if RAG is enabled
+      if (useRag) {
+        await api.updateAgentDocuments(agentId, linkedDocumentIds);
+      }
+
       setDirty(false);
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 2000);
@@ -162,7 +203,7 @@ export default function AgentEditorPage() {
     }
   }, [
     agentId, name, description, icon, provider, model, systemPrompt, temperature, maxTokens,
-    variables, memoryVariables, useRag, ragTopK, intentDescription, isDefault, saving
+    variables, memoryVariables, useRag, ragTopK, intentDescription, isDefault, saving, linkedDocumentIds
   ]);
 
   const handleChange = () => {
@@ -183,6 +224,15 @@ export default function AgentEditorPage() {
       setMemoryVariables(memoryVariables.filter(v => v !== key));
     } else {
       setMemoryVariables([...memoryVariables, key]);
+    }
+    handleChange();
+  };
+
+  const toggleDocument = (docId: number) => {
+    if (linkedDocumentIds.includes(docId)) {
+      setLinkedDocumentIds(linkedDocumentIds.filter(id => id !== docId));
+    } else {
+      setLinkedDocumentIds([...linkedDocumentIds, docId]);
     }
     handleChange();
   };
@@ -576,22 +626,106 @@ export default function AgentEditorPage() {
           </div>
 
           {useRag && (
-            <div className="mt-4">
-              <label className="block text-sm font-medium mb-2">
-                {t('ragTopK') || 'Top K Results'}: {ragTopK}
-              </label>
-              <input
-                type="range"
-                min="1"
-                max="10"
-                value={ragTopK}
-                onChange={(e) => { setRagTopK(parseInt(e.target.value)); handleChange(); }}
-                className="w-full max-w-xs"
-                style={{ accentColor: getIconColor() }}
-              />
-              <p className="text-xs text-muted mt-2">
-                {t('ragTopKDesc') || 'Number of relevant document chunks to include in context'}
-              </p>
+            <div className="mt-4 space-y-6">
+              <div>
+                <label className="block text-sm font-medium mb-2">
+                  {t('ragTopK') || 'Top K Results'}: {ragTopK}
+                </label>
+                <input
+                  type="range"
+                  min="1"
+                  max="10"
+                  value={ragTopK}
+                  onChange={(e) => { setRagTopK(parseInt(e.target.value)); handleChange(); }}
+                  className="w-full max-w-xs"
+                  style={{ accentColor: getIconColor() }}
+                />
+                <p className="text-xs text-muted mt-2">
+                  {t('ragTopKDesc') || 'Number of relevant document chunks to include in context'}
+                </p>
+              </div>
+
+              {/* Document Selection */}
+              <div>
+                <label className="block text-sm font-medium mb-2">
+                  {t('documents') || 'Documents'}
+                </label>
+                <p className="text-xs text-muted mb-3">
+                  Select documents this agent should use for RAG context
+                </p>
+
+                {documentsLoading ? (
+                  <div className="flex items-center gap-2 text-muted">
+                    <div className="spinner" />
+                    <span>{t('loading')}</span>
+                  </div>
+                ) : allDocuments.length === 0 ? (
+                  <div className="p-4 rounded-lg text-center" style={{ background: 'var(--background)' }}>
+                    <FileText className="w-8 h-8 mx-auto text-muted mb-2" />
+                    <p className="text-sm text-muted">{t('noDocuments') || 'No documents'}</p>
+                    <p className="text-xs text-muted mt-1">{t('noDocumentsDesc') || 'Upload documents first'}</p>
+                  </div>
+                ) : (
+                  <div className="grid gap-2 max-h-64 overflow-y-auto p-1">
+                    {allDocuments.map((doc) => (
+                      <button
+                        key={doc.id}
+                        onClick={() => toggleDocument(doc.id)}
+                        className="flex items-center gap-3 p-3 rounded-lg transition-all text-left"
+                        style={{
+                          background: linkedDocumentIds.includes(doc.id) ? `${getIconColor()}15` : 'var(--background)',
+                          border: linkedDocumentIds.includes(doc.id) ? `2px solid ${getIconColor()}` : '2px solid var(--border)'
+                        }}
+                      >
+                        <div
+                          className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0"
+                          style={{
+                            background: doc.file_type === 'pdf'
+                              ? 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)'
+                              : doc.file_type === 'docx' || doc.file_type === 'doc'
+                              ? 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)'
+                              : 'linear-gradient(135deg, #6b7280 0%, #4b5563 100%)'
+                          }}
+                        >
+                          <span className="text-white text-xs font-bold uppercase">
+                            {doc.file_type}
+                          </span>
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="font-medium text-sm truncate">
+                            {doc.display_name || doc.original_filename}
+                          </p>
+                          {doc.display_name && (
+                            <p className="text-xs text-muted truncate">{doc.original_filename}</p>
+                          )}
+                          <p className="text-xs text-muted">
+                            {doc.num_chunks} {t('chunks') || 'chunks'}
+                          </p>
+                        </div>
+                        <div
+                          className="w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0"
+                          style={{
+                            borderColor: linkedDocumentIds.includes(doc.id) ? getIconColor() : 'var(--border)',
+                            background: linkedDocumentIds.includes(doc.id) ? getIconColor() : 'transparent'
+                          }}
+                        >
+                          {linkedDocumentIds.includes(doc.id) && (
+                            <svg className="w-3 h-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                            </svg>
+                          )}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {linkedDocumentIds.length > 0 && (
+                  <p className="text-xs text-muted mt-2">
+                    {linkedDocumentIds.length} document{linkedDocumentIds.length !== 1 ? 's' : ''} selected
+                  </p>
+                )}
+              </div>
             </div>
           )}
         </section>

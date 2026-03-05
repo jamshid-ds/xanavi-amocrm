@@ -422,7 +422,8 @@ async def chat(
                 "temperature": config["temperature"],
                 "max_tokens": config["max_tokens"],
                 "system_prompt": config["system_prompt"]
-            }
+            },
+            datacenter=user.get("datacenter")
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"LLM xatosi: {str(e)}")

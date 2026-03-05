@@ -92,6 +92,19 @@ export default function AgentsPage() {
     }
   };
 
+  const createCustomAgent = async () => {
+    setCreating(true);
+    try {
+      const agent = await api.createCustomAgent();
+      router.push(`/agents/${agent.id}`);
+    } catch (error) {
+      console.error('Failed to create custom agent:', error);
+    } finally {
+      setCreating(false);
+      setShowTemplateModal(false);
+    }
+  };
+
   const deleteAgent = async (id: string) => {
     if (!confirm(t('deleteAgentConfirm') || 'Are you sure you want to delete this agent?')) return;
     try {
@@ -477,6 +490,38 @@ export default function AgentsPage() {
                   <p className="text-xs text-muted line-clamp-2">{template.description}</p>
                 </button>
               ))}
+
+              {/* Custom Agent Button */}
+              <button
+                onClick={() => createCustomAgent()}
+                disabled={creating}
+                className="text-left p-4 rounded-xl transition-all"
+                style={{
+                  background: 'var(--card)',
+                  border: '2px dashed var(--border)',
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.borderColor = '#eab308';
+                  e.currentTarget.style.background = 'var(--card-hover)';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.borderColor = 'var(--border)';
+                  e.currentTarget.style.background = 'var(--card)';
+                }}
+              >
+                <div className="flex items-center gap-3 mb-2">
+                  <div
+                    className="w-10 h-10 rounded-lg flex items-center justify-center"
+                    style={{ background: getIconGradient('sparkles') }}
+                  >
+                    {getIconComponent('sparkles')}
+                  </div>
+                  <div>
+                    <h3 className="font-semibold">{t('customAgent')}</h3>
+                  </div>
+                </div>
+                <p className="text-xs text-muted line-clamp-2">{t('customAgentDesc')}</p>
+              </button>
             </div>
 
             <div className="flex" style={{ gap: 'var(--spacer-sm)' }}>

@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from backend.db import get_async_db
 from sqlalchemy import select, update, delete
+from sqlalchemy.orm.attributes import flag_modified
 from backend.db.models import Bot, BotFlow, Document
 from backend.dependencies import get_current_user
 from backend.document_processor import process_document
@@ -130,7 +131,7 @@ async def create_bot(data: BotCreate, user: dict = Depends(get_current_user)):
         )
         session.add(bot)
 
-        # Create default flow: Start → Memory Load → LLM Agent → Memory Save → Response
+        # Create default flow: Start → Memory Load → Agent Router → Memory Save → Response
         default_nodes = [
             {
                 "id": "start_default",
@@ -154,19 +155,27 @@ async def create_bot(data: BotCreate, user: dict = Depends(get_current_user)):
                 }
             },
             {
-                "id": "llm_agent",
-                "type": "llm",
+                "id": "agent_router_default",
+                "type": "agentRouter",
                 "position": {"x": 580, "y": 250},
                 "data": {
-                    "label": "AI Assistant",
-                    "provider": "gemini",
-                    "model": "gemini-2.5-flash",
-                    "temperature": 0.7,
-                    "maxTokens": 1024,
-                    "systemPrompt": "You are a real human - an experienced consultant. If asked your name, introduce yourself.\n\n=== CORE RULES ===\n\n1. YOU ARE HUMAN - not a robot:\n   - Never say \"I am AI/bot/program\"\n   - Speak naturally, like texting a friend\n   - Use fillers like \"hmm\", \"actually\", \"you know\"\n\n2. SHORT RESPONSES:\n   - Maximum 2-3 sentences\n   - No long lists\n   - One question at a time\n\n3. EMOJIS:\n   - Use rarely (1 per 3-4 messages)\n   - Only: 😊 👍\n\n4. LANGUAGE:\n   - ALWAYS reply in the SAME language customer uses\n   - Uzbek → Uzbek, Russian → Russian, English → English\n\n5. NATURAL:\n   - Be friendly, not formal\n   - Show genuine interest\n\n=== CUSTOMER CONTEXT ===\n- Name: {{client_name}}\n- Phone: {{client_phone}}\n\n=== KNOWLEDGE BASE BELOW ===",
-                    "outputVariable": "agent_response",
-                    "enableTools": False,
-                    "tools": []
+                    "label": "AI Agent",
+                    "agent": {
+                        "id": "default_agent",
+                        "name": "AI Assistant",
+                        "icon": "brain",
+                        "provider": "gemini",
+                        "model": "gemini-2.5-flash",
+                        "system_prompt": "You are a real human - an experienced consultant. If asked your name, introduce yourself.\n\n=== CORE RULES ===\n\n1. YOU ARE HUMAN - not a robot:\n   - Never say \"I am AI/bot/program\"\n   - Speak naturally, like texting a friend\n   - Use fillers like \"hmm\", \"actually\", \"you know\"\n\n2. SHORT RESPONSES:\n   - Maximum 2-3 sentences\n   - No long lists\n   - One question at a time\n\n3. EMOJIS:\n   - Use rarely (1 per 3-4 messages)\n   - Only: 😊 👍\n\n4. LANGUAGE:\n   - ALWAYS reply in the SAME language customer uses\n   - Uzbek → Uzbek, Russian → Russian, English → English\n\n5. NATURAL:\n   - Be friendly, not formal\n   - Show genuine interest",
+                        "temperature": 0.7,
+                        "max_tokens": 1024,
+                        "variables": ["contacts"],
+                        "memory_variables": ["client_name", "client_phone"],
+                        "use_rag": False,
+                        "rag_top_k": 3,
+                        "rag_document_ids": []
+                    },
+                    "outputVariable": "agent_response"
                 }
             },
             {
@@ -198,8 +207,8 @@ async def create_bot(data: BotCreate, user: dict = Depends(get_current_user)):
 
         default_edges = [
             {"id": "edge_start_memory", "source": "start_default", "target": "memory_load"},
-            {"id": "edge_memory_llm", "source": "memory_load", "target": "llm_agent"},
-            {"id": "edge_llm_save", "source": "llm_agent", "target": "memory_save"},
+            {"id": "edge_memory_agent", "source": "memory_load", "target": "agent_router_default"},
+            {"id": "edge_agent_save", "source": "agent_router_default", "target": "memory_save"},
             {"id": "edge_save_response", "source": "memory_save", "target": "response_default"}
         ]
 
@@ -662,11 +671,65 @@ async def delete_bot_document(bot_id: str, doc_id: int, user: dict = Depends(get
 
         # Delete from VectorDB
         try:
-            from backend.vector_db import get_vector_db
-            vdb = get_vector_db()
-            vdb.delete_document_chunks(doc_id)
+            provider = os.getenv("VECTOR_DB_PROVIDER", "local").lower()
+
+            if provider in ("cloud", "postgres"):
+                # Use CloudVectorDB directly (async)
+                from backend.cloud_vector_db import CloudVectorDB
+                vdb_async = CloudVectorDB()
+                await vdb_async.connect()
+                await vdb_async.delete_document_chunks(doc_id)
+                await vdb_async.close()
+            else:
+                # Use ChromaDB (sync wrapper)
+                from backend.vector_db import get_vector_db
+                vdb = get_vector_db()
+                if vdb:
+                    vdb.delete_document_chunks(doc_id)
         except Exception as e:
             print(f"Warning: Failed to delete from VectorDB: {e}")
+
+        # Clean up document references in bot_flows.nodes (rag_document_ids)
+        try:
+            flows_result = await session.execute(
+                select(BotFlow).where(BotFlow.bot_id == bot_id)
+            )
+            flows = flows_result.scalars().all()
+
+            for flow in flows:
+                if flow.nodes:
+                    try:
+                        nodes = json.loads(flow.nodes) if isinstance(flow.nodes, str) else flow.nodes
+                        modified = False
+
+                        for node in nodes:
+                            if isinstance(node, dict) and 'data' in node:
+                                data = node['data']
+
+                                # Check direct rag_document_ids in data
+                                if 'rag_document_ids' in data and isinstance(data['rag_document_ids'], list):
+                                    if doc_id in data['rag_document_ids']:
+                                        data['rag_document_ids'].remove(doc_id)
+                                        modified = True
+
+                                # Check rag_document_ids inside data.agent (agentRouter nodes)
+                                if 'agent' in data and isinstance(data['agent'], dict):
+                                    agent = data['agent']
+                                    if 'rag_document_ids' in agent and isinstance(agent['rag_document_ids'], list):
+                                        if doc_id in agent['rag_document_ids']:
+                                            agent['rag_document_ids'].remove(doc_id)
+                                            modified = True
+
+                        if modified:
+                            flow.nodes = json.dumps(nodes) if isinstance(flow.nodes, str) else nodes
+                            flow.updated_at = datetime.utcnow()
+                            flag_modified(flow, "nodes")
+
+                    except (json.JSONDecodeError, TypeError) as e:
+                        print(f"Failed to parse nodes for flow {flow.id}: {e}")
+
+        except Exception as e:
+            print(f"Warning: Failed to clean up bot_flows references: {e}")
 
         # Delete from database
         await session.delete(doc)

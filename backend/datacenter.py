@@ -15,14 +15,16 @@ logger = logging.getLogger(__name__)
 
 # Primary datacenters (assigned to users)
 PRIMARY_DATACENTERS = [
-    "asia-south1",      # Mumbai
-    "asia-southeast1",  # Singapore
-    "asia-northeast1",  # Tokyo
-    "asia-northeast3",  # Seoul
+    "europe-west9",      # Mumbai
+    "europe-north1",  # Singapore
+    "europe-central2",  # Tokyo
+    "europe-west1",  # Seoul
+    "europe-west4",
+    "europe-west8"
 ]
 
 # Fallback datacenter (NEVER assigned to users, only for quota errors)
-FALLBACK_DATACENTER = "australia-southeast1"  # Sydney
+FALLBACK_DATACENTER = "europe-southwest1"  # Sydney
 
 
 async def get_least_used_datacenter() -> str:

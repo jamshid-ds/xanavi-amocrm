@@ -47,7 +47,11 @@ except ImportError:
 # Embeddings
 import time
 
-from backend.database import get_db
+from sqlalchemy import select, update
+
+from backend.db import get_async_db
+from backend.db.models import Document, Bot
+from backend.db.models.document import DocumentVersion
 from backend.vector_db import get_vector_db
 from backend.gemini_client import get_gemini_client
 
@@ -441,7 +445,7 @@ Hujjat:
             traceback.print_exc()
             return {}
 
-    async def process_document(self, document_id: int):
+    async def process_document(self, document_id: int, version_id: Optional[int] = None):
         """
         Main processing pipeline:
         1. Extract text
@@ -450,133 +454,239 @@ Hujjat:
         4. Generate embeddings
         5. Store in VectorDB
         6. Update database status
+
+        Args:
+            document_id: Document ID
+            version_id: Optional version ID (if None, uses deprecated Document fields for backward compatibility)
         """
-        print(f"📄 Processing document {document_id}...")
+        version_info = f", version {version_id}" if version_id else ""
+        print(f"📄 Processing document {document_id}{version_info}...")
 
-        with get_db() as conn:
-            cursor = conn.cursor()
-
-            # Ensure keywords column exists (migration)
-            try:
-                cursor.execute("ALTER TABLE documents ADD COLUMN keywords TEXT")
-                conn.commit()
-                print("  📦 Added keywords column to documents table")
-            except Exception:
-                pass  # Column already exists
-
-            # Update status to processing
-            cursor.execute("""
-                UPDATE documents
-                SET processing_status = 'processing'
-                WHERE id = ?
-            """, (document_id,))
-            conn.commit()
-
-            try:
+        try:
+            # Get document/version info from PostgreSQL
+            async with get_async_db() as session:
                 # Get document info
-                cursor.execute("""
-                    SELECT file_path, file_type, user_id, original_filename, bot_id
-                    FROM documents
-                    WHERE id = ?
-                """, (document_id,))
+                result = await session.execute(
+                    select(Document).where(Document.id == document_id)
+                )
+                doc = result.scalar_one_or_none()
 
-                result = cursor.fetchone()
-                if not result:
+                if not doc:
                     raise ValueError(f"Document {document_id} not found")
 
-                file_path, file_type, user_id, original_filename, bot_id = result
+                user_id = doc.user_id
+                bot_id = doc.bot_id
 
-                # 1. Extract text
-                print(f"  📝 Extracting text from {file_type}...")
-                text = self.extract_text(file_path, file_type)
+                # If version_id provided, get version info
+                if version_id:
+                    result = await session.execute(
+                        select(DocumentVersion).where(DocumentVersion.id == version_id)
+                    )
+                    version = result.scalar_one_or_none()
 
-                if not text:
-                    raise ValueError("No text extracted from document")
+                    if not version:
+                        raise ValueError(f"Version {version_id} not found")
 
-                # 2. Extract keywords for speech recognition
-                print(f"  🔑 Extracting keywords...")
-                keywords = self.extract_keywords(text)
+                    file_path = version.file_path
+                    file_type = version.file_type
+                    original_filename = version.original_filename
 
-                # 3. Chunk text
-                print(f"  ✂️  Chunking text...")
-                chunks = self.chunk_text(text)
-                print(f"  ✅ Created {len(chunks)} chunks")
+                    # Update version status to processing
+                    await session.execute(
+                        update(DocumentVersion)
+                        .where(DocumentVersion.id == version_id)
+                        .values(processing_status='processing')
+                    )
+                else:
+                    # Backward compatibility: use deprecated Document fields
+                    file_path = doc.file_path
+                    file_type = doc.file_type
+                    original_filename = doc.original_filename
 
-                # 4. Generate embeddings
-                print(f"  🧠 Generating embeddings...")
-                embeddings = self.generate_embeddings(chunks)
-
-                # 5. Store in VectorDB
-                print(f"  💾 Storing in VectorDB...")
-                vdb = get_vector_db()
-
-                # Store with metadata
-                for i, (chunk, embedding) in enumerate(zip(chunks, embeddings)):
-                    metadata = {
-                        'document_id': document_id,
-                        'user_id': user_id,
-                        'bot_id': bot_id,  # For RAG filtering by bot
-                        'chunk_index': i,
-                        'total_chunks': len(chunks),
-                        'source': original_filename,
-                        'type': 'document'
-                    }
-
-                    # Add to VectorDB with unique ID
-                    chunk_id = f"doc_{document_id}_chunk_{i}"
-                    vdb.add(
-                        ids=[chunk_id],
-                        embeddings=[embedding],
-                        documents=[chunk],
-                        metadatas=[metadata]
+                    # Update document status to processing
+                    await session.execute(
+                        update(Document)
+                        .where(Document.id == document_id)
+                        .values(processing_status='processing')
                     )
 
-                # 6. Extract structured variables (prices, contacts, etc.)
-                variables = {}
-                if bot_id:
-                    print(f"  📋 Extracting variables for bot {bot_id}...")
-                    variables = self.extract_variables(text)
+            # 1. Extract text
+            print(f"  📝 Extracting text from {file_type}...")
+            text = self.extract_text(file_path, file_type)
 
-                    if variables:
-                        import json as json_mod
-                        # Save variables to bots table
-                        try:
-                            cursor.execute("ALTER TABLE bots ADD COLUMN variables TEXT")
-                        except Exception:
-                            pass  # Column already exists
-                        cursor.execute(
-                            "UPDATE bots SET variables = ? WHERE id = ?",
-                            (json_mod.dumps(variables, ensure_ascii=False), bot_id)
+            if not text:
+                raise ValueError("No text extracted from document")
+
+            # 2. Extract keywords for speech recognition
+            print(f"  🔑 Extracting keywords...")
+            keywords = self.extract_keywords(text)
+
+            # 3. Chunk text
+            print(f"  ✂️  Chunking text...")
+            chunks = self.chunk_text(text)
+            print(f"  ✅ Created {len(chunks)} chunks")
+
+            # 4. Generate embeddings
+            print(f"  🧠 Generating embeddings...")
+            embeddings = self.generate_embeddings(chunks)
+
+            # 5. Store in VectorDB
+            print(f"  💾 Storing in VectorDB...")
+
+            # Check if using CloudVectorDB (async) - use directly to avoid timeout issues
+            import os
+            provider = os.getenv("VECTOR_DB_PROVIDER", "local").lower()
+
+            if provider in ("cloud", "postgres"):
+                # Use CloudVectorDB directly (async) instead of sync wrapper
+                print(f"     DEBUG: Using CloudVectorDB (async) directly")
+                from backend.cloud_vector_db import CloudVectorDB
+                vdb_async = CloudVectorDB()
+                await vdb_async.connect()
+                use_async = True
+            else:
+                # Use ChromaDB (sync)
+                print(f"     DEBUG: Using ChromaDB (sync wrapper)")
+                vdb = get_vector_db()
+                if vdb is None:
+                    raise ValueError("VectorDB not available")
+                use_async = False
+
+            print(f"     DEBUG: Starting to process {len(chunks)} chunks...")
+            # Store with metadata (include version_id for filtering)
+            for i, (chunk, embedding) in enumerate(zip(chunks, embeddings)):
+                metadata = {
+                    'document_id': document_id,
+                    'version_id': version_id,  # For RAG filtering by version
+                    'user_id': user_id,
+                    'bot_id': bot_id,  # For RAG filtering by bot
+                    'chunk_index': i,
+                    'total_chunks': len(chunks),
+                    'source': original_filename,
+                    'type': 'document'
+                }
+
+                # Add to VectorDB with unique ID (include version for uniqueness)
+                if version_id:
+                    chunk_id = f"doc_{document_id}_v{version_id}_chunk_{i}"
+                else:
+                    chunk_id = f"doc_{document_id}_chunk_{i}"
+
+                print(f"     DEBUG: Adding chunk {i+1}/{len(chunks)} (id={chunk_id})...")
+                try:
+                    if use_async:
+                        # Async call - no timeout issues
+                        await vdb_async.add(
+                            ids=[chunk_id],
+                            embeddings=[embedding],
+                            documents=[chunk],
+                            metadatas=[metadata]
                         )
-                        print(f"  ✅ Variables saved to bot {bot_id}")
+                    else:
+                        # Sync call
+                        vdb.add(
+                            ids=[chunk_id],
+                            embeddings=[embedding],
+                            documents=[chunk],
+                            metadatas=[metadata]
+                        )
+                    print(f"     DEBUG: Chunk {i+1} added successfully")
+                except Exception as e:
+                    print(f"     DEBUG: ERROR adding chunk {i+1}: {type(e).__name__}: {e}")
+                    import traceback
+                    print("     DEBUG: Full traceback:")
+                    traceback.print_exc()
+                    raise
 
-                # 7. Update database - mark as completed with keywords
-                token_count = self.count_tokens(text)
-                cursor.execute("""
-                    UPDATE documents
-                    SET processing_status = 'completed',
-                        extracted_text = ?,
-                        num_chunks = ?,
-                        num_tokens = ?,
-                        keywords = ?
-                    WHERE id = ?
-                """, (text, len(chunks), token_count, keywords, document_id))
-                conn.commit()
+            # Close async connection if used
+            if use_async:
+                await vdb_async.close()
 
-                print(f"✅ Document {document_id} processed successfully!")
+            print(f"     DEBUG: All {len(chunks)} chunks processed successfully")
 
-            except Exception as e:
-                # Update status to failed
-                error_msg = str(e)
-                print(f"❌ Processing failed: {error_msg}")
+            # 6. Extract structured variables (prices, contacts, etc.)
+            if bot_id:
+                print(f"  📋 Extracting variables for bot {bot_id}...")
+                variables = self.extract_variables(text)
 
-                cursor.execute("""
-                    UPDATE documents
-                    SET processing_status = 'failed',
-                        processing_error = ?
-                    WHERE id = ?
-                """, (error_msg, document_id))
-                conn.commit()
+                if variables:
+                    import json as json_mod
+                    async with get_async_db() as session:
+                        await session.execute(
+                            update(Bot)
+                            .where(Bot.id == bot_id)
+                            .values(variables=variables)
+                        )
+                    print(f"  ✅ Variables saved to bot {bot_id}")
+
+            # 7. Update database - mark as completed with keywords
+            token_count = self.count_tokens(text)
+            async with get_async_db() as session:
+                if version_id:
+                    # Update DocumentVersion
+                    await session.execute(
+                        update(DocumentVersion)
+                        .where(DocumentVersion.id == version_id)
+                        .values(
+                            processing_status='completed',
+                            extracted_text=text,
+                            num_chunks=len(chunks),
+                            num_tokens=token_count,
+                            keywords=keywords
+                        )
+                    )
+                    # Also update deprecated Document fields for backward compatibility
+                    await session.execute(
+                        update(Document)
+                        .where(Document.id == document_id)
+                        .values(
+                            processing_status='completed',
+                            extracted_text=text,
+                            num_chunks=len(chunks),
+                            num_tokens=token_count,
+                            keywords=keywords
+                        )
+                    )
+                else:
+                    # Backward compatibility: update Document only
+                    await session.execute(
+                        update(Document)
+                        .where(Document.id == document_id)
+                        .values(
+                            processing_status='completed',
+                            extracted_text=text,
+                            num_chunks=len(chunks),
+                            num_tokens=token_count,
+                            keywords=keywords
+                        )
+                    )
+
+            print(f"✅ Document {document_id}{version_info} processed successfully!")
+
+        except Exception as e:
+            # Update status to failed
+            error_msg = str(e)
+            print(f"❌ Processing failed: {error_msg}")
+
+            async with get_async_db() as session:
+                if version_id:
+                    await session.execute(
+                        update(DocumentVersion)
+                        .where(DocumentVersion.id == version_id)
+                        .values(
+                            processing_status='failed',
+                            processing_error=error_msg
+                        )
+                    )
+                # Always update Document for backward compatibility
+                await session.execute(
+                    update(Document)
+                    .where(Document.id == document_id)
+                    .values(
+                        processing_status='failed',
+                        processing_error=error_msg
+                    )
+                )
 
 
 # Global processor instance
@@ -590,7 +700,12 @@ def get_document_processor() -> DocumentProcessor:
     return _processor
 
 
-async def process_document(document_id: int):
-    """Process a document (wrapper for background task)"""
+async def process_document(document_id: int, version_id: Optional[int] = None):
+    """Process a document (wrapper for background task)
+
+    Args:
+        document_id: Document ID
+        version_id: Optional version ID (if None, uses deprecated Document fields)
+    """
     processor = get_document_processor()
-    await processor.process_document(document_id)
+    await processor.process_document(document_id, version_id)

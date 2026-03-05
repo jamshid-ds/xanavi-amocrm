@@ -152,6 +152,8 @@ export const translations = {
     fromTemplate: 'Shablondan',
     noTemplates: 'Shablonlar yo\'q',
     createAgent: 'Agent yaratish',
+    customAgent: 'Maxsus Agent',
+    customAgentDesc: 'Noldan o\'z agentingizni yarating',
     intentDescriptionHelp: 'Bu agent qachon ishlatilishi kerakligini tavsiflang. Bu LLM routerga to\'g\'ri agentni tanlashda yordam beradi.',
 
     // Classifier config
@@ -484,6 +486,20 @@ export const translations = {
     deleteDocConfirm: 'Bu hujjatni o\'chirmoqchimisiz?',
     uploadSuccess: 'Hujjat yuklandi',
     uploadError: 'Yuklashda xatolik',
+
+    // Document Versions
+    versions: 'Versiyalar',
+    addVersion: 'Versiya qo\'shish',
+    makeActive: 'Faol qilish',
+    deleteVersionConfirm: 'Bu versiyani o\'chirmoqchimisiz?',
+    cannotDeleteActiveVersion: 'Faol versiyani o\'chirib bo\'lmaydi',
+    noVersions: 'Versiyalar yo\'q',
+    activate: 'Faollashtirish',
+    deleteVersion: 'Versiyani o\'chirish',
+    setActive: 'Faol qilish',
+    download: 'Yuklab olish',
+    editName: 'Nomini o\'zgartirish',
+
     responseOrder: 'Javob tartibi',
     priorityMode: 'Priority Mode',
     priorityModeDesc: 'Javob bergan user qaytib yozsa — darhol javob beradi, keyin qolganlarni davom ettiradi',
@@ -543,6 +559,38 @@ export const translations = {
     usageEmbedding: 'Embedding',
     usageVoice: 'Ovoz',
     usageRagSearch: 'RAG Qidiruv',
+
+    // Expression Builder - Condition variables
+    conditionVarClassification: 'Classification (Classifier dan)',
+    conditionVarUserInput: 'Foydalanuvchi kirishi',
+    conditionVarClientName: 'Klient ismi (Xotira)',
+    conditionVarClientPhone: 'Klient telefoni (Xotira)',
+    conditionVarLeadTemp: 'Lid harorati',
+    conditionVarLeadScore: 'Lid balli',
+    conditionVarLlmResponse: 'LLM javobi',
+    conditionVarKnowledge: 'Bilimlar konteksti',
+    conditionVarOrderItems: 'Buyurtma mahsulotlari',
+    conditionVarOrderTotal: 'Buyurtma summasi',
+
+    // Expression Builder - Operators
+    conditionOpEquals: '== (teng)',
+    conditionOpNotEquals: '!= (teng emas)',
+    conditionOpGreater: '> (katta)',
+    conditionOpLess: '< (kichik)',
+    conditionOpGreaterEqual: '>= (katta yoki teng)',
+    conditionOpLessEqual: '<= (kichik yoki teng)',
+    conditionOpContains: 'o\'z ichiga oladi',
+    conditionOpIsEmpty: 'bo\'sh',
+    conditionOpIsNotEmpty: 'bo\'sh emas',
+
+    // Expression Builder - UI
+    customCondition: 'Maxsus shart',
+    editCondition: 'Tahrirlash',
+    resetCondition: 'Tiklash',
+    selectVariable: '-- O\'zgaruvchini tanlang --',
+    valuePlaceholder: 'Qiymat (masalan: product_expert)',
+    advancedMode: 'Kengaytirilgan →',
+    branch: 'Tarmoq',
   },
 
   en: {
@@ -694,6 +742,8 @@ export const translations = {
     fromTemplate: 'Template',
     noTemplates: 'No templates available',
     createAgent: 'Create agent',
+    customAgent: 'Custom Agent',
+    customAgentDesc: 'Create your own agent from scratch',
     intentDescriptionHelp: 'Describe when this agent should be used. This helps the LLM router select the right agent.',
 
     // Classifier config
@@ -1027,6 +1077,19 @@ export const translations = {
     uploadSuccess: 'Document uploaded',
     uploadError: 'Upload failed',
 
+    // Document Versions
+    versions: 'Versions',
+    addVersion: 'Add version',
+    makeActive: 'Make active',
+    deleteVersionConfirm: 'Delete this version?',
+    cannotDeleteActiveVersion: 'Cannot delete active version',
+    noVersions: 'No versions',
+    activate: 'Activate',
+    deleteVersion: 'Delete version',
+    setActive: 'Set active',
+    download: 'Download',
+    editName: 'Edit name',
+
     responseOrder: 'Response Order',
     priorityMode: 'Priority Mode',
     priorityModeDesc: 'If a responded user writes back — responds immediately, then continues with others',
@@ -1086,6 +1149,38 @@ export const translations = {
     usageEmbedding: 'Embedding',
     usageVoice: 'Voice',
     usageRagSearch: 'RAG Search',
+
+    // Expression Builder - Condition variables
+    conditionVarClassification: 'Classification (from Classifier)',
+    conditionVarUserInput: 'User Input',
+    conditionVarClientName: 'Client Name (Memory)',
+    conditionVarClientPhone: 'Client Phone (Memory)',
+    conditionVarLeadTemp: 'Lead Temperature',
+    conditionVarLeadScore: 'Lead Score',
+    conditionVarLlmResponse: 'LLM Response',
+    conditionVarKnowledge: 'Knowledge Context',
+    conditionVarOrderItems: 'Order Items',
+    conditionVarOrderTotal: 'Order Total',
+
+    // Expression Builder - Operators
+    conditionOpEquals: '== (equals)',
+    conditionOpNotEquals: '!= (not equals)',
+    conditionOpGreater: '> (greater)',
+    conditionOpLess: '< (less)',
+    conditionOpGreaterEqual: '>= (greater or equal)',
+    conditionOpLessEqual: '<= (less or equal)',
+    conditionOpContains: 'contains',
+    conditionOpIsEmpty: 'isEmpty (empty)',
+    conditionOpIsNotEmpty: 'isNotEmpty (not empty)',
+
+    // Expression Builder - UI
+    customCondition: 'Custom Condition',
+    editCondition: 'Edit',
+    resetCondition: 'Reset',
+    selectVariable: '-- Select variable --',
+    valuePlaceholder: 'Value (e.g.: product_expert)',
+    advancedMode: 'Advanced →',
+    branch: 'Branch',
   },
 
   ru: {
@@ -1237,6 +1332,8 @@ export const translations = {
     fromTemplate: 'Из шаблона',
     noTemplates: 'Шаблоны отсутствуют',
     createAgent: 'Создать агента',
+    customAgent: 'Свой агент',
+    customAgentDesc: 'Создайте своего агента с нуля',
     intentDescriptionHelp: 'Опишите когда этот агент должен использоваться. Это помогает LLM роутеру выбрать правильного агента.',
 
     // Classifier config
@@ -1570,6 +1667,19 @@ export const translations = {
     uploadSuccess: 'Документ загружен',
     uploadError: 'Ошибка загрузки',
 
+    // Document Versions
+    versions: 'Версии',
+    addVersion: 'Добавить версию',
+    makeActive: 'Сделать активной',
+    deleteVersionConfirm: 'Удалить эту версию?',
+    cannotDeleteActiveVersion: 'Нельзя удалить активную версию',
+    noVersions: 'Нет версий',
+    activate: 'Активировать',
+    deleteVersion: 'Удалить версию',
+    setActive: 'Сделать активной',
+    download: 'Скачать',
+    editName: 'Изменить название',
+
     responseOrder: 'Порядок ответов',
     priorityMode: 'Приоритетный режим',
     priorityModeDesc: 'Если отвеченный пользователь пишет снова — отвечает сразу, затем продолжает с остальными',
@@ -1629,6 +1739,38 @@ export const translations = {
     usageEmbedding: 'Эмбеддинг',
     usageVoice: 'Голос',
     usageRagSearch: 'RAG Поиск',
+
+    // Expression Builder - Condition variables
+    conditionVarClassification: 'Классификация (из Classifier)',
+    conditionVarUserInput: 'Ввод пользователя',
+    conditionVarClientName: 'Имя клиента (Память)',
+    conditionVarClientPhone: 'Телефон клиента (Память)',
+    conditionVarLeadTemp: 'Температура лида',
+    conditionVarLeadScore: 'Балл лида',
+    conditionVarLlmResponse: 'Ответ LLM',
+    conditionVarKnowledge: 'Контекст знаний',
+    conditionVarOrderItems: 'Товары заказа',
+    conditionVarOrderTotal: 'Сумма заказа',
+
+    // Expression Builder - Operators
+    conditionOpEquals: '== (равно)',
+    conditionOpNotEquals: '!= (не равно)',
+    conditionOpGreater: '> (больше)',
+    conditionOpLess: '< (меньше)',
+    conditionOpGreaterEqual: '>= (больше или равно)',
+    conditionOpLessEqual: '<= (меньше или равно)',
+    conditionOpContains: 'содержит',
+    conditionOpIsEmpty: 'пусто',
+    conditionOpIsNotEmpty: 'не пусто',
+
+    // Expression Builder - UI
+    customCondition: 'Кастомное условие',
+    editCondition: 'Редактировать',
+    resetCondition: 'Сбросить',
+    selectVariable: '-- Выберите переменную --',
+    valuePlaceholder: 'Значение (например: product_expert)',
+    advancedMode: 'Расширенный →',
+    branch: 'Ветка',
   }
 } as const;
 

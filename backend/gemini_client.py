@@ -31,7 +31,7 @@ VERTEX_PROJECT_ID = os.getenv("VERTEX_PROJECT_ID", "")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 
 # Default location (used when user has no datacenter assigned)
-DEFAULT_LOCATION = os.getenv("VERTEX_LOCATION", "asia-southeast1")
+DEFAULT_LOCATION = os.getenv("VERTEX_LOCATION", "europe-southwest1")
 
 # Cache: location -> client (for Vertex AI multi-region support)
 _clients: Dict[str, genai.Client] = {}

@@ -702,6 +702,193 @@ class ApiClient {
       body: JSON.stringify({ template_id: templateId }),
     });
   }
+
+  async createCustomAgent(): Promise<Agent> {
+    return this.request<Agent>('/api/agents/custom', {
+      method: 'POST',
+    });
+  }
+
+  // User Documents (for RAG)
+  async getUserDocuments(): Promise<Array<{
+    id: number;
+    filename: string;
+    original_filename: string;
+    display_name: string | null;
+    file_type: string;
+    file_size: number;
+    upload_date: string;
+    processing_status: string;
+    processing_error: string | null;
+    num_chunks: number;
+    num_tokens: number | null;
+  }>> {
+    return this.request('/api/documents');
+  }
+
+  async uploadUserDocument(file: File, displayName?: string): Promise<{
+    id: number;
+    filename: string;
+    original_filename: string;
+    display_name: string | null;
+  }> {
+    const token = this.getToken();
+    const formData = new FormData();
+    formData.append('file', file);
+    if (displayName) {
+      formData.append('display_name', displayName);
+    }
+    const response = await fetch(`${API_BASE}/api/documents`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+      },
+      body: formData,
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: 'Upload failed' }));
+      throw new Error(error.detail || 'Upload failed');
+    }
+    return response.json();
+  }
+
+  async updateDocumentDisplayName(docId: number, displayName: string): Promise<void> {
+    return this.request(`/api/documents/${docId}/display-name`, {
+      method: 'PUT',
+      body: JSON.stringify({ display_name: displayName }),
+    });
+  }
+
+  async deleteUserDocument(docId: number): Promise<void> {
+    return this.request(`/api/documents/${docId}`, {
+      method: 'DELETE',
+    });
+  }
+
+  async downloadUserDocument(docId: number, filename: string, versionId?: number): Promise<void> {
+    const token = this.getToken();
+    const url = versionId
+      ? `${API_BASE}/api/documents/${docId}/download?version_id=${versionId}`
+      : `${API_BASE}/api/documents/${docId}/download`;
+    const response = await fetch(url, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+
+    if (!response.ok) throw new Error('Download failed');
+
+    const blob = await response.blob();
+    const blobUrl = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    window.URL.revokeObjectURL(blobUrl);
+    document.body.removeChild(a);
+  }
+
+  // Document Versions
+  async getDocumentVersions(docId: number): Promise<{
+    document_id: number;
+    active_version_id: number | null;
+    versions: Array<{
+      id: number;
+      version_number: number;
+      original_filename: string;
+      file_type: string;
+      file_size: number;
+      processing_status: string;
+      processing_error?: string | null;
+      num_chunks: number;
+      num_tokens?: number | null;
+      keywords?: string | null;
+      created_at: string;
+      is_active: boolean;
+    }>;
+  }> {
+    return this.request(`/api/documents/${docId}/versions`);
+  }
+
+  async uploadDocumentVersion(docId: number, file: File, makeActive: boolean = true): Promise<{
+    document_id: number;
+    version_id: number;
+    version_number: number;
+    original_filename: string;
+    file_type: string;
+    file_size: number;
+    processing_status: string;
+    is_active: boolean;
+  }> {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('make_active', makeActive.toString());
+
+    const token = this.getToken();
+    const response = await fetch(`${API_BASE}/api/documents/${docId}/versions`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: formData,
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.detail || 'Upload failed');
+    }
+
+    return response.json();
+  }
+
+  async setActiveVersion(docId: number, versionId: number): Promise<{
+    document_id: number;
+    active_version_id: number;
+    message: string;
+  }> {
+    return this.request(`/api/documents/${docId}/active`, {
+      method: 'PUT',
+      body: JSON.stringify({ version_id: versionId }),
+    });
+  }
+
+  async deleteDocumentVersion(docId: number, versionId: number): Promise<void> {
+    return this.request(`/api/documents/${docId}/versions/${versionId}`, {
+      method: 'DELETE',
+    });
+  }
+
+  // Agent-Document links
+  async getAgentDocuments(agentId: string): Promise<Array<{
+    id: number;
+    agent_id: string;
+    document_id: number;
+    filename: string;
+    original_filename: string;
+    display_name: string | null;
+    file_type: string;
+    processing_status: string;
+    created_at: string;
+  }>> {
+    return this.request(`/api/agents/${agentId}/documents`);
+  }
+
+  async linkDocumentsToAgent(agentId: string, documentIds: number[]): Promise<void> {
+    return this.request(`/api/agents/${agentId}/documents`, {
+      method: 'POST',
+      body: JSON.stringify({ document_ids: documentIds }),
+    });
+  }
+
+  async updateAgentDocuments(agentId: string, documentIds: number[]): Promise<void> {
+    return this.request(`/api/agents/${agentId}/documents`, {
+      method: 'PUT',
+      body: JSON.stringify({ document_ids: documentIds }),
+    });
+  }
+
+  async unlinkDocumentFromAgent(agentId: string, documentId: number): Promise<void> {
+    return this.request(`/api/agents/${agentId}/documents/${documentId}`, {
+      method: 'DELETE',
+    });
+  }
 }
 
 export const api = new ApiClient();
