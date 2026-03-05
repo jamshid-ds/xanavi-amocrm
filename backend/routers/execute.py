@@ -1027,14 +1027,15 @@ Use this summary to maintain context about the customer."""
     async def _load_memory_variables(self) -> Dict[str, Any]:
         """Load memory variables from bot_memory table (for orchestrator)."""
         try:
-            instagram_user_id = self.variables.get("instagram_user_id", "")
-            if not instagram_user_id:
+            # Use chat_id as session key (works for both Telegram and Instagram)
+            session_key = self.variables.get("chat_id", "") or self.variables.get("instagram_user_id", "")
+            if not session_key:
                 return {}
 
             async with get_async_db() as session:
                 result = await session.execute(
                     select(BotMemory.context)
-                    .where(BotMemory.bot_id == self.bot_id, BotMemory.session_key == instagram_user_id)
+                    .where(BotMemory.bot_id == self.bot_id, BotMemory.session_key == session_key)
                 )
                 context = result.scalar_one_or_none()
 

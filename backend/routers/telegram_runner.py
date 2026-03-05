@@ -277,11 +277,16 @@ async def process_payment_confirmation(message: str, telegram_user_id: str) -> O
                 del _pending_orders[telegram_user_id]
 
             # Detect user's language from conversation history
-            conversation_key = f"tg_{telegram_user_id}_{telegram_user_id}"
+            # Try all bot_id variants since we don't know which bot_id the user is chatting with
             is_russian = False
-            if conversation_key in telegram_conversations:
+            matching_key = None
+            for key in telegram_conversations:
+                if key.startswith(f"tg_{telegram_user_id}_"):
+                    matching_key = key
+                    break
+            if matching_key and matching_key in telegram_conversations:
                 # Check last few messages for Cyrillic
-                for msg in telegram_conversations[conversation_key][-5:]:
+                for msg in telegram_conversations[matching_key][-5:]:
                     if msg.get("role") == "user":
                         content = msg.get("content", "")
                         if any('\u0400' <= c <= '\u04ff' for c in content):
@@ -419,8 +424,9 @@ async def get_ai_response(bot_id: str, user_id: int, message: str, username: str
         if response and "[PAYMENT:" in response:
             response = await process_payment_markers(response, bot_id, user_id, telegram_user_id, username)
 
-        # Add assistant response to history
-        history.append({"role": "assistant", "content": response})
+        # Add assistant response to history (only if we got a response)
+        if response:
+            history.append({"role": "assistant", "content": response})
 
         return response
     except Exception as e:

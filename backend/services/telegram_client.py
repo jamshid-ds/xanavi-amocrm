@@ -1250,6 +1250,8 @@ What did the user say in this voice message:"""
 
         except Exception as e:
             self.log(f"Message handling error: {e}")
+            import traceback
+            traceback.print_exc()
 
     async def stop(self):
         """
