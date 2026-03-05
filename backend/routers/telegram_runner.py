@@ -353,6 +353,9 @@ async def process_payment_confirmation(message: str, telegram_user_id: str) -> O
 async def get_ai_response(bot_id: str, user_id: int, message: str, username: str, telegram_user_id: str = None) -> Optional[str]:
     """Get AI response using the bot's flow with message history support"""
     try:
+        # Cast to plain str — Pyrogram Str subclass breaks Gemini SDK
+        message = str(message)
+
         # First check if this is a payment confirmation (4 digit card number)
         payment_response = await process_payment_confirmation(message, telegram_user_id)
         if payment_response:

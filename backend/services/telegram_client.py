@@ -107,23 +107,24 @@ class TelegramUserClient:
         if self.on_log:
             self.on_log(log_msg)
 
-    def get_bot_keywords(self) -> str:
+    async def get_bot_keywords(self) -> str:
         """
         Get keywords from all documents associated with this bot.
         Used for improving speech recognition accuracy.
         """
         try:
-            from backend.database import get_db
+            from backend.db import get_async_db
+            from sqlalchemy import text as sa_text
 
-            with get_db() as conn:
-                cursor = conn.cursor()
-                cursor.execute("""
-                    SELECT keywords FROM documents
-                    WHERE bot_id = ? AND processing_status = 'completed' AND keywords IS NOT NULL
-                """, (self.bot_id,))
+            async with get_async_db() as session:
+                result = await session.execute(
+                    sa_text("SELECT keywords FROM documents WHERE bot_id = :bot_id AND processing_status = 'completed' AND keywords IS NOT NULL"),
+                    {"bot_id": self.bot_id}
+                )
+                rows = result.fetchall()
 
                 keywords_list = []
-                for row in cursor.fetchall():
+                for row in rows:
                     if row[0]:
                         keywords_list.append(row[0])
 
@@ -131,9 +132,9 @@ class TelegramUserClient:
                     # Combine and deduplicate keywords
                     all_keywords = ", ".join(keywords_list)
                     unique_keywords = list(set([k.strip() for k in all_keywords.split(",") if k.strip()]))
-                    result = ", ".join(unique_keywords[:50])  # Limit to 50 keywords
+                    result_str = ", ".join(unique_keywords[:50])  # Limit to 50 keywords
                     self.log(f"🔑 Loaded {len(unique_keywords)} keywords from documents")
-                    return result
+                    return result_str
 
         except Exception as e:
             self.log(f"⚠️ Failed to load keywords: {e}")
@@ -712,7 +713,7 @@ class TelegramUserClient:
                 phrase_list.addPhrase(hint)
 
             # Add dynamic keywords from bot's documents
-            bot_keywords = self.get_bot_keywords()
+            bot_keywords = await self.get_bot_keywords()
             if bot_keywords:
                 for keyword in bot_keywords.split(","):
                     keyword = keyword.strip()
@@ -758,7 +759,7 @@ class TelegramUserClient:
             client = get_gemini_client()
 
             # Get keywords from bot's documents
-            bot_keywords = self.get_bot_keywords()
+            bot_keywords = await self.get_bot_keywords()
 
             # Build dynamic prompt with keywords
             keywords_section = ""
@@ -846,7 +847,7 @@ Transkripsiya: {text}"""
             self.log(f"🎧 Sending audio to Gemini 2.5 Pro ({len(audio_data)} bytes, {mime_type})")
 
             # Get keywords from bot's documents for context
-            bot_keywords = self.get_bot_keywords()
+            bot_keywords = await self.get_bot_keywords()
 
             # Build context-aware prompt
             context_section = ""
@@ -934,29 +935,27 @@ What did the user say in this voice message:"""
             traceback.print_exc()
             return None
 
-    def _get_chat_context(self, telegram_user_id: str) -> str:
+    async def _get_chat_context(self, telegram_user_id: str) -> str:
         """
         Get recent chat history for context.
         Used to help understand voice messages in context.
         """
         try:
-            from backend.database import get_db
+            from backend.db import get_async_db
+            from sqlalchemy import text as sa_text
             import json
 
             # Get memory context
-            with get_db() as conn:
-                cursor = conn.cursor()
+            async with get_async_db() as session:
+                result = await session.execute(
+                    sa_text("SELECT context FROM bot_memory WHERE bot_id = :bot_id AND session_key = :session_key"),
+                    {"bot_id": self.bot_id, "session_key": telegram_user_id}
+                )
+                row = result.fetchone()
 
-                # Get from bot_memory
-                session_key = telegram_user_id
-                cursor.execute("""
-                    SELECT context FROM bot_memory
-                    WHERE bot_id = ? AND session_key = ?
-                """, (self.bot_id, session_key))
-
-                row = cursor.fetchone()
                 if row:
-                    context = json.loads(row[0])
+                    # PostgreSQL JSONB returns native objects
+                    context = row[0] if isinstance(row[0], dict) else json.loads(row[0])
                     # Build context string
                     parts = []
 
@@ -1026,7 +1025,8 @@ What did the user say in this voice message:"""
             username = sender.username or sender.first_name
             telegram_user_id = str(sender.id)
 
-            text = message.text or message.caption or ""
+            # Cast to plain str() — Pyrogram returns Str subclass that Gemini SDK rejects
+            text = str(message.text) if message.text else (str(message.caption) if message.caption else "")
 
             # 8. Skip if no text and no voice
             if not text and not message.voice:
@@ -1125,7 +1125,7 @@ What did the user say in this voice message:"""
                 if voice_file:
                     try:
                         # Get chat context for better understanding
-                        chat_context = self._get_chat_context(telegram_user_id)
+                        chat_context = await self._get_chat_context(telegram_user_id)
 
                         # PRIMARY: Try Gemini 2.5 Pro audio understanding (best quality)
                         self.log("🧠 Trying Gemini 2.5 Pro audio understanding...")
@@ -1200,6 +1200,8 @@ What did the user say in this voice message:"""
                     response = await self.generate_response(text, username, telegram_user_id)
 
                     if response:
+                        # Cast response to plain str (safety against Pyrogram Str type)
+                        response = str(response)
                         # Check for [SPLIT] marker - send multiple messages with pause
                         if '[SPLIT]' in response:
                             parts = response.split('[SPLIT]')
@@ -1236,8 +1238,13 @@ What did the user say in this voice message:"""
 
                         self.state['messages_sent'] += 1
                         self.update_state(current_step='Listening for messages...')
+                    else:
+                        self.log(f"⚠️ No response generated for @{username}")
+
                 except Exception as e:
                     self.log(f"Failed to generate response: {e}")
+                    import traceback
+                    traceback.print_exc()
             else:
                 self.log("No response generator configured")
 
