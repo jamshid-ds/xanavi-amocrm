@@ -18,6 +18,7 @@ Endpoints:
 """
 
 import os
+import re
 import json
 import asyncio
 import httpx
@@ -25,8 +26,12 @@ from datetime import datetime, timedelta
 from typing import Optional, Dict, Any, List
 from fastapi import APIRouter, HTTPException, Depends, Request, Response
 from pydantic import BaseModel
+from sqlalchemy import select, update, and_
 
-from backend.database import get_db
+from backend.db import get_async_db
+from backend.db.models import (
+    InstagramGraphConfig, InstagramBotUser, Bot
+)
 from backend.dependencies import get_current_user
 from backend.services.instagram_graph_client import InstagramGraphClient, InstagramGraphAPIError
 
@@ -55,6 +60,9 @@ message_windows: Dict[str, float] = {}
 processed_messages: Dict[str, float] = {}
 DEDUP_TTL_SECONDS = 300  # 5 minutes
 
+# Per-sender locks to prevent race conditions (messages processed sequentially per user)
+_sender_locks: Dict[str, asyncio.Lock] = {}
+
 
 # ============================================
 # Pydantic Models
@@ -64,7 +72,7 @@ class IGConfigRequest(BaseModel):
     bot_id: str
     page_id: str
     access_token: str
-    app_secret: str
+    app_secret: str = ""
     webhook_verify_token: Optional[str] = None
 
 
@@ -91,22 +99,34 @@ def add_log(user_id: int, message: str):
         user_logs[user_id] = user_logs[user_id][-MAX_LOGS:]
 
 
-def get_config_by_page_id(page_id: str) -> Optional[dict]:
+async def get_config_by_page_id(page_id: str) -> Optional[dict]:
     """Look up Instagram Graph config by page_id or ig_business_account_id"""
-    with get_db() as conn:
-        cursor = conn.cursor()
-        # Webhook sends IG Business Account ID, config stores Facebook Page ID
-        # Check both fields
-        cursor.execute("""
-            SELECT igc.*, b.name as bot_name
-            FROM instagram_graph_config igc
-            JOIN bots b ON igc.bot_id = b.id
-            WHERE (igc.page_id = ? OR igc.ig_business_account_id = ?)
-            AND igc.is_active = 1
-        """, (page_id, page_id))
-        row = cursor.fetchone()
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(
+                InstagramGraphConfig.id,
+                InstagramGraphConfig.user_id,
+                InstagramGraphConfig.bot_id,
+                InstagramGraphConfig.page_id,
+                InstagramGraphConfig.ig_business_account_id,
+                InstagramGraphConfig.access_token,
+                InstagramGraphConfig.app_secret,
+                InstagramGraphConfig.webhook_verify_token,
+                InstagramGraphConfig.is_active,
+                InstagramGraphConfig.messages_sent,
+                Bot.name.label("bot_name"),
+            )
+            .join(Bot, InstagramGraphConfig.bot_id == Bot.id)
+            .where(
+                and_(
+                    InstagramGraphConfig.is_active == True,
+                    (InstagramGraphConfig.page_id == page_id) | (InstagramGraphConfig.ig_business_account_id == page_id)
+                )
+            )
+        )
+        row = result.first()
         if row:
-            return dict(row)
+            return row._asdict()
     return None
 
 
@@ -133,14 +153,6 @@ def record_sent_message(page_id: str):
     rate_limit_tracker[page_id].append(datetime.now().timestamp())
 
 
-def is_within_24h_window(sender_id: str) -> bool:
-    """Check if we're within the 24-hour messaging window for this user"""
-    if sender_id not in message_windows:
-        return False
-    last_msg_time = message_windows[sender_id]
-    return (datetime.now().timestamp() - last_msg_time) < 86400  # 24 hours
-
-
 def is_duplicate_message(message_id: str) -> bool:
     """Check if we already processed this message (Meta can send duplicates)"""
     now = datetime.now().timestamp()
@@ -157,19 +169,54 @@ def is_duplicate_message(message_id: str) -> bool:
     return False
 
 
-async def get_ai_response(bot_id: str, user_id: int, message: str, sender_id: str, sender_name: str = "Unknown") -> Optional[str]:
+async def get_or_load_conversation_id(sender_id: str, bot_id: str, user_id: int) -> Optional[str]:
+    """Get conversation_id from memory, or load from DB if server restarted"""
+    key = f"ig_{sender_id}_{bot_id}"
+
+    # Check memory first
+    if key in ig_conversations:
+        return ig_conversations[key]
+
+    # Load from DB
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(InstagramBotUser.conversation_id)
+            .where(
+                and_(
+                    InstagramBotUser.user_id == user_id,
+                    InstagramBotUser.bot_id == bot_id,
+                    InstagramBotUser.instagram_username == f"ig:{sender_id}",
+                )
+            )
+        )
+        row = result.scalar_one_or_none()
+        if row:
+            ig_conversations[key] = row
+            return row
+
+    return None
+
+
+async def get_ai_response(bot_id: str, user_id: int, message: str, sender_id: str, sender_name: str = "Unknown", media_attachments: list = None) -> Optional[str]:
     """Get AI response using chat_with_bot — same path as Instagram (Device) / ADB bot"""
     try:
-        from backend.routers.execute import chat_with_bot, ChatRequest
+        from backend.routers.execute import chat_with_bot, ChatRequest, MediaAttachment
 
-        # Use sender_id as conversation key for memory
-        conversation_key = f"ig_{sender_id}_{bot_id}"
-        existing_conv_id = ig_conversations.get(conversation_key)
+        # Load conversation_id from memory or DB
+        existing_conv_id = await get_or_load_conversation_id(sender_id, bot_id, user_id)
 
-        # Build request — same as frontend api.chatWithBot()
+        # Build media attachment models if present
+        media_models = None
+        if media_attachments:
+            media_models = [
+                MediaAttachment(**att) for att in media_attachments
+            ]
+
+        # Build request
         request = ChatRequest(
             message=message,
-            conversation_id=existing_conv_id
+            conversation_id=existing_conv_id,
+            media_attachments=media_models
         )
 
         # Create a fake user dict for auth
@@ -177,9 +224,11 @@ async def get_ai_response(bot_id: str, user_id: int, message: str, sender_id: st
 
         result = await chat_with_bot(bot_id, request, fake_user)
 
-        # Store conversation_id for future messages
-        if result.get("conversation_id"):
-            ig_conversations[conversation_key] = result["conversation_id"]
+        # Store conversation_id for future messages (memory + DB)
+        conv_id = result.get("conversation_id")
+        if conv_id:
+            key = f"ig_{sender_id}_{bot_id}"
+            ig_conversations[key] = conv_id
 
         response = result.get("response")
 
@@ -199,21 +248,48 @@ async def get_ai_response(bot_id: str, user_id: int, message: str, sender_id: st
         return None
 
 
-async def track_ig_user(user_id: int, bot_id: str, sender_id: str, sender_name: str, direction: str = "user"):
+async def track_ig_user(user_id: int, bot_id: str, sender_id: str, sender_name: str, direction: str = "user", conversation_id: str = None):
     """Track Instagram user in database"""
     try:
-        with get_db() as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
-                INSERT INTO instagram_bot_users (user_id, bot_id, instagram_username, last_message_at, last_message_from, message_count)
-                VALUES (?, ?, ?, ?, ?, 1)
-                ON CONFLICT(user_id, bot_id, instagram_username) DO UPDATE SET
-                    message_count = message_count + 1,
-                    last_message_at = excluded.last_message_at,
-                    last_message_from = excluded.last_message_from,
-                    updated_at = excluded.last_message_at
-            """, (user_id, bot_id, f"ig:{sender_id}:{sender_name}", datetime.now().isoformat(), direction))
-            conn.commit()
+        now = datetime.utcnow()
+        username = f"ig:{sender_id}"
+        if sender_name and sender_name != sender_id:
+            username = f"ig:{sender_id}:{sender_name}"
+
+        async with get_async_db() as session:
+            # Check if user exists
+            result = await session.execute(
+                select(InstagramBotUser)
+                .where(
+                    and_(
+                        InstagramBotUser.user_id == user_id,
+                        InstagramBotUser.bot_id == bot_id,
+                        InstagramBotUser.instagram_username == f"ig:{sender_id}",
+                    )
+                )
+            )
+            existing = result.scalar_one_or_none()
+
+            if existing:
+                existing.message_count += 1
+                existing.last_message_at = now
+                existing.last_message_from = direction
+                existing.updated_at = now
+                if conversation_id:
+                    existing.conversation_id = conversation_id
+            else:
+                new_user = InstagramBotUser(
+                    user_id=user_id,
+                    bot_id=bot_id,
+                    instagram_username=f"ig:{sender_id}",
+                    conversation_id=conversation_id,
+                    last_message_at=now,
+                    last_message_from=direction,
+                    message_count=1,
+                    notes=sender_name if sender_name != sender_id else None,
+                )
+                session.add(new_user)
+
     except Exception as e:
         print(f"[IG] Error tracking user: {e}")
 
@@ -243,19 +319,23 @@ async def verify_webhook(request: Request):
         raise HTTPException(status_code=400, detail="Invalid mode")
 
     # Find config with matching verify_token
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute("""
-            SELECT * FROM instagram_graph_config
-            WHERE webhook_verify_token = ? AND is_active = 1
-        """, (token,))
-        config = cursor.fetchone()
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(InstagramGraphConfig)
+            .where(
+                and_(
+                    InstagramGraphConfig.webhook_verify_token == token,
+                    InstagramGraphConfig.is_active == True,
+                )
+            )
+        )
+        config = result.scalar_one_or_none()
 
     if not config:
         print(f"[IG] Webhook verification failed: token '{token}' not found")
         raise HTTPException(status_code=403, detail="Invalid verify token")
 
-    print(f"[IG] Webhook verified for page_id={config['page_id']}")
+    print(f"[IG] Webhook verified for page_id={config.page_id}")
 
     # Return challenge as plain text (required by Meta)
     return Response(content=challenge, media_type="text/plain")
@@ -300,7 +380,7 @@ async def _process_webhook_entries(raw_body: bytes, data: dict, signature: str =
         page_id = str(entry.get("id", ""))
 
         # Look up config for this page
-        config = get_config_by_page_id(page_id)
+        config = await get_config_by_page_id(page_id)
         if not config:
             print(f"[IG] No config found for page_id={page_id}")
             continue
@@ -311,12 +391,8 @@ async def _process_webhook_entries(raw_body: bytes, data: dict, signature: str =
                 raw_body, signature, config["app_secret"]
             )
             if not is_valid:
-                print(f"[IG] ⚠️ Invalid webhook signature for page_id={page_id}")
+                print(f"[IG] Invalid webhook signature for page_id={page_id}")
                 continue
-
-        user_id = config["user_id"]
-        bot_id = config["bot_id"]
-        access_token = config["access_token"]
 
         # Process messaging events
         messaging_events = entry.get("messaging", [])
@@ -328,7 +404,6 @@ async def _process_messaging_event(event: dict, config: dict):
     """Process a single messaging event"""
     sender_id = event.get("sender", {}).get("id", "")
     recipient_id = event.get("recipient", {}).get("id", "")
-    timestamp = event.get("timestamp", 0)
 
     page_id = config["page_id"]
     ig_account_id = config.get("ig_business_account_id", "")
@@ -337,7 +412,6 @@ async def _process_messaging_event(event: dict, config: dict):
     access_token = config["access_token"]
 
     # Ignore messages FROM the page (our own messages echoed back)
-    # Webhook uses IG Business Account ID, not Facebook Page ID
     if sender_id == page_id or sender_id == ig_account_id:
         return
 
@@ -360,31 +434,297 @@ async def _handle_message(sender_id: str, message: dict, config: dict):
     if is_duplicate_message(message_id):
         return
 
+    # Per-sender lock: process messages sequentially to preserve conversation context
+    if sender_id not in _sender_locks:
+        _sender_locks[sender_id] = asyncio.Lock()
+
+    async with _sender_locks[sender_id]:
+        await _handle_message_locked(sender_id, message, config)
+
+
+# ============================================
+# Link Metadata Extraction (YouTube, Instagram)
+# ============================================
+
+# URL patterns
+_YT_REGEX = re.compile(
+    r'(?:https?://)?(?:www\.)?(?:youtube\.com/(?:watch\?v=|shorts/)|youtu\.be/)([\w-]{11})',
+    re.IGNORECASE
+)
+_IG_REGEX = re.compile(
+    r'(?:https?://)?(?:www\.)?instagram\.com/(?:p|reel|tv)/([\w-]+)',
+    re.IGNORECASE
+)
+
+
+def _find_urls(text: str) -> list:
+    """Find YouTube and Instagram URLs in text. Returns list of (type, url, id)."""
+    results = []
+    for m in _YT_REGEX.finditer(text):
+        video_id = m.group(1)
+        results.append(("youtube", m.group(0), video_id))
+    for m in _IG_REGEX.finditer(text):
+        post_id = m.group(1)
+        full_url = m.group(0)
+        if not full_url.startswith("http"):
+            full_url = "https://" + full_url
+        results.append(("instagram", full_url, post_id))
+    return results
+
+
+async def _fetch_youtube_metadata(video_id: str) -> Optional[dict]:
+    """
+    Fetch YouTube video metadata via oEmbed + page JSON.
+    Free, no API key needed. Gets: title, author, description, tags.
+    """
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            # oEmbed for title + author (always works)
+            oembed_url = f"https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v={video_id}&format=json"
+            resp = await client.get(oembed_url)
+            if resp.status_code != 200:
+                return None
+
+            oembed = resp.json()
+            meta = {
+                "title": oembed.get("title", ""),
+                "author": oembed.get("author_name", ""),
+            }
+
+            # Fetch page with pbj=1 for JSON data (description, tags, etc.)
+            page_resp = await client.get(
+                f"https://www.youtube.com/watch?v={video_id}&pbj=1",
+                headers={
+                    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+                    "x-youtube-client-name": "1",
+                    "x-youtube-client-version": "2.20240101",
+                },
+                follow_redirects=True,
+            )
+            if page_resp.status_code == 200:
+                try:
+                    data = page_resp.json()
+                    response_data = data.get("response", {})
+
+                    # Extract description from attributedDescription
+                    contents = response_data.get("contents", {})
+                    twc = contents.get("twoColumnWatchNextResults", {})
+                    results = twc.get("results", {}).get("results", {}).get("contents", [])
+                    for item in results:
+                        if "videoSecondaryInfoRenderer" in item:
+                            vsir = item["videoSecondaryInfoRenderer"]
+                            desc = vsir.get("attributedDescription", {}).get("content", "")
+                            if desc:
+                                meta["description"] = desc[:500]
+                            break
+
+                    # Extract from videoPrimaryInfoRenderer (tags, dates, views)
+                    for item in results:
+                        if "videoPrimaryInfoRenderer" in item:
+                            vpir = item["videoPrimaryInfoRenderer"]
+                            # View count
+                            vc = vpir.get("viewCount", {}).get("videoViewCountRenderer", {})
+                            view_text = vc.get("viewCount", {}).get("simpleText", "")
+                            if view_text:
+                                meta["views"] = view_text
+                            # Date
+                            date_text = vpir.get("dateText", {}).get("simpleText", "")
+                            if date_text:
+                                meta["date"] = date_text
+                            break
+
+                    # Extract tags from microformat if available
+                    mf = response_data.get("microformat", {}).get("playerMicroformatRenderer", {})
+                    if mf.get("category"):
+                        meta["category"] = mf["category"]
+
+                except (json.JSONDecodeError, KeyError):
+                    pass
+
+            return meta
+
+    except Exception as e:
+        print(f"[IG] YouTube metadata error: {e}")
+        return None
+
+
+async def _fetch_instagram_metadata(post_url: str, access_token: str = "") -> Optional[dict]:
+    """
+    Fetch Instagram post/reel metadata via Open Graph scraping.
+    No API review needed — just reads the public page meta tags.
+    """
+    try:
+        import html as html_mod
+
+        async with httpx.AsyncClient(timeout=10) as client:
+            resp = await client.get(
+                post_url,
+                headers={
+                    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+                    "Accept-Language": "en-US,en;q=0.9",
+                },
+                follow_redirects=True,
+            )
+            if resp.status_code != 200:
+                return None
+
+            page = resp.text
+            meta = {}
+
+            # Extract og:title → author + caption preview
+            og_title = re.search(r'<meta property="og:title" content="([^"]*)"', page)
+            if og_title:
+                title = html_mod.unescape(og_title.group(1))
+                # Format: "Username on Instagram: "caption...""
+                title_match = re.match(r'^(.+?) on Instagram: ["\u201c]?(.*)$', title, re.DOTALL)
+                if title_match:
+                    meta["author"] = title_match.group(1).strip()
+
+            # Extract og:description → full caption
+            og_desc = re.search(r'<meta property="og:description" content="([^"]*)"', page)
+            if og_desc:
+                desc = html_mod.unescape(og_desc.group(1))
+                # Format: "username on March 2, 2026: "caption...""
+                desc_match = re.match(r'^(\S+) on (.+?): ["\u201c]?(.*)$', desc, re.DOTALL)
+                if desc_match:
+                    meta["date"] = desc_match.group(2).strip()
+                    meta["caption"] = desc_match.group(3).strip().rstrip('"\u201d')[:1000]
+                else:
+                    meta["caption"] = desc[:1000]
+
+            # Extract twitter:title as fallback
+            if "author" not in meta:
+                tw_title = re.search(r'<meta name="twitter:title" content="([^"]*)"', page)
+                if tw_title:
+                    tw = html_mod.unescape(tw_title.group(1))
+                    # Format: "Username (@handle) • Instagram reel"
+                    tw_match = re.match(r'^(.+?)(?:\s*\(@?\w+\))?\s*[•·]', tw)
+                    if tw_match:
+                        meta["author"] = tw_match.group(1).strip()
+
+            # Extract meta description as fallback for caption
+            if "caption" not in meta:
+                m_desc = re.search(r'<meta name="description" content="([^"]*)"', page)
+                if m_desc:
+                    meta["caption"] = html_mod.unescape(m_desc.group(1))[:1000]
+
+            return meta if meta else None
+
+    except Exception as e:
+        print(f"[IG] Instagram metadata error: {e}")
+        return None
+
+
+async def _enrich_text_with_links(text: str, access_token: str, user_id: int) -> str:
+    """
+    Detect YouTube/Instagram links in text and append metadata context.
+    This gives the AI context about shared links without processing video/image.
+    """
+    urls = _find_urls(text)
+    if not urls:
+        return text
+
+    link_contexts = []
+
+    for url_type, url, content_id in urls[:3]:  # Max 3 links
+        if url_type == "youtube":
+            meta = await _fetch_youtube_metadata(content_id)
+            if meta:
+                parts = [f"YouTube video: {meta.get('title', 'Unknown')}"]
+                if meta.get("author"):
+                    parts.append(f"Channel: {meta['author']}")
+                if meta.get("description"):
+                    parts.append(f"Description: {meta['description'][:500]}")
+                if meta.get("keywords"):
+                    parts.append(f"Keywords: {meta['keywords'][:200]}")
+                link_contexts.append("\n".join(parts))
+                add_log(user_id, f"  YouTube metadata: {meta.get('title', '?')[:60]}")
+
+        elif url_type == "instagram":
+            meta = await _fetch_instagram_metadata(url, access_token)
+            if meta:
+                parts = [f"Instagram post by @{meta.get('author', 'unknown')}"]
+                if meta.get("title"):
+                    parts.append(f"Title: {meta['title']}")
+                if meta.get("caption"):
+                    parts.append(f"Caption: {meta['caption'][:500]}")
+                link_contexts.append("\n".join(parts))
+                add_log(user_id, f"  Instagram metadata: @{meta.get('author', '?')}")
+
+    if link_contexts:
+        context_block = "\n---\n".join(link_contexts)
+        return f"{text}\n\n[LINK CONTEXT]\n{context_block}\n[/LINK CONTEXT]"
+
+    return text
+
+
+async def _handle_message_locked(sender_id: str, message: dict, config: dict):
+    """Handle message with sender lock held — ensures conversation_id is preserved"""
+    text = message.get("text", "")
+
     bot_id = config["bot_id"]
     user_id = config["user_id"]
     page_id = config["page_id"]
     access_token = config["access_token"]
 
-    add_log(user_id, f"📩 Message from {sender_id}: {text[:100]}")
+    add_log(user_id, f"Message from {sender_id}: {text[:100]}")
 
     # Update 24-hour window
     message_windows[sender_id] = datetime.now().timestamp()
 
-    # Handle media messages (no text)
-    if not text:
-        # Check for attachments (images, videos, story replies, etc.)
-        attachments = message.get("attachments", [])
-        if attachments:
-            att_type = attachments[0].get("type", "unknown")
+    # Download media attachments (image/audio) for multimodal AI
+    media_attachments = []
+    attachments = message.get("attachments", [])
+
+    if attachments:
+        att = attachments[0]
+        att_type = att.get("type", "unknown")  # image, audio, video, file, etc.
+        media_url = att.get("payload", {}).get("url", "")
+
+        if att_type in ("image", "audio") and media_url:
+            try:
+                client = InstagramGraphClient(page_id, access_token)
+                media_bytes, content_type = await client.download_media(media_url)
+
+                import base64
+                media_b64 = base64.b64encode(media_bytes).decode("ascii")
+
+                # Use actual content-type from CDN, with sensible fallbacks
+                if att_type == "audio" and not content_type.startswith("audio/"):
+                    mime_type = "audio/mp4"
+                elif att_type == "image" and not content_type.startswith("image/"):
+                    mime_type = "image/jpeg"
+                else:
+                    mime_type = content_type
+
+                media_attachments.append({
+                    "media_type": att_type,
+                    "mime_type": mime_type,
+                    "data_base64": media_b64,
+                    "source_url": media_url[:100],
+                    "file_size": len(media_bytes),
+                })
+
+                if not text:
+                    text = f"[User sent a {att_type}]"
+                add_log(user_id, f"  Downloaded {att_type}: {len(media_bytes)} bytes ({mime_type})")
+
+            except Exception as e:
+                add_log(user_id, f"  Media download failed: {e}")
+                if not text:
+                    text = f"[{att_type} sent - could not process]"
+        elif not text:
+            # Unsupported media type (video, sticker, file)
             text = f"[{att_type} sent]"
-            add_log(user_id, f"  Attachment type: {att_type}")
+            add_log(user_id, f"  Unsupported attachment type: {att_type}")
+
+    # No text and no attachments — check quick reply
+    if not text:
+        quick_reply = message.get("quick_reply", {})
+        if quick_reply:
+            text = quick_reply.get("payload", "")
         else:
-            # Quick reply or empty message
-            quick_reply = message.get("quick_reply", {})
-            if quick_reply:
-                text = quick_reply.get("payload", "")
-            else:
-                return  # Nothing to process
+            return  # Nothing to process
 
     # Handle story replies/mentions
     reply_to = message.get("reply_to", {})
@@ -395,62 +735,71 @@ async def _handle_message(sender_id: str, message: dict, config: dict):
 
     # Check rate limit
     if not check_rate_limit(page_id):
-        add_log(user_id, f"  ⚠️ Rate limit reached (200/hour). Skipping response.")
+        add_log(user_id, f"  Rate limit reached (200/hour). Skipping response.")
         return
 
-    # Get user profile (optional, for better logging)
+    # Get user profile (optional)
     sender_name = sender_id
     try:
         client = InstagramGraphClient(page_id, access_token)
         profile = await client.get_user_profile(sender_id)
         sender_name = profile.get("name", sender_id)
-        add_log(user_id, f"  👤 Profile: {sender_name}")
+        add_log(user_id, f"  User: {sender_name}")
     except Exception as e:
-        add_log(user_id, f"  ⚠️ Profile fetch failed: {e}")
+        add_log(user_id, f"  Profile fetch failed: {e}")
 
     # Track user
-    try:
-        await track_ig_user(user_id, bot_id, sender_id, sender_name, "user")
-    except Exception as e:
-        add_log(user_id, f"  ⚠️ Track user failed: {e}")
+    await track_ig_user(user_id, bot_id, sender_id, sender_name, "user")
 
-    # Get AI response
-    add_log(user_id, f"  🤖 Generating response for {sender_name}...")
-    response = await get_ai_response(bot_id, user_id, text, sender_id, sender_name)
-    add_log(user_id, f"  📝 Response: {response[:100] if response else 'NONE'}")
+    # Enrich text with link metadata (YouTube/Instagram links)
+    text = await _enrich_text_with_links(text, access_token, user_id)
+
+    # Get AI response (with media if downloaded)
+    add_log(user_id, f"  Generating response...")
+    response = await get_ai_response(
+        bot_id, user_id, text, sender_id, sender_name,
+        media_attachments=media_attachments if media_attachments else None
+    )
+    add_log(user_id, f"  Response: {response[:100] if response else 'NONE'}")
 
     if not response:
-        add_log(user_id, f"  ⚠️ No response generated")
+        add_log(user_id, f"  No response generated")
         return
+
+    # Store conversation_id in user tracking
+    conv_key = f"ig_{sender_id}_{bot_id}"
+    conv_id = ig_conversations.get(conv_key)
+    if conv_id:
+        await track_ig_user(user_id, bot_id, sender_id, sender_name, "bot", conv_id)
 
     # Send response via Graph API
     try:
         client = InstagramGraphClient(page_id, access_token)
         result = await client.send_message(sender_id, response)
         record_sent_message(page_id)
-        await track_ig_user(user_id, bot_id, sender_id, sender_name, "bot")
-        add_log(user_id, f"  ✅ Sent: {response[:100]}...")
+        add_log(user_id, f"  Sent: {response[:100]}...")
 
         # Update config stats
-        with get_db() as conn:
-            conn.execute("""
-                UPDATE instagram_graph_config
-                SET messages_sent = messages_sent + 1,
-                    last_message_at = ?
-                WHERE page_id = ?
-            """, (datetime.now().isoformat(), page_id))
-            conn.commit()
+        async with get_async_db() as session:
+            await session.execute(
+                update(InstagramGraphConfig)
+                .where(InstagramGraphConfig.page_id == page_id)
+                .values(
+                    messages_sent=InstagramGraphConfig.messages_sent + 1,
+                    last_message_at=datetime.utcnow(),
+                )
+            )
 
     except InstagramGraphAPIError as e:
-        add_log(user_id, f"  ❌ Send failed: {e}")
+        add_log(user_id, f"  Send failed: {e}")
         if e.is_rate_limited:
-            add_log(user_id, f"  ⚠️ Rate limited by Meta. Pausing...")
+            add_log(user_id, f"  Rate limited by Meta. Pausing...")
         elif e.is_outside_window:
-            add_log(user_id, f"  ⚠️ Outside 24-hour window")
+            add_log(user_id, f"  Outside 24-hour window")
         elif e.is_token_expired:
-            add_log(user_id, f"  ❌ Access token expired! Update in config.")
+            add_log(user_id, f"  Access token expired! Update in config.")
     except Exception as e:
-        add_log(user_id, f"  ❌ Error sending: {e}")
+        add_log(user_id, f"  Error sending: {e}")
 
 
 async def _handle_postback(sender_id: str, postback: dict, config: dict):
@@ -461,15 +810,14 @@ async def _handle_postback(sender_id: str, postback: dict, config: dict):
     bot_id = config["bot_id"]
     user_id = config["user_id"]
 
-    add_log(user_id, f"📩 Postback from {sender_id}: {title} (payload: {payload})")
+    add_log(user_id, f"Postback from {sender_id}: {title} (payload: {payload})")
 
     # Update 24-hour window
     message_windows[sender_id] = datetime.now().timestamp()
 
-    # Treat postback as a regular message (ice breaker question)
+    # Treat postback as a regular message
     text = title if title else payload
     if text:
-        # Create a fake message dict and handle it
         fake_message = {"mid": f"postback_{sender_id}_{datetime.now().timestamp()}", "text": text}
         await _handle_message(sender_id, fake_message, config)
 
@@ -484,10 +832,12 @@ async def save_config(data: IGConfigRequest, user: dict = Depends(get_current_us
     user_id = user["id"]
 
     # Verify bot belongs to user
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute("SELECT id, name FROM bots WHERE id = ? AND user_id = ?", (data.bot_id, user_id))
-        bot = cursor.fetchone()
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(Bot.id, Bot.name)
+            .where(and_(Bot.id == data.bot_id, Bot.user_id == user_id))
+        )
+        bot = result.first()
         if not bot:
             raise HTTPException(status_code=404, detail="Bot not found")
 
@@ -511,32 +861,44 @@ async def save_config(data: IGConfigRequest, user: dict = Depends(get_current_us
         print(f"[IG] Warning: could not fetch IG business account ID: {e}")
 
     # Upsert config
-    with get_db() as conn:
-        conn.execute("""
-            INSERT INTO instagram_graph_config
-                (user_id, bot_id, page_id, access_token, app_secret, webhook_verify_token, ig_business_account_id, is_active, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
-            ON CONFLICT(bot_id) DO UPDATE SET
-                page_id = excluded.page_id,
-                access_token = excluded.access_token,
-                app_secret = excluded.app_secret,
-                webhook_verify_token = excluded.webhook_verify_token,
-                ig_business_account_id = excluded.ig_business_account_id,
-                is_active = 1,
-                updated_at = excluded.updated_at
-        """, (
-            user_id, data.bot_id, data.page_id, data.access_token,
-            data.app_secret, verify_token, ig_business_account_id,
-            datetime.now().isoformat(), datetime.now().isoformat()
-        ))
-        conn.commit()
+    now = datetime.utcnow()
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(InstagramGraphConfig)
+            .where(InstagramGraphConfig.bot_id == data.bot_id)
+        )
+        existing = result.scalar_one_or_none()
 
-    add_log(user_id, f"✅ Config saved for bot '{bot['name']}' (page_id: {data.page_id})")
+        if existing:
+            existing.page_id = data.page_id
+            existing.access_token = data.access_token
+            existing.app_secret = data.app_secret
+            existing.webhook_verify_token = verify_token
+            existing.ig_business_account_id = ig_business_account_id
+            existing.is_active = True
+            existing.updated_at = now
+        else:
+            new_config = InstagramGraphConfig(
+                user_id=user_id,
+                bot_id=data.bot_id,
+                page_id=data.page_id,
+                access_token=data.access_token,
+                app_secret=data.app_secret,
+                webhook_verify_token=verify_token,
+                ig_business_account_id=ig_business_account_id,
+                is_active=True,
+                created_at=now,
+                updated_at=now,
+            )
+            session.add(new_config)
+
+    add_log(user_id, f"Config saved for bot '{bot.name}' (page_id: {data.page_id})")
 
     return {
         "success": True,
         "bot_id": data.bot_id,
         "page_id": data.page_id,
+        "ig_business_account_id": ig_business_account_id,
         "webhook_verify_token": verify_token,
         "webhook_url": "/api/ig/webhook",
         "message": "Config saved. Use webhook_verify_token in Meta Developer Console."
@@ -548,33 +910,58 @@ async def get_config(bot_id: str = None, user: dict = Depends(get_current_user))
     """Get Instagram Graph API config for user's bot(s)"""
     user_id = user["id"]
 
-    with get_db() as conn:
-        cursor = conn.cursor()
+    async with get_async_db() as session:
         if bot_id:
-            cursor.execute("""
-                SELECT igc.*, b.name as bot_name
-                FROM instagram_graph_config igc
-                JOIN bots b ON igc.bot_id = b.id
-                WHERE igc.user_id = ? AND igc.bot_id = ?
-            """, (user_id, bot_id))
-            row = cursor.fetchone()
+            result = await session.execute(
+                select(
+                    InstagramGraphConfig,
+                    Bot.name.label("bot_name"),
+                )
+                .join(Bot, InstagramGraphConfig.bot_id == Bot.id)
+                .where(
+                    and_(
+                        InstagramGraphConfig.user_id == user_id,
+                        InstagramGraphConfig.bot_id == bot_id,
+                    )
+                )
+            )
+            row = result.first()
             if not row:
                 return {"configured": False}
-            config = dict(row)
-            # Mask access token
-            token = config.get("access_token", "")
-            config["access_token_masked"] = f"{token[:10]}...{token[-5:]}" if len(token) > 15 else "***"
-            del config["access_token"]
-            return {"configured": True, "config": config}
+
+            config = row[0]
+            token = config.access_token or ""
+            masked = f"{token[:10]}...{token[-5:]}" if len(token) > 15 else "***"
+
+            return {
+                "configured": True,
+                "config": {
+                    "bot_id": config.bot_id,
+                    "bot_name": row.bot_name,
+                    "page_id": config.page_id,
+                    "ig_business_account_id": config.ig_business_account_id,
+                    "access_token_masked": masked,
+                    "app_secret": "***" if config.app_secret else None,
+                    "webhook_verify_token": config.webhook_verify_token,
+                    "is_active": config.is_active,
+                    "messages_sent": config.messages_sent,
+                    "last_message_at": config.last_message_at.isoformat() if config.last_message_at else None,
+                }
+            }
         else:
-            cursor.execute("""
-                SELECT igc.bot_id, igc.page_id, igc.is_active, igc.messages_sent,
-                       igc.last_message_at, b.name as bot_name
-                FROM instagram_graph_config igc
-                JOIN bots b ON igc.bot_id = b.id
-                WHERE igc.user_id = ?
-            """, (user_id,))
-            configs = [dict(row) for row in cursor.fetchall()]
+            result = await session.execute(
+                select(
+                    InstagramGraphConfig.bot_id,
+                    InstagramGraphConfig.page_id,
+                    InstagramGraphConfig.is_active,
+                    InstagramGraphConfig.messages_sent,
+                    InstagramGraphConfig.last_message_at,
+                    Bot.name.label("bot_name"),
+                )
+                .join(Bot, InstagramGraphConfig.bot_id == Bot.id)
+                .where(InstagramGraphConfig.user_id == user_id)
+            )
+            configs = [row._asdict() for row in result.all()]
             return {"configs": configs}
 
 
@@ -583,15 +970,18 @@ async def get_status(bot_id: str, user: dict = Depends(get_current_user)):
     """Check Instagram Graph API status for a bot"""
     user_id = user["id"]
 
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute("""
-            SELECT igc.*, b.name as bot_name
-            FROM instagram_graph_config igc
-            JOIN bots b ON igc.bot_id = b.id
-            WHERE igc.user_id = ? AND igc.bot_id = ?
-        """, (user_id, bot_id))
-        row = cursor.fetchone()
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(InstagramGraphConfig, Bot.name.label("bot_name"))
+            .join(Bot, InstagramGraphConfig.bot_id == Bot.id)
+            .where(
+                and_(
+                    InstagramGraphConfig.user_id == user_id,
+                    InstagramGraphConfig.bot_id == bot_id,
+                )
+            )
+        )
+        row = result.first()
 
     if not row:
         return {
@@ -600,8 +990,8 @@ async def get_status(bot_id: str, user: dict = Depends(get_current_user)):
             "message": "Instagram Graph API not configured for this bot"
         }
 
-    config = dict(row)
-    page_id = config["page_id"]
+    config = row[0]
+    page_id = config.page_id
 
     # Check rate limit status
     now = datetime.now().timestamp()
@@ -612,11 +1002,12 @@ async def get_status(bot_id: str, user: dict = Depends(get_current_user)):
 
     return {
         "configured": True,
-        "status": "active" if config["is_active"] else "inactive",
-        "bot_name": config["bot_name"],
+        "status": "active" if config.is_active else "inactive",
+        "bot_name": row.bot_name,
         "page_id": page_id,
-        "messages_sent": config["messages_sent"],
-        "last_message_at": config["last_message_at"],
+        "ig_business_account_id": config.ig_business_account_id,
+        "messages_sent": config.messages_sent,
+        "last_message_at": config.last_message_at.isoformat() if config.last_message_at else None,
         "rate_limit": {
             "used": recent_messages,
             "limit": RATE_LIMIT_PER_HOUR,
@@ -630,25 +1021,30 @@ async def set_ice_breakers(data: IceBreakerRequest, user: dict = Depends(get_cur
     """Set ice breaker questions for the Instagram account"""
     user_id = user["id"]
 
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute("""
-            SELECT page_id, access_token FROM instagram_graph_config
-            WHERE user_id = ? AND bot_id = ? AND is_active = 1
-        """, (user_id, data.bot_id))
-        config = cursor.fetchone()
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(InstagramGraphConfig.page_id, InstagramGraphConfig.access_token)
+            .where(
+                and_(
+                    InstagramGraphConfig.user_id == user_id,
+                    InstagramGraphConfig.bot_id == data.bot_id,
+                    InstagramGraphConfig.is_active == True,
+                )
+            )
+        )
+        config = result.first()
 
     if not config:
         raise HTTPException(status_code=404, detail="Config not found")
 
-    client = InstagramGraphClient(config["page_id"], config["access_token"])
+    client = InstagramGraphClient(config.page_id, config.access_token)
 
     try:
         result = await client.set_ice_breakers(data.ice_breakers)
-        add_log(user_id, f"✅ Ice breakers set: {len(data.ice_breakers)} questions")
+        add_log(user_id, f"Ice breakers set: {len(data.ice_breakers)} questions")
         return {"success": True, "result": result}
     except Exception as e:
-        add_log(user_id, f"❌ Failed to set ice breakers: {e}")
+        add_log(user_id, f"Failed to set ice breakers: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -657,15 +1053,19 @@ async def delete_config(bot_id: str, user: dict = Depends(get_current_user)):
     """Deactivate Instagram Graph API config for a bot"""
     user_id = user["id"]
 
-    with get_db() as conn:
-        conn.execute("""
-            UPDATE instagram_graph_config
-            SET is_active = 0, updated_at = ?
-            WHERE user_id = ? AND bot_id = ?
-        """, (datetime.now().isoformat(), user_id, bot_id))
-        conn.commit()
+    async with get_async_db() as session:
+        await session.execute(
+            update(InstagramGraphConfig)
+            .where(
+                and_(
+                    InstagramGraphConfig.user_id == user_id,
+                    InstagramGraphConfig.bot_id == bot_id,
+                )
+            )
+            .values(is_active=False, updated_at=datetime.utcnow())
+        )
 
-    add_log(user_id, f"🔴 Config deactivated for bot_id={bot_id}")
+    add_log(user_id, f"Config deactivated for bot_id={bot_id}")
     return {"success": True, "message": "Config deactivated"}
 
 
@@ -694,24 +1094,28 @@ async def clear_logs(user: dict = Depends(get_current_user)):
 async def subscribe_page(bot_id: str, user: dict = Depends(get_current_user)):
     """
     Subscribe page to webhook events (messages, messaging_postbacks).
-    This MUST be called after setting webhook URL in Meta Console,
-    or webhooks will never fire.
+    This MUST be called after setting webhook URL in Meta Console.
     """
     user_id = user["id"]
 
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute("""
-            SELECT page_id, access_token FROM instagram_graph_config
-            WHERE user_id = ? AND bot_id = ? AND is_active = 1
-        """, (user_id, bot_id))
-        config = cursor.fetchone()
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(InstagramGraphConfig.page_id, InstagramGraphConfig.access_token)
+            .where(
+                and_(
+                    InstagramGraphConfig.user_id == user_id,
+                    InstagramGraphConfig.bot_id == bot_id,
+                    InstagramGraphConfig.is_active == True,
+                )
+            )
+        )
+        config = result.first()
 
     if not config:
         raise HTTPException(status_code=404, detail="Config not found")
 
-    page_id = config["page_id"]
-    access_token = config["access_token"]
+    page_id = config.page_id
+    access_token = config.access_token
 
     async with httpx.AsyncClient(timeout=30) as client:
         response = await client.post(
@@ -724,11 +1128,11 @@ async def subscribe_page(bot_id: str, user: dict = Depends(get_current_user)):
         data = response.json()
 
     if data.get("success"):
-        add_log(user_id, f"✅ Page {page_id} subscribed to webhook events")
+        add_log(user_id, f"Page {page_id} subscribed to webhook events")
         return {"success": True, "message": "Page subscribed to messages and postbacks"}
     else:
         error = data.get("error", {})
-        add_log(user_id, f"❌ Subscribe failed: {error.get('message', 'Unknown')}")
+        add_log(user_id, f"Subscribe failed: {error.get('message', 'Unknown')}")
         return {"success": False, "error": data}
 
 
@@ -737,21 +1141,26 @@ async def unsubscribe_page(bot_id: str, user: dict = Depends(get_current_user)):
     """Unsubscribe page from webhook events"""
     user_id = user["id"]
 
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute("""
-            SELECT page_id, access_token FROM instagram_graph_config
-            WHERE user_id = ? AND bot_id = ? AND is_active = 1
-        """, (user_id, bot_id))
-        config = cursor.fetchone()
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(InstagramGraphConfig.page_id, InstagramGraphConfig.access_token)
+            .where(
+                and_(
+                    InstagramGraphConfig.user_id == user_id,
+                    InstagramGraphConfig.bot_id == bot_id,
+                    InstagramGraphConfig.is_active == True,
+                )
+            )
+        )
+        config = result.first()
 
     if not config:
         raise HTTPException(status_code=404, detail="Config not found")
 
     async with httpx.AsyncClient(timeout=30) as client:
         response = await client.delete(
-            f"https://graph.facebook.com/v21.0/{config['page_id']}/subscribed_apps",
-            params={"access_token": config["access_token"]}
+            f"https://graph.facebook.com/v21.0/{config.page_id}/subscribed_apps",
+            params={"access_token": config.access_token}
         )
         data = response.json()
 
@@ -759,7 +1168,7 @@ async def unsubscribe_page(bot_id: str, user: dict = Depends(get_current_user)):
 
 
 # ============================================
-# Test endpoint (for development)
+# Test endpoints (for development)
 # ============================================
 
 @router.post("/test-message")
@@ -772,18 +1181,23 @@ async def test_send_message(
     """Test sending a message (for development/debugging)"""
     user_id = user["id"]
 
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute("""
-            SELECT page_id, access_token FROM instagram_graph_config
-            WHERE user_id = ? AND bot_id = ? AND is_active = 1
-        """, (user_id, bot_id))
-        config = cursor.fetchone()
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(InstagramGraphConfig.page_id, InstagramGraphConfig.access_token)
+            .where(
+                and_(
+                    InstagramGraphConfig.user_id == user_id,
+                    InstagramGraphConfig.bot_id == bot_id,
+                    InstagramGraphConfig.is_active == True,
+                )
+            )
+        )
+        config = result.first()
 
     if not config:
         raise HTTPException(status_code=404, detail="Config not found")
 
-    client = InstagramGraphClient(config["page_id"], config["access_token"])
+    client = InstagramGraphClient(config.page_id, config.access_token)
 
     try:
         result = await client.send_message(recipient_id, message)
@@ -802,28 +1216,28 @@ async def simulate_webhook(
     """
     Simulate an incoming webhook message (for testing without Meta).
 
-    This calls the same processing pipeline as a real webhook,
-    but returns the AI response instead of sending via Graph API.
+    Returns the AI response instead of sending via Graph API.
     """
     user_id = user["id"]
 
     # Get config
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute("""
-            SELECT igc.*, b.name as bot_name
-            FROM instagram_graph_config igc
-            JOIN bots b ON igc.bot_id = b.id
-            WHERE igc.user_id = ? AND igc.bot_id = ?
-        """, (user_id, bot_id))
-        config_row = cursor.fetchone()
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(InstagramGraphConfig, Bot.name.label("bot_name"))
+            .join(Bot, InstagramGraphConfig.bot_id == Bot.id)
+            .where(
+                and_(
+                    InstagramGraphConfig.user_id == user_id,
+                    InstagramGraphConfig.bot_id == bot_id,
+                )
+            )
+        )
+        config_row = result.first()
 
     if not config_row:
         raise HTTPException(status_code=404, detail="Config not found. Save config first.")
 
-    config = dict(config_row)
-
-    add_log(user_id, f"🧪 Simulated message from {sender_id}: {text}")
+    add_log(user_id, f"Simulated message from {sender_id}: {text}")
 
     # Update 24-hour window
     message_windows[sender_id] = datetime.now().timestamp()
@@ -832,9 +1246,9 @@ async def simulate_webhook(
     response = await get_ai_response(bot_id, user_id, text, sender_id, f"test_user_{sender_id}")
 
     if response:
-        add_log(user_id, f"  ✅ Response: {response[:200]}")
+        add_log(user_id, f"  Response: {response[:200]}")
     else:
-        add_log(user_id, f"  ⚠️ No response generated")
+        add_log(user_id, f"  No response generated")
 
     return {
         "success": True,

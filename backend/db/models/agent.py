@@ -120,8 +120,8 @@ class BotMemory(Base):
         Index('idx_bot_memory_bot', 'bot_id'),
     )
 
-    # Primary key (UUID)
-    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    # Primary key (bot_id:session_key composite)
+    id: Mapped[str] = mapped_column(String(255), primary_key=True)
 
     # Bot reference
     bot_id: Mapped[str] = mapped_column(

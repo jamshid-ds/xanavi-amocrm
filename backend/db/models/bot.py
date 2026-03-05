@@ -4,6 +4,7 @@ Bot Models
 Bot builder entities: bots, flows, conversations, messages.
 """
 
+import uuid
 from datetime import datetime
 from typing import Optional, List, Any, TYPE_CHECKING
 
@@ -208,8 +209,8 @@ class BotConversation(Base):
         Index('idx_bot_conversations_session_id', 'session_id'),
     )
 
-    # Primary key
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # Primary key (UUID string — matches existing PostgreSQL VARCHAR column)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
 
     # References
     bot_id: Mapped[str] = mapped_column(
@@ -217,14 +218,14 @@ class BotConversation(Base):
         ForeignKey('bots.id', ondelete='CASCADE'),
         nullable=False
     )
-    session_id: Mapped[str] = mapped_column(String(255), nullable=False)
-    user_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    session_id: Mapped[str] = mapped_column(String(255), nullable=True)
+    user_id: Mapped[int] = mapped_column(Integer, nullable=True)
 
     # Session data
     variables: Mapped[Optional[Any]] = mapped_column(JSONB, nullable=True)
 
     # Timestamps
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime,
         default=datetime.utcnow,
@@ -270,9 +271,9 @@ class BotMessage(Base):
     # Primary key
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
 
-    # Parent conversation
-    conversation_id: Mapped[int] = mapped_column(
-        Integer,
+    # Parent conversation (VARCHAR UUID — matches bot_conversations.id)
+    conversation_id: Mapped[str] = mapped_column(
+        String(36),
         ForeignKey('bot_conversations.id', ondelete='CASCADE'),
         nullable=False
     )
