@@ -13,6 +13,7 @@ from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 
 from backend.database import get_db
+from backend.db import get_async_db
 from backend.dependencies import get_current_user
 from backend.services.telegram_client import (
     TelegramUserClient,
@@ -83,18 +84,20 @@ class LogEntry(BaseModel):
 # Helper Functions
 # ============================================
 
-def get_user_telegram_config(user_id: int) -> tuple[str, str]:
+async def get_user_telegram_config(user_id: int) -> tuple[str, str]:
     """Get Telegram API credentials for user (from DB or env)"""
-    # First check user-specific config in database
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute("""
-            SELECT telegram_api_id, telegram_api_hash
-            FROM users WHERE id = ?
-        """, (user_id,))
-        row = cursor.fetchone()
-        if row and row['telegram_api_id'] and row['telegram_api_hash']:
-            return row['telegram_api_id'], row['telegram_api_hash']
+    from sqlalchemy import text as sa_text
+    try:
+        async with get_async_db() as session:
+            result = await session.execute(
+                sa_text("SELECT telegram_api_id, telegram_api_hash FROM users WHERE id = :uid"),
+                {"uid": user_id}
+            )
+            row = result.fetchone()
+            if row and row[0] and row[1]:
+                return row[0], row[1]
+    except Exception:
+        pass
 
     # Fall back to environment variables
     if TELEGRAM_API_ID and TELEGRAM_API_HASH:
@@ -103,33 +106,19 @@ def get_user_telegram_config(user_id: int) -> tuple[str, str]:
     return None, None
 
 
-def save_user_telegram_config(user_id: int, api_id: str, api_hash: str):
+async def save_user_telegram_config(user_id: int, api_id: str, api_hash: str):
     """Save Telegram API credentials for user"""
-    with get_db() as conn:
-        # Ensure columns exist
-        try:
-            conn.execute("""
-                ALTER TABLE users ADD COLUMN telegram_api_id TEXT
-            """)
-        except:
-            pass
-        try:
-            conn.execute("""
-                ALTER TABLE users ADD COLUMN telegram_api_hash TEXT
-            """)
-        except:
-            pass
-
-        conn.execute("""
-            UPDATE users SET telegram_api_id = ?, telegram_api_hash = ?
-            WHERE id = ?
-        """, (api_id, api_hash, user_id))
-        conn.commit()
+    from sqlalchemy import text as sa_text
+    async with get_async_db() as session:
+        await session.execute(
+            sa_text("UPDATE users SET telegram_api_id = :api_id, telegram_api_hash = :api_hash WHERE id = :uid"),
+            {"api_id": api_id, "api_hash": api_hash, "uid": user_id}
+        )
 
 
-def check_api_credentials_for_user(user_id: int):
+async def check_api_credentials_for_user(user_id: int):
     """Check if Telegram API credentials are configured for user"""
-    api_id, api_hash = get_user_telegram_config(user_id)
+    api_id, api_hash = await get_user_telegram_config(user_id)
     if not api_id or not api_hash:
         raise HTTPException(
             status_code=400,
@@ -396,22 +385,21 @@ async def get_ai_response(bot_id: str, user_id: int, message: str, username: str
                 chat_history += f"{role}: {msg['content']}\n"
             chat_history += "--- END HISTORY ---\n\n"
 
-        # Get bot flow from database (quick read operation)
-        with get_db() as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
-                SELECT bf.nodes, bf.edges, bf.variables
-                FROM bot_flows bf
-                WHERE bf.bot_id = ?
-            """, (bot_id,))
-            flow = cursor.fetchone()
+        # Get bot flow from database (PostgreSQL)
+        from sqlalchemy import text as sa_text
+        async with get_async_db() as session:
+            result = await session.execute(
+                sa_text("SELECT nodes, edges, variables FROM bot_flows WHERE bot_id = :bot_id"),
+                {"bot_id": bot_id}
+            )
+            flow = result.fetchone()
 
         if not flow:
             return None
 
-        nodes = json.loads(flow["nodes"] or "[]")
-        edges = json.loads(flow["edges"] or "[]")
-        variables = json.loads(flow["variables"]) if flow["variables"] else {}
+        nodes = json.loads(flow[0] or "[]")
+        edges = json.loads(flow[1] or "[]")
+        variables = json.loads(flow[2]) if flow[2] else {}
 
         # Add context to variables
         variables["telegram_username"] = username
@@ -503,7 +491,7 @@ async def save_config(data: SaveConfigRequest, user: dict = Depends(get_current_
     if len(data.api_hash) != 32:
         raise HTTPException(status_code=400, detail="API Hash must be 32 characters")
 
-    save_user_telegram_config(user_id, data.api_id, data.api_hash)
+    await save_user_telegram_config(user_id, data.api_id, data.api_hash)
 
     return {
         "success": True,
@@ -632,7 +620,7 @@ async def reset_auth_state(user: dict = Depends(get_current_user)):
 async def test_api_credentials(user: dict = Depends(get_current_user)):
     """Test if API credentials are valid by connecting to Telegram"""
     user_id = user["id"]
-    api_id, api_hash = check_api_credentials_for_user(user_id)
+    api_id, api_hash = await check_api_credentials_for_user(user_id)
 
     from pyrogram import Client
     import tempfile
@@ -670,7 +658,7 @@ async def test_api_credentials(user: dict = Depends(get_current_user)):
 async def send_code(data: SendCodeRequest, user: dict = Depends(get_current_user)):
     """Send verification code to phone number"""
     user_id = user["id"]
-    api_id, api_hash = check_api_credentials_for_user(user_id)
+    api_id, api_hash = await check_api_credentials_for_user(user_id)
 
     add_log(user_id, f"Sending code to {data.phone}...")
 
@@ -709,7 +697,7 @@ async def send_code(data: SendCodeRequest, user: dict = Depends(get_current_user
 async def resend_code(user: dict = Depends(get_current_user)):
     """Resend verification code via SMS (if first code didn't arrive)"""
     user_id = user["id"]
-    api_id, api_hash = check_api_credentials_for_user(user_id)
+    api_id, api_hash = await check_api_credentials_for_user(user_id)
 
     if user_id not in pending_auth:
         raise HTTPException(status_code=400, detail="No pending authentication. Send code first.")
@@ -746,7 +734,7 @@ async def resend_code(user: dict = Depends(get_current_user)):
 async def verify_code(data: VerifyCodeRequest, user: dict = Depends(get_current_user)):
     """Verify the code sent to phone"""
     user_id = user["id"]
-    api_id, api_hash = check_api_credentials_for_user(user_id)
+    api_id, api_hash = await check_api_credentials_for_user(user_id)
 
     if user_id not in pending_auth:
         raise HTTPException(status_code=400, detail="No pending authentication. Send code first.")
@@ -792,7 +780,7 @@ async def verify_code(data: VerifyCodeRequest, user: dict = Depends(get_current_
 async def verify_2fa(data: Verify2FARequest, user: dict = Depends(get_current_user)):
     """Verify 2FA password"""
     user_id = user["id"]
-    api_id, api_hash = check_api_credentials_for_user(user_id)
+    api_id, api_hash = await check_api_credentials_for_user(user_id)
 
     add_log(user_id, "Verifying 2FA...")
 
@@ -853,25 +841,26 @@ async def logout(user: dict = Depends(get_current_user)):
 async def start_bot(data: StartRequest, user: dict = Depends(get_current_user)):
     """Start Telegram bot for a specific bot configuration"""
     user_id = user["id"]
-    api_id, api_hash = check_api_credentials_for_user(user_id)
+    api_id, api_hash = await check_api_credentials_for_user(user_id)
 
     # Check if already running
     if user_id in running_bots and running_bots[user_id].get('is_running'):
         raise HTTPException(status_code=400, detail="Bot already running. Stop it first.")
 
-    # Verify bot exists
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute(
-            "SELECT id, name FROM bots WHERE id = ? AND user_id = ?",
-            (data.bot_id, user_id)
+    # Verify bot exists (PostgreSQL)
+    from sqlalchemy import text as sa_text
+    async with get_async_db() as session:
+        result = await session.execute(
+            sa_text("SELECT id, name FROM bots WHERE id = :bot_id AND user_id = :user_id"),
+            {"bot_id": data.bot_id, "user_id": user_id}
         )
-        bot = cursor.fetchone()
+        bot = result.fetchone()
 
-        if not bot:
-            raise HTTPException(status_code=404, detail="Bot not found")
+    if not bot:
+        raise HTTPException(status_code=404, detail="Bot not found")
 
-    add_log(user_id, f"Starting bot: {bot['name']}...")
+    bot_name = bot[1]
+    add_log(user_id, f"Starting bot: {bot_name}...")
 
     # Create client with response generator
     async def response_generator(message: str, username: str, telegram_user_id: str = None) -> Optional[str]:
@@ -903,7 +892,7 @@ async def start_bot(data: StartRequest, user: dict = Depends(get_current_user)):
     # Initialize state
     running_bots[user_id] = {
         'bot_id': data.bot_id,
-        'bot_name': bot['name'],
+        'bot_name': bot_name,
         'is_authorized': True,
         'is_running': True,
         'phone': client.state.get('phone'),
@@ -937,7 +926,7 @@ async def start_bot(data: StartRequest, user: dict = Depends(get_current_user)):
     return {
         "success": True,
         "bot_id": data.bot_id,
-        "bot_name": bot['name'],
+        "bot_name": bot_name,
         "message": "Bot started"
     }
 
