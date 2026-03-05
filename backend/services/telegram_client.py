@@ -158,13 +158,17 @@ class TelegramUserClient:
             self.log("Auth in progress, skipping session check")
             return False
 
-        # If client is already connected, we're in the middle of auth
+        # If client is already connected and authorized (2FA completed), return True
         if self.client:
-            print(f"[DEBUG] check_session: self.client exists, is_connected={self.client.is_connected}")
+            print(f"[DEBUG] check_session: self.client exists, is_connected={self.client.is_connected}, is_authorized={self.state.get('is_authorized')}")
             if self.client.is_connected:
-                self.log("Client already connected, skipping session check")
-                print("[DEBUG] check_session: SKIPPING - client is connected")
-                return False  # Not fully authorized yet, still in verification
+                if self.state.get('is_authorized'):
+                    print("[DEBUG] check_session: client connected AND authorized -> True")
+                    return True
+                else:
+                    self.log("Client connected but not authorized yet")
+                    print("[DEBUG] check_session: client connected but NOT authorized -> False")
+                    return False
         else:
             print("[DEBUG] check_session: self.client is None")
 
@@ -593,6 +597,14 @@ class TelegramUserClient:
         self.update_state(is_running=True, started_at=datetime.now().isoformat())
 
         try:
+            # Disconnect existing client before creating new one for listener
+            if self.client:
+                try:
+                    await self.client.disconnect()
+                except:
+                    pass
+                self.client = None
+
             # Try session_string file first
             session_string_file = f"{self.session_name}.session_string"
             session_string = None
