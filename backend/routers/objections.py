@@ -11,11 +11,15 @@ from fastapi import APIRouter, HTTPException, Depends, Query
 from pydantic import BaseModel, Field
 from typing import Optional, List, Dict, Any
 from datetime import datetime, timedelta
-import sqlite3
 import json
 
+from sqlalchemy import select, func, and_, or_, case, distinct, literal, text, cast, Numeric
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
+
 from backend.dependencies import get_current_user
-from backend.database import DB_PATH
+from backend.db.session import get_async_db
+from backend.db.models import Call, ObjectionInstance, ObjectionCategory
 
 router = APIRouter(prefix="/api/objections", tags=["Objections"])
 
@@ -182,49 +186,79 @@ async def get_objection_categories(
     user: dict = Depends(get_current_user)
 ):
     """Get all objection categories for the user with stats"""
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
+    async with get_async_db() as session:
+        # Subqueries for stats
+        count_subq = (
+            select(func.count())
+            .select_from(ObjectionInstance)
+            .where(ObjectionInstance.category_id == ObjectionCategory.id)
+            .correlate(ObjectionCategory)
+            .scalar_subquery()
+        )
 
-    cursor.execute("""
-        SELECT
-            oc.*,
-            COALESCE(
-                (SELECT COUNT(*) FROM objection_instances oi WHERE oi.category_id = oc.id),
-                0
-            ) as total_count,
-            COALESCE(
-                (SELECT AVG(handling_score) FROM objection_instances oi WHERE oi.category_id = oc.id),
-                0
-            ) as avg_score,
-            COALESCE(
-                (SELECT AVG(CASE WHEN was_resolved = 1 THEN 100.0 ELSE 0 END) FROM objection_instances oi WHERE oi.category_id = oc.id),
-                0
-            ) as success_rate,
-            COALESCE(
-                (SELECT AVG(CASE WHEN was_ignored = 1 THEN 100.0 ELSE 0 END) FROM objection_instances oi WHERE oi.category_id = oc.id),
-                0
-            ) as ignored_rate
-        FROM objection_categories oc
-        WHERE oc.user_id = ?
-        ORDER BY total_count DESC
-    """, (user['id'],))
+        avg_score_subq = (
+            select(func.avg(ObjectionInstance.handling_score))
+            .where(ObjectionInstance.category_id == ObjectionCategory.id)
+            .correlate(ObjectionCategory)
+            .scalar_subquery()
+        )
 
-    rows = cursor.fetchall()
-    conn.close()
+        success_rate_subq = (
+            select(func.avg(case((ObjectionInstance.was_resolved == True, 100.0), else_=0)))
+            .where(ObjectionInstance.category_id == ObjectionCategory.id)
+            .correlate(ObjectionCategory)
+            .scalar_subquery()
+        )
 
-    result = []
-    for row in rows:
-        cat = dict(row)
-        # Parse example_phrases JSON
-        if cat.get('example_phrases'):
-            try:
-                cat['example_phrases'] = json.loads(cat['example_phrases'])
-            except:
-                cat['example_phrases'] = []
-        result.append(ObjectionCategoryResponse(**cat))
+        ignored_rate_subq = (
+            select(func.avg(case((ObjectionInstance.was_ignored == True, 100.0), else_=0)))
+            .where(ObjectionInstance.category_id == ObjectionCategory.id)
+            .correlate(ObjectionCategory)
+            .scalar_subquery()
+        )
 
-    return result
+        result = await session.execute(
+            select(
+                ObjectionCategory,
+                func.coalesce(count_subq, 0).label('total_count'),
+                func.coalesce(avg_score_subq, 0).label('avg_score'),
+                func.coalesce(success_rate_subq, 0).label('success_rate'),
+                func.coalesce(ignored_rate_subq, 0).label('ignored_rate')
+            )
+            .where(ObjectionCategory.user_id == user['id'])
+            .order_by(count_subq.desc())
+        )
+        rows = result.all()
+
+        result_list = []
+        for row in rows:
+            cat = row[0]
+            example_phrases = []
+            if cat.example_phrases:
+                try:
+                    example_phrases = json.loads(cat.example_phrases) if isinstance(cat.example_phrases, str) else cat.example_phrases
+                except:
+                    example_phrases = []
+
+            result_list.append(ObjectionCategoryResponse(
+                id=cat.id,
+                name=cat.name,
+                name_uz=cat.name_uz,
+                name_ru=cat.name_ru,
+                name_en=cat.name_en,
+                description=cat.description,
+                example_phrases=example_phrases,
+                recommendation=cat.recommendation,
+                color=cat.color or "#6366f1",
+                icon=cat.icon or "solar:chat-round-warning-outline",
+                is_system=cat.is_system if hasattr(cat, 'is_system') else False,
+                total_count=row.total_count,
+                avg_score=float(row.avg_score) if row.avg_score else 0,
+                success_rate=float(row.success_rate) if row.success_rate else 0,
+                ignored_rate=float(row.ignored_rate) if row.ignored_rate else 0
+            ))
+
+        return result_list
 
 
 @router.get("/matrix", response_model=CategoryMatrixResponse)
@@ -236,134 +270,149 @@ async def get_category_matrix(
     user: dict = Depends(get_current_user)
 ):
     """Get objection category matrix with aggregated stats"""
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
+    async with get_async_db() as session:
+        # Build conditions
+        conditions = [ObjectionInstance.user_id == user['id']]
 
-    # Build WHERE clause - filter by call's created_at
-    where_clauses = ["oi.user_id = ?"]
-    params = [user['id']]
+        date_filter = get_date_filter(time_range)
+        if date_filter:
+            conditions.append(Call.call_created_at >= date_filter)
 
-    date_filter = get_date_filter(time_range)
-    if date_filter:
-        where_clauses.append("c.created_at >= ?")
-        params.append(date_filter)
+        # Support multiple operators (comma-separated) or single operator
+        if operator_names:
+            ops = [op.strip() for op in operator_names.split(',') if op.strip()]
+            if ops:
+                conditions.append(ObjectionInstance.operator_name.in_(ops))
+        elif operator_name:
+            conditions.append(ObjectionInstance.operator_name == operator_name)
 
-    # Support multiple operators (comma-separated) or single operator
-    if operator_names:
-        ops = [op.strip() for op in operator_names.split(',') if op.strip()]
-        if ops:
-            placeholders = ','.join(['?' for _ in ops])
-            where_clauses.append(f"oi.operator_name IN ({placeholders})")
-            params.extend(ops)
-    elif operator_name:
-        where_clauses.append("oi.operator_name = ?")
-        params.append(operator_name)
+        # Get total stats
+        result = await session.execute(
+            select(
+                func.count().label('total_objections'),
+                func.count(distinct(ObjectionInstance.call_id)).label('total_calls')
+            )
+            .select_from(ObjectionInstance)
+            .join(Call, Call.id == ObjectionInstance.call_id)
+            .where(*conditions)
+        )
+        totals = result.one()
+        total_objections = totals.total_objections or 0
+        total_calls = totals.total_calls or 1
 
-    where_sql = " AND ".join(where_clauses)
+        # Get category stats
+        result = await session.execute(
+            select(
+                ObjectionCategory.id.label('category_id'),
+                ObjectionCategory.name.label('category_name'),
+                ObjectionCategory.name_uz.label('category_name_uz'),
+                ObjectionCategory.name_ru.label('category_name_ru'),
+                ObjectionCategory.name_en.label('category_name_en'),
+                ObjectionCategory.color,
+                ObjectionCategory.icon,
+                ObjectionCategory.description,
+                ObjectionCategory.description_uz,
+                ObjectionCategory.description_ru,
+                ObjectionCategory.description_en,
+                ObjectionCategory.recommendation,
+                ObjectionCategory.recommendation_uz,
+                ObjectionCategory.recommendation_ru,
+                ObjectionCategory.recommendation_en,
+                ObjectionCategory.example_phrases,
+                func.count(ObjectionInstance.id).label('total_count'),
+                func.round(cast(func.count(ObjectionInstance.id) * 100.0 / func.nullif(literal(total_objections), 0), Numeric), 1).label('percentage_of_all'),
+                func.round(cast(func.avg(ObjectionInstance.handling_score), Numeric), 1).label('avg_handling_score'),
+                func.round(cast(func.avg(case((ObjectionInstance.was_resolved == True, 100.0), else_=0)), Numeric), 1).label('success_rate'),
+                func.round(cast(func.avg(func.coalesce(ObjectionInstance.duration_sec, 0)), Numeric), 1).label('avg_duration_sec')
+            )
+            .select_from(ObjectionCategory)
+            .outerjoin(ObjectionInstance, and_(
+                ObjectionInstance.category_id == ObjectionCategory.id,
+                ObjectionInstance.user_id == ObjectionCategory.user_id
+            ))
+            .outerjoin(Call, Call.id == ObjectionInstance.call_id)
+            .where(ObjectionCategory.user_id == user['id'])
+            .group_by(ObjectionCategory.id)
+            .having(func.count(ObjectionInstance.id) > 0)
+            .order_by(func.count(ObjectionInstance.id).desc())
+        )
+        rows = result.all()
 
-    # Get total stats - join with calls table
-    cursor.execute(f"""
-        SELECT
-            COUNT(*) as total_objections,
-            COUNT(DISTINCT oi.call_id) as total_calls
-        FROM objection_instances oi
-        JOIN calls c ON c.id = oi.call_id
-        WHERE {where_sql}
-    """, params)
+        categories = []
+        for row in rows:
+            example_phrase = None
+            if row.example_phrases:
+                try:
+                    phrases = json.loads(row.example_phrases) if isinstance(row.example_phrases, str) else row.example_phrases
+                    example_phrase = phrases[0] if phrases else None
+                except:
+                    example_phrase = None
 
-    totals = cursor.fetchone()
-    total_objections = totals['total_objections'] or 0
-    total_calls = totals['total_calls'] or 1
+            cat_dict = {
+                'category_id': row.category_id,
+                'category_name': row.category_name,
+                'category_name_uz': row.category_name_uz,
+                'category_name_ru': row.category_name_ru,
+                'category_name_en': row.category_name_en,
+                'color': row.color or "#6366f1",
+                'icon': row.icon or "solar:chat-round-warning-outline",
+                'description': row.description,
+                'description_uz': row.description_uz,
+                'description_ru': row.description_ru,
+                'description_en': row.description_en,
+                'recommendation': row.recommendation,
+                'recommendation_uz': row.recommendation_uz,
+                'recommendation_ru': row.recommendation_ru,
+                'recommendation_en': row.recommendation_en,
+                'example_phrase': example_phrase,
+                'total_count': row.total_count or 0,
+                'percentage_of_all': float(row.percentage_of_all or 0),
+                'avg_handling_score': float(row.avg_handling_score or 0),
+                'success_rate': float(row.success_rate or 0),
+                'avg_duration_sec': float(row.avg_duration_sec or 0),
+                'repeat_rate': 0
+            }
+            categories.append(cat_dict)
 
-    # Get category stats - join with calls table for date filtering
-    category_where = where_sql.replace('oi.user_id = ?', 'oi.user_id = oc.user_id')
-    cursor.execute(f"""
-        SELECT
-            oc.id as category_id,
-            oc.name as category_name,
-            oc.name_uz as category_name_uz,
-            oc.name_ru as category_name_ru,
-            oc.name_en as category_name_en,
-            oc.color,
-            oc.icon,
-            oc.description,
-            oc.description_uz,
-            oc.description_ru,
-            oc.description_en,
-            oc.recommendation,
-            oc.recommendation_uz,
-            oc.recommendation_ru,
-            oc.recommendation_en,
-            oc.example_phrases,
-            COUNT(oi.id) as total_count,
-            ROUND(COUNT(oi.id) * 100.0 / NULLIF(?, 0), 1) as percentage_of_all,
-            ROUND(AVG(oi.handling_score), 1) as avg_handling_score,
-            ROUND(AVG(CASE WHEN oi.was_resolved = 1 THEN 100.0 ELSE 0 END), 1) as success_rate,
-            ROUND(AVG(COALESCE(oi.duration_sec, 0)), 1) as avg_duration_sec
-        FROM objection_categories oc
-        LEFT JOIN objection_instances oi ON oi.category_id = oc.id AND oi.user_id = oc.user_id
-        LEFT JOIN calls c ON c.id = oi.call_id
-        WHERE oc.user_id = ? AND ({category_where} OR oi.id IS NULL)
-        GROUP BY oc.id
-        HAVING COUNT(oi.id) > 0
-        ORDER BY total_count DESC
-    """, [total_objections] + [user['id']] + params[1:])
-
-    categories = []
-    for row in cursor.fetchall():
-        cat = dict(row)
-        # Get example phrase
-        if cat.get('example_phrases'):
+        # Apply number filters (min-max) from column_filters
+        if column_filters:
             try:
-                phrases = json.loads(cat['example_phrases'])
-                cat['example_phrase'] = phrases[0] if phrases else None
-            except:
-                cat['example_phrase'] = None
-        del cat['example_phrases']
-        categories.append(cat)
+                filters = json.loads(column_filters)
+                filtered_categories = []
+                for cat in categories:
+                    include = True
+                    for col_key, filter_val in filters.items():
+                        if not filter_val:
+                            continue
+                        min_val = filter_val.get('min')
+                        max_val = filter_val.get('max')
+                        cat_val = cat.get(col_key)
 
-    conn.close()
+                        if cat_val is not None:
+                            if min_val is not None and min_val != '':
+                                if float(cat_val) < float(min_val):
+                                    include = False
+                                    break
+                            if max_val is not None and max_val != '':
+                                if float(cat_val) > float(max_val):
+                                    include = False
+                                    break
 
-    # Apply number filters (min-max) from column_filters
-    if column_filters:
-        try:
-            filters = json.loads(column_filters)
-            filtered_categories = []
-            for cat in categories:
-                include = True
-                for col_key, filter_val in filters.items():
-                    if not filter_val:
-                        continue
-                    min_val = filter_val.get('min')
-                    max_val = filter_val.get('max')
-                    cat_val = cat.get(col_key)
+                    if include:
+                        filtered_categories.append(cat)
+                categories = filtered_categories
+            except Exception as e:
+                print(f"Error parsing column_filters: {e}")
 
-                    if cat_val is not None:
-                        if min_val is not None and min_val != '':
-                            if float(cat_val) < float(min_val):
-                                include = False
-                                break
-                        if max_val is not None and max_val != '':
-                            if float(cat_val) > float(max_val):
-                                include = False
-                                break
+        # Convert to response model
+        categories = [CategoryMatrixRow(**cat) for cat in categories]
 
-                if include:
-                    filtered_categories.append(cat)
-            categories = filtered_categories
-        except Exception as e:
-            print(f"Error parsing column_filters: {e}")
-
-    # Convert to response model
-    categories = [CategoryMatrixRow(**cat) for cat in categories]
-
-    return CategoryMatrixResponse(
-        categories=categories,
-        total_objections=total_objections,
-        total_calls_with_objections=total_calls,
-        avg_objections_per_call=round(total_objections / total_calls, 2) if total_calls > 0 else 0
-    )
+        return CategoryMatrixResponse(
+            categories=categories,
+            total_objections=total_objections,
+            total_calls_with_objections=total_calls,
+            avg_objections_per_call=round(total_objections / total_calls, 2) if total_calls > 0 else 0
+        )
 
 
 @router.get("/by-operator", response_model=OperatorPerformanceResponse)
@@ -376,145 +425,153 @@ async def get_objections_by_operator(
     lang: str = Query("uz", description="Language for category names: uz, ru, en")
 ):
     """Get objection handling performance by operator"""
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
+    async with get_async_db() as session:
+        # Build conditions
+        conditions = [ObjectionInstance.user_id == user['id']]
 
-    # Build WHERE clause - filter by call's created_at
-    where_clauses = ["oi.user_id = ?"]
-    params = [user['id']]
+        date_filter = get_date_filter(time_range)
+        if date_filter:
+            conditions.append(Call.call_created_at >= date_filter)
 
-    date_filter = get_date_filter(time_range)
-    if date_filter:
-        where_clauses.append("c.created_at >= ?")
-        params.append(date_filter)
+        # Support multiple categories (comma-separated) or single category
+        if categories:
+            cats = [cat.strip().upper() for cat in categories.split(',') if cat.strip()]
+            if cats:
+                # Get category IDs for the given names
+                cat_subq = select(ObjectionCategory.id).where(
+                    ObjectionCategory.user_id == user['id'],
+                    func.upper(ObjectionCategory.name).in_(cats)
+                )
+                conditions.append(ObjectionInstance.category_id.in_(cat_subq))
+        elif category:
+            cat_subq = select(ObjectionCategory.id).where(
+                ObjectionCategory.user_id == user['id'],
+                func.upper(ObjectionCategory.name) == func.upper(category)
+            )
+            conditions.append(ObjectionInstance.category_id.in_(cat_subq))
 
-    # Support multiple categories (comma-separated) or single category
-    # Note: Filter by category_id using subquery to match oc.name (what frontend sends)
-    # Using UPPER() for case-insensitive matching
-    if categories:
-        cats = [cat.strip().upper() for cat in categories.split(',') if cat.strip()]
-        if cats:
-            placeholders = ','.join(['?' for _ in cats])
-            where_clauses.append(f"oi.category_id IN (SELECT id FROM objection_categories WHERE user_id = ? AND UPPER(name) IN ({placeholders}))")
-            params.append(user['id'])
-            params.extend(cats)
-    elif category:
-        where_clauses.append("oi.category_id IN (SELECT id FROM objection_categories WHERE user_id = ? AND UPPER(name) = UPPER(?))")
-        params.append(user['id'])
-        params.append(category)
+        # Language field mapping
+        lang_field_map = {
+            "uz": ObjectionCategory.name_uz,
+            "ru": ObjectionCategory.name_ru,
+            "en": ObjectionCategory.name_en
+        }
+        lang_field = lang_field_map.get(lang, ObjectionCategory.name_uz)
 
-    where_sql = " AND ".join(where_clauses)
+        # Get operator-category breakdown
+        result = await session.execute(
+            select(
+                ObjectionInstance.operator_name,
+                ObjectionInstance.operator_id,
+                ObjectionCategory.name.label('category_name'),
+                func.coalesce(lang_field, ObjectionCategory.name).label('category_name_localized'),
+                ObjectionCategory.color,
+                func.count(ObjectionInstance.id).label('objection_count'),
+                func.round(cast(func.avg(ObjectionInstance.handling_score), Numeric), 1).label('avg_handling_score'),
+                func.round(cast(func.avg(case((ObjectionInstance.was_resolved == True, 100.0), else_=0)), Numeric), 1).label('success_rate'),
+                func.round(cast(func.avg(case((ObjectionInstance.was_ignored == True, 100.0), else_=0)), Numeric), 1).label('ignored_rate'),
+                func.round(cast(func.avg(ObjectionInstance.clarifying_questions), Numeric), 1).label('avg_clarifying_questions')
+            )
+            .select_from(ObjectionInstance)
+            .join(Call, Call.id == ObjectionInstance.call_id)
+            .outerjoin(ObjectionCategory, ObjectionCategory.id == ObjectionInstance.category_id)
+            .where(*conditions)
+            .group_by(ObjectionInstance.operator_name, ObjectionInstance.objection_group)
+            .order_by(ObjectionInstance.operator_name, func.count(ObjectionInstance.id).desc())
+        )
+        rows = result.all()
 
-    # Language field mapping
-    lang_field = f"name_{lang}" if lang in ["uz", "ru", "en"] else "name_uz"
+        # Get operator's total calls
+        result = await session.execute(
+            select(
+                ObjectionInstance.operator_name,
+                func.count(distinct(ObjectionInstance.call_id)).label('total_calls')
+            )
+            .select_from(ObjectionInstance)
+            .join(Call, Call.id == ObjectionInstance.call_id)
+            .where(*conditions)
+            .group_by(ObjectionInstance.operator_name)
+        )
+        operator_calls = {row.operator_name: row.total_calls for row in result.all()}
 
-    # Get operator-category breakdown - join with calls table
-    cursor.execute(f"""
-        SELECT
-            oi.operator_name,
-            oi.operator_id,
-            oc.name as category_name,
-            COALESCE(oc.{lang_field}, oc.name) as category_name_localized,
-            oc.color,
-            COUNT(oi.id) as objection_count,
-            ROUND(AVG(oi.handling_score), 1) as avg_handling_score,
-            ROUND(AVG(CASE WHEN oi.was_resolved = 1 THEN 100.0 ELSE 0 END), 1) as success_rate,
-            ROUND(AVG(CASE WHEN oi.was_ignored = 1 THEN 100.0 ELSE 0 END), 1) as ignored_rate,
-            ROUND(AVG(oi.clarifying_questions), 1) as avg_clarifying_questions
-        FROM objection_instances oi
-        JOIN calls c ON c.id = oi.call_id
-        LEFT JOIN objection_categories oc ON oc.id = oi.category_id
-        WHERE {where_sql}
-        GROUP BY oi.operator_name, oi.objection_group
-        ORDER BY oi.operator_name, objection_count DESC
-    """, params)
+        data = []
+        operators = set()
+        categories_set = set()
 
-    rows = cursor.fetchall()
+        for row in rows:
+            operators.add(row.operator_name)
+            if row.category_name:
+                categories_set.add(row.category_name)
 
-    # Calculate percentage_of_calls for each operator
-    # First get operator's total calls - join with calls table
-    cursor.execute(f"""
-        SELECT oi.operator_name, COUNT(DISTINCT oi.call_id) as total_calls
-        FROM objection_instances oi
-        JOIN calls c ON c.id = oi.call_id
-        WHERE {where_sql}
-        GROUP BY oi.operator_name
-    """, params)
+            # Calculate percentage of calls
+            total_calls = operator_calls.get(row.operator_name, 1)
+            percentage_of_calls = round(row.objection_count * 100.0 / total_calls, 1) if total_calls > 0 else 0
 
-    operator_calls = {row['operator_name']: row['total_calls'] for row in cursor.fetchall()}
+            data.append({
+                'operator_name': row.operator_name,
+                'operator_id': row.operator_id,
+                'category_name': row.category_name or "Unknown",
+                'category_name_localized': row.category_name_localized,
+                'color': row.color or "#6366f1",
+                'objection_count': row.objection_count,
+                'percentage_of_calls': percentage_of_calls,
+                'avg_handling_score': float(row.avg_handling_score or 0),
+                'success_rate': float(row.success_rate or 0),
+                'ignored_rate': float(row.ignored_rate or 0),
+                'avg_clarifying_questions': float(row.avg_clarifying_questions or 0)
+            })
 
-    data = []
-    operators = set()
-    categories_set = set()
+        # Apply number filters (min-max) from column_filters
+        if column_filters:
+            try:
+                filters = json.loads(column_filters)
+                filtered_data = []
+                for item in data:
+                    include = True
+                    for col_key, filter_val in filters.items():
+                        if not filter_val:
+                            continue
+                        min_val = filter_val.get('min')
+                        max_val = filter_val.get('max')
+                        item_val = item.get(col_key)
 
-    for row in rows:
-        r = dict(row)
-        operators.add(r['operator_name'])
-        categories_set.add(r['category_name'])
+                        if item_val is not None:
+                            if min_val is not None and min_val != '':
+                                if float(item_val) < float(min_val):
+                                    include = False
+                                    break
+                            if max_val is not None and max_val != '':
+                                if float(item_val) > float(max_val):
+                                    include = False
+                                    break
 
-        # Calculate percentage of calls
-        total_calls = operator_calls.get(r['operator_name'], 1)
-        r['percentage_of_calls'] = round(r['objection_count'] * 100.0 / total_calls, 1) if total_calls > 0 else 0
+                    if include:
+                        filtered_data.append(item)
+                data = filtered_data
+            except Exception as e:
+                print(f"Error parsing column_filters: {e}")
 
-        data.append(r)
+        # Get ALL categories for filter options
+        result = await session.execute(
+            select(distinct(ObjectionCategory.name))
+            .select_from(ObjectionCategory)
+            .join(ObjectionInstance, and_(
+                ObjectionInstance.category_id == ObjectionCategory.id,
+                ObjectionInstance.user_id == ObjectionCategory.user_id
+            ))
+            .where(ObjectionCategory.user_id == user['id'])
+            .order_by(ObjectionCategory.name)
+        )
+        all_categories = [row[0] for row in result.all()]
 
-    conn.close()
+        # Convert to response model
+        data = [OperatorPerformanceRow(**item) for item in data]
 
-    # Apply number filters (min-max) from column_filters
-    if column_filters:
-        try:
-            filters = json.loads(column_filters)
-            filtered_data = []
-            for item in data:
-                include = True
-                for col_key, filter_val in filters.items():
-                    if not filter_val:
-                        continue
-                    min_val = filter_val.get('min')
-                    max_val = filter_val.get('max')
-                    item_val = item.get(col_key)
-
-                    if item_val is not None:
-                        if min_val is not None and min_val != '':
-                            if float(item_val) < float(min_val):
-                                include = False
-                                break
-                        if max_val is not None and max_val != '':
-                            if float(item_val) > float(max_val):
-                                include = False
-                                break
-
-                if include:
-                    filtered_data.append(item)
-            data = filtered_data
-        except Exception as e:
-            print(f"Error parsing column_filters: {e}")
-
-    # Get ALL categories for filter options (not just filtered ones)
-    # Need a new connection since previous cursor might be in use
-    conn2 = sqlite3.connect(DB_PATH)
-    cursor2 = conn2.cursor()
-    cursor2.execute("""
-        SELECT DISTINCT oc.name
-        FROM objection_categories oc
-        JOIN objection_instances oi ON oi.category_id = oc.id AND oi.user_id = oc.user_id
-        WHERE oc.user_id = ?
-        ORDER BY oc.name
-    """, (user['id'],))
-    all_categories = [row[0] for row in cursor2.fetchall()]
-    conn2.close()
-
-    conn.close()
-
-    # Convert to response model
-    data = [OperatorPerformanceRow(**item) for item in data]
-
-    return OperatorPerformanceResponse(
-        data=data,
-        operators=sorted(list(operators)),
-        categories=all_categories  # Return ALL categories for filter dropdown
-    )
+        return OperatorPerformanceResponse(
+            data=data,
+            operators=sorted(list(operators)),
+            categories=all_categories
+        )
 
 
 @router.get("/instances", response_model=ObjectionListResponse)
@@ -528,61 +585,71 @@ async def get_objection_instances(
     user: dict = Depends(get_current_user)
 ):
     """Get paginated list of objection instances"""
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
+    async with get_async_db() as session:
+        # Build conditions
+        conditions = [ObjectionInstance.user_id == user['id']]
 
-    # Build WHERE clause - filter by call's created_at
-    where_clauses = ["oi.user_id = ?"]
-    params = [user['id']]
+        date_filter = get_date_filter(time_range)
+        if date_filter:
+            conditions.append(Call.call_created_at >= date_filter)
 
-    date_filter = get_date_filter(time_range)
-    if date_filter:
-        where_clauses.append("c.created_at >= ?")
-        params.append(date_filter)
+        if operator_name:
+            conditions.append(ObjectionInstance.operator_name == operator_name)
 
-    if operator_name:
-        where_clauses.append("oi.operator_name = ?")
-        params.append(operator_name)
+        if category:
+            conditions.append(ObjectionInstance.objection_group == category)
 
-    if category:
-        where_clauses.append("oi.objection_group = ?")
-        params.append(category)
+        if call_id:
+            conditions.append(ObjectionInstance.call_id == call_id)
 
-    if call_id:
-        where_clauses.append("oi.call_id = ?")
-        params.append(call_id)
+        # Get total count
+        result = await session.execute(
+            select(func.count())
+            .select_from(ObjectionInstance)
+            .join(Call, Call.id == ObjectionInstance.call_id)
+            .where(*conditions)
+        )
+        total = result.scalar() or 0
 
-    where_sql = " AND ".join(where_clauses)
+        # Get paginated data
+        offset = (page - 1) * limit
+        result = await session.execute(
+            select(ObjectionInstance)
+            .join(Call, Call.id == ObjectionInstance.call_id)
+            .where(*conditions)
+            .order_by(Call.call_created_at.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        rows = result.scalars().all()
 
-    # Get total count - join with calls table
-    cursor.execute(f"""
-        SELECT COUNT(*) as cnt
-        FROM objection_instances oi
-        JOIN calls c ON c.id = oi.call_id
-        WHERE {where_sql}
-    """, params)
-    total = cursor.fetchone()['cnt']
+        data = []
+        for oi in rows:
+            data.append(ObjectionInstanceResponse(
+                id=oi.id,
+                call_id=oi.call_id,
+                category_id=oi.category_id,
+                operator_id=oi.operator_id,
+                operator_name=oi.operator_name,
+                objection_text=oi.objection_text or "",
+                objection_group=oi.objection_group,
+                start_time_sec=oi.start_time_sec,
+                end_time_sec=oi.end_time_sec,
+                duration_sec=oi.duration_sec,
+                was_handled=oi.was_handled if oi.was_handled is not None else False,
+                handling_score=oi.handling_score or 0,
+                was_resolved=oi.was_resolved if oi.was_resolved is not None else False,
+                clarifying_questions=oi.clarifying_questions or 0,
+                was_ignored=oi.was_ignored if oi.was_ignored is not None else False,
+                analyzed_at=oi.analyzed_at.isoformat() if oi.analyzed_at else None
+            ))
 
-    # Get paginated data - join with calls table
-    offset = (page - 1) * limit
-    cursor.execute(f"""
-        SELECT oi.* FROM objection_instances oi
-        JOIN calls c ON c.id = oi.call_id
-        WHERE {where_sql}
-        ORDER BY c.created_at DESC
-        LIMIT ? OFFSET ?
-    """, params + [limit, offset])
-
-    data = [ObjectionInstanceResponse(**dict(row)) for row in cursor.fetchall()]
-    conn.close()
-
-    return ObjectionListResponse(
-        data=data,
-        total=total,
-        page=page,
-        limit=limit
-    )
+        return ObjectionListResponse(
+            data=data,
+            total=total,
+            page=page,
+            limit=limit
+        )
 
 
 @router.get("/operators")
@@ -590,21 +657,22 @@ async def get_operators_list(
     user: dict = Depends(get_current_user)
 ):
     """Get list of operators with objection data"""
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(
+                ObjectionInstance.operator_name,
+                ObjectionInstance.operator_id
+            )
+            .where(
+                ObjectionInstance.user_id == user['id'],
+                ObjectionInstance.operator_name != None
+            )
+            .distinct()
+            .order_by(ObjectionInstance.operator_name)
+        )
 
-    cursor.execute("""
-        SELECT DISTINCT operator_name, operator_id
-        FROM objection_instances
-        WHERE user_id = ? AND operator_name IS NOT NULL
-        ORDER BY operator_name
-    """, (user['id'],))
-
-    operators = [{"name": row['operator_name'], "id": row['operator_id']} for row in cursor.fetchall()]
-    conn.close()
-
-    return operators
+        operators = [{"name": row.operator_name, "id": row.operator_id} for row in result.all()]
+        return operators
 
 
 @router.get("/stats")
@@ -613,35 +681,34 @@ async def get_objection_stats(
     user: dict = Depends(get_current_user)
 ):
     """Get overall objection statistics"""
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
+    async with get_async_db() as session:
+        # Build conditions
+        conditions = [ObjectionInstance.user_id == user['id']]
 
-    # Build WHERE clause - filter by call's created_at
-    where_clauses = ["oi.user_id = ?"]
-    params = [user['id']]
+        date_filter = get_date_filter(time_range)
+        if date_filter:
+            conditions.append(Call.call_created_at >= date_filter)
 
-    date_filter = get_date_filter(time_range)
-    if date_filter:
-        where_clauses.append("c.created_at >= ?")
-        params.append(date_filter)
+        result = await session.execute(
+            select(
+                func.count().label('total_objections'),
+                func.count(distinct(ObjectionInstance.call_id)).label('calls_with_objections'),
+                func.count(distinct(ObjectionInstance.operator_name)).label('operators_count'),
+                func.round(cast(func.avg(ObjectionInstance.handling_score), Numeric), 1).label('avg_handling_score'),
+                func.round(cast(func.avg(case((ObjectionInstance.was_resolved == True, 100.0), else_=0)), Numeric), 1).label('overall_success_rate'),
+                func.round(cast(func.avg(case((ObjectionInstance.was_ignored == True, 100.0), else_=0)), Numeric), 1).label('overall_ignored_rate')
+            )
+            .select_from(ObjectionInstance)
+            .join(Call, Call.id == ObjectionInstance.call_id)
+            .where(*conditions)
+        )
+        row = result.one()
 
-    where_sql = " AND ".join(where_clauses)
-
-    cursor.execute(f"""
-        SELECT
-            COUNT(*) as total_objections,
-            COUNT(DISTINCT oi.call_id) as calls_with_objections,
-            COUNT(DISTINCT oi.operator_name) as operators_count,
-            ROUND(AVG(oi.handling_score), 1) as avg_handling_score,
-            ROUND(AVG(CASE WHEN oi.was_resolved = 1 THEN 100.0 ELSE 0 END), 1) as overall_success_rate,
-            ROUND(AVG(CASE WHEN oi.was_ignored = 1 THEN 100.0 ELSE 0 END), 1) as overall_ignored_rate
-        FROM objection_instances oi
-        JOIN calls c ON c.id = oi.call_id
-        WHERE {where_sql}
-    """, params)
-
-    row = cursor.fetchone()
-    conn.close()
-
-    return dict(row) if row else {}
+        return {
+            'total_objections': row.total_objections or 0,
+            'calls_with_objections': row.calls_with_objections or 0,
+            'operators_count': row.operators_count or 0,
+            'avg_handling_score': float(row.avg_handling_score or 0),
+            'overall_success_rate': float(row.overall_success_rate or 0),
+            'overall_ignored_rate': float(row.overall_ignored_rate or 0)
+        }

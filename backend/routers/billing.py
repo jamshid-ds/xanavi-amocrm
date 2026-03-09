@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Billing & Usage Routes
+Billing & Usage Routes - SQLAlchemy version
 - Usage overview (monthly totals)
 - Usage by feature (transcription, quality, objections)
 - Usage by operator
@@ -12,12 +12,15 @@ from fastapi import APIRouter, HTTPException, Depends, Query
 from pydantic import BaseModel, Field
 from typing import Optional, List, Dict, Any
 from datetime import datetime, timedelta
-import sqlite3
-import json
 import calendar
 
+from sqlalchemy import select, func, and_, case, text, cast, Date
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from backend.dependencies import get_current_user
-from backend.database import DB_PATH
+from backend.db.session import get_async_db
+from backend.db.models import Call, UsageLog, Invoice as InvoiceModel, AnalysisRule
+from backend.db.base import USE_POSTGRES
 
 router = APIRouter(prefix="/api/billing", tags=["Billing"])
 
@@ -107,12 +110,6 @@ class CostForecast(BaseModel):
 # Helper Functions
 # ============================================================================
 
-def row_to_dict(row) -> dict:
-    """Convert sqlite3.Row to dict"""
-    if row is None:
-        return None
-    return dict(row)
-
 
 def get_month_boundaries(year: int, month: int):
     """Get start and end timestamps for a month"""
@@ -140,70 +137,76 @@ async def get_usage_overview(
     year = year or now.year
     month = month or now.month
 
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
-
-    try:
+    async with get_async_db() as session:
         # Current period boundaries
         start_ts, end_ts = get_month_boundaries(year, month)
+        start_dt = datetime.fromtimestamp(start_ts)
+        end_dt = datetime.fromtimestamp(end_ts)
 
         # Previous period boundaries (for trends)
         prev_month = month - 1 if month > 1 else 12
         prev_year = year if month > 1 else year - 1
         prev_start_ts, prev_end_ts = get_month_boundaries(prev_year, prev_month)
+        prev_start_dt = datetime.fromtimestamp(prev_start_ts)
+        prev_end_dt = datetime.fromtimestamp(prev_end_ts)
 
         # Current period stats from usage_logs
-        cursor.execute("""
-            SELECT
-                COALESCE(SUM(cost_usd), 0) as total_cost,
-                COALESCE(SUM(CASE WHEN action_type = 'transcription' THEN call_duration_minutes ELSE 0 END), 0) as total_minutes,
-                COUNT(DISTINCT call_id) as total_calls
-            FROM usage_logs
-            WHERE user_id = ?
-            AND created_at >= datetime(?, 'unixepoch')
-            AND created_at <= datetime(?, 'unixepoch')
-        """, (user_id, start_ts, end_ts))
-
-        current = cursor.fetchone()
+        result = await session.execute(
+            select(
+                func.coalesce(func.sum(UsageLog.cost_usd), 0).label('total_cost'),
+                func.coalesce(func.sum(
+                    case((UsageLog.action_type == 'transcription', UsageLog.call_duration_minutes), else_=0)
+                ), 0).label('total_minutes'),
+                func.count(func.distinct(UsageLog.call_id)).label('total_calls')
+            )
+            .where(
+                UsageLog.user_id == user_id,
+                UsageLog.created_at >= start_dt,
+                UsageLog.created_at <= end_dt
+            )
+        )
+        current = result.one()
 
         # If no usage_logs, fallback to calls table
-        if current["total_calls"] == 0:
-            cursor.execute("""
-                SELECT COUNT(*) as total_calls
-                FROM calls
-                WHERE user_id = ?
-                AND call_created_at >= ? AND call_created_at <= ?
-                AND transcription IS NOT NULL
-            """, (user_id, start_ts, end_ts))
-            calls_result = cursor.fetchone()
-            total_calls = calls_result["total_calls"]
+        if current.total_calls == 0:
+            result = await session.execute(
+                select(func.count()).select_from(Call)
+                .where(
+                    Call.user_id == user_id,
+                    Call.call_created_at >= start_ts,
+                    Call.call_created_at <= end_ts,
+                    Call.transcription != None
+                )
+            )
+            total_calls = result.scalar() or 0
 
             # Estimate cost based on calls
-            # Average 4 minutes per call
             total_minutes = total_calls * 4
             transcription_cost = total_minutes * PRICING["transcription"]
             quality_cost = total_calls * PRICING["quality_assessment"]
             objection_cost = total_calls * PRICING["objection_analysis"]
             total_cost = transcription_cost + quality_cost + objection_cost
         else:
-            total_cost = current["total_cost"]
-            total_minutes = current["total_minutes"]
-            total_calls = current["total_calls"]
+            total_cost = float(current.total_cost)
+            total_minutes = float(current.total_minutes)
+            total_calls = current.total_calls
 
         # Previous period for trends
-        cursor.execute("""
-            SELECT
-                COALESCE(SUM(cost_usd), 0) as total_cost,
-                COALESCE(SUM(CASE WHEN action_type = 'transcription' THEN call_duration_minutes ELSE 0 END), 0) as total_minutes,
-                COUNT(DISTINCT call_id) as total_calls
-            FROM usage_logs
-            WHERE user_id = ?
-            AND created_at >= datetime(?, 'unixepoch')
-            AND created_at <= datetime(?, 'unixepoch')
-        """, (user_id, prev_start_ts, prev_end_ts))
-
-        prev = cursor.fetchone()
+        result = await session.execute(
+            select(
+                func.coalesce(func.sum(UsageLog.cost_usd), 0).label('total_cost'),
+                func.coalesce(func.sum(
+                    case((UsageLog.action_type == 'transcription', UsageLog.call_duration_minutes), else_=0)
+                ), 0).label('total_minutes'),
+                func.count(func.distinct(UsageLog.call_id)).label('total_calls')
+            )
+            .where(
+                UsageLog.user_id == user_id,
+                UsageLog.created_at >= prev_start_dt,
+                UsageLog.created_at <= prev_end_dt
+            )
+        )
+        prev = result.one()
 
         # Calculate trends
         def calc_trend(current_val, prev_val):
@@ -220,13 +223,10 @@ async def get_usage_overview(
             total_minutes=round(total_minutes, 1),
             total_calls=total_calls,
             avg_cost_per_call=round(avg_cost, 2),
-            cost_trend_percent=calc_trend(total_cost, prev["total_cost"]),
-            minutes_trend_percent=calc_trend(total_minutes, prev["total_minutes"]),
-            calls_trend_percent=calc_trend(total_calls, prev["total_calls"])
+            cost_trend_percent=calc_trend(total_cost, float(prev.total_cost)),
+            minutes_trend_percent=calc_trend(total_minutes, float(prev.total_minutes)),
+            calls_trend_percent=calc_trend(total_calls, prev.total_calls)
         )
-
-    finally:
-        conn.close()
 
 
 @router.get("/by-feature", response_model=List[FeatureUsage])
@@ -242,43 +242,44 @@ async def get_usage_by_feature(
     year = year or now.year
     month = month or now.month
 
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
-
-    try:
+    async with get_async_db() as session:
         start_ts, end_ts = get_month_boundaries(year, month)
+        start_dt = datetime.fromtimestamp(start_ts)
+        end_dt = datetime.fromtimestamp(end_ts)
 
         # Get usage by action type
-        cursor.execute("""
-            SELECT
-                action_type,
-                COUNT(*) as count,
-                COALESCE(SUM(call_duration_minutes), 0) as minutes,
-                COALESCE(SUM(cost_usd), 0) as cost
-            FROM usage_logs
-            WHERE user_id = ?
-            AND created_at >= datetime(?, 'unixepoch')
-            AND created_at <= datetime(?, 'unixepoch')
-            GROUP BY action_type
-        """, (user_id, start_ts, end_ts))
-
-        results = cursor.fetchall()
+        result = await session.execute(
+            select(
+                UsageLog.action_type,
+                func.count().label('count'),
+                func.coalesce(func.sum(UsageLog.call_duration_minutes), 0).label('minutes'),
+                func.coalesce(func.sum(UsageLog.cost_usd), 0).label('cost')
+            )
+            .where(
+                UsageLog.user_id == user_id,
+                UsageLog.created_at >= start_dt,
+                UsageLog.created_at <= end_dt
+            )
+            .group_by(UsageLog.action_type)
+        )
+        rows = result.all()
 
         # If no logs, estimate from calls
-        if not results:
-            cursor.execute("""
-                SELECT COUNT(*) as total_calls
-                FROM calls
-                WHERE user_id = ?
-                AND call_created_at >= ? AND call_created_at <= ?
-                AND transcription IS NOT NULL
-            """, (user_id, start_ts, end_ts))
-            total_calls = cursor.fetchone()["total_calls"]
+        if not rows:
+            result = await session.execute(
+                select(func.count()).select_from(Call)
+                .where(
+                    Call.user_id == user_id,
+                    Call.call_created_at >= start_ts,
+                    Call.call_created_at <= end_ts,
+                    Call.transcription != None
+                )
+            )
+            total_calls = result.scalar() or 0
 
             # Estimate: all calls have transcription, 80% have quality, 60% have objections
             avg_minutes = total_calls * 4
-            results = [
+            rows = [
                 {"action_type": "transcription", "count": total_calls, "minutes": avg_minutes,
                  "cost": avg_minutes * PRICING["transcription"]},
                 {"action_type": "quality_assessment", "count": int(total_calls * 0.8), "minutes": 0,
@@ -288,7 +289,7 @@ async def get_usage_by_feature(
             ]
 
         # Calculate total for percentages
-        total_cost = sum(r["cost"] if isinstance(r, dict) else r["cost"] for r in results)
+        total_cost = sum(r["cost"] if isinstance(r, dict) else float(r.cost) for r in rows)
 
         feature_names = {
             "transcription": "Transcription",
@@ -297,22 +298,28 @@ async def get_usage_by_feature(
         }
 
         features = []
-        for row in results:
-            r = row if isinstance(row, dict) else row_to_dict(row)
-            cost = r["cost"]
+        for row in rows:
+            if isinstance(row, dict):
+                action_type = row["action_type"]
+                count = row["count"]
+                minutes = row["minutes"]
+                cost = row["cost"]
+            else:
+                action_type = row.action_type
+                count = row.count
+                minutes = float(row.minutes)
+                cost = float(row.cost)
+
             features.append(FeatureUsage(
-                feature=r["action_type"],
-                feature_name=feature_names.get(r["action_type"], r["action_type"]),
-                calls_count=r["count"],
-                minutes=round(r["minutes"], 1),
+                feature=action_type,
+                feature_name=feature_names.get(action_type, action_type),
+                calls_count=count,
+                minutes=round(minutes, 1),
                 cost_usd=round(cost, 2),
                 cost_percent=round(cost / total_cost * 100, 1) if total_cost > 0 else 0
             ))
 
         return features
-
-    finally:
-        conn.close()
 
 
 @router.get("/by-operator", response_model=List[OperatorUsage])
@@ -328,82 +335,91 @@ async def get_usage_by_operator(
     year = year or now.year
     month = month or now.month
 
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
-
-    try:
+    async with get_async_db() as session:
         start_ts, end_ts = get_month_boundaries(year, month)
+        start_dt = datetime.fromtimestamp(start_ts)
+        end_dt = datetime.fromtimestamp(end_ts)
 
-        # Get usage by operator
-        cursor.execute("""
-            SELECT
-                operator_id,
-                operator_name,
-                COUNT(*) as count,
-                COALESCE(SUM(call_duration_minutes), 0) as minutes,
-                COALESCE(SUM(cost_usd), 0) as cost
-            FROM usage_logs
-            WHERE user_id = ?
-            AND created_at >= datetime(?, 'unixepoch')
-            AND created_at <= datetime(?, 'unixepoch')
-            GROUP BY operator_id, operator_name
-            ORDER BY cost DESC
-        """, (user_id, start_ts, end_ts))
-
-        results = cursor.fetchall()
+        # Get usage by operator from usage_logs
+        result = await session.execute(
+            select(
+                UsageLog.operator_id,
+                UsageLog.operator_name,
+                func.count().label('count'),
+                func.coalesce(func.sum(UsageLog.call_duration_minutes), 0).label('minutes'),
+                func.coalesce(func.sum(UsageLog.cost_usd), 0).label('cost')
+            )
+            .where(
+                UsageLog.user_id == user_id,
+                UsageLog.created_at >= start_dt,
+                UsageLog.created_at <= end_dt
+            )
+            .group_by(UsageLog.operator_id, UsageLog.operator_name)
+            .order_by(func.sum(UsageLog.cost_usd).desc())
+        )
+        rows = result.all()
 
         # If no logs, estimate from calls
-        if not results:
-            cursor.execute("""
-                SELECT
-                    responsible_user_id as operator_id,
-                    operator_name,
-                    COUNT(*) as count
-                FROM calls
-                WHERE user_id = ?
-                AND call_created_at >= ? AND call_created_at <= ?
-                AND transcription IS NOT NULL
-                GROUP BY responsible_user_id, operator_name
-                ORDER BY count DESC
-            """, (user_id, start_ts, end_ts))
+        if not rows:
+            result = await session.execute(
+                select(
+                    Call.responsible_user_id.label('operator_id'),
+                    Call.operator_name,
+                    func.count().label('count')
+                )
+                .where(
+                    Call.user_id == user_id,
+                    Call.call_created_at >= start_ts,
+                    Call.call_created_at <= end_ts,
+                    Call.transcription != None
+                )
+                .group_by(Call.responsible_user_id, Call.operator_name)
+                .order_by(func.count().desc())
+            )
 
-            results = []
-            for row in cursor.fetchall():
-                r = row_to_dict(row)
+            rows = []
+            for row in result.all():
                 # Estimate cost: 4 min avg, all analysis types
-                minutes = r["count"] * 4
+                minutes = row.count * 4
                 cost = (minutes * PRICING["transcription"] +
-                        r["count"] * PRICING["quality_assessment"] +
-                        r["count"] * PRICING["objection_analysis"])
-                results.append({
-                    "operator_id": r["operator_id"],
-                    "operator_name": r["operator_name"] or "Unknown",
-                    "count": r["count"],
+                        row.count * PRICING["quality_assessment"] +
+                        row.count * PRICING["objection_analysis"])
+                rows.append({
+                    "operator_id": row.operator_id,
+                    "operator_name": row.operator_name or "Unknown",
+                    "count": row.count,
                     "minutes": minutes,
                     "cost": cost
                 })
 
         # Calculate total for percentages
-        total_cost = sum(r["cost"] if isinstance(r, dict) else r["cost"] for r in results)
+        total_cost = sum(r["cost"] if isinstance(r, dict) else float(r.cost) for r in rows)
 
         operators = []
-        for row in results:
-            r = row if isinstance(row, dict) else row_to_dict(row)
-            cost = r["cost"]
+        for row in rows:
+            if isinstance(row, dict):
+                operator_id = row["operator_id"]
+                operator_name = row["operator_name"]
+                count = row["count"]
+                minutes = row["minutes"]
+                cost = row["cost"]
+            else:
+                operator_id = row.operator_id
+                operator_name = row.operator_name or "Unknown"
+                count = row.count
+                minutes = float(row.minutes)
+                cost = float(row.cost)
+
             operators.append(OperatorUsage(
-                operator_id=r["operator_id"],
-                operator_name=r["operator_name"] or "Unknown",
-                calls_count=r["count"],
-                minutes=round(r["minutes"], 1),
+                operator_id=operator_id,
+                operator_name=operator_name,
+                calls_count=count,
+                minutes=round(minutes, 1),
                 cost_usd=round(cost, 2),
                 cost_percent=round(cost / total_cost * 100, 1) if total_cost > 0 else 0
             ))
 
         return operators
-
-    finally:
-        conn.close()
 
 
 @router.get("/daily-costs", response_model=List[DailyCost])
@@ -419,49 +435,61 @@ async def get_daily_costs(
     year = year or now.year
     month = month or now.month
 
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
-
-    try:
+    async with get_async_db() as session:
         start_ts, end_ts = get_month_boundaries(year, month)
+        start_dt = datetime.fromtimestamp(start_ts)
+        end_dt = datetime.fromtimestamp(end_ts)
 
-        # Get daily costs
-        cursor.execute("""
-            SELECT
-                date(created_at) as date,
-                COALESCE(SUM(cost_usd), 0) as total_cost
-            FROM usage_logs
-            WHERE user_id = ?
-            AND created_at >= datetime(?, 'unixepoch')
-            AND created_at <= datetime(?, 'unixepoch')
-            GROUP BY date(created_at)
-            ORDER BY date
-        """, (user_id, start_ts, end_ts))
+        # Get daily costs from usage_logs
+        # Use cast to Date for cross-database compatibility
+        result = await session.execute(
+            select(
+                cast(UsageLog.created_at, Date).label('date'),
+                func.coalesce(func.sum(UsageLog.cost_usd), 0).label('total_cost')
+            )
+            .where(
+                UsageLog.user_id == user_id,
+                UsageLog.created_at >= start_dt,
+                UsageLog.created_at <= end_dt
+            )
+            .group_by(cast(UsageLog.created_at, Date))
+            .order_by(cast(UsageLog.created_at, Date))
+        )
 
-        results = {row["date"]: row["total_cost"] for row in cursor.fetchall()}
+        results = {str(row.date): float(row.total_cost) for row in result.all()}
 
         # If no logs, estimate from calls
         if not results:
-            cursor.execute("""
-                SELECT
-                    date(call_created_at, 'unixepoch') as date,
-                    COUNT(*) as count
-                FROM calls
-                WHERE user_id = ?
-                AND call_created_at >= ? AND call_created_at <= ?
-                AND transcription IS NOT NULL
-                GROUP BY date(call_created_at, 'unixepoch')
-                ORDER BY date
-            """, (user_id, start_ts, end_ts))
+            # For calls, we need to convert Unix timestamp to date
+            if USE_POSTGRES:
+                # PostgreSQL: to_timestamp + date casting
+                date_expr = func.date(func.to_timestamp(Call.call_created_at))
+            else:
+                # SQLite: date with 'unixepoch'
+                date_expr = func.date(Call.call_created_at, 'unixepoch')
 
-            for row in cursor.fetchall():
-                count = row["count"]
+            result = await session.execute(
+                select(
+                    date_expr.label('date'),
+                    func.count().label('count')
+                )
+                .where(
+                    Call.user_id == user_id,
+                    Call.call_created_at >= start_ts,
+                    Call.call_created_at <= end_ts,
+                    Call.transcription != None
+                )
+                .group_by(date_expr)
+                .order_by(date_expr)
+            )
+
+            for row in result.all():
+                count = row.count
                 # Estimate cost
                 cost = (count * 4 * PRICING["transcription"] +
                         count * PRICING["quality_assessment"] +
                         count * PRICING["objection_analysis"])
-                results[row["date"]] = cost
+                results[str(row.date)] = cost
 
         # Build full month array
         _, last_day = calendar.monthrange(year, month)
@@ -479,9 +507,6 @@ async def get_daily_costs(
 
         return daily_costs
 
-    finally:
-        conn.close()
-
 
 @router.get("/invoices", response_model=List[Invoice])
 async def get_invoices(
@@ -491,19 +516,29 @@ async def get_invoices(
     """Get invoice history"""
     user_id = user["id"]
 
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(InvoiceModel)
+            .where(InvoiceModel.user_id == user_id)
+            .order_by(InvoiceModel.period_start.desc())
+            .limit(limit)
+        )
+        invoice_rows = result.scalars().all()
 
-    try:
-        cursor.execute("""
-            SELECT * FROM invoices
-            WHERE user_id = ?
-            ORDER BY period_start DESC
-            LIMIT ?
-        """, (user_id, limit))
-
-        invoices = [Invoice(**row_to_dict(row)) for row in cursor.fetchall()]
+        invoices = []
+        for inv in invoice_rows:
+            invoices.append(Invoice(
+                id=inv.id,
+                invoice_number=inv.invoice_number,
+                period_start=str(inv.period_start),
+                period_end=str(inv.period_end),
+                total_calls=inv.total_calls,
+                total_minutes=inv.total_minutes,
+                total_cost_usd=inv.total_cost_usd,
+                status=inv.status,
+                paid_at=inv.paid_at.isoformat() if inv.paid_at else None,
+                created_at=inv.created_at.isoformat() if inv.created_at else datetime.now().isoformat()
+            ))
 
         # If no invoices, generate sample based on usage
         if not invoices:
@@ -533,9 +568,6 @@ async def get_invoices(
 
         return invoices
 
-    finally:
-        conn.close()
-
 
 @router.get("/forecast", response_model=List[CostForecast])
 async def get_cost_forecast(
@@ -545,65 +577,53 @@ async def get_cost_forecast(
     """Get cost forecast based on rules and sampling rate"""
     user_id = user["id"]
 
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
-
-    try:
+    async with get_async_db() as session:
         # Get active rules
-        cursor.execute("""
-            SELECT * FROM analysis_rules
-            WHERE user_id = ? AND is_active = 1
-            ORDER BY priority DESC
-        """, (user_id,))
-
-        rules = cursor.fetchall()
+        result = await session.execute(
+            select(AnalysisRule)
+            .where(AnalysisRule.user_id == user_id, AnalysisRule.is_active == True)
+            .order_by(AnalysisRule.priority.desc())
+        )
+        rules = result.scalars().all()
 
         forecasts = []
+        week_ago = int((datetime.now() - timedelta(days=7)).timestamp())
 
         for rule in rules:
-            rule = row_to_dict(rule)
+            # Build dynamic query for calls matching this rule
+            conditions = [
+                Call.user_id == user_id,
+                Call.call_created_at >= week_ago
+            ]
 
-            # Estimate daily calls matching this rule (last 7 days average)
-            week_ago = int((datetime.now() - timedelta(days=7)).timestamp())
+            if rule.source_type:
+                conditions.append(Call.source_type == rule.source_type)
 
-            conditions = ["user_id = ?", "call_created_at >= ?"]
-            params = [user_id, week_ago]
+            if rule.call_direction:
+                conditions.append(Call.call_direction == rule.call_direction)
 
-            if rule["source_type"]:
-                conditions.append("source_type = ?")
-                params.append(rule["source_type"])
-
-            if rule["call_direction"]:
-                conditions.append("call_direction = ?")
-                params.append(rule["call_direction"])
-
-            where_clause = " AND ".join(conditions)
-
-            cursor.execute(f"""
-                SELECT COUNT(*) as count FROM calls
-                WHERE {where_clause}
-            """, params)
-
-            weekly_calls = cursor.fetchone()["count"]
+            result = await session.execute(
+                select(func.count()).select_from(Call).where(*conditions)
+            )
+            weekly_calls = result.scalar() or 0
             daily_calls = round(weekly_calls / 7)
 
             # Apply sampling rate (use provided or rule's rate)
-            rate = sampling_rate if sampling_rate < 100 else rule["sampling_rate"]
+            rate = sampling_rate if sampling_rate < 100 else rule.sampling_rate
             analyzed_daily = round(daily_calls * rate / 100)
 
             # Calculate monthly cost
             avg_minutes = 4  # Average call duration
             monthly_calls = analyzed_daily * 30
 
-            transcription_cost = monthly_calls * avg_minutes * PRICING["transcription"] if rule["enable_transcription"] else 0
-            quality_cost = monthly_calls * PRICING["quality_assessment"] if rule["enable_quality_assessment"] else 0
-            objection_cost = monthly_calls * PRICING["objection_analysis"] if rule["enable_objection_analysis"] else 0
+            transcription_cost = monthly_calls * avg_minutes * PRICING["transcription"] if rule.enable_transcription else 0
+            quality_cost = monthly_calls * PRICING["quality_assessment"] if rule.enable_quality_assessment else 0
+            objection_cost = monthly_calls * PRICING["objection_analysis"] if rule.enable_objection_analysis else 0
 
             monthly_cost = transcription_cost + quality_cost + objection_cost
 
             forecasts.append(CostForecast(
-                rule_name=rule["name"],
+                rule_name=rule.name,
                 sampling_rate=rate,
                 estimated_daily_calls=analyzed_daily,
                 estimated_monthly_cost=round(monthly_cost, 2)
@@ -611,13 +631,11 @@ async def get_cost_forecast(
 
         # If no rules, estimate based on all calls
         if not forecasts:
-            week_ago = int((datetime.now() - timedelta(days=7)).timestamp())
-            cursor.execute("""
-                SELECT COUNT(*) as count FROM calls
-                WHERE user_id = ? AND call_created_at >= ?
-            """, (user_id, week_ago))
-
-            weekly_calls = cursor.fetchone()["count"]
+            result = await session.execute(
+                select(func.count()).select_from(Call)
+                .where(Call.user_id == user_id, Call.call_created_at >= week_ago)
+            )
+            weekly_calls = result.scalar() or 0
             daily_calls = round(weekly_calls / 7)
             analyzed_daily = round(daily_calls * sampling_rate / 100)
             monthly_calls = analyzed_daily * 30
@@ -636,9 +654,6 @@ async def get_cost_forecast(
             ))
 
         return forecasts
-
-    finally:
-        conn.close()
 
 
 @router.get("/pricing")

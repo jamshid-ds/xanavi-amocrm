@@ -16,6 +16,7 @@ from backend.db.base import Base
 if TYPE_CHECKING:
     from backend.db.models.user import User
     from backend.db.models.call import Call
+    from backend.db.models.training_type_category import TrainingTypeCategory
 
 
 class ObjectionCategory(Base):
@@ -63,8 +64,14 @@ class ObjectionCategory(Base):
     name_en: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
 
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    description_uz: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    description_ru: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    description_en: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     example_phrases: Mapped[Optional[Any]] = mapped_column(JSONB, nullable=True)
     recommendation: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    recommendation_uz: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    recommendation_ru: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    recommendation_en: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     # Cached stats
     total_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
@@ -88,6 +95,14 @@ class ObjectionCategory(Base):
     user: Mapped["User"] = relationship("User", back_populates="objection_categories")
     instances: Mapped[List["ObjectionInstance"]] = relationship(
         "ObjectionInstance",
+        back_populates="category",
+        cascade="all, delete-orphan",
+        lazy="noload"
+    )
+
+    # Link to training types
+    training_type_links: Mapped[List["TrainingTypeCategory"]] = relationship(
+        "TrainingTypeCategory",
         back_populates="category",
         cascade="all, delete-orphan",
         lazy="noload"

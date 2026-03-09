@@ -43,6 +43,14 @@ from backend.schemas import (
     TranscriptionChatRequest, TranscriptionChatResponse, TranscriptionChatMessage
 )
 from backend.database import get_db
+from backend.db.session import get_db_session
+from backend.db.models import DynamicColumn, DynamicColumnValue, AnalysisTask, Call
+from backend.db.models.objection import ObjectionInstance
+from backend.db.models.user import User
+from backend.db.session import get_async_db
+from sqlalchemy import select, func, and_, or_, delete as sa_delete, update as sa_update, text, case, literal_column, cast, Float, String, Numeric, desc, asc, nulls_last
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 from backend.ai_service import get_ai_service
 from backend.instagram_sync import get_instagram_sync
 from backend.dependencies import get_current_user
@@ -57,6 +65,45 @@ import numpy as np
 import inspect
 import signal
 from contextlib import contextmanager
+
+# =============================================================================
+# Sync PostgreSQL connection for pandas (LLM-generated SQL)
+# =============================================================================
+def get_sync_postgres_connection():
+    """
+    Get synchronous PostgreSQL connection for pandas read_sql_query.
+    Uses psycopg2 directly for compatibility with pandas.
+    """
+    from backend.db.base import USE_POSTGRES, DATABASE_URL
+
+    if USE_POSTGRES and DATABASE_URL.startswith("postgresql"):
+        import psycopg2
+        import re
+
+        # Convert asyncpg URL to psycopg2 format
+        # postgresql+asyncpg://user:pass@host:port/db -> postgresql://user:pass@host:port/db
+        sync_url = re.sub(r'\+asyncpg', '', DATABASE_URL)
+
+        # Remove sslmode from URL and handle SSL separately
+        sync_url = re.sub(r'[?&]sslmode=[^&]*', '', sync_url)
+        sync_url = re.sub(r'\?$', '', sync_url)
+
+        # Parse connection params
+        from urllib.parse import urlparse
+        parsed = urlparse(sync_url)
+
+        conn = psycopg2.connect(
+            host=parsed.hostname,
+            port=parsed.port or 5432,
+            user=parsed.username,
+            password=parsed.password,
+            database=parsed.path.lstrip('/'),
+            sslmode='require' if 'digitalocean' in DATABASE_URL.lower() else 'prefer'
+        )
+        return conn
+    else:
+        # Fall back to SQLite
+        return None
 
 # Scheduler for background tasks
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -78,7 +125,7 @@ app.add_middleware(
 )
 
 # P2.1: Include routers (modular structure)
-from backend.routers import auth, documents, objections, rules, billing, dify_api, chat_ai, bots, execute, instagram_runner, telegram_runner, instagram_graph, usage, payments, lms, agents, operators as operators_router
+from backend.routers import auth, documents, objections, rules, billing, dify_api, chat_ai, bots, execute, instagram_runner, telegram_runner, instagram_graph, usage, payments, lms, agents, operators as operators_router, training, notebooklm
 app.include_router(auth.router)
 app.include_router(documents.router)
 app.include_router(objections.router)
@@ -96,6 +143,8 @@ app.include_router(usage.router)
 app.include_router(payments.router)
 app.include_router(lms.router)  # LMS - Course generation from objections
 app.include_router(operators_router.router)  # Operator CRUD + mobile app endpoints
+app.include_router(training.router)  # Team-based training system
+app.include_router(notebooklm.router)  # NotebookLM training content generation
 
 
 # Thread pool for blocking operations
@@ -117,10 +166,12 @@ async def run_instagram_sync_job():
 
     try:
         # Get all active users (include token for demo check)
-        with get_db() as conn:
-            cursor = conn.cursor()
-            cursor.execute("SELECT id, username, amocrm_token FROM users WHERE is_active = 1")
-            users = cursor.fetchall()
+        async with get_async_db() as session:
+            result = await session.execute(
+                select(User.id, User.username, User.amocrm_token)
+                .where(User.is_active == True)
+            )
+            users = result.all()
 
         if not users:
             print("⚠️  No active users found")
@@ -130,9 +181,9 @@ async def run_instagram_sync_job():
 
         # Run sync for each user
         for user in users:
-            user_id = user['id']
-            username = user['username']
-            amocrm_token = user['amocrm_token']
+            user_id = user[0]
+            username = user[1]
+            amocrm_token = user[2]
 
             # Skip disallowed usernames (from .env)
             disallowed = os.getenv("DISALLOWED_USERNAMES", "").split(",")
@@ -182,932 +233,592 @@ async def run_instagram_sync_job():
 # ============================================================================
 
 @app.get("/api/stats", response_model=StatsResponse)
-async def get_stats(current_user: dict = Depends(get_current_user)):
+async def get_stats(
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session)
+):
     """
-    Get system statistics for current user
+    Get system statistics for current user (SQLAlchemy async)
     - Total incoming/outgoing/attended
     - Weekly incoming/outgoing/attended
     """
+    from sqlalchemy import text
     user_id = current_user['id']
 
-    with get_db() as conn:
-        cursor = conn.cursor()
+    # Total calls for this user (only conversational)
+    total_calls_stmt = (
+        select(func.count())
+        .select_from(Call)
+        .where(
+            Call.user_id == user_id,
+            or_(Call.is_conversational.is_(None), Call.is_conversational == True)
+        )
+    )
+    total_calls_result = await db.execute(total_calls_stmt)
+    total_calls = total_calls_result.scalar() or 0
 
-        # Total calls for this user (only conversational)
-        cursor.execute("""
-            SELECT COUNT(*) FROM calls
-            WHERE user_id = ? AND (is_conversational IS NULL OR is_conversational = 1)
-        """, (user_id,))
-        total_calls = cursor.fetchone()[0]
+    # Analyzed calls (with at least one dynamic value) for this user
+    analyzed_calls_stmt = (
+        select(func.count(func.distinct(DynamicColumnValue.call_id)))
+        .select_from(DynamicColumnValue)
+        .join(Call, DynamicColumnValue.call_id == Call.id)
+        .where(
+            Call.user_id == user_id,
+            or_(Call.is_conversational.is_(None), Call.is_conversational == True)
+        )
+    )
+    analyzed_calls_result = await db.execute(analyzed_calls_stmt)
+    analyzed_calls = analyzed_calls_result.scalar() or 0
 
-        # Analyzed calls (with at least one dynamic value) for this user (only conversational)
-        cursor.execute("""
-            SELECT COUNT(DISTINCT dcv.call_id)
-            FROM dynamic_column_values dcv
-            JOIN calls c ON dcv.call_id = c.id
-            WHERE c.user_id = ? AND (c.is_conversational IS NULL OR c.is_conversational = 1)
-        """, (user_id,))
-        analyzed_calls = cursor.fetchone()[0]
+    # Total columns for this user
+    total_columns_stmt = (
+        select(func.count())
+        .select_from(DynamicColumn)
+        .where(DynamicColumn.user_id == user_id)
+    )
+    total_columns_result = await db.execute(total_columns_stmt)
+    total_columns = total_columns_result.scalar() or 0
 
-        # Total columns for this user (all)
-        cursor.execute("SELECT COUNT(*) FROM dynamic_columns WHERE user_id = ?", (user_id,))
-        total_columns = cursor.fetchone()[0]
+    # Active columns only
+    active_columns_stmt = (
+        select(func.count())
+        .select_from(DynamicColumn)
+        .where(DynamicColumn.user_id == user_id, DynamicColumn.is_active == True)
+    )
+    active_columns_result = await db.execute(active_columns_stmt)
+    total_active_columns = active_columns_result.scalar() or 0
 
-        # Active columns only for this user
-        cursor.execute("SELECT COUNT(*) FROM dynamic_columns WHERE is_active = 1 AND user_id = ?", (user_id,))
-        total_active_columns = cursor.fetchone()[0]
+    # Total analyzed values
+    analyzed_values_stmt = (
+        select(func.count())
+        .select_from(DynamicColumnValue)
+        .join(Call, DynamicColumnValue.call_id == Call.id)
+        .where(Call.user_id == user_id)
+    )
+    analyzed_values_result = await db.execute(analyzed_values_stmt)
+    total_analyzed_values = analyzed_values_result.scalar() or 0
 
-        # Total analyzed values for this user
-        cursor.execute("""
-            SELECT COUNT(*)
-            FROM dynamic_column_values dcv
-            JOIN calls c ON dcv.call_id = c.id
-            WHERE c.user_id = ?
-        """, (user_id,))
-        total_analyzed_values = cursor.fetchone()[0]
+    # Weekly calculations
+    now = datetime.now()
+    weekday = now.weekday()
+    monday = now - timedelta(days=weekday)
+    monday_start = monday.replace(hour=0, minute=0, second=0, microsecond=0)
+    sunday_end = monday_start + timedelta(days=7)
+    monday_start_ts = int(monday_start.timestamp())
+    sunday_end_ts = int(sunday_end.timestamp())
 
-        # Weekly calls (Monday to Sunday, 7 days)
-        # P1.1 OPTIMIZATION: Use single GROUP BY query instead of 7 separate queries
-        # Find the most recent Monday
-        now = datetime.now()
-        weekday = now.weekday()  # 0=Monday, 6=Sunday
-
-        # Calculate Monday of current week
-        monday = now - timedelta(days=weekday)
-        monday_start = monday.replace(hour=0, minute=0, second=0, microsecond=0)
-        sunday_end = monday_start + timedelta(days=7)
-
-        monday_start_ts = int(monday_start.timestamp())
-        sunday_end_ts = int(sunday_end.timestamp())
-
-        # Single query to get all daily counts for the week (only conversational)
-        cursor.execute("""
-            SELECT
-                DATE(call_created_at, 'unixepoch', 'localtime') as day,
-                COUNT(*) as count
+    # Get daily counts for the week using raw SQL for date functions
+    # PostgreSQL uses to_timestamp and date_trunc
+    from backend.db.base import USE_POSTGRES
+    if USE_POSTGRES:
+        daily_sql = text("""
+            SELECT DATE(to_timestamp(call_created_at)) as day, COUNT(*) as count
             FROM calls
-            WHERE call_created_at >= ? AND call_created_at < ?
+            WHERE call_created_at >= :start AND call_created_at < :end
+                AND (is_conversational IS NULL OR is_conversational = true)
+            GROUP BY day
+            ORDER BY day
+        """)
+    else:
+        daily_sql = text("""
+            SELECT DATE(call_created_at, 'unixepoch', 'localtime') as day, COUNT(*) as count
+            FROM calls
+            WHERE call_created_at >= :start AND call_created_at < :end
                 AND (is_conversational IS NULL OR is_conversational = 1)
             GROUP BY day
             ORDER BY day
-        """, (monday_start_ts, sunday_end_ts))
+        """)
 
-        daily_counts = {row[0]: row[1] for row in cursor.fetchall()}
+    daily_result = await db.execute(daily_sql, {"start": monday_start_ts, "end": sunday_end_ts})
+    daily_counts = {str(row[0]): row[1] for row in daily_result.fetchall()}
 
-        # Build weekly_calls array with 0 for days without calls
-        weekly_calls = []
-        weekly_incoming_daily = []
-        for i in range(7):  # Monday to Sunday
-            day_start = monday_start + timedelta(days=i)
-            day_str = day_start.strftime('%Y-%m-%d')
-            count = daily_counts.get(day_str, 0)
-            weekly_calls.append(count)
-            weekly_incoming_daily.append(count)  # Same as total for now
+    weekly_calls = []
+    weekly_incoming_daily = []
+    for i in range(7):
+        day_start = monday_start + timedelta(days=i)
+        day_str = day_start.strftime('%Y-%m-%d')
+        count = daily_counts.get(day_str, 0)
+        weekly_calls.append(count)
+        weekly_incoming_daily.append(count)
 
-        # Monthly calls (last 4 weeks)
-        # P1.1 OPTIMIZATION: Use single GROUP BY query instead of 4 separate queries
-        four_weeks_ago = now - timedelta(days=28)
-        four_weeks_ago_ts = int(four_weeks_ago.timestamp())
+    # Monthly calls (last 4 weeks)
+    four_weeks_ago = now - timedelta(days=28)
+    four_weeks_ago_ts = int(four_weeks_ago.timestamp())
 
-        # Single query to get weekly counts for last 4 weeks (only conversational)
-        cursor.execute("""
-            SELECT
-                (call_created_at - ?) / (7 * 86400) as week_num,
-                COUNT(*) as count
+    if USE_POSTGRES:
+        weekly_sql = text("""
+            SELECT (call_created_at - :base) / (7 * 86400) as week_num, COUNT(*) as count
             FROM calls
-            WHERE call_created_at >= ?
+            WHERE call_created_at >= :start
+                AND (is_conversational IS NULL OR is_conversational = true)
+            GROUP BY week_num
+            ORDER BY week_num
+        """)
+    else:
+        weekly_sql = text("""
+            SELECT (call_created_at - :base) / (7 * 86400) as week_num, COUNT(*) as count
+            FROM calls
+            WHERE call_created_at >= :start
                 AND (is_conversational IS NULL OR is_conversational = 1)
             GROUP BY week_num
             ORDER BY week_num
-        """, (four_weeks_ago_ts, four_weeks_ago_ts))
+        """)
 
-        weekly_counts = {int(row[0]): row[1] for row in cursor.fetchall()}
+    weekly_result = await db.execute(weekly_sql, {"base": four_weeks_ago_ts, "start": four_weeks_ago_ts})
+    weekly_counts = {int(row[0]): row[1] for row in weekly_result.fetchall()}
 
-        # Build monthly_calls array (oldest to newest)
-        monthly_calls = []
-        for i in range(4):
-            count = weekly_counts.get(i, 0)
-            monthly_calls.append(count)
+    monthly_calls = [weekly_counts.get(i, 0) for i in range(4)]
 
-        # Weekly incoming clients (all calls for now, no decision tracking) - only conversational
-        cursor.execute("""
-            SELECT COUNT(*) FROM calls
-            WHERE call_created_at >= ?
-                AND (is_conversational IS NULL OR is_conversational = 1)
-        """, (int(monday_start.timestamp()),))
-        weekly_incoming = cursor.fetchone()[0]
-
-        # Weekly conversion rate - set to 0 (no decision tracking)
-        weekly_total = sum(weekly_calls)
-        weekly_conversion = 0  # Disabled: no decision column
-
-        # Monthly stats (last 30 days)
-        # P1.1 OPTIMIZATION: Remove duplicate query
-        thirty_days_ago = now - timedelta(days=30)
-        thirty_days_ago_ts = int(thirty_days_ago.timestamp())
-
-        # Total calls in last 30 days (same as monthly_incoming since no decision tracking) - only conversational
-        cursor.execute("""
-            SELECT COUNT(*) FROM calls
-            WHERE call_created_at >= ?
-                AND (is_conversational IS NULL OR is_conversational = 1)
-        """, (thirty_days_ago_ts,))
-        monthly_total_calls = cursor.fetchone()[0]
-        monthly_incoming = monthly_total_calls  # Same value (no decision tracking)
-
-        # Monthly conversion rate - disabled
-        monthly_conversion = 0  # Disabled: no decision column
-
-        # Conversion trend (10 points, each 3-days, last 30 days)
-        # P1.1 OPTIMIZATION: Conversion tracking disabled - skip queries
-        # TODO: When conversion tracking is enabled, implement with single GROUP BY query
-        conversion_trend = [0] * 10  # Disabled: no decision column
-
-        # TODO: Implement incoming/outgoing/attended logic
-        # Hozircha mock data
-
-        return StatsResponse(
-            total={
-                "incoming": total_calls,
-                "outgoing": 0,
-                "attended": 0
-            },
-            weekly={
-                "incoming": 0,
-                "outgoing": 0,
-                "attended": 0
-            },
-            total_calls=total_calls,
-            analyzed_calls=analyzed_calls,
-            total_columns=total_columns,
-            total_active_columns=total_active_columns,
-            total_analyzed_values=total_analyzed_values,
-            weekly_calls=weekly_calls,
-            monthly_calls=monthly_calls,
-            weekly_incoming=weekly_incoming,
-            weekly_incoming_daily=weekly_incoming_daily,
-            weekly_conversion=weekly_conversion,
-            monthly_conversion=monthly_conversion,
-            conversion_trend=conversion_trend
+    # Weekly incoming
+    weekly_incoming_stmt = (
+        select(func.count())
+        .select_from(Call)
+        .where(
+            Call.call_created_at >= monday_start_ts,
+            or_(Call.is_conversational.is_(None), Call.is_conversational == True)
         )
+    )
+    weekly_incoming_result = await db.execute(weekly_incoming_stmt)
+    weekly_incoming = weekly_incoming_result.scalar() or 0
+
+    weekly_conversion = 0
+    monthly_conversion = 0
+    conversion_trend = [0] * 10
+
+    return StatsResponse(
+        total={"incoming": total_calls, "outgoing": 0, "attended": 0},
+        weekly={"incoming": 0, "outgoing": 0, "attended": 0},
+        total_calls=total_calls,
+        analyzed_calls=analyzed_calls,
+        total_columns=total_columns,
+        total_active_columns=total_active_columns,
+        total_analyzed_values=total_analyzed_values,
+        weekly_calls=weekly_calls,
+        monthly_calls=monthly_calls,
+        weekly_incoming=weekly_incoming,
+        weekly_incoming_daily=weekly_incoming_daily,
+        weekly_conversion=weekly_conversion,
+        monthly_conversion=monthly_conversion,
+        conversion_trend=conversion_trend
+    )
 
 
 @app.get("/api/dashboard/stats", response_model=DashboardStatsResponse)
 async def get_dashboard_stats(
     start_date: Optional[int] = None,
     end_date: Optional[int] = None,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session)
 ):
     """
-    Dashboard analytics with trends
+    Dashboard analytics with trends (SQLAlchemy async)
     Returns statistics for number/boolean/list columns with previous period comparison
     """
-    user_id = current_user['id']
+    import math
 
-    # Run in thread pool to avoid blocking
-    loop = asyncio.get_running_loop()
-    return await loop.run_in_executor(
-        executor,
-        _calculate_dashboard_stats,
-        user_id,
-        start_date,
-        end_date
+    user_id = current_user['id']
+    calculate_trends = bool(start_date and end_date)
+
+    # Calculate previous period
+    prev_start, prev_end = None, None
+    if calculate_trends:
+        period_duration = end_date - start_date
+        start_dt = datetime.fromtimestamp(start_date)
+        end_dt = datetime.fromtimestamp(end_date)
+        is_partial_day = (start_dt.date() == end_dt.date()) and (period_duration < 86400)
+
+        if is_partial_day:
+            prev_start = int((start_dt - timedelta(days=1)).timestamp())
+            prev_end = int((end_dt - timedelta(days=1)).timestamp())
+        else:
+            prev_start = start_date - period_duration
+            prev_end = start_date
+
+    # Build base conditions
+    base_conditions = [
+        Call.user_id == user_id,
+        or_(Call.is_conversational == None, Call.is_conversational == True)
+    ]
+    if calculate_trends:
+        current_conditions = base_conditions + [Call.call_created_at >= start_date, Call.call_created_at <= end_date]
+        prev_conditions = base_conditions + [Call.call_created_at >= prev_start, Call.call_created_at < prev_end]
+    else:
+        current_conditions = base_conditions
+
+    # Get total calls
+    total_result = await db.execute(select(func.count()).select_from(Call).where(and_(*current_conditions)))
+    total_calls = total_result.scalar() or 0
+
+    # Get active columns
+    cols_result = await db.execute(
+        select(
+            DynamicColumn.id, DynamicColumn.column_name, DynamicColumn.title,
+            DynamicColumn.data_type, DynamicColumn.list_options, DynamicColumn.is_system,
+            DynamicColumn.icon, DynamicColumn.color, DynamicColumn.title_en,
+            DynamicColumn.title_ru, DynamicColumn.title_uz
+        )
+        .where(DynamicColumn.is_active == True, DynamicColumn.user_id == user_id)
+        .order_by(DynamicColumn.created_at)
+    )
+    columns = cols_result.fetchall()
+
+    number_columns = []
+    boolean_columns = []
+    list_columns = []
+    text_columns = []
+
+    for col in columns:
+        col_id, col_name, col_title, col_type, list_options, is_system, col_icon, col_color, title_en, title_ru, title_uz = col
+
+        # Special handling for response_time
+        if col_name == 'response_time' and col_type == 'number':
+            rt_conds = current_conditions + [Call.response_time != None]
+            rt_result = await db.execute(
+                select(
+                    func.min(Call.response_time).label('min_val'),
+                    func.max(Call.response_time).label('max_val'),
+                    func.avg(Call.response_time).label('avg_val'),
+                    func.string_agg(cast(Call.response_time, text('TEXT')), literal_column("','")).label('all_values')
+                ).where(and_(*rt_conds))
+            )
+            current_rt = rt_result.first()
+
+            if current_rt and current_rt.min_val is not None:
+                values = [float(v) for v in (current_rt.all_values or '').split(',') if v]
+                avg_val = float(current_rt.avg_val) if current_rt.avg_val else 0
+                std_val = 0
+                if len(values) > 1 and avg_val:
+                    variance = sum((x - avg_val) ** 2 for x in values) / len(values)
+                    std_val = math.sqrt(variance)
+
+                trends = None
+                if calculate_trends:
+                    prev_rt_result = await db.execute(
+                        select(func.avg(Call.response_time))
+                        .where(and_(*prev_conditions), Call.response_time != None)
+                    )
+                    prev_avg = prev_rt_result.scalar()
+                    if prev_avg and avg_val:
+                        trends = TrendData(avg=round(((avg_val - prev_avg) / prev_avg) * 100, 1))
+
+                number_columns.append(NumberColumnStats(
+                    column_name=col_name, title=col_title, title_en=title_en, title_ru=title_ru, title_uz=title_uz,
+                    min=round(current_rt.min_val, 1) if current_rt.min_val else 0,
+                    max=round(current_rt.max_val, 1) if current_rt.max_val else 0,
+                    avg=round(avg_val, 1), std=round(std_val, 1), trends=trends,
+                    is_system=is_system, icon=col_icon, color=col_color
+                ))
+            continue
+
+        # DCValue conditions
+        dcv_base = [
+            DynamicColumnValue.column_id == col_id,
+            DynamicColumnValue.value != None,
+            DynamicColumnValue.value != '',
+            Call.user_id == user_id,
+            or_(Call.is_conversational == None, Call.is_conversational == True)
+        ]
+        if calculate_trends:
+            dcv_current = dcv_base + [Call.call_created_at >= start_date, Call.call_created_at <= end_date]
+            dcv_prev = dcv_base + [Call.call_created_at >= prev_start, Call.call_created_at < prev_end]
+        else:
+            dcv_current = dcv_base
+
+        if col_type == 'number':
+            num_result = await db.execute(
+                select(
+                    func.min(cast(DynamicColumnValue.value, Float)).label('min_val'),
+                    func.max(cast(DynamicColumnValue.value, Float)).label('max_val'),
+                    func.avg(cast(DynamicColumnValue.value, Float)).label('avg_val'),
+                    func.string_agg(DynamicColumnValue.value, literal_column("','")).label('all_values')
+                )
+                .select_from(DynamicColumnValue)
+                .join(Call, DynamicColumnValue.call_id == Call.id)
+                .where(and_(*dcv_current))
+            )
+            current = num_result.first()
+
+            previous = None
+            if calculate_trends:
+                prev_result = await db.execute(
+                    select(
+                        func.min(cast(DynamicColumnValue.value, Float)),
+                        func.max(cast(DynamicColumnValue.value, Float)),
+                        func.avg(cast(DynamicColumnValue.value, Float)),
+                        func.string_agg(DynamicColumnValue.value, literal_column("','"))
+                    )
+                    .select_from(DynamicColumnValue)
+                    .join(Call, DynamicColumnValue.call_id == Call.id)
+                    .where(and_(*dcv_prev))
+                )
+                previous = prev_result.first()
+
+            if current and current.min_val is not None:
+                values = [float(v) for v in (current.all_values or '').split(',') if v]
+                std = 0
+                if len(values) > 1:
+                    mean = sum(values) / len(values)
+                    variance = sum((x - mean) ** 2 for x in values) / len(values)
+                    std = math.sqrt(variance)
+
+                trends = None
+                if calculate_trends and previous and previous[0] is not None:
+                    prev_values = [float(v) for v in (previous[3] or '').split(',') if v]
+                    prev_std = 0
+                    if len(prev_values) > 1:
+                        prev_mean = sum(prev_values) / len(prev_values)
+                        prev_std = math.sqrt(sum((x - prev_mean) ** 2 for x in prev_values) / len(prev_values))
+                    trends = TrendData()
+                    if previous[0] != 0:
+                        trends.min = round(((current.min_val - previous[0]) / previous[0]) * 100, 1)
+                    if previous[1] != 0:
+                        trends.max = round(((current.max_val - previous[1]) / previous[1]) * 100, 1)
+                    if previous[2] != 0:
+                        trends.avg = round(((float(current.avg_val) - previous[2]) / previous[2]) * 100, 1)
+                    if prev_std != 0:
+                        trends.std = round(((std - prev_std) / prev_std) * 100, 1)
+
+                number_columns.append(NumberColumnStats(
+                    column_name=col_name, title=col_title, title_en=title_en, title_ru=title_ru, title_uz=title_uz,
+                    min=round(current.min_val, 2), max=round(current.max_val, 2),
+                    avg=round(float(current.avg_val), 2), std=round(std, 2), trends=trends,
+                    is_system=is_system, icon=col_icon, color=col_color
+                ))
+
+        elif col_type == 'boolean':
+            bool_result = await db.execute(
+                select(DynamicColumnValue.value, func.count().label('count'))
+                .select_from(DynamicColumnValue)
+                .join(Call, DynamicColumnValue.call_id == Call.id)
+                .where(and_(*dcv_current))
+                .group_by(DynamicColumnValue.value)
+            )
+            current_dist = {row.value: row.count for row in bool_result.fetchall()}
+
+            prev_dist = {}
+            if calculate_trends:
+                prev_bool_result = await db.execute(
+                    select(DynamicColumnValue.value, func.count().label('count'))
+                    .select_from(DynamicColumnValue)
+                    .join(Call, DynamicColumnValue.call_id == Call.id)
+                    .where(and_(*dcv_prev))
+                    .group_by(DynamicColumnValue.value)
+                )
+                prev_dist = {row.value: row.count for row in prev_bool_result.fetchall()}
+
+            if current_dist:
+                yes_count = current_dist.get("Да", 0)
+                no_count = current_dist.get("Нет", 0)
+                total = yes_count + no_count
+                yes_pct = round((yes_count / total) * 100, 1) if total > 0 else 0
+                no_pct = round((no_count / total) * 100, 1) if total > 0 else 0
+
+                yes_trend, no_trend = None, None
+                if prev_dist:
+                    prev_yes = prev_dist.get("Да", 0)
+                    prev_no = prev_dist.get("Нет", 0)
+                    prev_total = prev_yes + prev_no
+                    if prev_total > 0:
+                        yes_trend = round(yes_pct - (prev_yes / prev_total) * 100, 1)
+                        no_trend = round(no_pct - (prev_no / prev_total) * 100, 1)
+
+                boolean_columns.append(BooleanColumnStats(
+                    column_name=col_name, title=col_title, title_en=title_en, title_ru=title_ru, title_uz=title_uz,
+                    yes_count=yes_count, no_count=no_count, yes_percentage=yes_pct, no_percentage=no_pct,
+                    yes_trend=yes_trend, no_trend=no_trend, is_system=is_system, icon=col_icon, color=col_color
+                ))
+
+        elif col_type == 'list':
+            if col_name == 'source_type':
+                source_expr = case(
+                    (Call.source_type == 'call', func.concat('call-', func.coalesce(Call.call_direction, 'unknown'))),
+                    (Call.source_type == 'instagram', func.concat('instagram-', func.coalesce(Call.call_direction, 'unknown'))),
+                    else_=Call.source_type
+                )
+                list_result = await db.execute(
+                    select(source_expr.label('value'), func.count().label('count'))
+                    .where(and_(*current_conditions))
+                    .group_by(source_expr)
+                    .order_by(desc(func.count()))
+                )
+            else:
+                list_result = await db.execute(
+                    select(DynamicColumnValue.value, func.count().label('count'))
+                    .select_from(DynamicColumnValue)
+                    .join(Call, DynamicColumnValue.call_id == Call.id)
+                    .where(and_(*dcv_current))
+                    .group_by(DynamicColumnValue.value)
+                    .order_by(desc(func.count()))
+                )
+            current_dist = {row.value: row.count for row in list_result.fetchall()}
+
+            prev_dist = {}
+            if calculate_trends:
+                if col_name == 'source_type':
+                    prev_list_result = await db.execute(
+                        select(source_expr.label('value'), func.count().label('count'))
+                        .where(and_(*prev_conditions))
+                        .group_by(source_expr)
+                    )
+                else:
+                    prev_list_result = await db.execute(
+                        select(DynamicColumnValue.value, func.count().label('count'))
+                        .select_from(DynamicColumnValue)
+                        .join(Call, DynamicColumnValue.call_id == Call.id)
+                        .where(and_(*dcv_prev))
+                        .group_by(DynamicColumnValue.value)
+                    )
+                prev_dist = {row.value: row.count for row in prev_list_result.fetchall()}
+
+            if current_dist:
+                total = sum(current_dist.values())
+                prev_total = sum(prev_dist.values())
+                options = []
+                for label, count in current_dist.items():
+                    pct = round((count / total) * 100, 1) if total > 0 else 0
+                    trend = None
+                    if prev_total > 0 and label in prev_dist:
+                        trend = round(pct - (prev_dist[label] / prev_total) * 100, 1)
+                    options.append(ListOptionStats(label=label, count=count, percentage=pct, trend=trend))
+
+                list_columns.append(ListColumnStats(
+                    column_name=col_name, title=col_title, title_en=title_en, title_ru=title_ru, title_uz=title_uz,
+                    options=options, is_system=is_system, icon=col_icon, color=col_color
+                ))
+
+        elif col_type == 'text':
+            text_result = await db.execute(
+                select(DynamicColumnValue.value, func.count().label('count'))
+                .select_from(DynamicColumnValue)
+                .join(Call, DynamicColumnValue.call_id == Call.id)
+                .where(and_(*dcv_current))
+                .group_by(DynamicColumnValue.value)
+                .order_by(desc(func.count()))
+            )
+            current_dist = {row.value: row.count for row in text_result.fetchall()}
+
+            prev_dist = {}
+            if calculate_trends:
+                prev_text_result = await db.execute(
+                    select(DynamicColumnValue.value, func.count().label('count'))
+                    .select_from(DynamicColumnValue)
+                    .join(Call, DynamicColumnValue.call_id == Call.id)
+                    .where(and_(*dcv_prev))
+                    .group_by(DynamicColumnValue.value)
+                )
+                prev_dist = {row.value: row.count for row in prev_text_result.fetchall()}
+
+            if current_dist:
+                total = sum(current_dist.values())
+                prev_total = sum(prev_dist.values())
+                options = []
+                for label, count in current_dist.items():
+                    pct = round((count / total) * 100, 1) if total > 0 else 0
+                    trend = None
+                    if prev_total > 0 and label in prev_dist:
+                        trend = round(pct - (prev_dist[label] / prev_total) * 100, 1)
+                    options.append(ListOptionStats(label=label, count=count, percentage=pct, trend=trend))
+
+                text_columns.append(TextColumnStats(
+                    column_name=col_name, title=col_title, title_en=title_en, title_ru=title_ru, title_uz=title_uz,
+                    options=options, is_system=is_system, icon=col_icon, color=col_color
+                ))
+
+    # Built-in response_time if not present
+    has_response_time = any(col.column_name == 'response_time' for col in number_columns)
+    if not has_response_time:
+        rt_conds = current_conditions + [Call.response_time != None, Call.response_time > 0]
+        rt_result = await db.execute(
+            select(
+                func.min(Call.response_time), func.max(Call.response_time),
+                func.avg(Call.response_time),
+                func.string_agg(cast(Call.response_time, String), literal_column("','"))
+            ).where(and_(*rt_conds))
+        )
+        current_rt = rt_result.first()
+
+        if current_rt and current_rt[0] is not None:
+            values = [float(v) for v in (current_rt[3] or '').split(',') if v]
+            avg_val = float(current_rt[2]) if current_rt[2] else 0
+            std_val = 0
+            if len(values) > 1 and avg_val:
+                std_val = math.sqrt(sum((x - avg_val) ** 2 for x in values) / len(values))
+
+            trends = None
+            if calculate_trends:
+                prev_rt = await db.execute(
+                    select(func.avg(Call.response_time))
+                    .where(and_(*prev_conditions), Call.response_time != None, Call.response_time > 0)
+                )
+                prev_avg = prev_rt.scalar()
+                if prev_avg and avg_val:
+                    trends = TrendData(avg=round(((avg_val - prev_avg) / prev_avg) * 100, 1))
+
+            number_columns.append(NumberColumnStats(
+                column_name='response_time', title='Response Time',
+                title_en='Response Time', title_ru='Время ответа', title_uz='Javob vaqti',
+                min=round(current_rt[0], 1), max=round(current_rt[1], 1),
+                avg=round(avg_val, 1), std=round(std_val, 1), trends=trends,
+                is_system=True, icon='clock', color='#3B82F6'
+            ))
+
+    # Built-in source_type if not present
+    has_source_type = any(col.column_name == 'source_type' for col in list_columns)
+    if not has_source_type:
+        source_expr = case(
+            (Call.source_type == 'call', func.concat('call-', func.coalesce(Call.call_direction, 'unknown'))),
+            (Call.source_type == 'instagram', func.concat('instagram-', func.coalesce(Call.call_direction, 'unknown'))),
+            else_=Call.source_type
+        )
+        src_result = await db.execute(
+            select(source_expr.label('source'), func.count().label('count'))
+            .where(and_(*current_conditions))
+            .group_by(source_expr)
+            .order_by(desc(func.count()))
+        )
+        source_rows = src_result.fetchall()
+        if source_rows:
+            total_analyzed = sum(r.count for r in source_rows)
+            distribution = [
+                ListOptionStats(label=row.source, count=row.count,
+                               percentage=round(row.count / total_analyzed * 100, 1) if total_analyzed > 0 else 0,
+                               trend=None)
+                for row in source_rows
+            ]
+            list_columns.append(ListColumnStats(
+                column_name='source_type', title='Source',
+                title_en='Source', title_ru='Источник', title_uz='Manba',
+                options=distribution, is_system=True, icon='source', color='#10B981'
+            ))
+
+    return DashboardStatsResponse(
+        total_calls=total_calls,
+        date_range={"start": start_date, "end": end_date} if calculate_trends else None,
+        number_columns=number_columns,
+        boolean_columns=boolean_columns,
+        list_columns=list_columns,
+        text_columns=text_columns
     )
 
 
-def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date: Optional[int]):
-    """Calculate dashboard statistics with trends"""
-    import math
-    from datetime import datetime, timedelta
+# NOTE: _calculate_dashboard_stats removed - migrated to async SQLAlchemy in get_dashboard_stats above
 
-    with get_db() as conn:
-        cursor = conn.cursor()
 
-        # P1.2 OPTIMIZATION: Removed verbose logging on every dashboard request
-        # print(f"📊 Dashboard Stats - start_date: {start_date}, end_date: {end_date}")
-        # if start_date and end_date:
-        #     print(f"   📅 Current period: {datetime.fromtimestamp(start_date)} to {datetime.fromtimestamp(end_date)}")
+# NOTE: _calculate_dashboard_stats function was removed - migrated to async SQLAlchemy
 
-        # Determine if we should calculate trends
-        # No trends for "All time" (when no date filter provided)
-        calculate_trends = bool(start_date and end_date)
 
-        # Calculate previous period (same duration) only if we have date filters
-        prev_start = None
-        prev_end = None
-        if calculate_trends:
-            period_duration = end_date - start_date
+# ===========================================================================
+# Old _calculate_dashboard_stats code removed (migrated to async)
+# ===========================================================================
 
-            # Smart period comparison:
-            # For partial days (< 24h), compare same time of previous day
-            # For full days/weeks/months, use standard duration-based comparison
-            start_dt = datetime.fromtimestamp(start_date)
-            end_dt = datetime.fromtimestamp(end_date)
 
-            # Check if this is a "same day" comparison (start and end on same calendar day)
-            is_partial_day = (start_dt.date() == end_dt.date()) and (period_duration < 86400)
+# Placeholder marker - old code below was removed
+_OLD_CODE_REMOVED = True  # This line marks where old sync code was removed
 
-            if is_partial_day:
-                # Partial day: Compare same time window of previous day
-                # E.g., Today 00:00-17:48 vs Yesterday 00:00-17:48
-                prev_start_dt = start_dt - timedelta(days=1)
-                prev_end_dt = end_dt - timedelta(days=1)
-                prev_start = int(prev_start_dt.timestamp())
-                prev_end = int(prev_end_dt.timestamp())
-                # print(f"   🔄 Partial day comparison (same time of previous day)")  # P1.2: Too verbose
-            else:
-                # Standard: Previous period with same duration
-                prev_start = start_date - period_duration
-                prev_end = start_date
 
-            # P1.2: Removed verbose logging
-            # print(f"   📅 Previous period: {datetime.fromtimestamp(prev_start)} to {datetime.fromtimestamp(prev_end)}")
-            # print(f"   ⏱️  Period duration: {period_duration} seconds ({period_duration / 3600:.1f} hours)")
-
-        # Get total calls in current period (only conversational)
-        if calculate_trends:
-            cursor.execute("""
-                SELECT COUNT(*) FROM calls
-                WHERE user_id = ? AND call_created_at >= ? AND call_created_at <= ?
-                AND (is_conversational IS NULL OR is_conversational = 1)
-            """, (user_id, start_date, end_date))
-        else:
-            # All time - no date filter
-            cursor.execute("""
-                SELECT COUNT(*) FROM calls WHERE user_id = ?
-                AND (is_conversational IS NULL OR is_conversational = 1)
-            """, (user_id,))
-        total_calls = cursor.fetchone()[0]
-
-        # Get active columns
-        cursor.execute("""
-            SELECT id, column_name, title, data_type, list_options, is_system, icon, color, title_en, title_ru, title_uz
-            FROM dynamic_columns
-            WHERE is_active = 1 AND user_id = ?
-            ORDER BY created_at
-        """, (user_id,))
-        columns = cursor.fetchall()
-
-        number_columns = []
-        boolean_columns = []
-        list_columns = []
-        text_columns = []
-
-        for col in columns:
-            col_id, col_name, col_title, col_type, list_options, is_system, col_icon, col_color, title_en, title_ru, title_uz = col
-
-            # Special handling for response_time - get data from calls table, not dynamic_column_values
-            if col_name == 'response_time' and col_type == 'number':
-                if calculate_trends:
-                    cursor.execute("""
-                        SELECT
-                            MIN(response_time) as min_val,
-                            MAX(response_time) as max_val,
-                            AVG(response_time) as avg_val,
-                            GROUP_CONCAT(response_time) as all_values
-                        FROM calls
-                        WHERE user_id = ?
-                          AND call_created_at >= ?
-                          AND call_created_at <= ?
-                          AND response_time IS NOT NULL
-                          AND (is_conversational IS NULL OR is_conversational = 1)
-                    """, (user_id, start_date, end_date))
-                else:
-                    cursor.execute("""
-                        SELECT
-                            MIN(response_time) as min_val,
-                            MAX(response_time) as max_val,
-                            AVG(response_time) as avg_val,
-                            GROUP_CONCAT(response_time) as all_values
-                        FROM calls
-                        WHERE user_id = ?
-                          AND response_time IS NOT NULL
-                          AND (is_conversational IS NULL OR is_conversational = 1)
-                    """, (user_id,))
-
-                current_response = cursor.fetchone()
-
-                if current_response and current_response[0] is not None:
-                    min_val, max_val, avg_val, all_values = current_response
-
-                    # Calculate std
-                    values = [float(v) for v in all_values.split(',') if v]
-                    n = len(values)
-
-                    if n > 1 and avg_val:
-                        variance = sum((x - avg_val) ** 2 for x in values) / n
-                        std_val = math.sqrt(variance)
-                    else:
-                        std_val = 0
-
-                    # Calculate trends
-                    trends = None
-                    if calculate_trends:
-                        cursor.execute("""
-                            SELECT AVG(response_time)
-                            FROM calls
-                            WHERE user_id = ?
-                              AND call_created_at >= ?
-                              AND call_created_at < ?
-                              AND response_time IS NOT NULL
-                              AND (is_conversational IS NULL OR is_conversational = 1)
-                        """, (user_id, prev_start, prev_end))
-                        prev_avg = cursor.fetchone()[0]
-
-                        if prev_avg and avg_val:
-                            avg_trend = round(((avg_val - prev_avg) / prev_avg) * 100, 1)
-                            trends = TrendData(avg=avg_trend)
-
-                    number_columns.append(NumberColumnStats(
-                        column_name=col_name,
-                        title=col_title,
-                        title_en=title_en,
-                        title_ru=title_ru,
-                        title_uz=title_uz,
-                        min=round(min_val, 1) if min_val else 0,
-                        max=round(max_val, 1) if max_val else 0,
-                        avg=round(avg_val, 1) if avg_val else 0,
-                        std=round(std_val, 1) if std_val else 0,
-                        trends=trends,
-                        is_system=is_system,
-                        icon=col_icon,
-                        color=col_color
-                    ))
-                continue  # Skip normal number column processing
-
-            if col_type == 'number':
-                # Calculate current period stats
-                if calculate_trends:
-                    cursor.execute("""
-                        SELECT
-                            MIN(CAST(value AS REAL)) as min_val,
-                            MAX(CAST(value AS REAL)) as max_val,
-                            AVG(CAST(value AS REAL)) as avg_val,
-                            GROUP_CONCAT(CAST(value AS REAL)) as all_values
-                        FROM dynamic_column_values dcv
-                        JOIN calls c ON dcv.call_id = c.id
-                        WHERE dcv.column_id = ?
-                          AND c.user_id = ?
-                          AND (c.is_conversational IS NULL OR c.is_conversational = 1)
-                          AND c.call_created_at >= ?
-                          AND c.call_created_at <= ?
-                          AND dcv.value IS NOT NULL
-                          AND dcv.value != ''
-                    """, (col_id, user_id, start_date, end_date))
-                else:
-                    # All time - no date filter
-                    cursor.execute("""
-                        SELECT
-                            MIN(CAST(value AS REAL)) as min_val,
-                            MAX(CAST(value AS REAL)) as max_val,
-                            AVG(CAST(value AS REAL)) as avg_val,
-                            GROUP_CONCAT(CAST(value AS REAL)) as all_values
-                        FROM dynamic_column_values dcv
-                        JOIN calls c ON dcv.call_id = c.id
-                        WHERE dcv.column_id = ?
-                          AND c.user_id = ?
-                          AND (c.is_conversational IS NULL OR c.is_conversational = 1)
-                          AND dcv.value IS NOT NULL
-                          AND dcv.value != ''
-                    """, (col_id, user_id))
-                current = cursor.fetchone()
-
-                # Calculate previous period stats (only if calculating trends)
-                previous = None
-                if calculate_trends:
-                    cursor.execute("""
-                        SELECT
-                            MIN(CAST(value AS REAL)) as min_val,
-                            MAX(CAST(value AS REAL)) as max_val,
-                            AVG(CAST(value AS REAL)) as avg_val,
-                            GROUP_CONCAT(CAST(value AS REAL)) as all_values
-                        FROM dynamic_column_values dcv
-                        JOIN calls c ON dcv.call_id = c.id
-                        WHERE dcv.column_id = ?
-                          AND c.user_id = ?
-                          AND (c.is_conversational IS NULL OR c.is_conversational = 1)
-                          AND c.call_created_at >= ?
-                          AND c.call_created_at < ?
-                          AND dcv.value IS NOT NULL
-                          AND dcv.value != ''
-                    """, (col_id, user_id, prev_start, prev_end))
-                    previous = cursor.fetchone()
-                    print(f"   📈 Column '{col_name}': current={current[0] if current else None}, previous={previous[0] if previous else None}")
-
-                if current and current[0] is not None:
-                    # Calculate standard deviation for current period
-                    values = [float(v) for v in current[3].split(',') if v]
-                    if len(values) > 1:
-                        mean = sum(values) / len(values)
-                        variance = sum((x - mean) ** 2 for x in values) / len(values)
-                        std = math.sqrt(variance)
-                    else:
-                        std = 0
-
-                    # Calculate trends (only if we have date filters)
-                    trends = None
-                    if calculate_trends:
-                        # Calculate standard deviation for previous period
-                        prev_std = 0
-                        if previous and previous[0] is not None and previous[3]:
-                            prev_values = [float(v) for v in previous[3].split(',') if v]
-                            if len(prev_values) > 1:
-                                prev_mean = sum(prev_values) / len(prev_values)
-                                prev_variance = sum((x - prev_mean) ** 2 for x in prev_values) / len(prev_values)
-                                prev_std = math.sqrt(prev_variance)
-
-                        trends = TrendData()
-                        if previous and previous[0] is not None:
-                            if previous[0] != 0:
-                                trends.min = round(((current[0] - previous[0]) / previous[0]) * 100, 1)
-                            if previous[1] != 0:
-                                trends.max = round(((current[1] - previous[1]) / previous[1]) * 100, 1)
-                            if previous[2] != 0:
-                                trends.avg = round(((current[2] - previous[2]) / previous[2]) * 100, 1)
-                            if prev_std != 0:
-                                trends.std = round(((std - prev_std) / prev_std) * 100, 1)
-
-                    number_columns.append(NumberColumnStats(
-                        column_name=col_name,
-                        title=col_title,
-                        title_en=title_en,
-                        title_ru=title_ru,
-                        title_uz=title_uz,
-                        min=round(current[0], 2),
-                        max=round(current[1], 2),
-                        avg=round(current[2], 2),
-                        std=round(std, 2),
-                        trends=trends,
-                        is_system=is_system,
-                        icon=col_icon,
-                        color=col_color
-                    ))
-
-            elif col_type == 'boolean':
-                # Get current period distribution (only conversational)
-                if calculate_trends:
-                    cursor.execute("""
-                        SELECT value, COUNT(*) as count
-                        FROM dynamic_column_values dcv
-                        JOIN calls c ON dcv.call_id = c.id
-                        WHERE dcv.column_id = ?
-                          AND c.user_id = ?
-                          AND (c.is_conversational IS NULL OR c.is_conversational = 1)
-                          AND c.call_created_at >= ?
-                          AND c.call_created_at <= ?
-                          AND dcv.value IS NOT NULL
-                          AND dcv.value != ''
-                        GROUP BY value
-                    """, (col_id, user_id, start_date, end_date))
-                else:
-                    # All time - no date filter
-                    cursor.execute("""
-                        SELECT value, COUNT(*) as count
-                        FROM dynamic_column_values dcv
-                        JOIN calls c ON dcv.call_id = c.id
-                        WHERE dcv.column_id = ?
-                          AND c.user_id = ?
-                          AND (c.is_conversational IS NULL OR c.is_conversational = 1)
-                          AND dcv.value IS NOT NULL
-                          AND dcv.value != ''
-                        GROUP BY value
-                    """, (col_id, user_id))
-                current_dist = {row[0]: row[1] for row in cursor.fetchall()}
-
-                # Get previous period distribution (only if calculating trends)
-                prev_dist = {}
-                if calculate_trends:
-                    cursor.execute("""
-                        SELECT value, COUNT(*) as count
-                        FROM dynamic_column_values dcv
-                        JOIN calls c ON dcv.call_id = c.id
-                        WHERE dcv.column_id = ?
-                          AND c.user_id = ?
-                          AND (c.is_conversational IS NULL OR c.is_conversational = 1)
-                          AND c.call_created_at >= ?
-                          AND c.call_created_at < ?
-                          AND dcv.value IS NOT NULL
-                          AND dcv.value != ''
-                        GROUP BY value
-                    """, (col_id, user_id, prev_start, prev_end))
-                    prev_dist = {row[0]: row[1] for row in cursor.fetchall()}
-
-                if current_dist:
-                    # STANDARD: Always use Да/Нет (ignore list_options)
-                    yes_val = "Да"
-                    no_val = "Нет"
-
-                    yes_count = current_dist.get(yes_val, 0)
-                    no_count = current_dist.get(no_val, 0)
-                    total = yes_count + no_count
-
-                    yes_pct = round((yes_count / total) * 100, 1) if total > 0 else 0
-                    no_pct = round((no_count / total) * 100, 1) if total > 0 else 0
-
-                    # Calculate trends
-                    yes_trend = None
-                    no_trend = None
-                    if prev_dist:
-                        prev_yes = prev_dist.get(yes_val, 0)
-                        prev_no = prev_dist.get(no_val, 0)
-                        prev_total = prev_yes + prev_no
-
-                        if prev_total > 0:
-                            prev_yes_pct = (prev_yes / prev_total) * 100
-                            prev_no_pct = (prev_no / prev_total) * 100
-                            yes_trend = round(yes_pct - prev_yes_pct, 1)
-                            no_trend = round(no_pct - prev_no_pct, 1)
-
-                    boolean_columns.append(BooleanColumnStats(
-                        column_name=col_name,
-                        title=col_title,
-                        title_en=title_en,
-                        title_ru=title_ru,
-                        title_uz=title_uz,
-                        yes_count=yes_count,
-                        no_count=no_count,
-                        yes_percentage=yes_pct,
-                        no_percentage=no_pct,
-                        yes_trend=yes_trend,
-                        no_trend=no_trend,
-                        is_system=is_system,
-                        icon=col_icon,
-                        color=col_color
-                    ))
-
-            elif col_type == 'list':
-                # Get current period distribution (only conversational)
-                # Special handling for source_type to include direction
-                if col_name == 'source_type':
-                    if calculate_trends:
-                        cursor.execute("""
-                            SELECT
-                                CASE
-                                    WHEN c.source_type = 'call' THEN 'call-' || COALESCE(c.call_direction, 'unknown')
-                                    WHEN c.source_type = 'instagram' THEN 'instagram-' || COALESCE(c.call_direction, 'unknown')
-                                    ELSE c.source_type
-                                END as source,
-                                COUNT(*) as count
-                            FROM calls c
-                            WHERE c.user_id = ?
-                              AND (c.is_conversational IS NULL OR c.is_conversational = 1)
-                              AND c.call_created_at >= ?
-                              AND c.call_created_at <= ?
-                            GROUP BY source
-                            ORDER BY count DESC
-                        """, (user_id, start_date, end_date))
-                    else:
-                        cursor.execute("""
-                            SELECT
-                                CASE
-                                    WHEN c.source_type = 'call' THEN 'call-' || COALESCE(c.call_direction, 'unknown')
-                                    WHEN c.source_type = 'instagram' THEN 'instagram-' || COALESCE(c.call_direction, 'unknown')
-                                    ELSE c.source_type
-                                END as source,
-                                COUNT(*) as count
-                            FROM calls c
-                            WHERE c.user_id = ?
-                              AND (c.is_conversational IS NULL OR c.is_conversational = 1)
-                            GROUP BY source
-                            ORDER BY count DESC
-                        """, (user_id,))
-                else:
-                    if calculate_trends:
-                        cursor.execute("""
-                            SELECT value, COUNT(*) as count
-                            FROM dynamic_column_values dcv
-                            JOIN calls c ON dcv.call_id = c.id
-                            WHERE dcv.column_id = ?
-                              AND c.user_id = ?
-                              AND (c.is_conversational IS NULL OR c.is_conversational = 1)
-                              AND c.call_created_at >= ?
-                              AND c.call_created_at <= ?
-                              AND dcv.value IS NOT NULL
-                              AND dcv.value != ''
-                            GROUP BY value
-                            ORDER BY count DESC
-                        """, (col_id, user_id, start_date, end_date))
-                    else:
-                        # All time - no date filter
-                        cursor.execute("""
-                            SELECT value, COUNT(*) as count
-                            FROM dynamic_column_values dcv
-                            JOIN calls c ON dcv.call_id = c.id
-                            WHERE dcv.column_id = ?
-                              AND c.user_id = ?
-                              AND (c.is_conversational IS NULL OR c.is_conversational = 1)
-                              AND dcv.value IS NOT NULL
-                              AND dcv.value != ''
-                            GROUP BY value
-                            ORDER BY count DESC
-                        """, (col_id, user_id))
-                current_dist = {row[0]: row[1] for row in cursor.fetchall()}
-
-                # Get previous period distribution (only if calculating trends)
-                prev_dist = {}
-                if calculate_trends:
-                    # Special handling for source_type to include direction
-                    if col_name == 'source_type':
-                        cursor.execute("""
-                            SELECT
-                                CASE
-                                    WHEN c.source_type = 'call' THEN 'call-' || COALESCE(c.call_direction, 'unknown')
-                                    WHEN c.source_type = 'instagram' THEN 'instagram-' || COALESCE(c.call_direction, 'unknown')
-                                    ELSE c.source_type
-                                END as source,
-                                COUNT(*) as count
-                            FROM calls c
-                            WHERE c.user_id = ?
-                              AND (c.is_conversational IS NULL OR c.is_conversational = 1)
-                              AND c.call_created_at >= ?
-                              AND c.call_created_at < ?
-                            GROUP BY source
-                        """, (user_id, prev_start, prev_end))
-                    else:
-                        cursor.execute("""
-                            SELECT value, COUNT(*) as count
-                            FROM dynamic_column_values dcv
-                            JOIN calls c ON dcv.call_id = c.id
-                            WHERE dcv.column_id = ?
-                              AND c.user_id = ?
-                              AND (c.is_conversational IS NULL OR c.is_conversational = 1)
-                              AND c.call_created_at >= ?
-                              AND c.call_created_at < ?
-                              AND dcv.value IS NOT NULL
-                              AND dcv.value != ''
-                            GROUP BY value
-                        """, (col_id, user_id, prev_start, prev_end))
-                    prev_dist = {row[0]: row[1] for row in cursor.fetchall()}
-
-                if current_dist:
-                    total = sum(current_dist.values())
-                    prev_total = sum(prev_dist.values())
-
-                    options = []
-                    for label, count in current_dist.items():
-                        pct = round((count / total) * 100, 1) if total > 0 else 0
-
-                        # Calculate trend
-                        trend = None
-                        if prev_total > 0 and label in prev_dist:
-                            prev_pct = (prev_dist[label] / prev_total) * 100
-                            trend = round(pct - prev_pct, 1)
-
-                        options.append(ListOptionStats(
-                            label=label,
-                            count=count,
-                            percentage=pct,
-                            trend=trend
-                        ))
-
-                    list_columns.append(ListColumnStats(
-                        column_name=col_name,
-                        title=col_title,
-                        title_en=title_en,
-                        title_ru=title_ru,
-                        title_uz=title_uz,
-                        options=options,
-                        is_system=is_system,
-                        icon=col_icon,
-                        color=col_color
-                    ))
-
-            elif col_type == 'text':
-                # Get current period distribution - ALL unique values (no limit, only conversational)
-                if calculate_trends:
-                    cursor.execute("""
-                        SELECT value, COUNT(*) as count
-                        FROM dynamic_column_values dcv
-                        JOIN calls c ON dcv.call_id = c.id
-                        WHERE dcv.column_id = ?
-                          AND c.user_id = ?
-                          AND (c.is_conversational IS NULL OR c.is_conversational = 1)
-                          AND c.call_created_at >= ?
-                          AND c.call_created_at <= ?
-                          AND dcv.value IS NOT NULL
-                          AND dcv.value != ''
-                        GROUP BY value
-                        ORDER BY count DESC
-                    """, (col_id, user_id, start_date, end_date))
-                else:
-                    # All time - no date filter
-                    cursor.execute("""
-                        SELECT value, COUNT(*) as count
-                        FROM dynamic_column_values dcv
-                        JOIN calls c ON dcv.call_id = c.id
-                        WHERE dcv.column_id = ?
-                          AND c.user_id = ?
-                          AND (c.is_conversational IS NULL OR c.is_conversational = 1)
-                          AND dcv.value IS NOT NULL
-                          AND dcv.value != ''
-                        GROUP BY value
-                        ORDER BY count DESC
-                    """, (col_id, user_id))
-                current_dist = {row[0]: row[1] for row in cursor.fetchall()}
-
-                # Get previous period distribution (only if calculating trends)
-                prev_dist = {}
-                if calculate_trends:
-                    cursor.execute("""
-                        SELECT value, COUNT(*) as count
-                        FROM dynamic_column_values dcv
-                        JOIN calls c ON dcv.call_id = c.id
-                        WHERE dcv.column_id = ?
-                          AND c.user_id = ?
-                          AND (c.is_conversational IS NULL OR c.is_conversational = 1)
-                          AND c.call_created_at >= ?
-                          AND c.call_created_at < ?
-                          AND dcv.value IS NOT NULL
-                          AND dcv.value != ''
-                        GROUP BY value
-                    """, (col_id, user_id, prev_start, prev_end))
-                    prev_dist = {row[0]: row[1] for row in cursor.fetchall()}
-
-                if current_dist:
-                    total = sum(current_dist.values())
-                    prev_total = sum(prev_dist.values())
-
-                    options = []
-                    for label, count in current_dist.items():
-                        pct = round((count / total) * 100, 1) if total > 0 else 0
-
-                        # Calculate trend
-                        trend = None
-                        if prev_total > 0 and label in prev_dist:
-                            prev_pct = (prev_dist[label] / prev_total) * 100
-                            trend = round(pct - prev_pct, 1)
-
-                        options.append(ListOptionStats(
-                            label=label,
-                            count=count,
-                            percentage=pct,
-                            trend=trend
-                        ))
-
-                    text_columns.append(TextColumnStats(
-                        column_name=col_name,
-                        title=col_title,
-                        title_en=title_en,
-                        title_ru=title_ru,
-                        title_uz=title_uz,
-                        options=options,
-                        is_system=is_system,
-                        icon=col_icon,
-                        color=col_color
-                    ))
-
-        # Add built-in metrics: Response Time (if not already in dynamic_columns, only conversational)
-        has_response_time = any(col.column_name == 'response_time' for col in number_columns)
-        if not has_response_time:
-            if calculate_trends:
-                cursor.execute("""
-                    SELECT
-                        MIN(response_time) as min_val,
-                        MAX(response_time) as max_val,
-                        AVG(response_time) as avg_val,
-                        GROUP_CONCAT(response_time) as all_values
-                    FROM calls
-                    WHERE user_id = ?
-                      AND (is_conversational IS NULL OR is_conversational = 1)
-                      AND call_created_at >= ?
-                      AND call_created_at <= ?
-                      AND response_time IS NOT NULL
-                      AND response_time > 0
-                """, (user_id, start_date, end_date))
-            else:
-                cursor.execute("""
-                    SELECT
-                        MIN(response_time) as min_val,
-                        MAX(response_time) as max_val,
-                        AVG(response_time) as avg_val,
-                        GROUP_CONCAT(response_time) as all_values
-                    FROM calls
-                    WHERE user_id = ?
-                      AND (is_conversational IS NULL OR is_conversational = 1)
-                      AND response_time IS NOT NULL
-                      AND response_time > 0
-                """, (user_id,))
-
-            current_response = cursor.fetchone()
-
-            if current_response and current_response[0] is not None:
-                min_val, max_val, avg_val, all_values = current_response
-
-                # Calculate std
-                values = [float(v) for v in all_values.split(',') if v]
-                n = len(values)
-
-                if n > 1 and avg_val:
-                    variance = sum((x - avg_val) ** 2 for x in values) / n
-                    std_val = math.sqrt(variance)
-                else:
-                    std_val = 0
-
-                # Calculate trends
-                trends = None
-                if calculate_trends:
-                    cursor.execute("""
-                        SELECT AVG(response_time)
-                        FROM calls
-                        WHERE user_id = ?
-                          AND (is_conversational IS NULL OR is_conversational = 1)
-                          AND call_created_at >= ?
-                          AND call_created_at < ?
-                          AND response_time IS NOT NULL
-                          AND response_time > 0
-                    """, (user_id, prev_start, prev_end))
-                    prev_avg = cursor.fetchone()[0]
-
-                    if prev_avg and avg_val:
-                        avg_trend = round(((avg_val - prev_avg) / prev_avg) * 100, 1)
-                        trends = TrendData(avg=avg_trend)
-
-                number_columns.append(NumberColumnStats(
-                    column_name='response_time',
-                    title='Response Time',
-                    title_en='Response Time',
-                    title_ru='Время ответа',
-                    title_uz='Javob vaqti',
-                    min=round(min_val, 1) if min_val else 0,
-                    max=round(max_val, 1) if max_val else 0,
-                    avg=round(avg_val, 1) if avg_val else 0,
-                    std=round(std_val, 1) if std_val else 0,
-                    trends=trends,
-                    is_system=True,
-                    icon='clock',
-                    color='#3B82F6'
-                ))
-
-        # Add built-in metrics: Source Type distribution (only conversational)
-        has_source_type = any(col.column_name == 'source_type' for col in list_columns)
-        if not has_source_type:
-            if calculate_trends:
-                cursor.execute("""
-                    SELECT
-                        CASE
-                            WHEN source_type = 'call' THEN 'call-' || COALESCE(call_direction, 'unknown')
-                            WHEN source_type = 'instagram' THEN 'instagram-' || COALESCE(call_direction, 'unknown')
-                            ELSE source_type
-                        END as source,
-                        COUNT(*) as count
-                    FROM calls
-                    WHERE user_id = ?
-                      AND (is_conversational IS NULL OR is_conversational = 1)
-                      AND call_created_at >= ?
-                      AND call_created_at <= ?
-                    GROUP BY source
-                    ORDER BY count DESC
-                """, (user_id, start_date, end_date))
-            else:
-                cursor.execute("""
-                    SELECT
-                        CASE
-                            WHEN source_type = 'call' THEN 'call-' || COALESCE(call_direction, 'unknown')
-                            WHEN source_type = 'instagram' THEN 'instagram-' || COALESCE(call_direction, 'unknown')
-                            ELSE source_type
-                        END as source,
-                        COUNT(*) as count
-                    FROM calls
-                    WHERE user_id = ?
-                      AND (is_conversational IS NULL OR is_conversational = 1)
-                    GROUP BY source
-                    ORDER BY count DESC
-                """, (user_id,))
-
-            source_results = cursor.fetchall()
-
-            if source_results:
-                total_analyzed = sum(r[1] for r in source_results)
-                distribution = []
-                for row in source_results:
-                    source_val, count_val = row
-                    distribution.append(ListOptionStats(
-                        label=source_val,
-                        count=count_val,
-                        percentage=round(count_val / total_analyzed * 100, 1) if total_analyzed > 0 else 0,
-                        trend=None
-                    ))
-
-                list_columns.append(ListColumnStats(
-                    column_name='source_type',
-                    title='Source',
-                    title_en='Source',
-                    title_ru='Источник',
-                    title_uz='Manba',
-                    options=distribution,
-                    is_system=True,
-                    icon='source',
-                    color='#10B981'
-                ))
-
-        return DashboardStatsResponse(
-            total_calls=total_calls,
-            date_range={"start": start_date, "end": end_date} if calculate_trends else None,
-            number_columns=number_columns,
-            boolean_columns=boolean_columns,
-            list_columns=list_columns,
-            text_columns=text_columns
-        )
+# ============================================================================
+# END OF REMOVED CODE MARKER
+# ============================================================================
 
 
 # ============================================================================
@@ -1118,284 +829,244 @@ def _calculate_dashboard_stats(user_id: int, start_date: Optional[int], end_date
 async def get_dashboard(
     start_date: Optional[int] = None,
     end_date: Optional[int] = None,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session)
 ):
     """
-    Dynamic dashboard statistics
+    Dynamic dashboard statistics (SQLAlchemy async)
     Returns aggregated stats for all active columns grouped by data type
     """
     user_id = current_user['id']
 
-    # Run blocking DB operations in thread pool
-    loop = asyncio.get_running_loop()
-    return await loop.run_in_executor(executor, _get_dashboard_data, user_id, start_date, end_date)
+    # Build WHERE conditions
+    conditions = [
+        Call.user_id == user_id,
+        or_(Call.is_conversational == None, Call.is_conversational == True)
+    ]
+    if start_date and end_date:
+        conditions.append(Call.call_created_at >= start_date)
+        conditions.append(Call.call_created_at <= end_date)
 
+    # Get total calls
+    total_result = await db.execute(select(func.count()).select_from(Call).where(and_(*conditions)))
+    total_calls = total_result.scalar() or 0
 
-def _get_dashboard_data(user_id: int, start_date: Optional[int], end_date: Optional[int]):
-    """Blocking database operations in thread"""
-    with get_db() as conn:
-        cursor = conn.cursor()
+    # Get active columns
+    cols_result = await db.execute(
+        select(DynamicColumn.id, DynamicColumn.column_name, DynamicColumn.title, DynamicColumn.data_type)
+        .where(DynamicColumn.is_active == True, DynamicColumn.user_id == user_id)
+        .order_by(DynamicColumn.created_at)
+    )
+    active_columns = cols_result.fetchall()
 
-        # Build WHERE clause for user and date filtering (only conversational)
-        where_clauses = ["user_id = ?", "(is_conversational IS NULL OR is_conversational = 1)"]
-        params = [user_id]
-
-        if start_date and end_date:
-            where_clauses.append("call_created_at >= ?")
-            where_clauses.append("call_created_at <= ?")
-            params.extend([start_date, end_date])
-
-        where_clause = " AND ".join(where_clauses)
-
-        # Get total calls for this user
-        cursor.execute(f"SELECT COUNT(*) FROM calls WHERE {where_clause}", params)
-        total_calls = cursor.fetchone()[0]
-
-        # Get active columns from DB for this user
-        cursor.execute("""
-            SELECT id, column_name, title, data_type
-            FROM dynamic_columns
-            WHERE is_active = 1 AND user_id = ?
-            ORDER BY created_at
-        """, (user_id,))
-        active_columns = cursor.fetchall()
-
-        # Initialize result
-        result = {
-            "total_calls": total_calls,
-            "columns": {
-                "number": [],
-                "boolean": [],
-                "list": [],
-                "text": []
-            }
+    # Initialize result
+    result = {
+        "total_calls": total_calls,
+        "columns": {
+            "number": [],
+            "boolean": [],
+            "list": [],
+            "text": []
         }
+    }
 
-        # Add built-in metrics: Response Time
-        cursor.execute(f"""
-            SELECT
-                COUNT(*) as count,
-                MIN(response_time) as min_val,
-                MAX(response_time) as max_val,
-                AVG(response_time) as avg_val
-            FROM calls
-            WHERE {where_clause}
-              AND response_time IS NOT NULL
-              AND response_time > 0
-        """, params)
-        res = cursor.fetchone()
+    # Response Time stats
+    rt_conditions = conditions + [Call.response_time != None, Call.response_time > 0]
+    rt_result = await db.execute(
+        select(
+            func.count().label('count'),
+            func.min(Call.response_time).label('min_val'),
+            func.max(Call.response_time).label('max_val'),
+            func.avg(Call.response_time).label('avg_val')
+        ).where(and_(*rt_conditions))
+    )
+    rt_row = rt_result.first()
+    if rt_row and rt_row.count > 0:
+        result['columns']['number'].append({
+            "id": "response_time",
+            "name": "response_time",
+            "title": "Response Time",
+            "analyzed_count": rt_row.count,
+            "stats": {
+                "min": round(rt_row.min_val, 2) if rt_row.min_val else 0,
+                "max": round(rt_row.max_val, 2) if rt_row.max_val else 0,
+                "avg": round(float(rt_row.avg_val), 2) if rt_row.avg_val else 0
+            }
+        })
 
-        if res and res['count'] > 0:
-            result['columns']['number'].append({
-                "id": "response_time",
-                "name": "response_time",
-                "title": "Response Time",
-                "analyzed_count": res['count'],
-                "stats": {
-                    "min": round(res['min_val'], 2) if res['min_val'] else 0,
-                    "max": round(res['max_val'], 2) if res['max_val'] else 0,
-                    "avg": round(res['avg_val'], 2) if res['avg_val'] else 0
-                }
-            })
+    # Source Type distribution
+    source_expr = case(
+        (Call.source_type == 'call', func.concat('call-', func.coalesce(Call.call_direction, 'unknown'))),
+        (Call.source_type == 'instagram', func.concat('instagram-', func.coalesce(Call.call_direction, 'unknown'))),
+        else_=Call.source_type
+    )
+    source_result = await db.execute(
+        select(source_expr.label('source'), func.count().label('count'))
+        .where(and_(*conditions))
+        .group_by(source_expr)
+        .order_by(desc(func.count()))
+    )
+    source_rows = source_result.fetchall()
+    total_analyzed = sum(r.count for r in source_rows)
+    source_distribution = []
+    for row in source_rows:
+        source_distribution.append({
+            "value": row.source,
+            "count": row.count,
+            "percent": round(row.count / total_analyzed * 100, 1) if total_analyzed > 0 else 0
+        })
+    if total_analyzed > 0:
+        result['columns']['list'].append({
+            "id": "source_type",
+            "name": "source_type",
+            "title": "Source",
+            "analyzed_count": total_analyzed,
+            "stats": {"distribution": source_distribution}
+        })
 
-        # Add built-in metrics: Source Type distribution
-        cursor.execute(f"""
-            SELECT
-                CASE
-                    WHEN source_type = 'call' THEN 'call-' || COALESCE(call_direction, 'unknown')
-                    WHEN source_type = 'instagram' THEN 'instagram-' || COALESCE(call_direction, 'unknown')
-                    ELSE source_type
-                END as source,
-                COUNT(*) as count
-            FROM calls
-            WHERE {where_clause}
-            GROUP BY source
-            ORDER BY count DESC
-        """, params)
-        source_results = cursor.fetchall()
+    # Process each column
+    for col in active_columns:
+        col_id, col_name, col_title, col_type = col
 
-        total_analyzed = sum(r['count'] for r in source_results)
-        source_distribution = []
-        for row in source_results:
-            source_distribution.append({
-                "value": row['source'],
-                "count": row['count'],
-                "percent": round(row['count'] / total_analyzed * 100, 1) if total_analyzed > 0 else 0
-            })
+        # Build conditions for column values joined with calls
+        dcv_conditions = [
+            DynamicColumnValue.column_id == col_id,
+            DynamicColumnValue.value != None,
+            DynamicColumnValue.value != '',
+            Call.user_id == user_id,
+            or_(Call.is_conversational == None, Call.is_conversational == True)
+        ]
+        if start_date and end_date:
+            dcv_conditions.append(Call.call_created_at >= start_date)
+            dcv_conditions.append(Call.call_created_at <= end_date)
 
-        if total_analyzed > 0:
-            result['columns']['list'].append({
-                "id": "source_type",
-                "name": "source_type",
-                "title": "Source",
-                "analyzed_count": total_analyzed,
-                "stats": {
-                    "distribution": source_distribution
-                }
-            })
+        if col_type == 'number':
+            num_result = await db.execute(
+                select(
+                    func.count().label('count'),
+                    func.min(cast(DynamicColumnValue.value, Float)).label('min_val'),
+                    func.max(cast(DynamicColumnValue.value, Float)).label('max_val'),
+                    func.avg(cast(DynamicColumnValue.value, Float)).label('avg_val')
+                )
+                .select_from(DynamicColumnValue)
+                .join(Call, DynamicColumnValue.call_id == Call.id)
+                .where(and_(*dcv_conditions))
+            )
+            res = num_result.first()
+            if res and res.count > 0:
+                result['columns']['number'].append({
+                    "id": col_id,
+                    "name": col_name,
+                    "title": col_title,
+                    "analyzed_count": res.count,
+                    "stats": {
+                        "min": round(res.min_val, 2) if res.min_val else 0,
+                        "max": round(res.max_val, 2) if res.max_val else 0,
+                        "avg": round(float(res.avg_val), 2) if res.avg_val else 0
+                    }
+                })
 
-        # Aggregate each column by type
-        for col in active_columns:
-            col_id = col['id']
-            col_name = col['column_name']
-            col_title = col['title']
-            col_type = col['data_type']
+        elif col_type == 'boolean':
+            bool_result = await db.execute(
+                select(DynamicColumnValue.value, func.count().label('count'))
+                .select_from(DynamicColumnValue)
+                .join(Call, DynamicColumnValue.call_id == Call.id)
+                .where(and_(*dcv_conditions))
+                .group_by(DynamicColumnValue.value)
+                .order_by(desc(func.count()))
+            )
+            results = bool_result.fetchall()
+            total_analyzed = sum(r.count for r in results)
+            distribution = []
+            for row in results:
+                distribution.append({
+                    "value": row.value,
+                    "count": row.count,
+                    "percent": round(row.count / total_analyzed * 100, 1) if total_analyzed > 0 else 0
+                })
+            if total_analyzed > 0:
+                result['columns']['boolean'].append({
+                    "id": col_id,
+                    "name": col_name,
+                    "title": col_title,
+                    "analyzed_count": total_analyzed,
+                    "stats": {"distribution": distribution}
+                })
 
-            if col_type == 'number':
-                # Min, Max, Avg
-                query = f"""
-                    SELECT
-                        COUNT(*) as count,
-                        MIN(CAST(value AS REAL)) as min_val,
-                        MAX(CAST(value AS REAL)) as max_val,
-                        AVG(CAST(value AS REAL)) as avg_val
-                    FROM dynamic_column_values dcv
-                    JOIN calls c ON dcv.call_id = c.id
-                    WHERE dcv.column_id = ?
-                      AND dcv.value IS NOT NULL
-                      AND dcv.value != ''
-                      {f'AND {where_clause}' if where_clause else ''}
-                """
-                cursor.execute(query, [col_id] + params)
-                res = cursor.fetchone()
+        elif col_type == 'list':
+            list_result = await db.execute(
+                select(DynamicColumnValue.value, func.count().label('count'))
+                .select_from(DynamicColumnValue)
+                .join(Call, DynamicColumnValue.call_id == Call.id)
+                .where(and_(*dcv_conditions))
+                .group_by(DynamicColumnValue.value)
+                .order_by(desc(func.count()))
+            )
+            results = list_result.fetchall()
+            total_analyzed = sum(r.count for r in results)
+            distribution = []
+            for row in results:
+                distribution.append({
+                    "value": row.value,
+                    "count": row.count,
+                    "percent": round(row.count / total_analyzed * 100, 1) if total_analyzed > 0 else 0
+                })
+            if total_analyzed > 0:
+                result['columns']['list'].append({
+                    "id": col_id,
+                    "name": col_name,
+                    "title": col_title,
+                    "analyzed_count": total_analyzed,
+                    "stats": {"distribution": distribution}
+                })
 
-                if res and res['count'] > 0:
-                    result['columns']['number'].append({
-                        "id": col_id,
-                        "name": col_name,
-                        "title": col_title,
-                        "analyzed_count": res['count'],
-                        "stats": {
-                            "min": round(res['min_val'], 2) if res['min_val'] else 0,
-                            "max": round(res['max_val'], 2) if res['max_val'] else 0,
-                            "avg": round(res['avg_val'], 2) if res['avg_val'] else 0
-                        }
-                    })
-
-            elif col_type == 'boolean':
-                # Boolean values distribution (same as list)
-                query = f"""
-                    SELECT
-                        value,
-                        COUNT(*) as count
-                    FROM dynamic_column_values dcv
-                    JOIN calls c ON dcv.call_id = c.id
-                    WHERE dcv.column_id = ?
-                      AND dcv.value IS NOT NULL
-                      AND dcv.value != ''
-                      {f'AND {where_clause}' if where_clause else ''}
-                    GROUP BY value
-                    ORDER BY count DESC
-                """
-                cursor.execute(query, [col_id] + params)
-                results = cursor.fetchall()
-
-                total_analyzed = sum(r['count'] for r in results)
-                distribution = []
-                for row in results:
-                    distribution.append({
-                        "value": row['value'],
-                        "count": row['count'],
-                        "percent": round(row['count'] / total_analyzed * 100, 1) if total_analyzed > 0 else 0
-                    })
-
-                if total_analyzed > 0:
-                    result['columns']['boolean'].append({
-                        "id": col_id,
-                        "name": col_name,
-                        "title": col_title,
-                        "analyzed_count": total_analyzed,
-                        "stats": {
-                            "distribution": distribution
-                        }
-                    })
-
-            elif col_type == 'list':
-                # Distribution of options
-                query = f"""
-                    SELECT
-                        value,
-                        COUNT(*) as count
-                    FROM dynamic_column_values dcv
-                    JOIN calls c ON dcv.call_id = c.id
-                    WHERE dcv.column_id = ?
-                      AND dcv.value IS NOT NULL
-                      AND dcv.value != ''
-                      {f'AND {where_clause}' if where_clause else ''}
-                    GROUP BY value
-                    ORDER BY count DESC
-                """
-                cursor.execute(query, [col_id] + params)
-                results = cursor.fetchall()
-
-                total_analyzed = sum(r['count'] for r in results)
-                distribution = []
-                for row in results:
-                    distribution.append({
-                        "value": row['value'],
-                        "count": row['count'],
-                        "percent": round(row['count'] / total_analyzed * 100, 1) if total_analyzed > 0 else 0
-                    })
-
-                if total_analyzed > 0:
-                    result['columns']['list'].append({
-                        "id": col_id,
-                        "name": col_name,
-                        "title": col_title,
-                        "analyzed_count": total_analyzed,
-                        "stats": {
-                            "distribution": distribution
-                        }
-                    })
-
-        return result
+    return result
 
 
 # ============================================================================
-# OPERATORS
+# OPERATORS - GET /api/operators migrated
 # ============================================================================
 
 @app.get("/api/operators", response_model=List[OperatorResponse])
-async def get_operators(current_user: dict = Depends(get_current_user)):
-    """
-    Get all operators (users) from calls table - unique operator names
-    """
+async def get_operators(
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session)
+):
+    """Get all operators from calls table - unique operator names (SQLAlchemy async)"""
     user_id = current_user['id']
 
-    with get_db() as conn:
-        cursor = conn.cursor()
+    # Get unique operators grouped by operator_name and responsible_user_id
+    stmt = (
+        select(
+            Call.responsible_user_id.label('operator_id'),
+            func.coalesce(Call.operator_name, func.concat('Operator ', Call.responsible_user_id)).label('op_name'),
+            func.count().label('call_count')
+        )
+        .where(
+            Call.user_id == user_id,
+            Call.responsible_user_id != None,
+            or_(Call.is_conversational == None, Call.is_conversational == True)
+        )
+        .group_by(Call.responsible_user_id, Call.operator_name)
+        .order_by(desc(func.count()))
+    )
+    result = await db.execute(stmt)
+    operators_data = result.fetchall()
 
-        # Get unique operators - group by operator_name to handle demo mode
-        # where all calls share the same responsible_user_id
-        cursor.execute("""
-            SELECT
-                MIN(responsible_user_id) as operator_id,
-                COALESCE(operator_name, 'Operator ' || responsible_user_id) as op_name,
-                COUNT(*) as call_count
-            FROM calls
-            WHERE user_id = ? AND responsible_user_id IS NOT NULL
-            AND (is_conversational IS NULL OR is_conversational = 1)
-            GROUP BY COALESCE(operator_name, 'Operator ' || responsible_user_id)
-            ORDER BY call_count DESC
-        """, (user_id,))
+    operators = []
+    for op in operators_data:
+        operators.append({
+            "id": op.operator_id,
+            "name": op.op_name or f"Operator {op.operator_id}",
+            "call_count": op.call_count
+        })
 
-        operators_data = cursor.fetchall()
+    return operators
 
-        operators = []
-        for op in operators_data:
-            operator_id = op[0]
-            operator_name = op[1] or f"Operator {operator_id}"
-            call_count = op[2]
 
-            operators.append({
-                "id": operator_id,
-                "name": operator_name,
-                "call_count": call_count
-            })
-
-        print(f"📋 Found {len(operators)} operators for user {user_id}")
-        return operators
-
+# ============================================================================
+# OPERATORS ANALYTICS
+# ============================================================================
 
 @app.get("/api/operators/analytics", response_model=OperatorsAnalyticsResponse)
 async def get_operators_analytics(
@@ -1403,261 +1074,393 @@ async def get_operators_analytics(
     end_date: Optional[int] = None,
     sort_by: Optional[str] = None,
     sort_order: Optional[str] = "desc",
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session)
 ):
-    """
-    Get aggregated analytics for all operators
-    Dynamically aggregates based on active columns:
-    - number → avg(values)
-    - boolean → count(True)/total*100
-    - text → top 3 most common values
-    - list → flatten, count, top 3
-
-    Sorting:
-    - sort_by: Column name to sort by (operator_name, total_calls, or any metric column_name)
-    - sort_order: 'asc' or 'desc' (default: 'desc')
-    """
-    import json
-    from collections import Counter
-
-    # P1.2: Removed verbose logging on every operator analytics request
-    # print(f"📊 Operators analytics - start_date: {start_date}, end_date: {end_date}, sort_by: {sort_by}, sort_order: {sort_order}")
-
+    """Get aggregated analytics for all operators (SQLAlchemy async) - OPTIMIZED"""
     user_id = current_user['id']
 
-    with get_db() as conn:
-        cursor = conn.cursor()
+    # Build base conditions
+    conditions = [
+        Call.user_id == user_id,
+        Call.responsible_user_id != None,
+        or_(Call.is_conversational == None, Call.is_conversational == True)
+    ]
+    if start_date and end_date:
+        conditions.append(Call.call_created_at >= start_date)
+        conditions.append(Call.call_created_at <= end_date)
 
-        # Get unique operators - group by operator_name to handle demo mode
-        # where all calls share the same responsible_user_id
-        cursor.execute("""
-            SELECT
-                COALESCE(operator_name, 'Operator ' || responsible_user_id) as op_name,
-                MIN(responsible_user_id) as operator_id,
-                COUNT(*) as call_count
-            FROM calls
-            WHERE user_id = ? AND responsible_user_id IS NOT NULL
-            AND (is_conversational IS NULL OR is_conversational = 1)
-            GROUP BY COALESCE(operator_name, 'Operator ' || responsible_user_id)
-            ORDER BY call_count DESC
-        """, (user_id,))
+    # Get operators with call counts (single query)
+    ops_stmt = (
+        select(
+            Call.responsible_user_id.label('operator_id'),
+            func.coalesce(Call.operator_name, func.concat('Operator ', Call.responsible_user_id)).label('operator_name'),
+            func.count().label('total_calls')
+        )
+        .where(and_(*conditions))
+        .group_by(Call.responsible_user_id, Call.operator_name)
+    )
+    ops_result = await db.execute(ops_stmt)
+    operators_data = ops_result.fetchall()
 
-        operators_data = cursor.fetchall()
+    if not operators_data:
+        return OperatorsAnalyticsResponse(operators=[])
 
-        # Get all active columns
-        cursor.execute("""
-            SELECT id, column_name, title, data_type, summary_en, summary_ru, summary_uz, is_system, title_en, title_ru, title_uz
-            FROM dynamic_columns
-            WHERE is_active = 1 AND user_id = ?
-            ORDER BY created_at
-        """, (user_id,))
-        active_columns = cursor.fetchall()
+    # Get active columns (single query)
+    cols_stmt = select(DynamicColumn).where(
+        DynamicColumn.is_active == True,
+        DynamicColumn.user_id == user_id
+    )
+    cols_result = await db.execute(cols_stmt)
+    active_columns = cols_result.scalars().all()
 
-        # P1.2: Removed verbose debug logging
-        # print(f"📋 Active columns from database:")
-        # for col in active_columns:
-        #     print(f"  - {col[1]} (id={col[0]}, title={col[2]})")
-        # print(f"  Total: {len(active_columns)} columns")
+    # Build column lookup by type
+    columns_by_id = {col.id: col for col in active_columns}
+    number_column_ids = [col.id for col in active_columns if col.data_type == 'number']
+    boolean_column_ids = [col.id for col in active_columns if col.data_type == 'boolean']
 
-        result_operators = []
+    # Get metrics - separate queries for number and boolean to avoid cast errors
+    metrics_data = {}  # {operator_id: {column_id: {'avg_val': x, 'total_count': y, 'yes_count': z}}}
 
-        for op_row in operators_data:
-            operator_name = op_row[0]
-            operator_id = op_row[1]
+    base_conditions = [
+        DynamicColumnValue.value != None,
+        DynamicColumnValue.value != '',
+        Call.user_id == user_id,
+        or_(Call.is_conversational == None, Call.is_conversational == True)
+    ]
+    if start_date and end_date:
+        base_conditions.append(Call.call_created_at >= start_date)
+        base_conditions.append(Call.call_created_at <= end_date)
 
-            # Build WHERE clause - filter by operator_name for correct grouping
-            where_clauses = ["user_id = ?", "COALESCE(operator_name, 'Operator ' || responsible_user_id) = ?", "(is_conversational IS NULL OR is_conversational = 1)"]
-            params = [user_id, operator_name]
+    # Query for NUMBER columns (AVG calculation)
+    if number_column_ids:
+        num_conditions = base_conditions + [DynamicColumnValue.column_id.in_(number_column_ids)]
+        num_stmt = (
+            select(
+                Call.responsible_user_id.label('operator_id'),
+                DynamicColumnValue.column_id,
+                func.avg(cast(DynamicColumnValue.value, Float)).label('avg_val')
+            )
+            .select_from(DynamicColumnValue)
+            .join(Call, DynamicColumnValue.call_id == Call.id)
+            .where(and_(*num_conditions))
+            .group_by(Call.responsible_user_id, DynamicColumnValue.column_id)
+        )
+        num_result = await db.execute(num_stmt)
+        for row in num_result.fetchall():
+            op_id = row.operator_id
+            col_id = row.column_id
+            if op_id not in metrics_data:
+                metrics_data[op_id] = {}
+            metrics_data[op_id][col_id] = {'avg_val': row.avg_val}
 
-            if start_date is not None and end_date is not None and start_date > 0 and end_date > 0:
-                where_clauses.append("(call_created_at >= ? AND call_created_at <= ?)")
-                params.extend([start_date, end_date])
-                # P1.2: Removed per-operator logging
-                # print(f"  🔍 Filtering operator {operator_name}: {start_date} - {end_date}")
+    # Query for BOOLEAN columns (count "Да" values)
+    if boolean_column_ids:
+        bool_conditions = base_conditions + [DynamicColumnValue.column_id.in_(boolean_column_ids)]
+        bool_stmt = (
+            select(
+                Call.responsible_user_id.label('operator_id'),
+                DynamicColumnValue.column_id,
+                func.count().label('total_count'),
+                func.count().filter(DynamicColumnValue.value == 'Да').label('yes_count')
+            )
+            .select_from(DynamicColumnValue)
+            .join(Call, DynamicColumnValue.call_id == Call.id)
+            .where(and_(*bool_conditions))
+            .group_by(Call.responsible_user_id, DynamicColumnValue.column_id)
+        )
+        bool_result = await db.execute(bool_stmt)
+        for row in bool_result.fetchall():
+            op_id = row.operator_id
+            col_id = row.column_id
+            if op_id not in metrics_data:
+                metrics_data[op_id] = {}
+            metrics_data[op_id][col_id] = {
+                'total_count': row.total_count,
+                'yes_count': row.yes_count
+            }
 
-            where_clause = " AND ".join(where_clauses)
+    # Build result using pre-fetched data
+    result_operators = []
+    for op in operators_data:
+        operator_id = op.operator_id
+        operator_name = op.operator_name
+        total_calls = op.total_calls
 
-            # Get total calls for this operator
-            cursor.execute(f"""
-                SELECT COUNT(*)
-                FROM calls
-                WHERE {where_clause}
-            """, params)
-            total_calls = cursor.fetchone()[0]
+        metrics = []
+        op_metrics = metrics_data.get(operator_id, {})
 
-            # Don't skip operators with 0 calls - show them with empty metrics
-            # This ensures all operators are always visible regardless of filters
+        for col in active_columns:
+            col_data = op_metrics.get(col.id)
+            if not col_data:
+                continue
 
-            # Calculate metrics for each active column
-            metrics = []
+            if col.data_type == 'number':
+                avg_val = col_data.get('avg_val')
+                if avg_val is not None:
+                    metrics.append(OperatorMetric(
+                        column_name=col.column_name,
+                        column_title=col.title,
+                        summary_en=col.summary_en,
+                        summary_ru=col.summary_ru,
+                        summary_uz=col.summary_uz,
+                        title_en=col.title_en,
+                        title_ru=col.title_ru,
+                        title_uz=col.title_uz,
+                        data_type=col.data_type,
+                        value=round(float(avg_val), 2),
+                        is_system=col.is_system
+                    ))
 
-            for column in active_columns:
-                column_id = column[0]
-                column_name = column[1]
-                column_title = column[2]
-                data_type = column[3]
-                summary_en = column[4] if len(column) > 4 else None
-                summary_ru = column[5] if len(column) > 5 else None
-                summary_uz = column[6] if len(column) > 6 else None
-                is_system = column[7] if len(column) > 7 else False
-                title_en = column[8] if len(column) > 8 else None
-                title_ru = column[9] if len(column) > 9 else None
-                title_uz = column[10] if len(column) > 10 else None
+            elif col.data_type == 'boolean':
+                total_count = col_data.get('total_count', 0)
+                yes_count = col_data.get('yes_count', 0)
+                if total_count > 0:
+                    pct = round((yes_count / total_count) * 100, 1)
+                    metrics.append(OperatorMetric(
+                        column_name=col.column_name,
+                        column_title=col.title,
+                        summary_en=col.summary_en,
+                        summary_ru=col.summary_ru,
+                        summary_uz=col.summary_uz,
+                        title_en=col.title_en,
+                        title_ru=col.title_ru,
+                        title_uz=col.title_uz,
+                        data_type=col.data_type,
+                        value=pct,
+                        is_system=col.is_system
+                    ))
 
-                # Get values from dynamic_column_values table
-                cursor.execute(f"""
-                    SELECT dcv.value
-                    FROM dynamic_column_values dcv
-                    JOIN calls c ON dcv.call_id = c.id
-                    WHERE dcv.column_id = ?
-                    AND {where_clause}
-                    AND dcv.value IS NOT NULL
-                    AND dcv.value != ''
-                """, [column_id] + params)
+        result_operators.append(OperatorAnalytics(
+            operator_id=operator_id,
+            operator_name=operator_name,
+            total_calls=total_calls,
+            metrics=metrics
+        ))
 
-                values = [row[0] for row in cursor.fetchall()]
-
-                # Aggregate based on data type
-                aggregated_value = None
-
-                if not values:
-                    aggregated_value = "—"
-                elif data_type == "number":
-                    # Average
-                    try:
-                        numeric_values = [float(v) for v in values if v]
-                        if numeric_values:
-                            avg = sum(numeric_values) / len(numeric_values)
-                            aggregated_value = round(avg, 1)
-                    except:
-                        aggregated_value = "—"
-
-                elif data_type == "boolean":
-                    # Percentage of "Да" values (STANDARD format)
-                    # Now we only use "Да" or "Нет" format
-                    true_count = sum(1 for v in values if v == 'Да')
-                    # IMPORTANT: Divide by len(values), not total_calls!
-                    # Because not all calls have a value for this column
-                    percentage = int((true_count / len(values)) * 100) if len(values) > 0 else 0
-                    aggregated_value = f"{percentage}%"
-
-                elif data_type == "text":
-                    # Top 3 most common values
-                    counter = Counter(values)
-                    top_3 = [item[0] for item in counter.most_common(3)]
-                    aggregated_value = ", ".join(top_3) if top_3 else "—"
-
-                elif data_type == "list":
-                    # Flatten lists, count, show top 3
-                    flattened = []
-                    for v in values:
-                        try:
-                            # Try to parse as JSON list
-                            parsed = json.loads(v) if isinstance(v, str) and v.startswith('[') else [v]
-                            flattened.extend(parsed)
-                        except:
-                            # If not JSON, split by comma
-                            flattened.extend([item.strip() for item in str(v).split(',')])
-
-                    counter = Counter(flattened)
-                    top_3 = [item[0] for item in counter.most_common(3)]
-                    aggregated_value = ", ".join(top_3) if top_3 else "—"
-
-                else:
-                    aggregated_value = "—"
-
-                metrics.append(OperatorMetric(
-                    column_name=column_name,
-                    column_title=column_title,
-                    summary_en=summary_en,
-                    summary_ru=summary_ru,
-                    summary_uz=summary_uz,
-                    title_en=title_en,
-                    title_ru=title_ru,
-                    title_uz=title_uz,
-                    data_type=data_type,
-                    value=aggregated_value,
-                    is_system=is_system
-                ))
-
-            # Sort metrics: fixed order for system columns, then custom columns
-            # Order: source_type → total_score → quality scores → custom
-            fixed_order = [
-                'source_type',
-                'total_score',
-                'opening_score',
-                'discovery_score',
-                'presentation_score',
-                'objection_score',
-                'closing_score'
-            ]
-
-            def metric_sort_key(m):
-                try:
-                    return (0, fixed_order.index(m.column_name))
-                except ValueError:
-                    # Custom columns come after fixed ones
-                    return (1, 999)
-
-            metrics.sort(key=metric_sort_key)
-
-            result_operators.append(OperatorAnalytics(
-                operator_id=operator_id,
-                operator_name=operator_name,
-                total_calls=total_calls,
-                metrics=metrics
-            ))
-
-        # Sort operators based on sort_by and sort_order parameters
-        if sort_by:
-            reverse = (sort_order == 'desc')
-
-            if sort_by == 'operator_name':
-                # Sort by operator name (string)
-                result_operators.sort(key=lambda op: op.operator_name.lower(), reverse=reverse)
-                # P1.2: Removed verbose sort logging
-                # print(f"🔄 Sorted by operator_name ({sort_order})")
-            elif sort_by == 'total_calls':
-                # Sort by total calls (number)
-                result_operators.sort(key=lambda op: op.total_calls, reverse=reverse)
-                # P1.2: Removed verbose sort logging
-                # print(f"🔄 Sorted by total_calls ({sort_order})")
-            else:
-                # Sort by metric column
-                def get_metric_sort_value(op):
-                    # Find metric with matching column_name
-                    for metric in op.metrics:
-                        if metric.column_name == sort_by:
-                            value = metric.value
-
-                            # Handle different value types
-                            if value == "—" or value is None:
-                                # Put empty values at the end
-                                return float('-inf') if reverse else float('inf')
-
-                            # Try to convert to number for numeric sorting
-                            try:
-                                # Remove % sign if present
-                                if isinstance(value, str) and value.endswith('%'):
-                                    return float(value.rstrip('%'))
-                                return float(value)
-                            except (ValueError, TypeError):
-                                # For text values, return as string for alphabetical sorting
-                                return str(value).lower()
-
-                    # If metric not found, put at end
-                    return float('-inf') if reverse else float('inf')
-
-                result_operators.sort(key=get_metric_sort_value, reverse=reverse)
-                # P1.2: Removed verbose sort logging
-                # print(f"🔄 Sorted by metric column '{sort_by}' ({sort_order})")
+    # Sort if requested
+    if sort_by:
+        reverse = (sort_order or "desc").lower() == "desc"
+        if sort_by == 'total_calls':
+            result_operators.sort(key=lambda op: op.total_calls, reverse=reverse)
+        elif sort_by == 'operator_name':
+            result_operators.sort(key=lambda op: op.operator_name.lower(), reverse=reverse)
         else:
-            # Default: Sort by total_calls descending
-            result_operators.sort(key=lambda op: op.total_calls, reverse=True)
-            # P1.2: Removed verbose sort logging
-            # print(f"🔄 Default sort by total_calls (desc)")
+            # Sort by metric
+            def get_metric_value(op):
+                for m in op.metrics:
+                    if m.column_name == sort_by:
+                        return m.value
+                return 0
+            result_operators.sort(key=get_metric_value, reverse=reverse)
+    else:
+        result_operators.sort(key=lambda op: op.total_calls, reverse=True)
 
     return OperatorsAnalyticsResponse(operators=result_operators)
+
+
+
+
+# ============================================================================
+# DASHBOARD
+# ============================================================================
+
+@app.get("/api/dashboard")
+async def get_dashboard(
+    start_date: Optional[int] = None,
+    end_date: Optional[int] = None,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session)
+):
+    """
+    Dynamic dashboard statistics (SQLAlchemy async)
+    Returns aggregated stats for all active columns grouped by data type
+    """
+    user_id = current_user['id']
+
+    # Build WHERE conditions
+    conditions = [
+        Call.user_id == user_id,
+        or_(Call.is_conversational == None, Call.is_conversational == True)
+    ]
+    if start_date and end_date:
+        conditions.append(Call.call_created_at >= start_date)
+        conditions.append(Call.call_created_at <= end_date)
+
+    # Get total calls
+    total_result = await db.execute(select(func.count()).select_from(Call).where(and_(*conditions)))
+    total_calls = total_result.scalar() or 0
+
+    # Get active columns
+    cols_result = await db.execute(
+        select(DynamicColumn.id, DynamicColumn.column_name, DynamicColumn.title, DynamicColumn.data_type)
+        .where(DynamicColumn.is_active == True, DynamicColumn.user_id == user_id)
+        .order_by(DynamicColumn.created_at)
+    )
+    active_columns = cols_result.fetchall()
+
+    # Initialize result
+    result = {
+        "total_calls": total_calls,
+        "columns": {
+            "number": [],
+            "boolean": [],
+            "list": [],
+            "text": []
+        }
+    }
+
+    # Response Time stats
+    rt_conditions = conditions + [Call.response_time != None, Call.response_time > 0]
+    rt_result = await db.execute(
+        select(
+            func.count().label('count'),
+            func.min(Call.response_time).label('min_val'),
+            func.max(Call.response_time).label('max_val'),
+            func.avg(Call.response_time).label('avg_val')
+        ).where(and_(*rt_conditions))
+    )
+    rt_row = rt_result.first()
+    if rt_row and rt_row.count > 0:
+        result['columns']['number'].append({
+            "id": "response_time",
+            "name": "response_time",
+            "title": "Response Time",
+            "analyzed_count": rt_row.count,
+            "stats": {
+                "min": round(rt_row.min_val, 2) if rt_row.min_val else 0,
+                "max": round(rt_row.max_val, 2) if rt_row.max_val else 0,
+                "avg": round(float(rt_row.avg_val), 2) if rt_row.avg_val else 0
+            }
+        })
+
+    # Source Type distribution
+    source_expr = case(
+        (Call.source_type == 'call', func.concat('call-', func.coalesce(Call.call_direction, 'unknown'))),
+        (Call.source_type == 'instagram', func.concat('instagram-', func.coalesce(Call.call_direction, 'unknown'))),
+        else_=Call.source_type
+    )
+    source_result = await db.execute(
+        select(source_expr.label('source'), func.count().label('count'))
+        .where(and_(*conditions))
+        .group_by(source_expr)
+        .order_by(desc(func.count()))
+    )
+    source_rows = source_result.fetchall()
+    total_analyzed = sum(r.count for r in source_rows)
+    source_distribution = []
+    for row in source_rows:
+        source_distribution.append({
+            "value": row.source,
+            "count": row.count,
+            "percent": round(row.count / total_analyzed * 100, 1) if total_analyzed > 0 else 0
+        })
+    if total_analyzed > 0:
+        result['columns']['list'].append({
+            "id": "source_type",
+            "name": "source_type",
+            "title": "Source",
+            "analyzed_count": total_analyzed,
+            "stats": {"distribution": source_distribution}
+        })
+
+    # Process each column
+    for col in active_columns:
+        col_id, col_name, col_title, col_type = col
+
+        # Build conditions for column values joined with calls
+        dcv_conditions = [
+            DynamicColumnValue.column_id == col_id,
+            DynamicColumnValue.value != None,
+            DynamicColumnValue.value != '',
+            Call.user_id == user_id,
+            or_(Call.is_conversational == None, Call.is_conversational == True)
+        ]
+        if start_date and end_date:
+            dcv_conditions.append(Call.call_created_at >= start_date)
+            dcv_conditions.append(Call.call_created_at <= end_date)
+
+        if col_type == 'number':
+            num_result = await db.execute(
+                select(
+                    func.count().label('count'),
+                    func.min(cast(DynamicColumnValue.value, Float)).label('min_val'),
+                    func.max(cast(DynamicColumnValue.value, Float)).label('max_val'),
+                    func.avg(cast(DynamicColumnValue.value, Float)).label('avg_val')
+                )
+                .select_from(DynamicColumnValue)
+                .join(Call, DynamicColumnValue.call_id == Call.id)
+                .where(and_(*dcv_conditions))
+            )
+            res = num_result.first()
+            if res and res.count > 0:
+                result['columns']['number'].append({
+                    "id": col_id,
+                    "name": col_name,
+                    "title": col_title,
+                    "analyzed_count": res.count,
+                    "stats": {
+                        "min": round(res.min_val, 2) if res.min_val else 0,
+                        "max": round(res.max_val, 2) if res.max_val else 0,
+                        "avg": round(float(res.avg_val), 2) if res.avg_val else 0
+                    }
+                })
+
+        elif col_type == 'boolean':
+            bool_result = await db.execute(
+                select(DynamicColumnValue.value, func.count().label('count'))
+                .select_from(DynamicColumnValue)
+                .join(Call, DynamicColumnValue.call_id == Call.id)
+                .where(and_(*dcv_conditions))
+                .group_by(DynamicColumnValue.value)
+                .order_by(desc(func.count()))
+            )
+            results = bool_result.fetchall()
+            total_analyzed = sum(r.count for r in results)
+            distribution = []
+            for row in results:
+                distribution.append({
+                    "value": row.value,
+                    "count": row.count,
+                    "percent": round(row.count / total_analyzed * 100, 1) if total_analyzed > 0 else 0
+                })
+            if total_analyzed > 0:
+                result['columns']['boolean'].append({
+                    "id": col_id,
+                    "name": col_name,
+                    "title": col_title,
+                    "analyzed_count": total_analyzed,
+                    "stats": {"distribution": distribution}
+                })
+
+        elif col_type == 'list':
+            list_result = await db.execute(
+                select(DynamicColumnValue.value, func.count().label('count'))
+                .select_from(DynamicColumnValue)
+                .join(Call, DynamicColumnValue.call_id == Call.id)
+                .where(and_(*dcv_conditions))
+                .group_by(DynamicColumnValue.value)
+                .order_by(desc(func.count()))
+            )
+            results = list_result.fetchall()
+            total_analyzed = sum(r.count for r in results)
+            distribution = []
+            for row in results:
+                distribution.append({
+                    "value": row.value,
+                    "count": row.count,
+                    "percent": round(row.count / total_analyzed * 100, 1) if total_analyzed > 0 else 0
+                })
+            if total_analyzed > 0:
+                result['columns']['list'].append({
+                    "id": col_id,
+                    "name": col_name,
+                    "title": col_title,
+                    "analyzed_count": total_analyzed,
+                    "stats": {"distribution": distribution}
+                })
+
+    return result
 
 
 # ============================================================================
@@ -1677,15 +1480,15 @@ async def get_calls(
     sort_by: Optional[str] = None,
     sort_order: Optional[str] = "desc",
     objection_category: Optional[str] = None,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session)
 ):
     """
-    Get paginated calls with dynamic columns
+    Get paginated calls with dynamic columns (SQLAlchemy async)
     Uses vector search when search query provided
     Supports sorting by column name (sort_by) and order (sort_order: asc/desc)
     Filters by date range and operator if provided (Unix timestamps)
     """
-    from datetime import datetime
     import math
 
     # Try to import vector DB, fallback to SQL search if not available
@@ -1695,705 +1498,493 @@ async def get_calls(
     except Exception:
         vector_db_available = False
 
-    offset = (page - 1) * limit
+    offset_val = (page - 1) * limit
+    user_id = current_user['id']
 
-    with get_db() as conn:
-        cursor = conn.cursor()
+    # Build WHERE conditions
+    conditions = [
+        Call.user_id == user_id,
+        or_(Call.is_conversational == None, Call.is_conversational == True)
+    ]
 
-        # Build WHERE clause for user, search, date range, and operator
-        user_id = current_user['id']
-        where_clauses = ["user_id = ?", "(is_conversational IS NULL OR is_conversational = 1)"]
-        params = [user_id]
+    # Operator filter
+    if operator_id is not None:
+        conditions.append(Call.responsible_user_id == operator_id)
 
-        # Operator filter
-        if operator_id is not None:
-            where_clauses.append("responsible_user_id = ?")
-            params.append(operator_id)
+    # Date range filter
+    if start_date is not None and end_date is not None:
+        conditions.append(and_(Call.call_created_at >= start_date, Call.call_created_at <= end_date))
 
-        # Date range filter
-        if start_date is not None and end_date is not None:
-            where_clauses.append("(call_created_at >= ? AND call_created_at <= ?)")
-            params.extend([start_date, end_date])
+    # Source type filter
+    if source_types is not None and source_types.strip():
+        source_list = [s.strip() for s in source_types.split(',') if s.strip()]
+        if source_list:
+            call_directions = []
+            instagram_directions = []
+            other_sources = []
 
-        # Source type filter (supports call-incoming, call-outgoing, instagram-incoming, instagram-outgoing)
-        if source_types is not None and source_types.strip():
-            source_list = [s.strip() for s in source_types.split(',') if s.strip()]
-            if source_list:
-                # Separate by source type and direction
-                call_directions = []
-                instagram_directions = []
-                other_sources = []
+            for source in source_list:
+                if source == 'call-incoming':
+                    call_directions.append('incoming')
+                elif source == 'call-outgoing':
+                    call_directions.append('outgoing')
+                elif source == 'instagram-incoming':
+                    instagram_directions.append('incoming')
+                elif source == 'instagram-outgoing':
+                    instagram_directions.append('outgoing')
+                else:
+                    other_sources.append(source)
 
-                for source in source_list:
-                    if source == 'call-incoming':
-                        call_directions.append('incoming')
-                    elif source == 'call-outgoing':
-                        call_directions.append('outgoing')
-                    elif source == 'instagram-incoming':
-                        instagram_directions.append('incoming')
-                    elif source == 'instagram-outgoing':
-                        instagram_directions.append('outgoing')
-                    else:
-                        other_sources.append(source)
+            source_conditions = []
+            if call_directions:
+                source_conditions.append(and_(Call.source_type == 'call', Call.call_direction.in_(call_directions)))
+            if instagram_directions:
+                source_conditions.append(and_(Call.source_type == 'instagram', Call.call_direction.in_(instagram_directions)))
+            if other_sources:
+                source_conditions.append(Call.source_type.in_(other_sources))
 
-                # Build source_type filter
-                source_conditions = []
+            if source_conditions:
+                conditions.append(or_(*source_conditions))
 
-                # Add call filter with direction
-                if call_directions:
-                    direction_placeholders = ','.join(['?'] * len(call_directions))
-                    source_conditions.append(f"(source_type = 'call' AND call_direction IN ({direction_placeholders}))")
-                    params.extend(call_directions)
+    # Objection category filter
+    if objection_category is not None and objection_category.strip():
+        subq = select(ObjectionInstance.call_id).where(
+            ObjectionInstance.user_id == user_id,
+            func.upper(ObjectionInstance.objection_group) == func.upper(objection_category.strip())
+        ).distinct()
+        conditions.append(Call.id.in_(subq))
 
-                # Add instagram filter with direction
-                if instagram_directions:
-                    direction_placeholders = ','.join(['?'] * len(instagram_directions))
-                    source_conditions.append(f"(source_type = 'instagram' AND call_direction IN ({direction_placeholders}))")
-                    params.extend(instagram_directions)
+    # Column filters
+    if column_filters is not None and column_filters.strip():
+        try:
+            filters_dict = json.loads(column_filters)
 
-                # Add other sources (telegram, etc.)
-                if other_sources:
-                    source_placeholders = ','.join(['?'] * len(other_sources))
-                    source_conditions.append(f"source_type IN ({source_placeholders})")
-                    params.extend(other_sources)
+            if 'id' in filters_dict and filters_dict['id']:
+                conditions.append(cast(Call.id, text('TEXT')).like(f"%{filters_dict['id']}%"))
 
-                # Combine with OR
-                if source_conditions:
-                    where_clauses.append(f"({' OR '.join(source_conditions)})")
+            if 'phone_number' in filters_dict and filters_dict['phone_number']:
+                conditions.append(Call.phone_number.like(f"%{filters_dict['phone_number']}%"))
 
-        # Objection category filter - find calls that have objections in the specified category
-        if objection_category is not None and objection_category.strip():
-            where_clauses.append("""
-                id IN (
-                    SELECT DISTINCT oi.call_id
-                    FROM objection_instances oi
-                    WHERE oi.user_id = ? AND UPPER(oi.objection_group) = UPPER(?)
-                )
-            """)
-            params.extend([user_id, objection_category.strip()])
+            if 'creation_date' in filters_dict and filters_dict['creation_date']:
+                try:
+                    filter_date = datetime.strptime(filters_dict['creation_date'], '%Y-%m-%d')
+                    start_ts = int(filter_date.replace(hour=0, minute=0, second=0).timestamp())
+                    end_ts = int(filter_date.replace(hour=23, minute=59, second=59).timestamp())
+                    conditions.append(and_(Call.call_created_at >= start_ts, Call.call_created_at <= end_ts))
+                except ValueError:
+                    pass
 
-        # Column filters
-        if column_filters is not None and column_filters.strip():
-            try:
-                import json
-                filters_dict = json.loads(column_filters)
+            if 'transcription' in filters_dict and filters_dict['transcription']:
+                conditions.append(Call.transcription.like(f"%{filters_dict['transcription']}%"))
 
-                # Apply static column filters
-                if 'id' in filters_dict and filters_dict['id']:
-                    where_clauses.append("CAST(id AS TEXT) LIKE ?")
-                    params.append(f"%{filters_dict['id']}%")
+            if 'operator_name' in filters_dict and filters_dict['operator_name']:
+                conditions.append(Call.operator_name == filters_dict['operator_name'])
 
-                if 'phone_number' in filters_dict and filters_dict['phone_number']:
-                    where_clauses.append("phone_number LIKE ?")
-                    params.append(f"%{filters_dict['phone_number']}%")
+            if 'call_direction' in filters_dict and filters_dict['call_direction']:
+                direction_filter = filters_dict['call_direction']
+                if ',' in direction_filter:
+                    directions = [d.strip() for d in direction_filter.split(',') if d.strip()]
+                    if directions:
+                        conditions.append(Call.call_direction.in_(directions))
+                else:
+                    conditions.append(Call.call_direction == direction_filter.strip())
 
-                if 'creation_date' in filters_dict and filters_dict['creation_date']:
-                    # Filter by creation date (assumes YYYY-MM-DD format)
-                    # Convert date string to Unix timestamp range
-                    from datetime import datetime
-                    try:
-                        filter_date = datetime.strptime(filters_dict['creation_date'], '%Y-%m-%d')
-                        start_ts = int(filter_date.replace(hour=0, minute=0, second=0).timestamp())
-                        end_ts = int(filter_date.replace(hour=23, minute=59, second=59).timestamp())
-                        where_clauses.append("(call_created_at >= ? AND call_created_at <= ?)")
-                        params.extend([start_ts, end_ts])
-                    except ValueError:
-                        pass  # Invalid date format, skip
+            if 'response_time' in filters_dict and filters_dict['response_time']:
+                response_time_filter = filters_dict['response_time']
+                if '-' in response_time_filter:
+                    parts = response_time_filter.split('-')
+                    min_val = parts[0].strip() if parts[0].strip() else None
+                    max_val = parts[1].strip() if len(parts) > 1 and parts[1].strip() else None
+                    rt_conditions = [Call.response_time != None]
+                    if min_val:
+                        rt_conditions.append(Call.response_time >= int(min_val))
+                    if max_val:
+                        rt_conditions.append(Call.response_time <= int(max_val))
+                    conditions.append(and_(*rt_conditions))
+                else:
+                    conditions.append(and_(Call.response_time != None, Call.response_time == int(response_time_filter)))
 
-                if 'transcription' in filters_dict and filters_dict['transcription']:
-                    where_clauses.append("transcription LIKE ?")
-                    params.append(f"%{filters_dict['transcription']}%")
+            # Objection success rate filter
+            if 'objection_success_rate' in filters_dict and filters_dict['objection_success_rate']:
+                filter_value = filters_dict['objection_success_rate']
+                if '-' in str(filter_value):
+                    parts = str(filter_value).split('-')
+                    min_val = float(parts[0].strip()) if parts[0].strip() else None
+                    max_val = float(parts[1].strip()) if len(parts) > 1 and parts[1].strip() else None
+                    having_conditions = []
+                    if min_val is not None:
+                        having_conditions.append(func.round(cast(func.avg(case((ObjectionInstance.was_resolved == True, 100.0), else_=0)), Numeric), 0) >= min_val)
+                    if max_val is not None:
+                        having_conditions.append(func.round(cast(func.avg(case((ObjectionInstance.was_resolved == True, 100.0), else_=0)), Numeric), 0) <= max_val)
+                    if having_conditions:
+                        subq = select(ObjectionInstance.call_id).where(
+                            ObjectionInstance.user_id == user_id
+                        ).group_by(ObjectionInstance.call_id).having(and_(*having_conditions))
+                        conditions.append(Call.id.in_(subq))
+                else:
+                    subq = select(ObjectionInstance.call_id).where(
+                        ObjectionInstance.user_id == user_id
+                    ).group_by(ObjectionInstance.call_id).having(
+                        func.round(cast(func.avg(case((ObjectionInstance.was_resolved == True, 100.0), else_=0)), Numeric), 0) == float(filter_value)
+                    )
+                    conditions.append(Call.id.in_(subq))
+                del filters_dict['objection_success_rate']
 
-                # Operator name filter - filter by cached operator name
-                if 'operator_name' in filters_dict and filters_dict['operator_name']:
-                    where_clauses.append("operator_name = ?")
-                    params.append(filters_dict['operator_name'])
+            # Objection count filter
+            if 'objection_count' in filters_dict and filters_dict['objection_count']:
+                filter_value = filters_dict['objection_count']
+                if '-' in str(filter_value):
+                    parts = str(filter_value).split('-')
+                    min_val = int(parts[0].strip()) if parts[0].strip() else None
+                    max_val = int(parts[1].strip()) if len(parts) > 1 and parts[1].strip() else None
+                    having_conditions = []
+                    if min_val is not None:
+                        having_conditions.append(func.count() >= min_val)
+                    if max_val is not None:
+                        having_conditions.append(func.count() <= max_val)
+                    if having_conditions:
+                        subq = select(ObjectionInstance.call_id).where(
+                            ObjectionInstance.user_id == user_id
+                        ).group_by(ObjectionInstance.call_id).having(and_(*having_conditions))
+                        conditions.append(Call.id.in_(subq))
+                else:
+                    subq = select(ObjectionInstance.call_id).where(
+                        ObjectionInstance.user_id == user_id
+                    ).group_by(ObjectionInstance.call_id).having(func.count() == int(filter_value))
+                    conditions.append(Call.id.in_(subq))
+                del filters_dict['objection_count']
 
-                # Call direction filter - support multiple selections
-                if 'call_direction' in filters_dict and filters_dict['call_direction']:
-                    direction_filter = filters_dict['call_direction']
-                    # Handle comma-separated values (e.g., "incoming, outgoing")
-                    if ',' in direction_filter:
-                        directions = [d.strip() for d in direction_filter.split(',') if d.strip()]
-                        if directions:
-                            placeholders = ','.join(['?'] * len(directions))
-                            where_clauses.append(f"call_direction IN ({placeholders})")
-                            params.extend(directions)
-                    else:
-                        # Single value
-                        where_clauses.append("call_direction = ?")
-                        params.append(direction_filter.strip())
+            # Dynamic column filters
+            cols_result = await db.execute(
+                select(DynamicColumn.id, DynamicColumn.column_name, DynamicColumn.data_type)
+                .where(DynamicColumn.is_active == True, DynamicColumn.user_id == user_id)
+            )
+            dynamic_columns_map = {row[1].lower(): (row[0], row[2]) for row in cols_result.fetchall()}
 
-                # Response time filter - support min-max range format: "10-100" or "10-" or "-100"
-                if 'response_time' in filters_dict and filters_dict['response_time']:
-                    response_time_filter = filters_dict['response_time']
-                    if '-' in response_time_filter:
-                        parts = response_time_filter.split('-')
-                        min_val = parts[0].strip() if parts[0].strip() else None
-                        max_val = parts[1].strip() if len(parts) > 1 and parts[1].strip() else None
+            for col_name_lower, (col_id, data_type) in dynamic_columns_map.items():
+                matching_filter_key = next((k for k in filters_dict.keys() if k.lower() == col_name_lower), None)
+                if matching_filter_key and filters_dict[matching_filter_key]:
+                    filter_value = filters_dict[matching_filter_key]
 
-                        conditions = ["response_time IS NOT NULL"]  # Exclude NULL values
-                        if min_val:
-                            conditions.append("response_time >= ?")
-                            params.append(int(min_val))
-                        if max_val:
-                            conditions.append("response_time <= ?")
-                            params.append(int(max_val))
-
-                        where_clauses.append(f"({' AND '.join(conditions)})")
-                    else:
-                        # Exact match (also exclude NULL)
-                        where_clauses.append("(response_time IS NOT NULL AND response_time = ?)")
-                        params.append(int(response_time_filter))
-
-                # Special handling for computed columns (objection_success_rate, objection_count)
-                # These are computed from objection_instances, not stored in dynamic_column_values
-                if 'objection_success_rate' in filters_dict and filters_dict['objection_success_rate']:
-                    filter_value = filters_dict['objection_success_rate']
-                    # Support range format: "50-100" or "50-" or "-100"
-                    if '-' in str(filter_value):
-                        parts = str(filter_value).split('-')
-                        min_val = parts[0].strip() if parts[0].strip() else None
-                        max_val = parts[1].strip() if len(parts) > 1 and parts[1].strip() else None
-
-                        conditions = []
-                        if min_val:
-                            conditions.append(f"ROUND(AVG(CASE WHEN oi.was_resolved = 1 THEN 100.0 ELSE 0 END), 0) >= {float(min_val)}")
-                        if max_val:
-                            conditions.append(f"ROUND(AVG(CASE WHEN oi.was_resolved = 1 THEN 100.0 ELSE 0 END), 0) <= {float(max_val)}")
-
-                        if conditions:
-                            where_clauses.append(f"""
-                                id IN (
-                                    SELECT oi.call_id
-                                    FROM objection_instances oi
-                                    WHERE oi.user_id = {user_id}
-                                    GROUP BY oi.call_id
-                                    HAVING {' AND '.join(conditions)}
-                                )
-                            """)
-                    else:
-                        # Exact match
-                        where_clauses.append(f"""
-                            id IN (
-                                SELECT oi.call_id
-                                FROM objection_instances oi
-                                WHERE oi.user_id = {user_id}
-                                GROUP BY oi.call_id
-                                HAVING ROUND(AVG(CASE WHEN oi.was_resolved = 1 THEN 100.0 ELSE 0 END), 0) = {float(filter_value)}
-                            )
-                        """)
-                    # Remove from filters_dict so it's not processed again
-                    del filters_dict['objection_success_rate']
-
-                if 'objection_count' in filters_dict and filters_dict['objection_count']:
-                    filter_value = filters_dict['objection_count']
-                    # Support range format
-                    if '-' in str(filter_value):
-                        parts = str(filter_value).split('-')
-                        min_val = parts[0].strip() if parts[0].strip() else None
-                        max_val = parts[1].strip() if len(parts) > 1 and parts[1].strip() else None
-
-                        conditions = []
-                        if min_val:
-                            conditions.append(f"COUNT(*) >= {int(min_val)}")
-                        if max_val:
-                            conditions.append(f"COUNT(*) <= {int(max_val)}")
-
-                        if conditions:
-                            where_clauses.append(f"""
-                                id IN (
-                                    SELECT oi.call_id
-                                    FROM objection_instances oi
-                                    WHERE oi.user_id = {user_id}
-                                    GROUP BY oi.call_id
-                                    HAVING {' AND '.join(conditions)}
-                                )
-                            """)
-                    else:
-                        # Exact match
-                        where_clauses.append(f"""
-                            id IN (
-                                SELECT oi.call_id
-                                FROM objection_instances oi
-                                WHERE oi.user_id = {user_id}
-                                GROUP BY oi.call_id
-                                HAVING COUNT(*) = {int(filter_value)}
-                            )
-                        """)
-                    # Remove from filters_dict so it's not processed again
-                    del filters_dict['objection_count']
-
-                # Dynamic column filters - need to join with dynamic_column_values table
-                # Get all dynamic column names for this user
-                cursor.execute("SELECT id, column_name, data_type FROM dynamic_columns WHERE is_active = 1 AND user_id = ?", (user_id,))
-                dynamic_columns = {row[1].lower(): (row[0], row[2]) for row in cursor.fetchall()}
-
-                # Check which dynamic columns have filters
-                dynamic_filters = {}
-                for col_name_lower, (col_id, data_type) in dynamic_columns.items():
-                    # Match filter keys case-insensitively
-                    matching_filter_key = next((k for k in filters_dict.keys() if k.lower() == col_name_lower), None)
-                    if matching_filter_key and filters_dict[matching_filter_key]:
-                        dynamic_filters[col_name_lower] = {
-                            'id': col_id,
-                            'type': data_type,
-                            'value': filters_dict[matching_filter_key]
-                        }
-
-                # If there are dynamic filters, we need to add subqueries
-                for col_name, filter_info in dynamic_filters.items():
-                    col_id = filter_info['id']
-                    data_type = filter_info['type']
-                    filter_value = filter_info['value']
-
-                    # Create subquery for this filter
                     if data_type == 'text':
-                        where_clauses.append(f"""
-                            id IN (
-                                SELECT call_id FROM dynamic_column_values
-                                WHERE column_id = ? AND value LIKE ?
-                            )
-                        """)
-                        params.extend([col_id, f"%{filter_value}%"])
+                        subq = select(DynamicColumnValue.call_id).where(
+                            DynamicColumnValue.column_id == col_id,
+                            DynamicColumnValue.value.like(f"%{filter_value}%")
+                        )
+                        conditions.append(Call.id.in_(subq))
                     elif data_type == 'number':
-                        # Number filter - support min-max range format: "10-100" or "10-" or "-100"
-                        if '-' in filter_value:
-                            parts = filter_value.split('-')
-                            min_val = parts[0].strip() if parts[0].strip() else None
-                            max_val = parts[1].strip() if len(parts) > 1 and parts[1].strip() else None
-
-                            conditions = []
-                            range_params = []
-                            if min_val:
-                                conditions.append("CAST(value AS REAL) >= ?")
-                                range_params.append(float(min_val))
-                            if max_val:
-                                conditions.append("CAST(value AS REAL) <= ?")
-                                range_params.append(float(max_val))
-
-                            if conditions:
-                                where_clauses.append(f"""
-                                    id IN (
-                                        SELECT call_id FROM dynamic_column_values
-                                        WHERE column_id = ? AND {' AND '.join(conditions)}
-                                    )
-                                """)
-                                # Add params in correct order: first col_id, then range params
-                                params.append(col_id)
-                                params.extend(range_params)
+                        if '-' in str(filter_value):
+                            parts = str(filter_value).split('-')
+                            min_val = float(parts[0].strip()) if parts[0].strip() else None
+                            max_val = float(parts[1].strip()) if len(parts) > 1 and parts[1].strip() else None
+                            num_conditions = [DynamicColumnValue.column_id == col_id]
+                            if min_val is not None:
+                                num_conditions.append(cast(DynamicColumnValue.value, Float) >= min_val)
+                            if max_val is not None:
+                                num_conditions.append(cast(DynamicColumnValue.value, Float) <= max_val)
+                            subq = select(DynamicColumnValue.call_id).where(and_(*num_conditions))
+                            conditions.append(Call.id.in_(subq))
                         else:
-                            # Exact match for backward compatibility
-                            where_clauses.append(f"""
-                                id IN (
-                                    SELECT call_id FROM dynamic_column_values
-                                    WHERE column_id = ? AND CAST(value AS REAL) = ?
-                                )
-                            """)
-                            params.extend([col_id, float(filter_value)])
-                    elif data_type == 'boolean':
-                        # Boolean filter - exact match
-                        where_clauses.append(f"""
-                            id IN (
-                                SELECT call_id FROM dynamic_column_values
-                                WHERE column_id = ? AND value = ?
+                            subq = select(DynamicColumnValue.call_id).where(
+                                DynamicColumnValue.column_id == col_id,
+                                cast(DynamicColumnValue.value, Float) == float(filter_value)
                             )
-                        """)
-                        params.extend([col_id, filter_value])
+                            conditions.append(Call.id.in_(subq))
+                    elif data_type == 'boolean':
+                        subq = select(DynamicColumnValue.call_id).where(
+                            DynamicColumnValue.column_id == col_id,
+                            DynamicColumnValue.value == filter_value
+                        )
+                        conditions.append(Call.id.in_(subq))
                     elif data_type == 'list':
-                        # List filter - support multiple selections (array or comma separated)
-                        # Frontend sends array, convert to list
                         if isinstance(filter_value, list):
                             list_values = filter_value
-                        elif ',' in filter_value:
-                            # Multiple values - split and create OR conditions
-                            list_values = [v.strip() for v in filter_value.split(',')]
+                        elif ',' in str(filter_value):
+                            list_values = [v.strip() for v in str(filter_value).split(',')]
                         else:
-                            # Single value
                             list_values = [filter_value]
 
-                        if len(list_values) > 1:
-                            placeholders = ','.join(['?' for _ in list_values])
-                            where_clauses.append(f"""
-                                id IN (
-                                    SELECT call_id FROM dynamic_column_values
-                                    WHERE column_id = ? AND value IN ({placeholders})
-                                )
-                            """)
-                            params.append(col_id)
-                            params.extend(list_values)
-                        else:
-                            # Single value
-                            where_clauses.append(f"""
-                                id IN (
-                                    SELECT call_id FROM dynamic_column_values
-                                    WHERE column_id = ? AND value = ?
-                                )
-                            """)
-                            params.extend([col_id, list_values[0]])
-                    elif data_type == 'date':
-                        # Filter by date value
-                        try:
-                            filter_date = datetime.strptime(filter_value, '%Y-%m-%d')
-                            # Match date values that contain this date
-                            where_clauses.append(f"""
-                                id IN (
-                                    SELECT call_id FROM dynamic_column_values
-                                    WHERE column_id = ? AND value LIKE ?
-                                )
-                            """)
-                            params.extend([col_id, f"%{filter_value}%"])
-                        except ValueError:
-                            pass  # Invalid date format, skip
+                        subq = select(DynamicColumnValue.call_id).where(
+                            DynamicColumnValue.column_id == col_id,
+                            DynamicColumnValue.value.in_(list_values)
+                        )
+                        conditions.append(Call.id.in_(subq))
 
-            except json.JSONDecodeError:
-                print(f"⚠️  Invalid column_filters JSON: {column_filters}")
+        except json.JSONDecodeError:
+            print(f"⚠️  Invalid column_filters JSON: {column_filters}")
 
-        # Check if search is provided and not empty/whitespace
-        call_ids = []
-        if search and search.strip():
-            # P1.2: Removed verbose search logging
-            # print(f"🔍 Searching for: '{search}'")
+    # Vector search
+    vector_call_ids = []
+    if search and search.strip():
+        if vector_db_available:
+            try:
+                vdb = get_vector_db()
+                vector_call_ids = vdb.search(search.strip(), limit=200)
+            except Exception as e:
+                print(f"⚠️  Vector search failed: {e}, using SQL LIKE fallback")
+                vector_db_available = False
 
-            # Try vector search if available
-            if vector_db_available:
-                try:
-                    vdb = get_vector_db() # type: ignore
-                    call_ids = vdb.search(search.strip(), limit=200)  # Limit to top 200 relevant results
-                    # P1.2: Removed verbose logging
-                    # print(f"📊 Vector search returned {len(call_ids)} results")
-                except Exception as e:
-                    print(f"⚠️  Vector search failed: {e}, using SQL LIKE fallback")
-                    vector_db_available = False
+        if not vector_db_available or not vector_call_ids:
+            search_pattern = f"%{search.strip()}%"
+            conditions.append(or_(Call.phone_number.like(search_pattern), Call.transcription.like(search_pattern)))
+        elif vector_call_ids:
+            conditions.append(Call.id.in_(vector_call_ids))
 
-            # Fallback to SQL LIKE search
-            if not vector_db_available or not call_ids:
-                if not call_ids and vector_db_available:
-                    print(f"⚠️  No vector results, using SQL LIKE fallback")
-                where_clauses.append("(phone_number LIKE ? OR transcription LIKE ?)")
-                search_pattern = f"%{search.strip()}%"
-                params.extend([search_pattern, search_pattern])
-            elif call_ids:
-                # Filter by vector search results
-                # Keep the order from vector search (most relevant first)
-                placeholders = ','.join(['?'] * len(call_ids))
-                where_clauses.append(f"id IN ({placeholders})")
-                params.extend(call_ids)
+    # Count query
+    count_stmt = select(func.count()).select_from(Call).where(and_(*conditions))
+    total_result = await db.execute(count_stmt)
+    total = total_result.scalar() or 0
 
-        # Combine WHERE clauses
-        where_clause = ""
-        if where_clauses:
-            where_clause = "WHERE " + " AND ".join(where_clauses)
+    # Build ORDER BY
+    order_clauses = []
+    sort_dir_func = desc if (sort_order or "desc").lower() == "desc" else asc
 
-        # Get total count
-        count_query = f"SELECT COUNT(*) FROM calls {where_clause}"
-        cursor.execute(count_query, params)
-        total = cursor.fetchone()[0]
+    if search and search.strip() and len(vector_call_ids) > 0 and not sort_by:
+        # Preserve vector search order using CASE
+        case_whens = {cid: idx for idx, cid in enumerate(vector_call_ids)}
+        order_clauses.append(case(case_whens, value=Call.id, else_=999999))
+    elif sort_by:
+        column_mapping = {
+            'id': Call.id,
+            'phone_number': Call.phone_number,
+            'operator_name': Call.operator_name,
+            'creation_date': Call.call_created_at,
+            'response_time': Call.response_time,
+            'call_direction': Call.call_direction,
+            'transcription': Call.transcription,
+            'created_at': Call.call_created_at
+        }
 
-        # Build ORDER BY clause based on sort parameters
-        order_by_clause = ""
-        from_clause = "FROM calls"
+        if sort_by in column_mapping:
+            order_clauses.append(nulls_last(sort_dir_func(column_mapping[sort_by])))
+            order_clauses.append(desc(Call.call_created_at))
+        elif sort_by.lower() == 'objection_success_rate':
+            subq = select(func.round(cast(func.avg(case((ObjectionInstance.was_resolved == True, 100.0), else_=0)), Numeric), 0)).where(
+                ObjectionInstance.call_id == Call.id, ObjectionInstance.user_id == user_id
+            ).correlate(Call).scalar_subquery()
+            order_clauses.append(nulls_last(sort_dir_func(subq)))
+            order_clauses.append(desc(Call.call_created_at))
+        elif sort_by.lower() == 'objection_count':
+            subq = select(func.count()).where(
+                ObjectionInstance.call_id == Call.id, ObjectionInstance.user_id == user_id
+            ).correlate(Call).scalar_subquery()
+            order_clauses.append(nulls_last(sort_dir_func(subq)))
+            order_clauses.append(desc(Call.call_created_at))
+        else:
+            # Check dynamic column
+            col_result = await db.execute(
+                select(DynamicColumn.id, DynamicColumn.data_type)
+                .where(func.lower(DynamicColumn.column_name) == func.lower(sort_by), DynamicColumn.user_id == user_id)
+            )
+            dynamic_col = col_result.first()
 
-        if search and search.strip() and len(call_ids) > 0 and not sort_by:
-            # Preserve vector search order (relevance-based) only if no explicit sorting
-            order_cases = " ".join([f"WHEN {call_id} THEN {i}" for i, call_id in enumerate(call_ids)])
-            order_by_clause = f"ORDER BY CASE calls.id {order_cases} END"
-        elif sort_by:
-            # Map frontend column names to database columns
-            column_mapping = {
-                'id': 'calls.id',
-                'phone_number': 'calls.phone_number',
-                'operator_name': 'calls.operator_name',
-                'creation_date': 'calls.call_created_at',
-                'response_time': 'calls.response_time',
-                'call_direction': 'calls.call_direction',
-                'transcription': 'calls.transcription',
-                'created_at': 'calls.call_created_at'
+            if dynamic_col:
+                col_id, data_type = dynamic_col
+                if data_type == 'number':
+                    subq = select(cast(DynamicColumnValue.value, Float)).where(
+                        DynamicColumnValue.call_id == Call.id, DynamicColumnValue.column_id == col_id
+                    ).correlate(Call).limit(1).scalar_subquery()
+                else:
+                    subq = select(DynamicColumnValue.value).where(
+                        DynamicColumnValue.call_id == Call.id, DynamicColumnValue.column_id == col_id
+                    ).correlate(Call).limit(1).scalar_subquery()
+                order_clauses.append(nulls_last(sort_dir_func(subq)))
+                order_clauses.append(desc(Call.call_created_at))
+            else:
+                order_clauses.append(desc(Call.call_created_at))
+    else:
+        order_clauses.append(desc(Call.call_created_at))
+        order_clauses.append(desc(Call.created_at))
+
+    # Main query
+    stmt = select(Call).where(and_(*conditions)).order_by(*order_clauses).limit(limit).offset(offset_val)
+    calls_result = await db.execute(stmt)
+    calls = calls_result.scalars().all()
+
+    result = []
+    dynamic_values_by_call = {}
+    objection_stats_by_call = {}
+
+    if calls:
+        call_ids_list = [c.id for c in calls]
+
+        # Fetch dynamic values
+        dv_stmt = (
+            select(DynamicColumnValue.call_id, DynamicColumn.column_name, DynamicColumnValue.value)
+            .join(DynamicColumn, DynamicColumnValue.column_id == DynamicColumn.id)
+            .where(DynamicColumnValue.call_id.in_(call_ids_list))
+        )
+        dv_result = await db.execute(dv_stmt)
+        for call_id, column_name, value in dv_result.fetchall():
+            if call_id not in dynamic_values_by_call:
+                dynamic_values_by_call[call_id] = {}
+            dynamic_values_by_call[call_id][column_name] = value
+
+        # Fetch objection stats
+        obj_stmt = (
+            select(
+                ObjectionInstance.call_id,
+                func.count().label('total_objections'),
+                func.round(cast(func.avg(ObjectionInstance.handling_score), Numeric), 0).label('avg_handling_score'),
+                func.round(cast(func.avg(case((ObjectionInstance.was_resolved == True, 100.0), else_=0)), Numeric), 0).label('success_rate')
+            )
+            .where(ObjectionInstance.call_id.in_(call_ids_list), ObjectionInstance.user_id == user_id)
+            .group_by(ObjectionInstance.call_id)
+        )
+        obj_result = await db.execute(obj_stmt)
+        for row in obj_result.fetchall():
+            objection_stats_by_call[row.call_id] = {
+                'total_objections': row.total_objections,
+                'avg_handling_score': int(row.avg_handling_score) if row.avg_handling_score else 0,
+                'success_rate': int(row.success_rate) if row.success_rate else 0
             }
 
-            # Validate sort_order (handle None or empty string)
-            sort_dir = "DESC" if (sort_order or "desc").lower() == "desc" else "ASC"
+    for call in calls:
+        timestamp = call.created_at or call.call_created_at
+        created_at_str = None
+        if timestamp:
+            from datetime import timezone
+            tashkent_tz = timezone(timedelta(hours=5))
+            dt = datetime.fromtimestamp(timestamp, tz=tashkent_tz)
+            created_at_str = dt.isoformat()
 
-            # Check if it's a static column
-            if sort_by in column_mapping:
-                db_column = column_mapping[sort_by]
-                order_by_clause = f"ORDER BY {db_column} {sort_dir} NULLS LAST, calls.call_created_at DESC"
-            # Special handling for computed columns (not stored in dynamic_column_values)
-            elif sort_by.lower() == 'objection_success_rate':
-                # Computed from objection_instances table
-                order_by_clause = f"""ORDER BY (
-                    SELECT ROUND(AVG(CASE WHEN oi.was_resolved = 1 THEN 100.0 ELSE 0 END), 0)
-                    FROM objection_instances oi
-                    WHERE oi.call_id = calls.id AND oi.user_id = {user_id}
-                ) {sort_dir} NULLS LAST, calls.call_created_at DESC"""
-            elif sort_by.lower() == 'objection_count':
-                # Computed from objection_instances table
-                order_by_clause = f"""ORDER BY (
-                    SELECT COUNT(*)
-                    FROM objection_instances oi
-                    WHERE oi.call_id = calls.id AND oi.user_id = {user_id}
-                ) {sort_dir} NULLS LAST, calls.call_created_at DESC"""
+        dynamic_cols = dynamic_values_by_call.get(call.id, {}).copy()
+
+        # Add source_type with direction
+        if call.source_type:
+            if call.call_direction:
+                dynamic_cols['source_type'] = f"{call.source_type}|{call.call_direction}"
             else:
-                # It might be a dynamic column - check if it exists
-                cursor.execute("SELECT id, data_type FROM dynamic_columns WHERE LOWER(column_name) = LOWER(?) AND user_id = ?", (sort_by, user_id))
-                dynamic_col = cursor.fetchone()
+                dynamic_cols['source_type'] = call.source_type
 
-                if dynamic_col:
-                    col_id = dynamic_col[0]
-                    data_type = dynamic_col[1]
+        # Add objection stats
+        obj_stats = objection_stats_by_call.get(call.id)
+        if obj_stats:
+            dynamic_cols['objection_count'] = str(obj_stats['total_objections'])
+            dynamic_cols['objection_success_rate'] = str(obj_stats['success_rate'])
 
-                    # Special handling for source_type - sort by source_type + call_direction
-                    if sort_by.lower() == 'source_type':
-                        # Sort by combination of source_type and call_direction
-                        # Format: "call-incoming" < "call-outgoing" < "instagram" < "telegram"
-                        order_by_clause = f"""ORDER BY (
-                            SELECT value FROM dynamic_column_values
-                            WHERE call_id = calls.id AND column_id = {col_id}
-                            LIMIT 1
-                        ) COLLATE NOCASE {sort_dir},
-                        calls.call_direction {sort_dir} NULLS LAST,
-                        calls.call_created_at DESC"""
-                    # For dynamic columns, we need to LEFT JOIN and sort by the value
-                    # Use proper CAST based on data type for correct sorting
-                    elif data_type == 'number':
-                        # Cast to REAL for numeric sorting
-                        order_by_clause = f"""ORDER BY (
-                            SELECT CAST(value AS REAL) FROM dynamic_column_values
-                            WHERE call_id = calls.id AND column_id = {col_id}
-                            LIMIT 1
-                        ) {sort_dir} NULLS LAST, calls.call_created_at DESC"""
-                    elif data_type == 'date':
-                        # Date values should be stored as YYYY-MM-DD, can sort as text
-                        order_by_clause = f"""ORDER BY (
-                            SELECT value FROM dynamic_column_values
-                            WHERE call_id = calls.id AND column_id = {col_id}
-                            LIMIT 1
-                        ) {sort_dir} NULLS LAST, calls.call_created_at DESC"""
-                    elif data_type == 'boolean':
-                        # Boolean: map "Да" to 1, "Нет"/anything else to 0 for proper sorting
-                        order_by_clause = f"""ORDER BY (
-                            SELECT CASE WHEN value = 'Да' THEN 1 ELSE 0 END FROM dynamic_column_values
-                            WHERE call_id = calls.id AND column_id = {col_id}
-                            LIMIT 1
-                        ) {sort_dir} NULLS LAST, calls.call_created_at DESC"""
-                    else:
-                        # Text, list - sort as text
-                        order_by_clause = f"""ORDER BY (
-                            SELECT value FROM dynamic_column_values
-                            WHERE call_id = calls.id AND column_id = {col_id}
-                            LIMIT 1
-                        ) COLLATE NOCASE {sort_dir} NULLS LAST, calls.call_created_at DESC"""
-                else:
-                    # Unknown column, fall back to default
-                    order_by_clause = "ORDER BY calls.call_created_at DESC, calls.created_at DESC"
-        else:
-            # Default: order by date
-            order_by_clause = "ORDER BY calls.call_created_at DESC, calls.created_at DESC"
+        result.append(CallResponse(
+            id=call.id,
+            amocrm_lead_id=call.amocrm_lead_id,
+            note_id=call.note_id,
+            created_at=created_at_str,
+            call_created_at=call.call_created_at,
+            audio_url=call.audio_url,
+            transcription=call.transcription,
+            phone_number=call.phone_number,
+            responsible_user_id=call.responsible_user_id,
+            operator_name=call.operator_name,
+            token_count=call.token_count,
+            response_time=call.response_time,
+            source_type=call.source_type,
+            call_direction=call.call_direction,
+            is_conversational=call.is_conversational,
+            user_id=call.user_id,
+            dynamic_columns=dynamic_cols
+        ))
 
-        # Build final query
-        query = f"""
-            SELECT calls.* {from_clause}
-            {where_clause}
-            {order_by_clause}
-            LIMIT ? OFFSET ?
-        """
+    total_pages = math.ceil(total / limit) if limit > 0 else 0
 
-        try:
-            cursor.execute(query, params + [limit, offset])
-        except Exception as e:
-            print(f"❌ SQL Error in get_calls: {e}")
-            print(f"   Query: {query}")
-            print(f"   Params: {params + [limit, offset]}")
-            print(f"   sort_by: {sort_by}, sort_order: {sort_order}")
-            # Fall back to simple query without sorting
-            fallback_query = f"""
-                SELECT calls.* {from_clause}
-                {where_clause}
-                ORDER BY calls.call_created_at DESC
-                LIMIT ? OFFSET ?
-            """
-            cursor.execute(fallback_query, params + [limit, offset])
-
-        calls = cursor.fetchall()
-        result = []
-        dynamic_values_by_call = {}
-        objection_stats_by_call = {}
-
-        # OPTIMIZATION: Fix N+1 query problem
-        # Fetch all dynamic values for all calls in ONE query instead of N queries
-        if calls:
-            call_ids = [dict(call)['id'] for call in calls]
-            placeholders = ','.join(['?'] * len(call_ids))
-
-            cursor.execute(f"""
-                SELECT dcv.call_id, dc.column_name, dcv.value
-                FROM dynamic_column_values dcv
-                JOIN dynamic_columns dc ON dcv.column_id = dc.id
-                WHERE dcv.call_id IN ({placeholders})
-            """, call_ids)
-
-            # Group dynamic values by call_id in memory
-            all_dynamic_values = cursor.fetchall()
-            dynamic_values_by_call = {}
-            for row in all_dynamic_values:
-                call_id, column_name, value = row
-                if call_id not in dynamic_values_by_call:
-                    dynamic_values_by_call[call_id] = {}
-                dynamic_values_by_call[call_id][column_name] = value
-
-            # Fetch objection stats for all calls in ONE query
-            try:
-                cursor.execute(f"""
-                    SELECT
-                        call_id,
-                        COUNT(*) as total_objections,
-                        ROUND(AVG(handling_score), 0) as avg_handling_score,
-                        ROUND(AVG(CASE WHEN was_resolved = 1 THEN 100.0 ELSE 0 END), 0) as success_rate
-                    FROM objection_instances
-                    WHERE call_id IN ({placeholders}) AND user_id = ?
-                    GROUP BY call_id
-                """, call_ids + [user_id])
-
-                for row in cursor.fetchall():
-                    call_id, total_objections, avg_score, success_rate = row
-                    objection_stats_by_call[call_id] = {
-                        'total_objections': total_objections,
-                        'avg_handling_score': int(avg_score) if avg_score else 0,
-                        'success_rate': int(success_rate) if success_rate else 0
-                    }
-            except Exception as e:
-                print(f"⚠️ Error fetching objection stats: {e}")
-
-        for call in calls:
-            call_dict = dict(call)
-
-            # Convert Unix timestamp to ISO 8601 with timezone (Tashkent UTC+5)
-            # Use call_created_at as fallback if created_at is NULL
-            timestamp = call_dict['created_at'] or call_dict['call_created_at']
-            if timestamp:
-                from datetime import timezone, timedelta
-                tashkent_tz = timezone(timedelta(hours=5))
-                dt = datetime.fromtimestamp(timestamp, tz=tashkent_tz)
-                call_dict['created_at'] = dt.isoformat()
-            else:
-                call_dict['created_at'] = None
-
-            # Get dynamic columns from pre-fetched data
-            dynamic_columns = dynamic_values_by_call.get(call_dict['id'], {})
-
-            # Add source_type as a dynamic column with direction for calls
-            if call_dict.get('source_type'):
-                source_type = call_dict['source_type']
-                # For calls, append direction with pipe separator (call|incoming or call|outgoing)
-                if source_type == 'call' and call_dict.get('call_direction'):
-                    dynamic_columns['source_type'] = f"{source_type}|{call_dict['call_direction']}"
-                else:
-                    # For instagram/telegram, just use source_type
-                    # But also append direction if available
-                    if call_dict.get('call_direction'):
-                        dynamic_columns['source_type'] = f"{source_type}|{call_dict['call_direction']}"
-                    else:
-                        dynamic_columns['source_type'] = source_type
-
-            # Add objection stats if available
-            obj_stats = objection_stats_by_call.get(call_dict['id'])
-            if obj_stats:
-                dynamic_columns['objection_count'] = str(obj_stats['total_objections'])
-                dynamic_columns['objection_success_rate'] = str(obj_stats['success_rate'])
-
-            # operator_name is already in call_dict from database
-            result.append(CallResponse(
-                **call_dict,
-                dynamic_columns=dynamic_columns
-            ))
-
-        total_pages = math.ceil(total / limit) if limit > 0 else 0
-
-        return PaginatedCallsResponse(
-            data=result,
-            total=total,
-            page=page,
-            limit=limit,
-            total_pages=total_pages
-        )
+    return PaginatedCallsResponse(
+        data=result,
+        total=total,
+        page=page,
+        limit=limit,
+        total_pages=total_pages
+    )
 
 
 @app.get("/api/calls/{call_id}", response_model=CallResponse)
-async def get_call(call_id: int, current_user: dict = Depends(get_current_user)):
-    """Get single call with dynamic columns"""
-    from datetime import datetime
+async def get_call(
+    call_id: int,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session)
+):
+    """Get single call with dynamic columns (SQLAlchemy async)"""
+    from datetime import timezone
 
     user_id = current_user['id']
 
-    with get_db() as conn:
-        cursor = conn.cursor()
+    # Get call
+    stmt = select(Call).where(Call.id == call_id, Call.user_id == user_id)
+    result = await db.execute(stmt)
+    call = result.scalar_one_or_none()
 
-        cursor.execute("SELECT * FROM calls WHERE id = ? AND user_id = ?", (call_id, user_id))
-        call = cursor.fetchone()
+    if not call:
+        raise HTTPException(status_code=404, detail="Call not found")
 
-        if not call:
-            raise HTTPException(status_code=404, detail="Call not found")
+    # Convert Unix timestamp to ISO 8601 with timezone (Tashkent UTC+5)
+    timestamp = call.created_at or call.call_created_at
+    created_at_str = None
+    if timestamp:
+        tashkent_tz = timezone(timedelta(hours=5))
+        dt = datetime.fromtimestamp(timestamp, tz=tashkent_tz)
+        created_at_str = dt.isoformat()
 
-        call_dict = dict(call)
+    # Get dynamic columns
+    values_stmt = (
+        select(DynamicColumn.column_name, DynamicColumnValue.value)
+        .join(DynamicColumn, DynamicColumnValue.column_id == DynamicColumn.id)
+        .where(DynamicColumnValue.call_id == call_id)
+    )
+    values_result = await db.execute(values_stmt)
+    dynamic_columns = {row[0]: row[1] for row in values_result.fetchall()}
 
-        # Convert Unix timestamp to ISO 8601 with timezone (Tashkent UTC+5)
-        # Use call_created_at as fallback if created_at is NULL
-        timestamp = call_dict['created_at'] or call_dict['call_created_at']
-        if timestamp:
-            from datetime import timezone, timedelta
-            tashkent_tz = timezone(timedelta(hours=5))
-            dt = datetime.fromtimestamp(timestamp, tz=tashkent_tz)
-            call_dict['created_at'] = dt.isoformat()
-        else:
-            call_dict['created_at'] = None
-
-        # Get dynamic columns
-        cursor.execute("""
-            SELECT dc.column_name, dcv.value
-            FROM dynamic_column_values dcv
-            JOIN dynamic_columns dc ON dcv.column_id = dc.id
-            WHERE dcv.call_id = ?
-        """, (call_id,))
-
-        dynamic_values = cursor.fetchall()
-        dynamic_columns = {row[0]: row[1] for row in dynamic_values}
-
-        return CallResponse(**call_dict, dynamic_columns=dynamic_columns)
+    return CallResponse(
+        id=call.id,
+        phone_number=call.phone_number,
+        audio_url=call.audio_url,
+        duration=call.duration,
+        transcription=call.transcription,
+        talk_score=call.talk_score,
+        call_direction=call.call_direction,
+        source_type=call.source_type,
+        response_time=call.response_time,
+        operator_id=call.operator_id,
+        user_id=call.user_id,
+        is_conversational=call.is_conversational,
+        call_created_at=call.call_created_at,
+        created_at=created_at_str,
+        dynamic_columns=dynamic_columns
+    )
 
 
 @app.get("/api/calls/{call_id}/audio")
 async def get_call_audio(
     call_id: int,
     background_tasks: BackgroundTasks,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session)
 ):
     """
-    Proxy audio from AmoCRM
+    Proxy audio from AmoCRM (SQLAlchemy async)
     Downloads temporarily and deletes after 10 seconds of serving
     Only for phone calls, not Instagram chats
     """
     user_id = current_user['id']
 
-    with get_db() as conn:
-        cursor = conn.cursor()
+    # Get call audio info
+    stmt = select(Call.audio_url, Call.source_type).where(
+        Call.id == call_id,
+        Call.user_id == user_id
+    )
+    result = await db.execute(stmt)
+    row = result.first()
 
-        cursor.execute("SELECT audio_url, source_type FROM calls WHERE id = ? AND user_id = ?", (call_id, user_id))
-        result = cursor.fetchone()
+    if not row:
+        print(f"❌ Call {call_id} not found")
+        raise HTTPException(status_code=404, detail="Call not found")
 
-        if not result:
-            print(f"❌ Call {call_id} not found")
-            raise HTTPException(status_code=404, detail="Call not found")
+    audio_url, source_type = row[0], row[1] if row[1] else 'call'
 
-        audio_url, source_type = result[0], result[1] if len(result) > 1 else 'call'
+    # Instagram chats don't have audio
+    if source_type == 'instagram':
+        print(f"❌ Call {call_id} is Instagram chat (no audio)")
+        raise HTTPException(status_code=404, detail="Instagram chats do not have audio")
 
-        # Instagram chats don't have audio
-        if source_type == 'instagram':
-            print(f"❌ Call {call_id} is Instagram chat (no audio)")
-            raise HTTPException(status_code=404, detail="Instagram chats do not have audio")
-
-        if not audio_url:
-            print(f"❌ Call {call_id} has no audio URL")
-            raise HTTPException(status_code=404, detail="Audio URL not found")
+    if not audio_url:
+        print(f"❌ Call {call_id} has no audio URL")
+        raise HTTPException(status_code=404, detail="Audio URL not found")
 
     # LOCAL FILE: serve from disk (absolute path or relative like uploads/recordings/...)
     import os
@@ -2490,32 +2081,50 @@ async def get_call_audio(
 
 
 @app.post("/api/calls", response_model=CallResponse, status_code=201)
-async def create_call(call: CallCreate, background_tasks: BackgroundTasks):
+async def create_call(
+    call: CallCreate,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db_session)
+):
     """
-    Create new call
+    Create new call (SQLAlchemy async)
     Auto-analyze for all active columns
     """
-    with get_db() as conn:
-        cursor = conn.cursor()
+    # Create new call using ORM
+    new_call = Call(
+        amocrm_lead_id=call.amocrm_lead_id,
+        created_at=call.created_at,
+        call_created_at=call.call_created_at,
+        audio_url=call.audio_url,
+        transcription=call.transcription,
+        phone_number=call.phone_number
+    )
 
-        # Insert call - only static fields
-        cursor.execute("""
-            INSERT INTO calls (
-                amocrm_lead_id, created_at, call_created_at,
-                audio_url, transcription, phone_number
-            ) VALUES (?, ?, ?, ?, ?, ?)
-        """, (
-            call.amocrm_lead_id, call.created_at, call.call_created_at,
-            call.audio_url, call.transcription, call.phone_number
-        ))
-
-        call_id = cursor.lastrowid
-        conn.commit()
+    db.add(new_call)
+    await db.flush()  # Get the ID
+    call_id = new_call.id
 
     # Auto-analyze for active columns in background
-    background_tasks.add_task(auto_analyze_call, call_id, call.transcription) # type: ignore
+    background_tasks.add_task(auto_analyze_call, call_id, call.transcription)
 
-    return await get_call(call_id) # type: ignore
+    # Return call response
+    return CallResponse(
+        id=new_call.id,
+        phone_number=new_call.phone_number,
+        audio_url=new_call.audio_url,
+        duration=new_call.duration,
+        transcription=new_call.transcription,
+        talk_score=new_call.talk_score,
+        call_direction=new_call.call_direction,
+        source_type=new_call.source_type,
+        response_time=new_call.response_time,
+        operator_id=new_call.operator_id,
+        user_id=new_call.user_id,
+        is_conversational=new_call.is_conversational,
+        call_created_at=new_call.call_created_at,
+        created_at=None,
+        dynamic_columns={}
+    )
 
 
 # ============================================================================
@@ -2530,204 +2139,218 @@ async def create_call(call: CallCreate, background_tasks: BackgroundTasks):
 # ============================================================================
 
 @app.get("/api/columns", response_model=List[ColumnResponse])
-async def get_columns(current_user: dict = Depends(get_current_user)):
-    """Get all dynamic columns"""
+async def get_columns(
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session)
+):
+    """Get all dynamic columns (SQLAlchemy async)"""
+    from backend.db.models.objection import ObjectionInstance
     user_id = current_user['id']
 
-    with get_db() as conn:
-        cursor = conn.cursor()
+    # Get columns with analyzed_calls count using subquery
+    subq = (
+        select(
+            DynamicColumnValue.column_id,
+            func.count(DynamicColumnValue.id).label('analyzed_calls')
+        )
+        .group_by(DynamicColumnValue.column_id)
+        .subquery()
+    )
 
-        cursor.execute("""
-            SELECT
-                dc.*,
-                COUNT(dcv.id) as analyzed_calls
-            FROM dynamic_columns dc
-            LEFT JOIN dynamic_column_values dcv ON dc.id = dcv.column_id
-            WHERE dc.user_id = ?
-            GROUP BY dc.id
-            ORDER BY dc.created_at DESC
-        """, (user_id,))
+    stmt = (
+        select(DynamicColumn, func.coalesce(subq.c.analyzed_calls, 0).label('analyzed_calls'))
+        .outerjoin(subq, DynamicColumn.id == subq.c.column_id)
+        .where(DynamicColumn.user_id == user_id)
+        .order_by(DynamicColumn.created_at.desc())
+    )
 
-        columns = cursor.fetchall()
-        result = []
+    db_result = await db.execute(stmt)
+    rows = db_result.all()
 
-        for col in columns:
-            col_dict = dict(col)
-            analyzed_calls = col_dict.pop('analyzed_calls', 0)
+    result = []
+    for col, analyzed_calls in rows:
+        # Build dict from ORM model
+        col_dict = {
+            'id': col.id,
+            'column_name': col.column_name,
+            'title': col.title,
+            'title_en': col.title_en,
+            'title_ru': col.title_ru,
+            'title_uz': col.title_uz,
+            'description': col.description,
+            'summary': col.summary,
+            'summary_en': col.summary_en,
+            'summary_ru': col.summary_ru,
+            'summary_uz': col.summary_uz,
+            'data_type': col.data_type,
+            'list_options': col.list_options,  # JSONB - already parsed
+            'number_format': col.number_format,
+            'icon': col.icon,
+            'color': col.color,
+            'mention_type': col.mention_type,
+            'is_active': col.is_active,
+            'is_system': col.is_system,
+            'amocrm_field_id': col.amocrm_field_id,
+            'user_id': col.user_id,
+            'created_at': col.created_at.isoformat() if col.created_at else None
+        }
 
-            # Parse list_options if exists
-            if col_dict.get('list_options'):
-                import json
-                try:
-                    col_dict['list_options'] = json.loads(col_dict['list_options'])
-                except:
-                    col_dict['list_options'] = None
-
-            # For boolean and list columns, ALWAYS get actual unique values from DB
-            # This is used for filtering and shows what values are actually stored
-            actual_values = None
-            if col_dict.get('data_type') in ['boolean', 'list']:
-                cursor.execute("""
-                    SELECT DISTINCT value
-                    FROM dynamic_column_values
-                    WHERE column_id = ? AND value IS NOT NULL AND value != ''
-                    ORDER BY value
-                """, (col_dict['id'],))
-                actual_values = [row[0] for row in cursor.fetchall()]
-
-                # If list_options is empty, use actual_values as fallback
-                if not col_dict.get('list_options') and actual_values:
-                    col_dict['list_options'] = actual_values
-
-            column_response = ColumnResponse(
-                **col_dict,
-                analyzed_calls=analyzed_calls,
-                actual_values=actual_values
+        # For boolean and list columns, get actual unique values from DB
+        actual_values = None
+        if col.data_type in ['boolean', 'list']:
+            values_stmt = (
+                select(DynamicColumnValue.value)
+                .where(
+                    DynamicColumnValue.column_id == col.id,
+                    DynamicColumnValue.value.isnot(None),
+                    DynamicColumnValue.value != ''
+                )
+                .distinct()
+                .order_by(DynamicColumnValue.value)
             )
+            values_result = await db.execute(values_stmt)
+            actual_values = [row[0] for row in values_result.fetchall()]
 
-            result.append(column_response)
+            # If list_options is empty, use actual_values as fallback
+            if not col_dict.get('list_options') and actual_values:
+                col_dict['list_options'] = actual_values
 
-        # Add response_time as a virtual column
-        cursor.execute("""
-            SELECT COUNT(*) FROM calls
-            WHERE response_time IS NOT NULL AND user_id = ?
-            AND (is_conversational IS NULL OR is_conversational = 1)
-        """, (user_id,))
-        response_time_count = cursor.fetchone()[0]
+        column_response = ColumnResponse(
+            **col_dict,
+            analyzed_calls=analyzed_calls,
+            actual_values=actual_values
+        )
+        result.append(column_response)
 
-        response_time_column = ColumnResponse(
-            id=0,  # System column identifier
-            column_name='response_time',
-            title='Response Time',
-            title_en='Response Time',
-            title_ru='Время ответа',
-            title_uz='Javob vaqti',
-            description='Time taken by operator to answer the call (seconds)',
+    # Add response_time as a virtual column
+    response_time_stmt = (
+        select(func.count())
+        .select_from(Call)
+        .where(
+            Call.response_time.isnot(None),
+            Call.user_id == user_id,
+            or_(Call.is_conversational.is_(None), Call.is_conversational == True)
+        )
+    )
+    response_time_result = await db.execute(response_time_stmt)
+    response_time_count = response_time_result.scalar() or 0
+
+    response_time_column = ColumnResponse(
+        id=0,
+        column_name='response_time',
+        title='Response Time',
+        title_en='Response Time',
+        title_ru='Время ответа',
+        title_uz='Javob vaqti',
+        description='Time taken by operator to answer the call (seconds)',
+        data_type='number',
+        number_format='plain',
+        is_active=True,
+        user_id=user_id,
+        analyzed_calls=response_time_count,
+        actual_values=None,
+        list_options=None,
+        icon='⏱️',
+        color='#3498db',
+        summary_en='Shows how quickly operators respond to incoming calls',
+        summary_ru='Показывает, как быстро операторы отвечают на входящие звонки',
+        summary_uz='Operatorlar kiruvchi qo\'ng\'iroqlarga qanchalik tez javob berishini ko\'rsatadi',
+        is_system=True,
+        created_at='2025-10-01T09:11:00'
+    )
+    result.append(response_time_column)
+
+    # Add objection_success_rate as virtual column
+    existing_column_names = [col.column_name for col in result]
+
+    if 'objection_success_rate' not in existing_column_names:
+        objection_stmt = (
+            select(func.count(func.distinct(ObjectionInstance.call_id)))
+            .where(ObjectionInstance.user_id == user_id)
+        )
+        objection_result = await db.execute(objection_stmt)
+        objection_calls_count = objection_result.scalar() or 0
+
+        objection_success_rate_column = ColumnResponse(
+            id=0,
+            column_name='objection_success_rate',
+            title='Success Rate',
+            title_en='Success Rate',
+            title_ru='Успешность',
+            title_uz='Muvaffaqiyat %',
+            description='Percentage of objections successfully resolved in this call',
             data_type='number',
-            number_format='plain',
+            number_format='percentage',
             is_active=True,
             user_id=user_id,
-            analyzed_calls=response_time_count,
+            analyzed_calls=objection_calls_count,
             actual_values=None,
             list_options=None,
-            icon='⏱️',
-            color='#3498db',
-            summary_en='Shows how quickly operators respond to incoming calls',
-            summary_ru='Показывает, как быстро операторы отвечают на входящие звонки',
-            summary_uz='Operatorlar kiruvchi qo\'ng\'iroqlarga qanchalik tez javob berishini ko\'rsatadi',
+            icon='solar:check-circle-outline',
+            color='#22c55e',
+            summary_en='Objection handling success rate',
+            summary_ru='Процент успешно обработанных возражений',
+            summary_uz='Etirozlarni hal qilish muvaffaqiyati',
             is_system=True,
-            created_at='2025-10-01T09:11:00'  # System column creation date
+            created_at='2025-12-06T00:00:00'
         )
-        result.append(response_time_column)
+        result.append(objection_success_rate_column)
 
-        # Add objection_success_rate as virtual column (computed from objection_instances)
-        # Only add if not already in result (could be added via migration)
-        existing_column_names = [col.column_name for col in result]
+    # Sort columns: fixed order for system columns, then custom by created_at
+    fixed_order = [
+        'source_type', 'response_time', 'total_score',
+        'opening_score', 'discovery_score', 'presentation_score',
+        'objection_score', 'closing_score', 'objection_success_rate'
+    ]
 
-        if 'objection_success_rate' not in existing_column_names:
-            cursor.execute("""
-                SELECT COUNT(DISTINCT call_id) FROM objection_instances
-                WHERE user_id = ?
-            """, (user_id,))
-            objection_calls_count = cursor.fetchone()[0]
+    def sort_key(col):
+        column_name = col.get('column_name', '') if isinstance(col, dict) else getattr(col, 'column_name', '')
+        created_at = col.get('created_at', '') if isinstance(col, dict) else getattr(col, 'created_at', '')
+        try:
+            return (0, fixed_order.index(column_name), '')
+        except ValueError:
+            return (1, 999, created_at or '')
 
-            objection_success_rate_column = ColumnResponse(
-                id=0,  # System column identifier
-                column_name='objection_success_rate',
-                title='Success Rate',
-                title_en='Success Rate',
-                title_ru='Успешность',
-                title_uz='Muvaffaqiyat %',
-                description='Percentage of objections successfully resolved in this call',
-                data_type='number',
-                number_format='percentage',
-                is_active=True,
-                user_id=user_id,
-                analyzed_calls=objection_calls_count,
-                actual_values=None,
-                list_options=None,
-                icon='solar:check-circle-outline',
-                color='#22c55e',
-                summary_en='Objection handling success rate',
-                summary_ru='Процент успешно обработанных возражений',
-                summary_uz='Etirozlarni hal qilish muvaffaqiyati',
-                is_system=True,
-                created_at='2025-12-06T00:00:00'
-            )
-            result.append(objection_success_rate_column)
-
-        # Sort columns: fixed order for system columns, then custom columns by created_at
-        # Order: source_type → response_time → total_score → quality scores → objection_success_rate → custom
-        fixed_order = [
-            'source_type',
-            'response_time',
-            'total_score',
-            'opening_score',
-            'discovery_score',
-            'presentation_score',
-            'objection_score',
-            'closing_score',
-            'objection_success_rate'
-        ]
-
-        def sort_key(col):
-            # Handle both dict and ColumnResponse objects
-            column_name = col.get('column_name', '') if isinstance(col, dict) else getattr(col, 'column_name', '')
-            created_at = col.get('created_at', '') if isinstance(col, dict) else getattr(col, 'created_at', '')
-
-            try:
-                # Fixed order columns come first
-                return (0, fixed_order.index(column_name), '')
-            except ValueError:
-                # Custom columns: sort by created_at (oldest first)
-                return (1, 999, created_at or '')
-
-        result.sort(key=sort_key)
-
-        return result
+    result.sort(key=sort_key)
+    return result
 
 
 @app.post("/api/columns", response_model=ColumnResponse, status_code=201)
 async def create_column(
     column: ColumnCreate,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session)
 ):
     """
-    Create new dynamic column + sync with AmoCRM
+    Create new dynamic column + sync with AmoCRM (SQLAlchemy async)
     is_active = False (faqat test qilgandan keyin active)
     """
-    import json
     from backend.amocrm_sync import get_amocrm_sync
     from backend.utils import generate_icon_for_column, generate_color_for_column, get_existing_icons
 
-    with get_db() as conn:
-        cursor = conn.cursor()
+    user_id = current_user['id']
 
-        # Generate column name with XANAVI_ prefix (required by AmoCRM)
-        # Sanitize title: remove non-alphanumeric
-        sanitized = ''.join(c if c.isalnum() else '_' for c in column.title.upper())
-        sanitized = sanitized.strip('_')  # Remove leading/trailing underscores
+    # Generate column name with XANAVI_ prefix (required by AmoCRM)
+    sanitized = ''.join(c if c.isalnum() else '_' for c in column.title.upper())
+    sanitized = sanitized.strip('_')
 
-        # If sanitized is empty or starts with number, prefix with FIELD
-        if not sanitized or sanitized[0].isdigit():
-            sanitized = f"FIELD_{sanitized}" if sanitized else "FIELD"
+    if not sanitized or sanitized[0].isdigit():
+        sanitized = f"FIELD_{sanitized}" if sanitized else "FIELD"
 
-        column_name = f"XANAVI_{sanitized}"
+    column_name = f"XANAVI_{sanitized}"
 
-        # Prepare list_options
-        list_options_json = None
-        if column.list_options:
-            list_options_json = json.dumps(column.list_options)
-        elif column.data_type.value == 'boolean':
-            # For boolean columns, use STANDARD format (ignore list_options)
-            # Always use Да/Нет for consistency across system
-            list_options_json = json.dumps(["Да", "Нет"])
+    # Prepare list_options
+    list_options = None
+    if column.list_options:
+        list_options = column.list_options
+    elif column.data_type.value == 'boolean':
+        list_options = ["Да", "Нет"]
 
-        # Get Gemini client (centralized)
-        client = get_gemini_client()
+    # Get Gemini client (centralized)
+    client = get_gemini_client()
 
-        # Prepare prompts for parallel execution
-        summary_prompt = f"""Generate a very short 3-4 word summary for this data field.
+    # Prepare prompts for parallel execution
+    summary_prompt = f"""Generate a very short 3-4 word summary for this data field.
 
 Field Title: {column.title}
 Field Description: {column.description}
@@ -2737,7 +2360,7 @@ Return ONLY the 3-4 word summary, nothing else. Make it concise and descriptive.
 Examples: "Customer satisfaction level", "Vehicle brand name", "Service completion date"
 """
 
-        multilang_prompt = f"""Create 3 very short tooltip descriptions (3-5 words each) for this field:
+    multilang_prompt = f"""Create 3 very short tooltip descriptions (3-5 words each) for this field:
 
 Field Title: {column.title}
 Field Purpose: {column.description[:200]}
@@ -2752,433 +2375,430 @@ EN: Customer satisfaction level
 RU: Уровень удовлетворенности
 UZ: Qoniqish darajasi"""
 
-        # Execute both AI calls in parallel
-        async def generate_summary_async():
-            try:
-                loop = asyncio.get_running_loop()
-                response = await loop.run_in_executor(
-                    None,
-                    lambda: client.models.generate_content(
-                        model="gemini-2.5-flash",
-                        contents=summary_prompt,
-                        config=genai_types.GenerateContentConfig(temperature=0)
-                    )
+    # Execute both AI calls in parallel
+    async def generate_summary_async():
+        try:
+            loop = asyncio.get_running_loop()
+            response = await loop.run_in_executor(
+                None,
+                lambda: client.models.generate_content(
+                    model="gemini-2.5-flash",
+                    contents=summary_prompt,
+                    config=genai_types.GenerateContentConfig(temperature=0)
                 )
-                text = response.text if response.text else ""
-                return text.strip()[:100] if text else column.title[:50]
-            except Exception as e:
-                print(f"⚠️  Failed to generate summary: {e}")
-                return column.title[:50]
+            )
+            text = response.text if response.text else ""
+            return text.strip()[:100] if text else column.title[:50]
+        except Exception as e:
+            print(f"⚠️  Failed to generate summary: {e}")
+            return column.title[:50]
 
-        async def generate_multilang_async():
-            try:
-                loop = asyncio.get_running_loop()
-                response = await loop.run_in_executor(
-                    None,
-                    lambda: client.models.generate_content(
-                        model="gemini-2.5-flash",
-                        contents=multilang_prompt,
-                        config=genai_types.GenerateContentConfig(temperature=0)
-                    )
+    async def generate_multilang_async():
+        try:
+            loop = asyncio.get_running_loop()
+            response = await loop.run_in_executor(
+                None,
+                lambda: client.models.generate_content(
+                    model="gemini-2.5-flash",
+                    contents=multilang_prompt,
+                    config=genai_types.GenerateContentConfig(temperature=0)
                 )
-                text = response.text if response.text else ""
-                return text.strip() if text else None
-            except Exception as e:
-                print(f"⚠️  Failed to generate multilingual summaries: {e}")
-                return None
+            )
+            text = response.text if response.text else ""
+            return text.strip() if text else None
+        except Exception as e:
+            print(f"⚠️  Failed to generate multilingual summaries: {e}")
+            return None
 
-        # Run both tasks in parallel
-        summary, multilang_response = await asyncio.gather(
-            generate_summary_async(),
-            generate_multilang_async()
-        )
+    # Run both tasks in parallel
+    summary, multilang_response = await asyncio.gather(
+        generate_summary_async(),
+        generate_multilang_async()
+    )
 
-        print(f"✨ Generated summary: '{summary}'")
+    print(f"✨ Generated summary: '{summary}'")
 
-        # NOTE: AmoCRM field NOT created automatically
-        # User must enable sync via checkbox in UI
-        # This makes sync optional and controlled by user
-        amocrm_field_id = None
+    # Parse multilingual summaries
+    summary_en = column.title[:40]
+    summary_ru = column.title[:40]
+    summary_uz = column.title[:40]
 
-        # Parse multilingual summaries
-        summary_en = column.title[:40]  # Default fallback
-        summary_ru = column.title[:40]
-        summary_uz = column.title[:40]
+    if multilang_response:
+        for line in multilang_response.split('\n'):
+            line = line.strip()
+            if line.startswith('EN:'):
+                summary_en = line[3:].strip()[:50]
+            elif line.startswith('RU:'):
+                summary_ru = line[3:].strip()[:50]
+            elif line.startswith('UZ:'):
+                summary_uz = line[3:].strip()[:50]
 
-        if multilang_response:
-            import re
-            for line in multilang_response.split('\n'):
-                line = line.strip()
-                if line.startswith('EN:'):
-                    summary_en = line[3:].strip()[:50]
-                elif line.startswith('RU:'):
-                    summary_ru = line[3:].strip()[:50]
-                elif line.startswith('UZ:'):
-                    summary_uz = line[3:].strip()[:50]
+        print(f"✨ Generated multilingual summaries:")
+        print(f"   EN: {summary_en}")
+        print(f"   RU: {summary_ru}")
+        print(f"   UZ: {summary_uz}")
 
-            print(f"✨ Generated multilingual summaries:")
-            print(f"   EN: {summary_en}")
-            print(f"   RU: {summary_ru}")
-            print(f"   UZ: {summary_uz}")
+    # Get existing icons for this user to ensure uniqueness
+    existing_icons = get_existing_icons(user_id)
+    print(f"📋 Existing icons for user: {', '.join(existing_icons) if existing_icons else 'none'}")
 
-        # Get existing icons for this user to ensure uniqueness
-        user_id = current_user['id']
-        existing_icons = get_existing_icons(user_id)
-        print(f"📋 Existing icons for user: {', '.join(existing_icons) if existing_icons else 'none'}")
+    # Generate icon and color
+    icon = generate_icon_for_column(column.title, column.data_type.value, existing_icons)
+    color = generate_color_for_column(column.title)
+    print(f"✨ Generated unique icon: {icon}, color: {color}")
 
-        # Generate icon and color
-        icon = generate_icon_for_column(column.title, column.data_type.value, existing_icons)
-        color = generate_color_for_column(column.title)
-        print(f"✨ Generated unique icon: {icon}, color: {color}")
+    # Create new DynamicColumn using SQLAlchemy ORM
+    new_column = DynamicColumn(
+        column_name=column_name,
+        title=column.title,
+        description=column.description,
+        summary=summary,
+        summary_en=summary_en,
+        summary_ru=summary_ru,
+        summary_uz=summary_uz,
+        data_type=column.data_type.value,
+        list_options=list_options,
+        number_format=column.number_format or 'plain',
+        is_active=False,
+        amocrm_field_id=None,
+        icon=icon,
+        color=color,
+        user_id=user_id
+    )
 
-        # Insert to local database with amocrm_field_id, multilingual summaries, icon and color
-        user_id = current_user['id']
-        cursor.execute("""
-            INSERT INTO dynamic_columns (
-                column_name, title, description, summary, summary_en, summary_ru, summary_uz,
-                data_type, list_options, number_format, is_active, amocrm_field_id, icon, color, user_id
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
-        """, (
-            column_name, column.title, column.description, summary,
-            summary_en, summary_ru, summary_uz,
-            column.data_type.value, list_options_json, column.number_format or 'plain', amocrm_field_id, icon, color, user_id
-        ))
+    db.add(new_column)
+    await db.flush()  # Get the ID without committing
 
-        column_id = cursor.lastrowid
-        conn.commit()
+    print(f"✅ Created column '{column.title}' (local_id={new_column.id})")
 
-        print(f"✅ Created column '{column.title}' (local_id={column_id}, amocrm_id={amocrm_field_id})")
-
-        # Get created column
-        cursor.execute("SELECT * FROM dynamic_columns WHERE id = ?", (column_id,))
-        result = cursor.fetchone()
-
-        col_dict = dict(result)
-        if col_dict.get('list_options'):
-            col_dict['list_options'] = json.loads(col_dict['list_options'])
-
-        return ColumnResponse(**col_dict, analyzed_calls=0)
+    # Build response
+    return ColumnResponse(
+        id=new_column.id,
+        column_name=new_column.column_name,
+        title=new_column.title,
+        title_en=new_column.title_en,
+        title_ru=new_column.title_ru,
+        title_uz=new_column.title_uz,
+        description=new_column.description,
+        summary=new_column.summary,
+        summary_en=new_column.summary_en,
+        summary_ru=new_column.summary_ru,
+        summary_uz=new_column.summary_uz,
+        data_type=new_column.data_type,
+        list_options=new_column.list_options,
+        number_format=new_column.number_format,
+        icon=new_column.icon,
+        color=new_column.color,
+        mention_type=new_column.mention_type,
+        is_active=new_column.is_active,
+        is_system=new_column.is_system,
+        amocrm_field_id=new_column.amocrm_field_id,
+        user_id=new_column.user_id,
+        created_at=new_column.created_at.isoformat() if new_column.created_at else None,
+        analyzed_calls=0
+    )
 
 
 @app.get("/api/columns/{column_id}", response_model=ColumnResponse)
 async def get_column(
     column_id: int,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session)
 ):
-    """Get specific column for current user"""
-    import json
+    """Get specific column for current user (SQLAlchemy async)"""
     user_id = current_user['id']
 
-    with get_db() as conn:
-        cursor = conn.cursor()
+    # Get column with analyzed_calls count
+    subq = (
+        select(func.count(DynamicColumnValue.id))
+        .where(DynamicColumnValue.column_id == column_id)
+        .scalar_subquery()
+    )
 
-        cursor.execute("""
-            SELECT
-                dc.*,
-                COUNT(dcv.id) as analyzed_calls
-            FROM dynamic_columns dc
-            LEFT JOIN dynamic_column_values dcv ON dc.id = dcv.column_id
-            WHERE dc.id = ? AND dc.user_id = ?
-            GROUP BY dc.id
-        """, (column_id, user_id))
+    stmt = (
+        select(DynamicColumn, subq.label('analyzed_calls'))
+        .where(DynamicColumn.id == column_id, DynamicColumn.user_id == user_id)
+    )
 
-        result = cursor.fetchone()
+    result = await db.execute(stmt)
+    row = result.first()
 
-        if not result:
-            raise HTTPException(status_code=404, detail="Column not found")
+    if not row:
+        raise HTTPException(status_code=404, detail="Column not found")
 
-        col_dict = dict(result)
-        analyzed_calls = col_dict.pop('analyzed_calls', 0)
+    col, analyzed_calls = row
 
-        if col_dict.get('list_options'):
-            col_dict['list_options'] = json.loads(col_dict['list_options'])
-
-        return ColumnResponse(**col_dict, analyzed_calls=analyzed_calls)
+    return ColumnResponse(
+        id=col.id,
+        column_name=col.column_name,
+        title=col.title,
+        title_en=col.title_en,
+        title_ru=col.title_ru,
+        title_uz=col.title_uz,
+        description=col.description,
+        summary=col.summary,
+        summary_en=col.summary_en,
+        summary_ru=col.summary_ru,
+        summary_uz=col.summary_uz,
+        data_type=col.data_type,
+        list_options=col.list_options,
+        number_format=col.number_format,
+        icon=col.icon,
+        color=col.color,
+        mention_type=col.mention_type,
+        is_active=col.is_active,
+        is_system=col.is_system,
+        amocrm_field_id=col.amocrm_field_id,
+        user_id=col.user_id,
+        created_at=col.created_at.isoformat() if col.created_at else None,
+        analyzed_calls=analyzed_calls or 0
+    )
 
 
 @app.patch("/api/columns/{column_id}", response_model=ColumnResponse)
 async def update_column(
     column_id: int,
     column_update: ColumnUpdate,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session)
 ):
     """
-    Update column (title, description, icon, color)
+    Update column (title, description, icon, color) - SQLAlchemy async
     Only allows updating user's own columns
     """
     user_id = current_user['id']
 
-    with get_db() as conn:
-        cursor = conn.cursor()
+    # Get existing column
+    stmt = select(DynamicColumn).where(
+        DynamicColumn.id == column_id,
+        DynamicColumn.user_id == user_id
+    )
+    result = await db.execute(stmt)
+    col = result.scalar_one_or_none()
 
-        # Check exists and belongs to user
-        cursor.execute("SELECT id FROM dynamic_columns WHERE id = ? AND user_id = ?", (column_id, user_id))
-        if not cursor.fetchone():
-            raise HTTPException(status_code=404, detail="Column not found")
+    if not col:
+        raise HTTPException(status_code=404, detail="Column not found")
 
-        # Build UPDATE query dynamically based on provided fields
-        update_fields = []
-        update_values = []
+    # Update fields if provided
+    has_updates = False
+    if column_update.title is not None:
+        col.title = column_update.title
+        has_updates = True
+    if column_update.description is not None:
+        col.description = column_update.description
+        has_updates = True
+    if column_update.icon is not None:
+        col.icon = column_update.icon
+        has_updates = True
+    if column_update.color is not None:
+        col.color = column_update.color
+        has_updates = True
 
-        if column_update.title is not None:
-            update_fields.append("title = ?")
-            update_values.append(column_update.title)
+    if not has_updates:
+        raise HTTPException(status_code=400, detail="No fields to update")
 
-        if column_update.description is not None:
-            update_fields.append("description = ?")
-            update_values.append(column_update.description)
+    await db.flush()
 
-        if column_update.icon is not None:
-            update_fields.append("icon = ?")
-            update_values.append(column_update.icon)
-
-        if column_update.color is not None:
-            update_fields.append("color = ?")
-            update_values.append(column_update.color)
-
-        if not update_fields:
-            raise HTTPException(status_code=400, detail="No fields to update")
-
-        # Add column_id and user_id to values
-        update_values.extend([column_id, user_id])
-
-        # Update
-        query = f"UPDATE dynamic_columns SET {', '.join(update_fields)} WHERE id = ? AND user_id = ?"
-        cursor.execute(query, update_values)
-
-        conn.commit()
-
-    return await get_column(column_id, current_user)
+    return await get_column(column_id, current_user, db)
 
 
 @app.delete("/api/columns/{column_id}", status_code=204)
 async def delete_column(
     column_id: int,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session)
 ):
-    """Delete column + sync with AmoCRM (CASCADE delete values ham). Only allows deleting user's own columns"""
+    """Delete column + sync with AmoCRM (CASCADE delete values). SQLAlchemy async"""
     from backend.amocrm_sync import get_amocrm_sync
     user_id = current_user['id']
 
-    with get_db() as conn:
-        cursor = conn.cursor()
+    # Get column before deletion
+    stmt = select(DynamicColumn).where(
+        DynamicColumn.id == column_id,
+        DynamicColumn.user_id == user_id
+    )
+    result = await db.execute(stmt)
+    col = result.scalar_one_or_none()
 
-        # Get amocrm_field_id before deletion and verify ownership
-        cursor.execute("SELECT amocrm_field_id, title FROM dynamic_columns WHERE id = ? AND user_id = ?", (column_id, user_id))
-        result = cursor.fetchone()
+    if not col:
+        raise HTTPException(status_code=404, detail="Column not found")
 
-        if not result:
-            raise HTTPException(status_code=404, detail="Column not found")
+    amocrm_field_id = col.amocrm_field_id
+    title = col.title
 
-        amocrm_field_id = result[0]
-        title = result[1]
+    # Delete from AmoCRM first using user's token
+    if amocrm_field_id:
+        amocrm_sync = get_amocrm_sync(user_id=user_id)
+        amocrm_sync.delete_custom_field(amocrm_field_id)
 
-        # Delete from AmoCRM first using user's token
-        if amocrm_field_id:
-            user_id = current_user['id']
-            amocrm_sync = get_amocrm_sync(user_id=user_id)
-            amocrm_sync.delete_custom_field(amocrm_field_id)
+    # Delete from database (CASCADE will delete values)
+    await db.delete(col)
 
-        # Delete from local database
-        cursor.execute("DELETE FROM dynamic_columns WHERE id = ?", (column_id,))
-        conn.commit()
-
-        print(f"✅ Deleted column '{title}' (local_id={column_id}, amocrm_id={amocrm_field_id})")
+    print(f"✅ Deleted column '{title}' (local_id={column_id}, amocrm_id={amocrm_field_id})")
 
 
 @app.post("/api/columns/{column_id}/enable-amocrm-sync")
 async def enable_amocrm_sync(
     column_id: int,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session)
 ):
     """
-    Enable AmoCRM sync for a column
+    Enable AmoCRM sync for a column (SQLAlchemy async)
     Creates field in AmoCRM and saves field_id to database
     """
     from backend.amocrm_sync import get_amocrm_sync
-    import json
 
     user_id = current_user['id']
 
-    with get_db() as conn:
-        cursor = conn.cursor()
+    # Get column
+    stmt = select(DynamicColumn).where(
+        DynamicColumn.id == column_id,
+        DynamicColumn.user_id == user_id
+    )
+    result = await db.execute(stmt)
+    col = result.scalar_one_or_none()
 
-        # Get column and verify ownership
-        cursor.execute("""
-            SELECT id, column_name, title, data_type, list_options, amocrm_field_id
-            FROM dynamic_columns
-            WHERE id = ? AND user_id = ?
-        """, (column_id, user_id))
+    if not col:
+        raise HTTPException(status_code=404, detail="Column not found")
 
-        result = cursor.fetchone()
-        if not result:
-            raise HTTPException(status_code=404, detail="Column not found")
+    # Check if already enabled and field exists in AmoCRM
+    if col.amocrm_field_id:
+        amocrm_sync = get_amocrm_sync(user_id=user_id)
+        existing_fields = amocrm_sync.get_custom_fields()
+        field_exists = any(f['id'] == col.amocrm_field_id for f in existing_fields)
 
-        col_dict = dict(result)
-
-        # Check if already enabled and field exists in AmoCRM
-        if col_dict['amocrm_field_id']:
-            # Verify field still exists in AmoCRM
-            amocrm_sync = get_amocrm_sync(user_id=user_id)
-            existing_fields = amocrm_sync.get_custom_fields()
-            field_exists = any(f['id'] == col_dict['amocrm_field_id'] for f in existing_fields)
-
-            if field_exists:
-                return {
-                    "success": True,
-                    "message": "AmoCRM sync already enabled",
-                    "amocrm_field_id": col_dict['amocrm_field_id']
-                }
-            else:
-                # Field was deleted from AmoCRM, reset to NULL and create new one
-                print(f"⚠️  Field ID {col_dict['amocrm_field_id']} not found in AmoCRM, creating new field...")
-                cursor.execute("""
-                    UPDATE dynamic_columns
-                    SET amocrm_field_id = NULL
-                    WHERE id = ?
-                """, (column_id,))
-                conn.commit()
-
-        # Parse list_options
-        list_options = None
-        if col_dict.get('list_options'):
-            try:
-                list_options = json.loads(col_dict['list_options'])
-            except:
-                pass
-
-        # Create field in AmoCRM
-        try:
-            amocrm_sync = get_amocrm_sync(user_id=user_id)
-            amocrm_field_id = amocrm_sync.create_custom_field(
-                column_name=col_dict['column_name'],
-                title=col_dict['title'],
-                data_type=col_dict['data_type'],
-                list_options=list_options
-            )
-
-            if not amocrm_field_id:
-                raise HTTPException(
-                    status_code=500,
-                    detail="Failed to create field in AmoCRM"
-                )
-
-            # Save amocrm_field_id to database
-            cursor.execute("""
-                UPDATE dynamic_columns
-                SET amocrm_field_id = ?
-                WHERE id = ?
-            """, (amocrm_field_id, column_id))
-
-            conn.commit()
-
-            print(f"✅ Enabled AmoCRM sync for column '{col_dict['title']}' (field_id={amocrm_field_id})")
-
+        if field_exists:
             return {
                 "success": True,
-                "message": "AmoCRM sync enabled successfully",
-                "amocrm_field_id": amocrm_field_id
+                "message": "AmoCRM sync already enabled",
+                "amocrm_field_id": col.amocrm_field_id
             }
+        else:
+            # Field was deleted from AmoCRM, reset to NULL and create new one
+            print(f"⚠️  Field ID {col.amocrm_field_id} not found in AmoCRM, creating new field...")
+            col.amocrm_field_id = None
+            await db.flush()
 
-        except Exception as e:
-            print(f"❌ Failed to enable AmoCRM sync: {e}")
+    # list_options already parsed from JSONB
+    list_options = col.list_options
+
+    # Create field in AmoCRM
+    try:
+        amocrm_sync = get_amocrm_sync(user_id=user_id)
+        amocrm_field_id = amocrm_sync.create_custom_field(
+            column_name=col.column_name,
+            title=col.title,
+            data_type=col.data_type,
+            list_options=list_options
+        )
+
+        if not amocrm_field_id:
             raise HTTPException(
                 status_code=500,
-                detail=f"Failed to enable AmoCRM sync: {str(e)}"
+                detail="Failed to create field in AmoCRM"
             )
+
+        # Save amocrm_field_id to database
+        col.amocrm_field_id = amocrm_field_id
+        await db.flush()
+
+        print(f"✅ Enabled AmoCRM sync for column '{col.title}' (field_id={amocrm_field_id})")
+
+        return {
+            "success": True,
+            "message": "AmoCRM sync enabled successfully",
+            "amocrm_field_id": amocrm_field_id
+        }
+
+    except Exception as e:
+        print(f"❌ Failed to enable AmoCRM sync: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to enable AmoCRM sync: {str(e)}"
+        )
 
 
 @app.delete("/api/columns/{column_id}/disable-amocrm-sync", status_code=204)
 async def disable_amocrm_sync(
     column_id: int,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session)
 ):
     """
-    Disable AmoCRM sync for a column
+    Disable AmoCRM sync for a column (SQLAlchemy async)
     Deletes field from AmoCRM and sets field_id to NULL in database
     """
     from backend.amocrm_sync import get_amocrm_sync
 
     user_id = current_user['id']
 
-    with get_db() as conn:
-        cursor = conn.cursor()
+    # Get column
+    stmt = select(DynamicColumn).where(
+        DynamicColumn.id == column_id,
+        DynamicColumn.user_id == user_id
+    )
+    result = await db.execute(stmt)
+    col = result.scalar_one_or_none()
 
-        # Get column and verify ownership
-        cursor.execute("""
-            SELECT id, title, amocrm_field_id
-            FROM dynamic_columns
-            WHERE id = ? AND user_id = ?
-        """, (column_id, user_id))
+    if not col:
+        raise HTTPException(status_code=404, detail="Column not found")
 
-        result = cursor.fetchone()
-        if not result:
-            raise HTTPException(status_code=404, detail="Column not found")
+    amocrm_field_id = col.amocrm_field_id
 
-        col_dict = dict(result)
-        amocrm_field_id = col_dict['amocrm_field_id']
+    # Check if already disabled
+    if not amocrm_field_id:
+        return  # Already disabled, nothing to do
 
-        # Check if already disabled
-        if not amocrm_field_id:
-            return  # Already disabled, nothing to do
+    # Delete field from AmoCRM
+    try:
+        amocrm_sync = get_amocrm_sync(user_id=user_id)
+        amocrm_sync.delete_custom_field(amocrm_field_id)
 
-        # Delete field from AmoCRM
-        try:
-            amocrm_sync = get_amocrm_sync(user_id=user_id)
-            amocrm_sync.delete_custom_field(amocrm_field_id)
+        # Set amocrm_field_id to NULL
+        col.amocrm_field_id = None
+        await db.flush()
 
-            # Set amocrm_field_id to NULL
-            cursor.execute("""
-                UPDATE dynamic_columns
-                SET amocrm_field_id = NULL
-                WHERE id = ?
-            """, (column_id,))
+        print(f"✅ Disabled AmoCRM sync for column '{col.title}' (field_id={amocrm_field_id})")
 
-            conn.commit()
-
-            print(f"✅ Disabled AmoCRM sync for column '{col_dict['title']}' (field_id={amocrm_field_id})")
-
-        except Exception as e:
-            print(f"❌ Failed to disable AmoCRM sync: {e}")
-            raise HTTPException(
-                status_code=500,
-                detail=f"Failed to disable AmoCRM sync: {str(e)}"
-            )
+    except Exception as e:
+        print(f"❌ Failed to disable AmoCRM sync: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to disable AmoCRM sync: {str(e)}"
+        )
 
 
 @app.post("/api/columns/{column_id}/regenerate-icon")
 async def regenerate_icon(
     column_id: int,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session)
 ):
     """
-    Generate new icon suggestions for column (excludes current icon)
+    Generate new icon suggestions for column (excludes current icon) - SQLAlchemy async
     Returns 3 icon suggestions
     """
     from backend.utils import get_existing_icons, generate_icon_for_column
-    import random
 
     user_id = current_user['id']
 
-    with get_db() as conn:
-        cursor = conn.cursor()
+    # Get column
+    stmt = select(DynamicColumn).where(
+        DynamicColumn.id == column_id,
+        DynamicColumn.user_id == user_id
+    )
+    result = await db.execute(stmt)
+    col = result.scalar_one_or_none()
 
-        # Get column and verify ownership
-        cursor.execute("""
-            SELECT column_name, title, data_type, icon, description
-            FROM dynamic_columns
-            WHERE id = ? AND user_id = ?
-        """, (column_id, user_id))
+    if not col:
+        raise HTTPException(status_code=404, detail="Column not found")
 
-        column = cursor.fetchone()
-        if not column:
-            raise HTTPException(status_code=404, detail="Column not found")
-
-        column_name = column[0]
-        column_title = column[1]
-        column_type = column[2]
-        current_icon = column[3]
-        description = column[4]
+    column_name = col.column_name
+    column_title = col.title
+    column_type = col.data_type
+    current_icon = col.icon
+    description = col.description
 
     # Get existing icons (including current one)
     existing_icons = get_existing_icons(user_id)
@@ -3296,57 +2916,57 @@ async def improve_prompt(
 @app.post("/api/columns/{column_id}/test", response_model=TestResponse)
 async def test_column(
     column_id: int,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session)
 ):
     """
-    Test column on random calls
+    Test column on random calls (SQLAlchemy async)
     Try up to 10 calls, return first 3 successful results
     """
-    import json
-
     user_id = current_user['id']
 
-    with get_db() as conn:
-        cursor = conn.cursor()
+    # Get column
+    stmt = select(DynamicColumn).where(
+        DynamicColumn.id == column_id,
+        DynamicColumn.user_id == user_id
+    )
+    result = await db.execute(stmt)
+    col = result.scalar_one_or_none()
 
-        # Get column (verify belongs to user)
-        cursor.execute("SELECT * FROM dynamic_columns WHERE id = ? AND user_id = ?", (column_id, user_id))
-        column = cursor.fetchone()
+    if not col:
+        raise HTTPException(status_code=404, detail="Column not found")
 
-        if not column:
-            raise HTTPException(status_code=404, detail="Column not found")
+    # Get 10 random calls with transcription for this user (only conversational)
+    calls_stmt = (
+        select(Call)
+        .where(
+            Call.transcription.isnot(None),
+            Call.transcription != '',
+            Call.user_id == user_id,
+            or_(Call.is_conversational.is_(None), Call.is_conversational == True)
+        )
+        .order_by(func.random())
+        .limit(10)
+    )
+    calls_result = await db.execute(calls_stmt)
+    calls = calls_result.scalars().all()
 
-        column_dict = dict(column)
-
-        # Get 10 random calls with transcription for this user (only conversational)
-        cursor.execute("""
-            SELECT * FROM calls
-            WHERE transcription IS NOT NULL AND transcription != '' AND user_id = ?
-            AND (is_conversational IS NULL OR is_conversational = 1)
-            ORDER BY RANDOM()
-            LIMIT 10
-        """, (user_id,))
-
-        calls = cursor.fetchall()
-
-        if len(calls) == 0:
-            raise HTTPException(
-                status_code=400,
-                detail="No calls with transcriptions available for testing"
-            )
+    if len(calls) == 0:
+        raise HTTPException(
+            status_code=400,
+            detail="No calls with transcriptions available for testing"
+        )
 
     # Analyze with AI
     ai_service = get_ai_service()
 
-    list_options = None
-    if column_dict.get('list_options'):
-        list_options = json.loads(column_dict['list_options'])
+    # list_options already parsed from JSONB
+    list_options = col.list_options
 
     # Test on first 3 calls - PARALLEL execution!
-    async def test_single_call(call):
+    async def test_single_call(call_obj):
         """Test a single call asynchronously"""
-        call_dict = dict(call)
-        transcription = call_dict['transcription']
+        transcription = call_obj.transcription
         preview = transcription[:150] + "..." if len(transcription) > 150 else transcription
 
         # Run in thread pool (extract_dynamic_field is blocking)
@@ -3355,16 +2975,16 @@ async def test_column(
             None,
             ai_service.extract_dynamic_field,
             transcription,
-            column_dict['description'],
-            column_dict['data_type'],
+            col.description,
+            col.data_type,
             list_options
         )
 
         return TestCallResult(
-            call_id=call_dict['id'],
-            phone_number=call_dict.get('phone_number'),
+            call_id=call_obj.id,
+            phone_number=call_obj.phone_number,
             transcription_preview=preview,
-            transcription=transcription,  # Full transcription for chat display
+            transcription=transcription,
             extracted_value=result.get('value'),
             confidence=result.get('confidence', 0.0)
         )
@@ -3384,67 +3004,70 @@ async def test_column(
 async def analyze_column(
     column_id: int,
     analyze_request: AnalyzeRequest,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session)
 ):
     """
-    Start full analysis for time_range
+    Start full analysis for time_range (SQLAlchemy async)
     Make column active after submit
     """
     user_id = current_user['id']
 
-    with get_db() as conn:
-        cursor = conn.cursor()
+    # Get column
+    stmt = select(DynamicColumn).where(
+        DynamicColumn.id == column_id,
+        DynamicColumn.user_id == user_id
+    )
+    result = await db.execute(stmt)
+    col = result.scalar_one_or_none()
 
-        # Get column (verify belongs to user)
-        cursor.execute("SELECT * FROM dynamic_columns WHERE id = ? AND user_id = ?", (column_id, user_id))
-        column = cursor.fetchone()
+    if not col:
+        raise HTTPException(status_code=404, detail="Column not found")
 
-        if not column:
-            raise HTTPException(status_code=404, detail="Column not found")
+    # Activate column
+    col.is_active = True
 
-        # Activate column
-        cursor.execute("""
-            UPDATE dynamic_columns
-            SET is_active = 1
-            WHERE id = ? AND user_id = ?
-        """, (column_id, user_id))
+    # Build count query for calls in time_range
+    time_range = analyze_request.time_range.value
+    count_conditions = [
+        Call.transcription.isnot(None),
+        Call.user_id == user_id,
+        or_(Call.is_conversational.is_(None), Call.is_conversational == True)
+    ]
 
-        # Get calls in time_range for this user (only conversational)
-        query = "SELECT COUNT(*) FROM calls WHERE transcription IS NOT NULL AND user_id = ? AND (is_conversational IS NULL OR is_conversational = 1)"
-        params = [user_id]
+    if time_range != "all":
+        cutoff = datetime.now()
+        if time_range == "1day":
+            cutoff -= timedelta(days=1)
+        elif time_range == "3days":
+            cutoff -= timedelta(days=3)
+        elif time_range == "1week":
+            cutoff -= timedelta(days=7)
+        elif time_range == "1month":
+            cutoff -= timedelta(days=30)
 
-        time_range = analyze_request.time_range.value
-        if time_range != "all":
-            cutoff = datetime.now()
-            if time_range == "1day":
-                cutoff -= timedelta(days=1)
-            elif time_range == "3days":
-                cutoff -= timedelta(days=3)
-            elif time_range == "1week":
-                cutoff -= timedelta(days=7)
-            elif time_range == "1month":
-                cutoff -= timedelta(days=30)
+        cutoff_ts = int(cutoff.timestamp())
+        count_conditions.append(
+            or_(Call.created_at >= cutoff_ts, Call.call_created_at >= cutoff_ts)
+        )
 
-            query += " AND (created_at >= ? OR call_created_at >= ?)"
-            cutoff_ts = int(cutoff.timestamp())
-            params.append(cutoff_ts)
-            params.append(cutoff_ts)
+    count_stmt = select(func.count()).select_from(Call).where(and_(*count_conditions))
+    count_result = await db.execute(count_stmt)
+    estimated_calls = count_result.scalar() or 0
 
-        cursor.execute(query, params)
-        estimated_calls = cursor.fetchone()[0]
-
-        # Create task
-        task_id = str(uuid.uuid4())
-        cursor.execute("""
-            INSERT INTO analysis_tasks (
-                id, column_id, task_type, status, total_items
-            ) VALUES (?, ?, 'full_analysis', 'pending', ?)
-        """, (task_id, column_id, estimated_calls))
-
-        conn.commit()
+    # Create task
+    task_id = str(uuid.uuid4())
+    new_task = AnalysisTask(
+        id=task_id,
+        column_id=column_id,
+        task_type='full_analysis',
+        status='pending',
+        total_items=estimated_calls
+    )
+    db.add(new_task)
+    await db.flush()
 
     # Start background analysis (async task)
-    import asyncio
     asyncio.create_task(
         run_full_analysis(task_id, column_id, time_range)
     )
@@ -3458,26 +3081,26 @@ async def analyze_column(
 
 
 @app.get("/api/tasks/{task_id}", response_model=TaskResponse)
-async def get_task(task_id: str):
-    """Get task progress"""
-    import json
+async def get_task(
+    task_id: str,
+    db: AsyncSession = Depends(get_db_session)
+):
+    """Get task progress (SQLAlchemy async)"""
+    stmt = select(AnalysisTask).where(AnalysisTask.id == task_id)
+    result = await db.execute(stmt)
+    task = result.scalar_one_or_none()
 
-    with get_db() as conn:
-        cursor = conn.cursor()
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
 
-        cursor.execute("SELECT * FROM analysis_tasks WHERE id = ?", (task_id,))
-        task = cursor.fetchone()
-
-        if not task:
-            raise HTTPException(status_code=404, detail="Task not found")
-
-        task_dict = dict(task)
-
-        # Parse result JSON
-        if task_dict.get('result'):
-            task_dict['result'] = json.loads(task_dict['result'])
-
-        return TaskResponse(**task_dict)
+    return TaskResponse(
+        id=task.id,
+        status=task.status,
+        progress=task.progress,
+        processed_items=task.processed_items,
+        total_items=task.total_items,
+        result=task.result  # JSONB already parsed
+    )
 
 
 # ============================================================================
@@ -3949,67 +3572,95 @@ def analyze_data(calls, column_values):
         return {"use_code": False, "error": str(e)}
 
 
-def get_database_schema(user_id: int) -> dict:
+async def get_database_schema(user_id: int) -> dict:
     """
-    Dynamically discover complete database schema from sqlite_master.
+    Dynamically discover complete database schema using SQLAlchemy.
     Returns structure with tables, columns, types, and sample data.
+    Supports both SQLite and PostgreSQL.
     """
-    with get_db() as conn:
-        cursor = conn.cursor()
+    from sqlalchemy import inspect
 
-        # Get all tables
-        cursor.execute("""
-            SELECT name, sql
-            FROM sqlite_master
-            WHERE type='table' AND name NOT LIKE 'sqlite_%'
-        """)
-        tables_info = cursor.fetchall()
+    schema = {}
 
-        schema = {}
+    async with get_async_db() as session:
+        # Get inspector for schema introspection
+        def get_tables_sync(conn):
+            inspector = inspect(conn)
+            return inspector.get_table_names()
 
-        for table_name, create_sql in tables_info:
-            # Get column info
-            cursor.execute(f"PRAGMA table_info({table_name})")
-            columns_info = cursor.fetchall()
+        def get_columns_sync(conn, table_name):
+            inspector = inspect(conn)
+            return inspector.get_columns(table_name)
+
+        def get_pk_sync(conn, table_name):
+            inspector = inspect(conn)
+            pk = inspector.get_pk_constraint(table_name)
+            return pk.get('constrained_columns', []) if pk else []
+
+        # Run sync inspection
+        conn = await session.connection()
+        tables = await conn.run_sync(get_tables_sync)
+
+        for table_name in tables:
+            if table_name.startswith('sqlite_') or table_name.startswith('pg_'):
+                continue
+
+            # Get columns
+            columns_info = await conn.run_sync(lambda c: get_columns_sync(c, table_name))
+            pk_columns = await conn.run_sync(lambda c: get_pk_sync(c, table_name))
 
             columns = []
-            for col_id, col_name, col_type, not_null, default_val, pk in columns_info:
+            for col in columns_info:
                 columns.append({
-                    "name": col_name,
-                    "type": col_type,
-                    "nullable": not not_null,
-                    "primary_key": bool(pk)
+                    "name": col["name"],
+                    "type": str(col["type"]),
+                    "nullable": col.get("nullable", True),
+                    "primary_key": col["name"] in pk_columns
                 })
 
-            # Get sample data (3 rows) with user filter if user_id column exists
             col_names = [col["name"] for col in columns]
             has_user_id = "user_id" in col_names
 
-            if has_user_id:
-                cursor.execute(f"SELECT * FROM {table_name} WHERE user_id = ? LIMIT 3", (user_id,))
-            else:
-                cursor.execute(f"SELECT * FROM {table_name} LIMIT 3")
-
-            sample_rows = cursor.fetchall()
-            sample_data = [dict(zip(col_names, row)) for row in sample_rows]
+            # Get sample data
+            try:
+                if has_user_id:
+                    result = await session.execute(
+                        text(f"SELECT * FROM {table_name} WHERE user_id = :uid LIMIT 3"),
+                        {"uid": user_id}
+                    )
+                else:
+                    result = await session.execute(
+                        text(f"SELECT * FROM {table_name} LIMIT 3")
+                    )
+                sample_rows = result.fetchall()
+                sample_data = [dict(zip(col_names, row)) for row in sample_rows]
+            except Exception:
+                sample_data = []
 
             # Get row count
-            if has_user_id:
-                cursor.execute(f"SELECT COUNT(*) FROM {table_name} WHERE user_id = ?", (user_id,))
-            else:
-                cursor.execute(f"SELECT COUNT(*) FROM {table_name}")
-
-            row_count = cursor.fetchone()[0]
+            try:
+                if has_user_id:
+                    result = await session.execute(
+                        text(f"SELECT COUNT(*) FROM {table_name} WHERE user_id = :uid"),
+                        {"uid": user_id}
+                    )
+                else:
+                    result = await session.execute(
+                        text(f"SELECT COUNT(*) FROM {table_name}")
+                    )
+                row_count = result.scalar() or 0
+            except Exception:
+                row_count = 0
 
             schema[table_name] = {
                 "columns": columns,
                 "sample_data": sample_data,
                 "row_count": row_count,
                 "has_user_filter": has_user_id,
-                "create_sql": create_sql
+                "create_sql": None  # Not available via SQLAlchemy inspect
             }
 
-        return schema
+    return schema
 
 
 async def generate_fully_dynamic_code(
@@ -4025,12 +3676,34 @@ async def generate_fully_dynamic_code(
     NO HARDCODED TABLE/COLUMN NAMES - AI decides everything.
     """
     import json
+    from backend.db.base import USE_POSTGRES
 
     client = get_gemini_client()
 
+    # Database-specific SQL instructions
+    if USE_POSTGRES:
+        db_type = "PostgreSQL"
+        date_instructions = """8. ⚠️ CRITICAL: NO placeholders in SQL! Use actual Unix timestamp numbers or PostgreSQL date functions
+   - WRONG: "WHERE call_created_at >= {{start_timestamp}}"
+   - RIGHT Option 1: Use EXTRACT - "WHERE call_created_at >= EXTRACT(EPOCH FROM NOW() - INTERVAL '30 days')::INTEGER"
+   - RIGHT Option 2: Use actual number - "WHERE call_created_at >= 1731628800"
+   - For "this month": EXTRACT(EPOCH FROM DATE_TRUNC('month', NOW()))::INTEGER
+   - For "last week": EXTRACT(EPOCH FROM NOW() - INTERVAL '7 days')::INTEGER
+   - For "today": EXTRACT(EPOCH FROM DATE_TRUNC('day', NOW()))::INTEGER
+   - DO NOT generate SQL with curly braces {{}}
+   - DO NOT use SQLite functions like STRFTIME - this is PostgreSQL!"""
+    else:
+        db_type = "SQLite"
+        date_instructions = """8. ⚠️ CRITICAL: NO placeholders in SQL! Use actual Unix timestamp numbers or CAST/STRFTIME
+   - WRONG: "WHERE call_created_at >= {{start_timestamp}}"
+   - RIGHT Option 1: Use STRFTIME - "WHERE call_created_at >= CAST(STRFTIME('%s', 'now', '-30 days') AS INTEGER)"
+   - RIGHT Option 2: Use actual number - "WHERE call_created_at >= 1731628800"
+   - For "this month", "last week", etc., use SQLite date functions with STRFTIME
+   - DO NOT generate SQL with curly braces {{}}"""
+
     # Step 1: Discover database schema dynamically
     print("🔍 Discovering database schema...")
-    schema = get_database_schema(user_id)
+    schema = await get_database_schema(user_id)
 
     # Fully dynamic schema description
     schema_description = f"""DATABASE SCHEMA (USER_ID: {user_id}):
@@ -4134,7 +3807,7 @@ QUESTION: "{question}"
 - "Today" = last 24 hours from now
 - Use Python datetime in analysis code: datetime.fromtimestamp(unix_time)
 
-=== RULES ===
+=== RULES (Database: {db_type}) ===
 1. ALWAYS filter by user_id = {user_id} in SQL
 2. ALWAYS add "(is_conversational IS NULL OR is_conversational = 1)" filter when querying calls table - this excludes non-conversational Instagram chats
 3. Return valid JSON ONLY (no markdown, no explanations)
@@ -4142,12 +3815,7 @@ QUESTION: "{question}"
 5. If question mentions "Instagram" or "чаты", query instagram_chats table
 6. If question mentions "звонки" or "calls", query calls table
 7. For quality/scores, use dynamic_column_values (NOT call_quality_scores)
-8. ⚠️ CRITICAL: NO placeholders in SQL! Use actual Unix timestamp numbers or CAST/STRFTIME
-   - WRONG: "WHERE call_created_at >= {{start_timestamp}}"
-   - RIGHT Option 1: Use STRFTIME - "WHERE call_created_at >= CAST(STRFTIME('%s', 'now', '-30 days') AS INTEGER)"
-   - RIGHT Option 2: Use actual number - "WHERE call_created_at >= 1731628800"
-   - For "this month", "last week", etc., use SQLite date functions with STRFTIME
-   - DO NOT generate SQL with curly braces {{}}
+{date_instructions}
 9. ⚠️ CRITICAL: DataFrame Boolean Checks - ABSOLUTELY FORBIDDEN PATTERNS!
    - ❌ NEVER WRITE: "if not instagram_chats_data:"
    - ❌ NEVER WRITE: "if not calls_data:"
@@ -4282,10 +3950,27 @@ Generate again:
 def execute_dynamic_sql_queries(sql_queries: List[dict], user_id: int) -> dict:
     """
     Execute AI-generated SQL queries and return DataFrames.
+    Supports both PostgreSQL (production) and SQLite (development).
     """
+    from backend.db.base import USE_POSTGRES
+
     dataframes = {}
 
-    with get_db() as conn:
+    # Use PostgreSQL sync connection if available, otherwise SQLite
+    if USE_POSTGRES:
+        conn = get_sync_postgres_connection()
+        if conn is None:
+            print("⚠️ PostgreSQL connection failed, falling back to SQLite")
+            conn = get_db().__enter__()
+            use_context = True
+        else:
+            use_context = False
+            print("✅ Using sync PostgreSQL connection for pandas")
+    else:
+        conn = get_db().__enter__()
+        use_context = True
+
+    try:
         for query_info in sql_queries:
             name = query_info["name"]
             sql = query_info["sql"]
@@ -4301,6 +3986,12 @@ def execute_dynamic_sql_queries(sql_queries: List[dict], user_id: int) -> dict:
                 print(f"❌ SQL query '{name}' failed: {e}")
                 # Return empty DataFrame
                 dataframes[name] = pd.DataFrame()
+    finally:
+        # Close connection
+        if USE_POSTGRES and not use_context:
+            conn.close()
+        elif use_context:
+            conn.close()
 
     return dataframes
 
@@ -4326,15 +4017,14 @@ async def extract_filters_for_url(question: str, user_id: int) -> ChatFilters:
     client = get_gemini_client()
 
     # Get operators for context
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute("""
-            SELECT DISTINCT operator_name
-            FROM calls
-            WHERE user_id = ? AND operator_name IS NOT NULL
-            LIMIT 20
-        """, (user_id,))
-        operators = [row[0] for row in cursor.fetchall()]
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(Call.operator_name)
+            .where(Call.user_id == user_id, Call.operator_name != None)
+            .distinct()
+            .limit(20)
+        )
+        operators = [row[0] for row in result.all()]
 
     operators_list = ", ".join(operators[:10])
 
@@ -4681,11 +4371,13 @@ async def fetch_analytics_data_for_chat(
 ) -> dict:
     """
     Fetch analytics data based on parsed filters.
-    Reuses existing endpoint logic.
+    Uses async SQLAlchemy with text() for complex dynamic SQL.
     """
-    with get_db() as conn:
-        cursor = conn.cursor()
+    from sqlalchemy import text
+    from backend.db.base import USE_POSTGRES
+    from backend.db.session import get_async_db
 
+    async with get_async_db() as session:
         # Build time filter SQL based on filters.time_range
         time_filter = ""
         time_days = None
@@ -4701,29 +4393,31 @@ async def fetch_analytics_data_for_chat(
             }
             time_days = time_range_map.get(filters.time_range)
             if time_days:
-                time_filter = f"AND created_at >= datetime('now', '-{time_days} days')"
+                if USE_POSTGRES:
+                    time_filter = f"AND created_at >= NOW() - INTERVAL '{time_days} days'"
+                else:
+                    time_filter = f"AND created_at >= datetime('now', '-{time_days} days')"
 
         # If asking about specific operator (only conversational)
         if filters.operator_id:
             # Get operator analytics
-            query = f"""
+            query = text(f"""
                 SELECT
                     responsible_user_id,
                     operator_name,
                     COUNT(*) as call_count
                 FROM calls
-                WHERE user_id = ?
-                AND responsible_user_id = ?
-                AND (is_conversational IS NULL OR is_conversational = 1)
+                WHERE user_id = :user_id
+                AND responsible_user_id = :operator_id
+                AND (is_conversational IS NULL OR is_conversational = true)
                 {time_filter}
                 GROUP BY responsible_user_id, operator_name
-            """
-            cursor.execute(query, (user_id, filters.operator_id))
-
-            operator_row = cursor.fetchone()
+            """)
+            result = await session.execute(query, {"user_id": user_id, "operator_id": filters.operator_id})
+            operator_row = result.first()
 
             if operator_row:
-                result = {
+                analytics_result = {
                     "operator_id": operator_row[0],
                     "operator_name": operator_row[1],
                     "total_calls": operator_row[2],
@@ -4733,15 +4427,16 @@ async def fetch_analytics_data_for_chat(
                 # If specific column requested, get that data
                 if filters.column_name:
                     # Get column data type
-                    cursor.execute("""
+                    col_query = text("""
                         SELECT data_type FROM dynamic_columns
-                        WHERE user_id = ? AND column_name = ?
-                    """, (user_id, filters.column_name))
-                    col_type_row = cursor.fetchone()
+                        WHERE user_id = :user_id AND column_name = :column_name
+                    """)
+                    col_result = await session.execute(col_query, {"user_id": user_id, "column_name": filters.column_name})
+                    col_type_row = col_result.first()
 
                     if col_type_row and col_type_row[0] == 'number':
                         # For number columns, provide distribution (only conversational)
-                        column_query = f"""
+                        column_query = text(f"""
                             SELECT
                                 AVG(CAST(cv.value AS FLOAT)) as avg_value,
                                 MIN(CAST(cv.value AS FLOAT)) as min_value,
@@ -4754,19 +4449,23 @@ async def fetch_analytics_data_for_chat(
                             FROM dynamic_column_values cv
                             JOIN calls c ON cv.call_id = c.id
                             JOIN dynamic_columns dc ON cv.column_id = dc.id
-                            WHERE c.user_id = ?
-                            AND c.responsible_user_id = ?
-                            AND (c.is_conversational IS NULL OR c.is_conversational = 1)
-                            AND dc.column_name = ?
-                            {time_filter}
+                            WHERE c.user_id = :user_id
+                            AND c.responsible_user_id = :operator_id
+                            AND (c.is_conversational IS NULL OR c.is_conversational = true)
+                            AND dc.column_name = :column_name
+                            {time_filter.replace("created_at", "c.created_at") if time_filter else ""}
                             AND cv.value IS NOT NULL
                             AND cv.value != ''
-                        """
-                        cursor.execute(column_query, (user_id, filters.operator_id, filters.column_name))
-                        stats = cursor.fetchone()
+                        """)
+                        stats_result = await session.execute(column_query, {
+                            "user_id": user_id,
+                            "operator_id": filters.operator_id,
+                            "column_name": filters.column_name
+                        })
+                        stats = stats_result.first()
 
                         if stats and stats[0]:
-                            result["metrics"].append({
+                            analytics_result["metrics"].append({
                                 "column_name": filters.column_name,
                                 "column_title": filters.column_title,
                                 "data_type": "number",
@@ -4783,77 +4482,81 @@ async def fetch_analytics_data_for_chat(
                             })
                     else:
                         # For text/list columns, show top values (only conversational)
-                        column_query = f"""
+                        column_query = text(f"""
                             SELECT cv.value, COUNT(*) as count
                             FROM dynamic_column_values cv
                             JOIN calls c ON cv.call_id = c.id
                             JOIN dynamic_columns dc ON cv.column_id = dc.id
-                            WHERE c.user_id = ?
-                            AND c.responsible_user_id = ?
-                            AND (c.is_conversational IS NULL OR c.is_conversational = 1)
-                            AND dc.column_name = ?
-                            {time_filter}
+                            WHERE c.user_id = :user_id
+                            AND c.responsible_user_id = :operator_id
+                            AND (c.is_conversational IS NULL OR c.is_conversational = true)
+                            AND dc.column_name = :column_name
+                            {time_filter.replace("created_at", "c.created_at") if time_filter else ""}
                             AND cv.value IS NOT NULL
                             AND cv.value != ''
                             GROUP BY cv.value
                             ORDER BY count DESC
                             LIMIT 5
-                        """
-                        cursor.execute(column_query, (user_id, filters.operator_id, filters.column_name))
+                        """)
+                        values_result = await session.execute(column_query, {
+                            "user_id": user_id,
+                            "operator_id": filters.operator_id,
+                            "column_name": filters.column_name
+                        })
+                        values = values_result.all()
 
-                        values = cursor.fetchall()
                         if values:
                             values_str = ", ".join([f"{v[0]}: {v[1]}" for v in values])
-                            result["metrics"].append({
+                            analytics_result["metrics"].append({
                                 "column_name": filters.column_name,
                                 "column_title": filters.column_title,
                                 "data_type": "text",
                                 "value": values_str
                             })
 
-                return result
+                return analytics_result
             else:
                 return {"error": "Оператор не найден или нет данных за указанный период"}
 
         # If asking about general stats or top operators
         else:
-            result = {}
+            analytics_result = {}
 
             # If asking about a specific column
             if filters.column_name:
                 # Get column info
-                cursor.execute("""
+                col_query = text("""
                     SELECT data_type FROM dynamic_columns
-                    WHERE user_id = ? AND column_name = ?
-                """, (user_id, filters.column_name))
-                column_row = cursor.fetchone()
+                    WHERE user_id = :user_id AND column_name = :column_name
+                """)
+                col_result = await session.execute(col_query, {"user_id": user_id, "column_name": filters.column_name})
+                column_row = col_result.first()
 
                 if column_row:
                     data_type = column_row[0]
+                    time_filter_fixed = time_filter.replace("created_at", "c.created_at") if time_filter else ""
 
                     if data_type in ['text', 'list']:
                         # For text/list columns, show most common values (only conversational)
-                        # Fix: Add table alias to created_at to avoid ambiguity
-                        time_filter_fixed = time_filter.replace("created_at", "c.created_at") if time_filter else ""
-                        query = f"""
+                        query = text(f"""
                             SELECT cv.value, COUNT(*) as count
                             FROM dynamic_column_values cv
                             JOIN calls c ON cv.call_id = c.id
                             JOIN dynamic_columns dc ON cv.column_id = dc.id
-                            WHERE c.user_id = ?
-                            AND (c.is_conversational IS NULL OR c.is_conversational = 1)
-                            AND dc.column_name = ?
+                            WHERE c.user_id = :user_id
+                            AND (c.is_conversational IS NULL OR c.is_conversational = true)
+                            AND dc.column_name = :column_name
                             {time_filter_fixed}
                             AND cv.value IS NOT NULL
                             AND cv.value != ''
                             GROUP BY cv.value
                             ORDER BY count DESC
                             LIMIT 10
-                        """
-                        cursor.execute(query, (user_id, filters.column_name))
-                        values = cursor.fetchall()
+                        """)
+                        values_result = await session.execute(query, {"user_id": user_id, "column_name": filters.column_name})
+                        values = values_result.all()
 
-                        result["column_stats"] = {
+                        analytics_result["column_stats"] = {
                             "column_name": filters.column_name,
                             "column_title": filters.column_title,
                             "data_type": data_type,
@@ -4862,8 +4565,7 @@ async def fetch_analytics_data_for_chat(
 
                     elif data_type == 'number':
                         # For number columns, show average/min/max and distribution (only conversational)
-                        time_filter_fixed = time_filter.replace("created_at", "c.created_at") if time_filter else ""
-                        query = f"""
+                        query = text(f"""
                             SELECT
                                 AVG(CAST(cv.value AS FLOAT)) as avg_value,
                                 MIN(CAST(cv.value AS FLOAT)) as min_value,
@@ -4876,17 +4578,17 @@ async def fetch_analytics_data_for_chat(
                             FROM dynamic_column_values cv
                             JOIN calls c ON cv.call_id = c.id
                             JOIN dynamic_columns dc ON cv.column_id = dc.id
-                            WHERE c.user_id = ?
-                            AND (c.is_conversational IS NULL OR c.is_conversational = 1)
-                            AND dc.column_name = ?
+                            WHERE c.user_id = :user_id
+                            AND (c.is_conversational IS NULL OR c.is_conversational = true)
+                            AND dc.column_name = :column_name
                             {time_filter_fixed}
                             AND cv.value IS NOT NULL
                             AND cv.value != ''
-                        """
-                        cursor.execute(query, (user_id, filters.column_name))
-                        stats = cursor.fetchone()
+                        """)
+                        stats_result = await session.execute(query, {"user_id": user_id, "column_name": filters.column_name})
+                        stats = stats_result.first()
 
-                        result["column_stats"] = {
+                        analytics_result["column_stats"] = {
                             "column_name": filters.column_name,
                             "column_title": filters.column_title,
                             "data_type": data_type,
@@ -4904,23 +4606,22 @@ async def fetch_analytics_data_for_chat(
 
                     elif data_type == 'boolean':
                         # For boolean columns, show true/false counts (only conversational)
-                        time_filter_fixed = time_filter.replace("created_at", "c.created_at") if time_filter else ""
-                        query = f"""
+                        query = text(f"""
                             SELECT cv.value, COUNT(*) as count
                             FROM dynamic_column_values cv
                             JOIN calls c ON cv.call_id = c.id
                             JOIN dynamic_columns dc ON cv.column_id = dc.id
-                            WHERE c.user_id = ?
-                            AND (c.is_conversational IS NULL OR c.is_conversational = 1)
-                            AND dc.column_name = ?
+                            WHERE c.user_id = :user_id
+                            AND (c.is_conversational IS NULL OR c.is_conversational = true)
+                            AND dc.column_name = :column_name
                             {time_filter_fixed}
                             AND cv.value IS NOT NULL
                             GROUP BY cv.value
-                        """
-                        cursor.execute(query, (user_id, filters.column_name))
-                        values = cursor.fetchall()
+                        """)
+                        values_result = await session.execute(query, {"user_id": user_id, "column_name": filters.column_name})
+                        values = values_result.all()
 
-                        result["column_stats"] = {
+                        analytics_result["column_stats"] = {
                             "column_name": filters.column_name,
                             "column_title": filters.column_title,
                             "data_type": data_type,
@@ -4928,24 +4629,24 @@ async def fetch_analytics_data_for_chat(
                         }
 
             # Also include top operators if not asking about a specific operator (only conversational)
-            query = f"""
+            query = text(f"""
                 SELECT
                     responsible_user_id,
                     operator_name,
                     COUNT(*) as call_count
                 FROM calls
-                WHERE user_id = ?
-                AND (is_conversational IS NULL OR is_conversational = 1)
+                WHERE user_id = :user_id
+                AND (is_conversational IS NULL OR is_conversational = true)
                 {time_filter}
                 AND responsible_user_id IS NOT NULL
                 GROUP BY responsible_user_id, operator_name
                 ORDER BY call_count DESC
                 LIMIT 5
-            """
-            cursor.execute(query, (user_id,))
-            operators = cursor.fetchall()
+            """)
+            ops_result = await session.execute(query, {"user_id": user_id})
+            operators = ops_result.all()
 
-            result["top_operators"] = [
+            analytics_result["top_operators"] = [
                 {
                     "operator_id": op[0],
                     "operator_name": op[1],
@@ -4955,17 +4656,17 @@ async def fetch_analytics_data_for_chat(
             ]
 
             # Get total call count (only conversational)
-            count_query = f"""
+            count_query = text(f"""
                 SELECT COUNT(*) FROM calls
-                WHERE user_id = ?
-                AND (is_conversational IS NULL OR is_conversational = 1)
+                WHERE user_id = :user_id
+                AND (is_conversational IS NULL OR is_conversational = true)
                 {time_filter}
-            """
-            cursor.execute(count_query, (user_id,))
-            total_calls = cursor.fetchone()[0]
-            result["total_calls"] = total_calls
+            """)
+            count_result = await session.execute(count_query, {"user_id": user_id})
+            total_calls = count_result.scalar()
+            analytics_result["total_calls"] = total_calls
 
-            return result
+            return analytics_result
 
 
 @app.post("/api/chat", response_model=ChatResponse)
@@ -5073,51 +4774,58 @@ async def transcription_chat(
     User can ask questions about the conversation, and AI will respond
     with references to specific timestamps [HH:MM] that can be clicked.
     """
+    from sqlalchemy import select
+    from backend.db.session import get_async_db
+    from backend.db.models import Call, DynamicColumn, DynamicColumnValue
+
     user_id = current_user['id']
 
     try:
-        with get_db() as conn:
-            cursor = conn.cursor()
-
+        async with get_async_db() as session:
             # Get call data with transcription
-            cursor.execute("""
-                SELECT id, transcription, operator_name, phone_number,
-                       call_created_at, source_type, call_direction
-                FROM calls
-                WHERE id = ? AND user_id = ?
-            """, (call_id, user_id))
-            call = cursor.fetchone()
+            result = await session.execute(
+                select(Call).where(Call.id == call_id, Call.user_id == user_id)
+            )
+            call_obj = result.scalar_one_or_none()
 
-            if not call:
+            if not call_obj:
                 raise HTTPException(status_code=404, detail="Call not found")
 
-            transcription = call[1]
+            transcription = call_obj.transcription
             if not transcription:
                 raise HTTPException(status_code=400, detail="No transcription available for this call")
 
-            operator_name = call[2] or "Unknown"
-            contact_info = call[3] or "Unknown"
-            call_date = datetime.fromtimestamp(call[4]).strftime("%Y-%m-%d %H:%M") if call[4] else "Unknown"
-            source_type = call[5] or "call"
-            call_direction = call[6] or "outgoing"
+            operator_name = call_obj.operator_name or "Unknown"
+            contact_info = call_obj.phone_number or "Unknown"
+            call_date = datetime.fromtimestamp(call_obj.call_created_at).strftime("%Y-%m-%d %H:%M") if call_obj.call_created_at else "Unknown"
+            source_type = call_obj.source_type or "call"
+            call_direction = call_obj.call_direction or "outgoing"
 
             # Get all active columns (smart fields) with their descriptions
-            cursor.execute("""
-                SELECT column_name, title, description, data_type, is_system
-                FROM dynamic_columns
-                WHERE user_id = ? AND is_active = 1
-                ORDER BY created_at
-            """, (user_id,))
-            columns = cursor.fetchall()
+            cols_result = await session.execute(
+                select(
+                    DynamicColumn.column_name,
+                    DynamicColumn.title,
+                    DynamicColumn.description,
+                    DynamicColumn.data_type,
+                    DynamicColumn.is_system
+                ).where(
+                    DynamicColumn.user_id == user_id,
+                    DynamicColumn.is_active == True
+                ).order_by(DynamicColumn.created_at)
+            )
+            columns = cols_result.all()
 
             # Get extracted values for this call
-            cursor.execute("""
-                SELECT dc.column_name, dcv.value
-                FROM dynamic_column_values dcv
-                JOIN dynamic_columns dc ON dcv.column_id = dc.id
-                WHERE dcv.call_id = ? AND dc.user_id = ?
-            """, (call_id, user_id))
-            extracted_values = {row[0]: row[1] for row in cursor.fetchall()}
+            values_result = await session.execute(
+                select(DynamicColumn.column_name, DynamicColumnValue.value)
+                .join(DynamicColumn, DynamicColumnValue.column_id == DynamicColumn.id)
+                .where(
+                    DynamicColumnValue.call_id == call_id,
+                    DynamicColumn.user_id == user_id
+                )
+            )
+            extracted_values = {row[0]: row[1] for row in values_result.all()}
 
         # Build smart fields context
         smart_fields_context = []
@@ -5306,21 +5014,21 @@ async def analyze_call_messages(
     Returns per-message analysis with objections, insights, correct/incorrect actions, recommendations.
     Also matches with existing objections in DB.
     """
+    from sqlalchemy import select, text
+    from backend.db.session import get_async_db
+    from backend.db.models import Call
     from backend.schemas import MessageAnalysisResponse, MessageAnalysis, MessageAnalysisItem, ObjectionMatch
 
     user_id = current_user['id']
 
     try:
-        with get_db() as conn:
-            cursor = conn.cursor()
-
+        async with get_async_db() as session:
             # Get call data with transcription
-            cursor.execute("""
-                SELECT id, transcription
-                FROM calls
-                WHERE id = ? AND user_id = ?
-            """, (call_id, user_id))
-            call = cursor.fetchone()
+            result = await session.execute(
+                select(Call.id, Call.transcription)
+                .where(Call.id == call_id, Call.user_id == user_id)
+            )
+            call = result.first()
 
             if not call:
                 raise HTTPException(status_code=404, detail="Call not found")
@@ -5333,12 +5041,15 @@ async def analyze_call_messages(
             existing_objections = []
             objections_str = "Mavjud e'tirozlar yo'q"
             try:
-                cursor.execute("""
-                    SELECT id, objection_text, objection_group, handling_score, was_resolved
-                    FROM call_objections
-                    WHERE call_id = ?
-                """, (call_id,))
-                existing_objections = cursor.fetchall()
+                obj_result = await session.execute(
+                    text("""
+                        SELECT id, objection_text, objection_group, handling_score, was_resolved
+                        FROM call_objections
+                        WHERE call_id = :call_id
+                    """),
+                    {"call_id": call_id}
+                )
+                existing_objections = obj_result.all()
 
                 if existing_objections:
                     objections_list = []
@@ -5501,12 +5212,14 @@ async def analyze_call_messages(
 # BACKGROUND TASKS
 # ============================================================================
 
-def auto_analyze_call(call_id: int, transcription: str):
+async def auto_analyze_call(call_id: int, transcription: str):
     """
     Auto-analyze new call for all active columns + sync to AmoCRM + Vector DB
     OPTIMIZED: Uses batch extraction (1 request for all columns)
     """
-    import json
+    from sqlalchemy import select, update
+    from backend.db.session import get_async_db
+    from backend.db.models import Call, DynamicColumn, DynamicColumnValue
     from backend.amocrm_sync import get_amocrm_sync
 
     # Try to import vector DB, not critical if unavailable
@@ -5516,49 +5229,46 @@ def auto_analyze_call(call_id: int, transcription: str):
     except Exception:
         vector_db_available = False
 
-    with get_db() as conn:
-        cursor = conn.cursor()
-
+    async with get_async_db() as session:
         # Get user_id from call
-        cursor.execute("SELECT user_id FROM calls WHERE id = ?", (call_id,))
-        call_row = cursor.fetchone()
+        result = await session.execute(
+            select(Call.user_id).where(Call.id == call_id)
+        )
+        call_row = result.scalar_one_or_none()
         if not call_row:
             print(f"⚠️  Call {call_id} not found")
             return
-        user_id = call_row[0]
+        user_id = call_row
 
         # Get all active columns for this user
-        cursor.execute("""
-            SELECT * FROM dynamic_columns
-            WHERE is_active = 1 AND user_id = ?
-        """, (user_id,))
-
-        columns = cursor.fetchall()
+        cols_result = await session.execute(
+            select(DynamicColumn).where(
+                DynamicColumn.is_active == True,
+                DynamicColumn.user_id == user_id
+            )
+        )
+        columns = cols_result.scalars().all()
 
         if not columns:
             # Still sync to vector DB even if no columns
-            sync_call_to_vector_db(call_id)
+            await sync_call_to_vector_db(call_id)
             return
 
         # Prepare columns for batch extraction
         columns_for_batch = []
         column_id_map = {}
 
-        for column in columns:
-            col_dict = dict(column)
-
-            list_options = None
-            if col_dict.get('list_options'):
-                list_options = json.loads(col_dict['list_options'])
+        for col in columns:
+            list_options = col.list_options  # Already JSON in SQLAlchemy model
 
             columns_for_batch.append({
-                'column_id': col_dict['id'],  # RAG: Include column_id for document lookup
-                'column_name': col_dict['column_name'],
-                'description': col_dict['description'],
-                'data_type': col_dict['data_type'],
+                'column_id': col.id,  # RAG: Include column_id for document lookup
+                'column_name': col.column_name,
+                'description': col.description,
+                'data_type': col.data_type,
                 'list_options': list_options
             })
-            column_id_map[col_dict['column_name']] = col_dict['id']
+            column_id_map[col.column_name] = col.id
 
         # OPTIMIZED: Batch extract ALL columns in ONE request (with RAG support)
         ai_service = get_ai_service()
@@ -5568,22 +5278,35 @@ def auto_analyze_call(call_id: int, transcription: str):
             user_id  # RAG: Pass user_id for document filtering
         )
 
-        # Save all results
+        # Save all results (upsert pattern)
         for col_name, result in results.items():
             column_id = column_id_map.get(col_name)
             if column_id:
-                cursor.execute("""
-                    INSERT OR REPLACE INTO dynamic_column_values
-                    (call_id, column_id, value, confidence)
-                    VALUES (?, ?, ?, ?)
-                """, (
-                    call_id,
-                    column_id,
-                    str(result.get('value')) if result.get('value') is not None else None,
-                    result.get('confidence', 0.0)
-                ))
+                value = str(result.get('value')) if result.get('value') is not None else None
+                confidence = result.get('confidence', 0.0)
 
-        conn.commit()
+                # Check if exists
+                existing = await session.execute(
+                    select(DynamicColumnValue).where(
+                        DynamicColumnValue.call_id == call_id,
+                        DynamicColumnValue.column_id == column_id
+                    )
+                )
+                existing_value = existing.scalar_one_or_none()
+
+                if existing_value:
+                    existing_value.value = value
+                    existing_value.confidence = confidence
+                else:
+                    new_value = DynamicColumnValue(
+                        call_id=call_id,
+                        column_id=column_id,
+                        value=value,
+                        confidence=confidence
+                    )
+                    session.add(new_value)
+
+        await session.commit()
 
         # Calculate and save token count with cost
         input_tokens = token_stats.get('input_tokens', 0)
@@ -5607,12 +5330,10 @@ def auto_analyze_call(call_id: int, transcription: str):
         token_count_str = f"{total_tokens} ({int(final_cost_uzs)} so'm)"
 
         # Update calls table
-        cursor.execute("""
-            UPDATE calls
-            SET token_count = ?
-            WHERE id = ?
-        """, (token_count_str, call_id))
-        conn.commit()
+        await session.execute(
+            update(Call).where(Call.id == call_id).values(token_count=token_count_str)
+        )
+        await session.commit()
 
         print(f"✅ Auto-analyzed call {call_id} for {len(columns)} columns")
         print(f"   💰 Dynamic columns tokens: {token_count_str} (input: {input_tokens}, output: {output_tokens})")
@@ -5644,53 +5365,58 @@ def auto_analyze_call(call_id: int, transcription: str):
             # Update with complete token count
             token_count_str = f"{grand_total} ({int(final_cost_uzs)} so'm)"
 
-            cursor.execute("""
-                UPDATE calls
-                SET token_count = ?
-                WHERE id = ?
-            """, (token_count_str, call_id))
-            conn.commit()
+            await session.execute(
+                update(Call).where(Call.id == call_id).values(token_count=token_count_str)
+            )
+            await session.commit()
 
             print(f"   💰 Total tokens (with quality): {token_count_str} (input: {total_input}, output: {total_output})")
 
         # Sync to AmoCRM immediately
-        sync_call_to_amocrm(call_id)
+        await sync_call_to_amocrm(call_id)
 
         # Sync to Vector DB
-        sync_call_to_vector_db(call_id)
+        await sync_call_to_vector_db(call_id)
 
 
-def sync_call_to_amocrm(call_id: int):
+async def sync_call_to_amocrm(call_id: int):
     """
     Sync analyzed values for a single call to AmoCRM
     """
+    from sqlalchemy import select
+    from backend.db.session import get_async_db
+    from backend.db.models import Call, DynamicColumn, DynamicColumnValue
     from backend.amocrm_sync import get_amocrm_sync
 
-    with get_db() as conn:
-        cursor = conn.cursor()
-
+    async with get_async_db() as session:
         # Get call's lead_id and user_id
-        cursor.execute("SELECT amocrm_lead_id, user_id FROM calls WHERE id = ?", (call_id,))
-        result = cursor.fetchone()
+        result = await session.execute(
+            select(Call.amocrm_lead_id, Call.user_id).where(Call.id == call_id)
+        )
+        row = result.one_or_none()
 
-        if not result or not result[0]:
+        if not row or not row[0]:
             return  # No lead_id, skip
 
-        lead_id = result[0]
-        user_id = result[1]
+        lead_id = row[0]
+        user_id = row[1]
 
         # Get analyzed values with amocrm_field_id and data_type
-        cursor.execute("""
-            SELECT dc.amocrm_field_id, dcv.value, dc.data_type
-            FROM dynamic_column_values dcv
-            JOIN dynamic_columns dc ON dcv.column_id = dc.id
-            WHERE dcv.call_id = ?
-            AND dc.amocrm_field_id IS NOT NULL
-            AND dcv.value IS NOT NULL
-            AND dcv.value != ''
-        """, (call_id,))
-
-        values = cursor.fetchall()
+        values_result = await session.execute(
+            select(
+                DynamicColumn.amocrm_field_id,
+                DynamicColumnValue.value,
+                DynamicColumn.data_type
+            )
+            .join(DynamicColumn, DynamicColumnValue.column_id == DynamicColumn.id)
+            .where(
+                DynamicColumnValue.call_id == call_id,
+                DynamicColumn.amocrm_field_id.isnot(None),
+                DynamicColumnValue.value.isnot(None),
+                DynamicColumnValue.value != ''
+            )
+        )
+        values = values_result.all()
 
         if not values:
             return  # No values to sync
@@ -5724,7 +5450,7 @@ def sync_call_to_amocrm(call_id: int):
             print(f"  ⚠️  Failed to sync to AmoCRM lead {lead_id}")
 
 
-def sync_call_to_vector_db(call_id: int):
+async def sync_call_to_vector_db(call_id: int):
     """
     Sync call to Vector DB with ALL columns as searchable text
     """
@@ -5734,34 +5460,34 @@ def sync_call_to_vector_db(call_id: int):
         # Vector DB not available, skip sync
         return
 
-    with get_db() as conn:
-        cursor = conn.cursor()
+    from sqlalchemy import select
+    from backend.db.session import get_async_db
+    from backend.db.models import Call, DynamicColumn, DynamicColumnValue
 
+    async with get_async_db() as session:
         # Get call data
-        cursor.execute("SELECT * FROM calls WHERE id = ?", (call_id,))
-        call = cursor.fetchone()
+        result = await session.execute(
+            select(Call).where(Call.id == call_id)
+        )
+        call_obj = result.scalar_one_or_none()
 
-        if not call:
+        if not call_obj:
             return
 
-        call_dict = dict(call)
-
         # Get dynamic column values
-        cursor.execute("""
-            SELECT dc.column_name, dcv.value
-            FROM dynamic_column_values dcv
-            JOIN dynamic_columns dc ON dcv.column_id = dc.id
-            WHERE dcv.call_id = ?
-        """, (call_id,))
-
-        dynamic_values = cursor.fetchall()
+        values_result = await session.execute(
+            select(DynamicColumn.column_name, DynamicColumnValue.value)
+            .join(DynamicColumn, DynamicColumnValue.column_id == DynamicColumn.id)
+            .where(DynamicColumnValue.call_id == call_id)
+        )
+        dynamic_values = values_result.all()
         dynamic_columns = {row[0]: row[1] for row in dynamic_values}
 
         # Prepare call data for vector DB
         call_data = {
-            'transcription': call_dict.get('transcription'),
-            'phone_number': call_dict.get('phone_number'),
-            'amocrm_lead_id': call_dict.get('amocrm_lead_id'),
+            'transcription': call_obj.transcription,
+            'phone_number': call_obj.phone_number,
+            'amocrm_lead_id': call_obj.amocrm_lead_id,
             'dynamic_columns': dynamic_columns
         }
 
@@ -5782,36 +5508,37 @@ async def run_full_analysis(task_id: str, column_id: int, time_range: str):
     """
     Background task for full analysis
     """
-    import json
+    from sqlalchemy import select, update, or_
+    from backend.db.session import get_async_db
+    from backend.db.models import Call, DynamicColumn, DynamicColumnValue, AnalysisTask
 
-    with get_db() as conn:
-        cursor = conn.cursor()
-
+    async with get_async_db() as session:
         # Update task status
-        cursor.execute("""
-            UPDATE analysis_tasks
-            SET status = 'running'
-            WHERE id = ?
-        """, (task_id,))
-        conn.commit()
+        await session.execute(
+            update(AnalysisTask).where(AnalysisTask.id == task_id).values(status='running')
+        )
+        await session.commit()
 
         try:
             # Get column and user_id
-            cursor.execute("SELECT * FROM dynamic_columns WHERE id = ?", (column_id,))
-            column = cursor.fetchone()
+            col_result = await session.execute(
+                select(DynamicColumn).where(DynamicColumn.id == column_id)
+            )
+            column = col_result.scalar_one_or_none()
             if not column:
                 raise Exception(f"Column {column_id} not found")
 
-            col_dict = dict(column)
-            user_id = col_dict['user_id']
+            user_id = column.user_id
+            list_options = column.list_options  # Already JSON in SQLAlchemy model
+            col_description = column.description
+            col_data_type = column.data_type
 
-            list_options = None
-            if col_dict.get('list_options'):
-                list_options = json.loads(col_dict['list_options'])
-
-            # Get calls in time_range for this user (only conversational)
-            query = "SELECT * FROM calls WHERE transcription IS NOT NULL AND user_id = ? AND (is_conversational IS NULL OR is_conversational = 1)"
-            params = [user_id]
+            # Build query for calls in time_range (only conversational)
+            query = select(Call).where(
+                Call.transcription.isnot(None),
+                Call.user_id == user_id,
+                or_(Call.is_conversational.is_(None), Call.is_conversational == True)
+            )
 
             if time_range != "all":
                 cutoff = datetime.now()
@@ -5824,24 +5551,24 @@ async def run_full_analysis(task_id: str, column_id: int, time_range: str):
                 elif time_range == "1month":
                     cutoff -= timedelta(days=30)
 
-                query += " AND (created_at >= ? OR call_created_at >= ?)"
                 cutoff_ts = int(cutoff.timestamp())
-                params.append(cutoff_ts)
-                params.append(cutoff_ts)
+                query = query.where(
+                    or_(Call.created_at >= cutoff_ts, Call.call_created_at >= cutoff_ts)
+                )
 
-            cursor.execute(query, params)
-            calls = cursor.fetchall()
+            calls_result = await session.execute(query)
+            calls = calls_result.scalars().all()
 
             total = len(calls)
             processed = 0
 
             # Set initial progress to 0% and update total_items
-            cursor.execute("""
-                UPDATE analysis_tasks
-                SET progress = 0, processed_items = 0, total_items = ?
-                WHERE id = ?
-            """, (total, task_id))
-            conn.commit()
+            await session.execute(
+                update(AnalysisTask).where(AnalysisTask.id == task_id).values(
+                    progress=0, processed_items=0, total_items=total
+                )
+            )
+            await session.commit()
             print(f"📊 Starting analysis: 0/{total} calls (0%)")
 
             ai_service = get_ai_service()
@@ -5855,11 +5582,10 @@ async def run_full_analysis(task_id: str, column_id: int, time_range: str):
             semaphore = asyncio.Semaphore(MAX_CONCURRENT)
 
             # Process single call async
-            async def process_single_call_async(call, call_num):
+            async def process_single_call_async(call_obj, call_num):
                 """Process a single call asynchronously with semaphore"""
                 async with semaphore:
-                    call_dict = dict(call)
-                    call_id = call_dict['id']
+                    call_id = call_obj.id
 
                     try:
                         # Run synchronous extraction in thread pool
@@ -5867,9 +5593,9 @@ async def run_full_analysis(task_id: str, column_id: int, time_range: str):
                         result = await loop.run_in_executor(
                             None,
                             ai_service.extract_dynamic_field,
-                            call_dict['transcription'],
-                            col_dict['description'],
-                            col_dict['data_type'],
+                            call_obj.transcription,
+                            col_description,
+                            col_data_type,
                             list_options
                         )
 
@@ -5877,14 +5603,14 @@ async def run_full_analysis(task_id: str, column_id: int, time_range: str):
                         if call_num % 10 == 0:
                             print(f"  ✅ Processed {call_num}/{total} calls ({int(call_num/total*100)}%)")
                             # Update DB progress for real-time frontend updates
-                            with get_db() as progress_conn:
-                                progress_cursor = progress_conn.cursor()
-                                progress_cursor.execute("""
-                                    UPDATE analysis_tasks
-                                    SET processed_items = ?, progress = ?
-                                    WHERE id = ?
-                                """, (call_num, int(call_num/total*100), task_id))
-                                progress_conn.commit()
+                            async with get_async_db() as progress_session:
+                                await progress_session.execute(
+                                    update(AnalysisTask).where(AnalysisTask.id == task_id).values(
+                                        processed_items=call_num,
+                                        progress=int(call_num/total*100)
+                                    )
+                                )
+                                await progress_session.commit()
 
                         return {
                             'success': True,
@@ -5904,81 +5630,105 @@ async def run_full_analysis(task_id: str, column_id: int, time_range: str):
             tasks = [process_single_call_async(call, i+1) for i, call in enumerate(calls)]
             all_results = await asyncio.gather(*tasks)
 
-            # Save results to database
+            # Save results to database (upsert pattern)
             print(f"💾 Saving {len(all_results)} results to database...")
             for result_data in all_results:
                 if result_data['success']:
                     result = result_data['result']
-                    cursor.execute("""
-                        INSERT OR REPLACE INTO dynamic_column_values
-                        (call_id, column_id, value, confidence)
-                        VALUES (?, ?, ?, ?)
-                    """, (
-                        result_data['call_id'],
-                        column_id,
-                        str(result.get('value')) if result.get('value') is not None else None,
-                        result.get('confidence', 0.0)
-                    ))
+                    value = str(result.get('value')) if result.get('value') is not None else None
+                    confidence = result.get('confidence', 0.0)
+
+                    # Check if exists
+                    existing = await session.execute(
+                        select(DynamicColumnValue).where(
+                            DynamicColumnValue.call_id == result_data['call_id'],
+                            DynamicColumnValue.column_id == column_id
+                        )
+                    )
+                    existing_value = existing.scalar_one_or_none()
+
+                    if existing_value:
+                        existing_value.value = value
+                        existing_value.confidence = confidence
+                    else:
+                        new_value = DynamicColumnValue(
+                            call_id=result_data['call_id'],
+                            column_id=column_id,
+                            value=value,
+                            confidence=confidence
+                        )
+                        session.add(new_value)
                     processed += 1
                 else:
                     # Try one more time for failed call
                     call_id = result_data['call_id']
                     print(f"  🔄 Retrying failed call {call_id}...")
-                    call = next((c for c in calls if dict(c)['id'] == call_id), None)
-                    if call:
-                        call_dict = dict(call)
+                    call_obj = next((c for c in calls if c.id == call_id), None)
+                    if call_obj:
                         try:
                             result = ai_service.extract_dynamic_field(
-                                call_dict['transcription'],
-                                col_dict['description'],
-                                col_dict['data_type'],
+                                call_obj.transcription,
+                                col_description,
+                                col_data_type,
                                 list_options
                             )
-                            cursor.execute("""
-                                INSERT OR REPLACE INTO dynamic_column_values
-                                (call_id, column_id, value, confidence)
-                                VALUES (?, ?, ?, ?)
-                            """, (
-                                call_dict['id'],
-                                column_id,
-                                str(result.get('value')) if result.get('value') is not None else None,
-                                result.get('confidence', 0.0)
-                            ))
+                            value = str(result.get('value')) if result.get('value') is not None else None
+                            confidence = result.get('confidence', 0.0)
+
+                            # Upsert
+                            existing = await session.execute(
+                                select(DynamicColumnValue).where(
+                                    DynamicColumnValue.call_id == call_id,
+                                    DynamicColumnValue.column_id == column_id
+                                )
+                            )
+                            existing_value = existing.scalar_one_or_none()
+
+                            if existing_value:
+                                existing_value.value = value
+                                existing_value.confidence = confidence
+                            else:
+                                new_value = DynamicColumnValue(
+                                    call_id=call_id,
+                                    column_id=column_id,
+                                    value=value,
+                                    confidence=confidence
+                                )
+                                session.add(new_value)
                             processed += 1
                         except Exception as fallback_error:
-                            print(f"  ❌ Failed to process call {call_dict['id']}: {fallback_error}")
+                            print(f"  ❌ Failed to process call {call_id}: {fallback_error}")
 
             # Commit all results
-            conn.commit()
+            await session.commit()
 
             # Final progress update
             progress = int(processed / total * 100) if total > 0 else 100
-            cursor.execute("""
-                UPDATE analysis_tasks
-                SET progress = ?, processed_items = ?
-                WHERE id = ?
-            """, (progress, processed, task_id))
-            conn.commit()
+            await session.execute(
+                update(AnalysisTask).where(AnalysisTask.id == task_id).values(
+                    progress=progress, processed_items=processed
+                )
+            )
+            await session.commit()
 
             print(f"📊 Final: {processed}/{total} calls processed ({progress}%)")
 
             # Complete task
-            result_data = {
+            result_json = {
                 "processed": processed,
                 "total": total,
                 "column_id": column_id
             }
 
-            cursor.execute("""
-                UPDATE analysis_tasks
-                SET status = 'completed',
-                    progress = 100,
-                    result = ?,
-                    completed_at = ?
-                WHERE id = ?
-            """, (json.dumps(result_data), datetime.now().isoformat(), task_id))
-
-            conn.commit()
+            await session.execute(
+                update(AnalysisTask).where(AnalysisTask.id == task_id).values(
+                    status='completed',
+                    progress=100,
+                    result=result_json,
+                    completed_at=datetime.now()
+                )
+            )
+            await session.commit()
 
             print(f"✅ Analysis completed: {processed}/{total} calls")
 
@@ -5986,25 +5736,23 @@ async def run_full_analysis(task_id: str, column_id: int, time_range: str):
             # Use sequential sync to respect rate limits (rate limiter handles throttling)
             print(f"🔄 Syncing {len(calls)} calls to AmoCRM and Vector DB...")
 
-            for call in calls:
-                call_id = call['id']
-                # Sync to AmoCRM and Vector DB (rate limiter will throttle)
-                await asyncio.to_thread(sync_call_to_amocrm, call_id)
-                await asyncio.to_thread(sync_call_to_vector_db, call_id)
+            for call_obj in calls:
+                # Sync to AmoCRM and Vector DB (now async functions)
+                await sync_call_to_amocrm(call_obj.id)
+                await sync_call_to_vector_db(call_obj.id)
 
             print(f"✅ Synced to AmoCRM and Vector DB")
 
         except Exception as e:
             # Fail task
-            cursor.execute("""
-                UPDATE analysis_tasks
-                SET status = 'failed',
-                    result = ?,
-                    completed_at = ?
-                WHERE id = ?
-            """, (json.dumps({"error": str(e)}), datetime.now().isoformat(), task_id))
-
-            conn.commit()
+            await session.execute(
+                update(AnalysisTask).where(AnalysisTask.id == task_id).values(
+                    status='failed',
+                    result={"error": str(e)},
+                    completed_at=datetime.now()
+                )
+            )
+            await session.commit()
 
             print(f"❌ Analysis failed: {e}")
 
@@ -6104,7 +5852,7 @@ def sync_columns_to_amocrm():
         print(f"✅ Synced {synced_count}/{len(columns_to_sync)} columns to AmoCRM")
 
 
-def sync_calls_to_vector_db():
+async def sync_calls_to_vector_db_startup():
     """
     Auto-sync all calls to Vector DB on startup
     Only syncs calls that are not yet in vector DB
@@ -6115,6 +5863,10 @@ def sync_calls_to_vector_db():
         print(f"⚠️  Vector DB not available: {e}")
         return
 
+    from sqlalchemy import select
+    from backend.db.session import get_async_db
+    from backend.db.models import Call, DynamicColumn, DynamicColumnValue
+
     print("🔄 Syncing calls to Vector DB...")
 
     try:
@@ -6124,46 +5876,40 @@ def sync_calls_to_vector_db():
         print(f"⚠️  Vector DB initialization failed: {e}")
         return
 
-    with get_db() as conn:
-        cursor = conn.cursor()
+    async with get_async_db() as session:
+        # Get all call IDs
+        result = await session.execute(select(Call.id))
+        all_call_ids = [row[0] for row in result.all()]
 
-        # Get all calls
-        cursor.execute("SELECT id FROM calls")
-        all_calls = cursor.fetchall()
-
-        if not all_calls:
+        if not all_call_ids:
             print("✅ No calls to sync")
             return
 
         synced_count = 0
-        for call in all_calls:
-            call_id = call[0]
-
+        for call_id in all_call_ids:
             # Get call data
-            cursor.execute("SELECT * FROM calls WHERE id = ?", (call_id,))
-            call_data = cursor.fetchone()
+            call_result = await session.execute(
+                select(Call).where(Call.id == call_id)
+            )
+            call_obj = call_result.scalar_one_or_none()
 
-            if not call_data:
+            if not call_obj:
                 continue
 
-            call_dict = dict(call_data)
-
             # Get dynamic column values
-            cursor.execute("""
-                SELECT dc.column_name, dcv.value
-                FROM dynamic_column_values dcv
-                JOIN dynamic_columns dc ON dcv.column_id = dc.id
-                WHERE dcv.call_id = ?
-            """, (call_id,))
-
-            dynamic_values = cursor.fetchall()
+            values_result = await session.execute(
+                select(DynamicColumn.column_name, DynamicColumnValue.value)
+                .join(DynamicColumn, DynamicColumnValue.column_id == DynamicColumn.id)
+                .where(DynamicColumnValue.call_id == call_id)
+            )
+            dynamic_values = values_result.all()
             dynamic_columns = {row[0]: row[1] for row in dynamic_values}
 
             # Prepare call data for vector DB
             call_data_dict = {
-                'transcription': call_dict.get('transcription'),
-                'phone_number': call_dict.get('phone_number'),
-                'amocrm_lead_id': call_dict.get('amocrm_lead_id'),
+                'transcription': call_obj.transcription,
+                'phone_number': call_obj.phone_number,
+                'amocrm_lead_id': call_obj.amocrm_lead_id,
                 'dynamic_columns': dynamic_columns
             }
 
@@ -6284,7 +6030,7 @@ async def startup_event():
         """Sync vector DB in background after startup"""
         await asyncio.sleep(5)  # Wait 5 seconds after startup
         try:
-            await asyncio.to_thread(sync_calls_to_vector_db)
+            await sync_calls_to_vector_db_startup()
         except Exception as e:
             print(f"❌ Vector DB sync failed: {e}")
 

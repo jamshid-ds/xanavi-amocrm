@@ -39,6 +39,12 @@ from backend.db.models.agent import UserAgent, BotMemory
 from backend.db.models.operator import Operator
 from backend.db.models.mobile_recording import MobileRecording
 
+# Teams & Training
+from backend.db.models.operator_team import OperatorTeam
+from backend.db.models.training_type import TrainingType
+from backend.db.models.training_type_category import TrainingTypeCategory
+from backend.db.models.operator_team_training import OperatorTeamTraining
+
 __all__ = [
     # Core
     "User",
@@ -85,4 +91,9 @@ __all__ = [
     # Operators & Mobile
     "Operator",
     "MobileRecording",
+    # Teams & Training
+    "OperatorTeam",
+    "TrainingType",
+    "TrainingTypeCategory",
+    "OperatorTeamTraining",
 ]
