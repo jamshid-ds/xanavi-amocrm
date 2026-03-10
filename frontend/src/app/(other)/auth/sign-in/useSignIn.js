@@ -6,30 +6,25 @@ import * as yup from 'yup';
 import { useAuthContext } from '@/context/useAuthContext';
 import { useNotificationContext } from '@/context/useNotificationContext';
 import httpClient from '@/helpers/httpClient';
+
 const useSignIn = () => {
   const [loading, setLoading] = useState(false);
+  const [apiError, setApiError] = useState(null);
   const navigate = useNavigate();
-  const {
-    saveSession
-  } = useAuthContext();
+  const { saveSession } = useAuthContext();
   const [searchParams] = useSearchParams();
-  const {
-    showNotification
-  } = useNotificationContext();
+  const { showNotification } = useNotificationContext();
+
   const loginFormSchema = yup.object({
     username: yup.string().required('Please enter your username'),
-    password: yup.string().required('Please enter your password')
+    password: yup.string().required('Please enter your password'),
   });
-  const {
-    control,
-    handleSubmit
-  } = useForm({
+
+  const { control, handleSubmit, register } = useForm({
     resolver: yupResolver(loginFormSchema),
-    defaultValues: {
-      username: '',
-      password: ''
-    }
+    defaultValues: { username: '', password: '' },
   });
+
   const redirectUser = (role) => {
     const redirectLink = searchParams.get('redirectTo');
     if (redirectLink) {
@@ -40,8 +35,10 @@ const useSignIn = () => {
       navigate('/');
     }
   };
-  const login = handleSubmit(async values => {
+
+  const login = handleSubmit(async (values) => {
     setLoading(true);
+    setApiError(null);
     try {
       const res = await httpClient.post('/auth/login', values);
       if (res.token) {
@@ -54,30 +51,19 @@ const useSignIn = () => {
         redirectUser(res.role);
         showNotification({
           message: 'Successfully logged in. Redirecting....',
-          variant: 'success'
+          variant: 'success',
         });
       }
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (e) {
-      if (e.response?.data?.detail) {
-        showNotification({
-          message: e.response?.data?.detail,
-          variant: 'danger'
-        });
-      } else {
-        showNotification({
-          message: 'Login failed. Please check your credentials.',
-          variant: 'danger'
-        });
-      }
+      const msg = e.response?.data?.detail || 'Login failed. Please check your credentials.';
+      setApiError(msg);
+      showNotification({ message: msg, variant: 'danger' });
     } finally {
       setLoading(false);
     }
   });
-  return {
-    loading,
-    login,
-    control
-  };
+
+  return { loading, login, control: { register }, apiError };
 };
+
 export default useSignIn;

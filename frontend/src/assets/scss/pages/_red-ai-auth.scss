@@ -1,0 +1,790 @@
+// ============================================================================
+// Red AI Auth — Pixel-perfect port from Tailwind template
+// ============================================================================
+
+// === Variables ===
+$green: #C8F535;
+$green-dark: #A8D520;
+$red: #E53935;
+$surface-950: #080808;
+$surface-900: #0D0D0D;
+$surface-850: #111111;
+$surface-800: #141414;
+$surface-750: #181818;
+$surface-700: #1A1A1A;
+$surface-600: #222222;
+$surface-500: #2A2A2A;
+$surface-400: #333333;
+$surface-300: #444444;
+$text-primary: #FFFFFF;
+$text-secondary: #A0A0A0;
+$text-muted: #666666;
+$text-dim: #4A4A4A;
+
+// === Google Font ===
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap");
+
+// === Root Layout ===
+.red-ai-auth {
+  display: flex;
+  height: 100vh;
+  overflow: hidden;
+  background: $surface-900;
+  font-family: 'Inter', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  input::placeholder { color: #555; }
+  input:focus { outline: none; }
+
+  // Custom scrollbar
+  ::-webkit-scrollbar { width: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #333; border-radius: 3px; }
+}
+
+// ============================================================================
+// HERO PANEL (Left side)
+// ============================================================================
+.red-ai-hero {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 2.5rem;
+  overflow: hidden;
+
+  // green-glow background
+  background: radial-gradient(
+    ellipse 600px 400px at 20% 80%,
+    rgba(102, 187, 106, 0.08) 0%,
+    transparent 70%
+  );
+
+  @media (min-width: 1024px) {
+    padding: 3.5rem;
+  }
+
+  @media (max-width: 1023px) {
+    display: none;
+  }
+
+  // grain-overlay
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    opacity: 0.03;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+    pointer-events: none;
+  }
+
+  // Background decorative blurs
+  &__blur-1 {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 24rem;
+    height: 24rem;
+    background: rgba($green, 0.03);
+    border-radius: 50%;
+    filter: blur(100px);
+    pointer-events: none;
+  }
+
+  &__blur-2 {
+    position: absolute;
+    bottom: 5rem;
+    left: 2.5rem;
+    width: 16rem;
+    height: 16rem;
+    background: rgba($green, 0.04);
+    border-radius: 50%;
+    filter: blur(80px);
+    animation: rai-glow-pulse 3s ease-in-out infinite;
+    pointer-events: none;
+  }
+
+  // Logo
+  &__logo {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  &__logo-icon {
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 50%;
+    background: $red;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    font-weight: 700;
+    font-size: 1rem;
+  }
+
+  &__logo-text {
+    color: white;
+    font-weight: 600;
+    font-size: 1.125rem;
+    letter-spacing: -0.025em;
+  }
+
+  // Content area
+  &__content {
+    position: relative;
+    z-index: 10;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    max-width: 32rem;
+  }
+
+  // Badge / Tag
+  &__badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 1rem;
+    border-radius: 9999px;
+    border: 1px solid rgba($green, 0.2);
+    background: rgba($green, 0.06);
+    width: fit-content;
+    margin-bottom: 2rem;
+    animation: rai-fade-in 0.4s ease-out;
+  }
+
+  &__badge-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: $green;
+  }
+
+  &__badge-text {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    color: $green;
+    text-transform: uppercase;
+  }
+
+  // Title
+  &__title {
+    font-size: 2.25rem;
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.025em;
+    animation: rai-slide-right 0.5s ease-out;
+
+    @media (min-width: 1024px) {
+      font-size: 3rem;
+    }
+  }
+
+  &__title-white {
+    color: white;
+  }
+
+  &__title-green {
+    color: $green;
+  }
+
+  // Description
+  &__desc {
+    color: $text-secondary;
+    font-size: 1rem;
+    line-height: 1.625;
+    margin-top: 1.5rem;
+    max-width: 28rem;
+    animation: rai-slide-right 0.5s ease-out;
+    animation-delay: 0.1s;
+    animation-fill-mode: both;
+  }
+
+  // Stats
+  &__stats {
+    display: flex;
+    align-items: flex-end;
+    gap: 2.5rem;
+    margin-top: 2.5rem;
+    padding-top: 2rem;
+    border-top: 1px solid rgba($surface-500, 0.5);
+  }
+
+  &__stat {
+    animation: rai-counter-up 1.2s ease-out;
+    animation-fill-mode: both;
+
+    &:nth-child(1) { animation-delay: 0.3s; }
+    &:nth-child(2) { animation-delay: 0.45s; }
+    &:nth-child(3) { animation-delay: 0.6s; }
+  }
+
+  &__stat-value {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: white;
+    letter-spacing: -0.025em;
+
+    @media (min-width: 1024px) {
+      font-size: 1.875rem;
+    }
+  }
+
+  &__stat-label {
+    font-size: 10px;
+    font-weight: 500;
+    color: $text-muted;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-top: 0.25rem;
+  }
+
+  // Bottom spacer for tabs
+  &__spacer {
+    height: 4rem;
+  }
+}
+
+// ============================================================================
+// FORM PANEL (Right side)
+// ============================================================================
+.red-ai-panel {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  background: $surface-850;
+  border-left: 1px solid rgba($surface-600, 0.5);
+  position: relative;
+
+  @media (min-width: 1024px) {
+    width: 480px;
+  }
+
+  @media (min-width: 1280px) {
+    width: 520px;
+  }
+
+  &__lang {
+    position: absolute;
+    top: 1.5rem;
+    right: 1.5rem;
+    z-index: 20;
+  }
+
+  &__body {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow-y: auto;
+  }
+
+  &__inner {
+    width: 100%;
+    max-width: 24rem; // max-w-sm = 384px
+    padding: 3rem 1.5rem;
+  }
+}
+
+// ============================================================================
+// LANGUAGE SWITCHER
+// ============================================================================
+.red-ai-lang {
+  display: flex;
+  align-items: center;
+  background: $surface-700;
+  border: 1px solid $surface-500;
+  border-radius: 0.5rem;
+  overflow: hidden;
+
+  &__btn {
+    padding: 0.375rem 0.875rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    border: none;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: transparent;
+    color: $text-muted;
+
+    &:hover {
+      color: $text-secondary;
+    }
+
+    &--active {
+      background: $green;
+      color: $surface-900;
+    }
+  }
+}
+
+// ============================================================================
+// API ERROR BANNER
+// ============================================================================
+.red-ai-error {
+  margin-bottom: 1rem;
+  padding: 0.75rem;
+  border-radius: 0.75rem;
+  background: rgba($red, 0.1);
+  border: 1px solid rgba($red, 0.3);
+  font-size: 0.875rem;
+  color: $red;
+  animation: rai-fade-in 0.4s ease-out;
+}
+
+// ============================================================================
+// FORM ELEMENTS
+// ============================================================================
+
+// Form title
+.red-ai-title {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: white;
+}
+
+.red-ai-subtitle {
+  font-size: 0.875rem;
+  color: $text-muted;
+  margin-top: 0.5rem;
+}
+
+// Form fields container
+.red-ai-fields {
+  margin-top: 2rem;
+
+  & > * + * {
+    margin-top: 1.25rem; // space-y-5
+  }
+
+  &--compact > * + * {
+    margin-top: 1rem; // space-y-4
+  }
+}
+
+// Label
+.red-ai-label {
+  display: block;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: $text-muted;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  margin-bottom: 0.5rem;
+}
+
+// Input field wrapper
+.red-ai-field {
+  display: flex;
+  align-items: center;
+  height: 3rem; // h-12
+  background: $surface-700;
+  border: 1px solid $surface-500;
+  border-radius: 0.75rem;
+  padding: 0 1rem;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+
+  &:focus-within {
+    border-color: $green;
+    box-shadow: 0 0 0 2px rgba($green, 0.1);
+  }
+
+  &--compact {
+    height: 2.75rem; // h-11
+  }
+
+  &--error {
+    border-color: $red;
+  }
+
+  &__icon {
+    color: $text-muted;
+    margin-right: 0.75rem;
+    flex-shrink: 0;
+  }
+
+  &__icon--sm {
+    margin-right: 0.625rem;
+  }
+
+  input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: white;
+    font-size: 0.875rem;
+    font-family: inherit;
+    width: 100%;
+
+    &::placeholder {
+      color: $text-dim;
+    }
+  }
+
+  &__toggle {
+    background: none;
+    border: none;
+    color: $text-muted;
+    cursor: pointer;
+    padding: 0;
+    margin-left: 0.5rem;
+    transition: color 0.2s;
+    display: flex;
+    align-items: center;
+
+    &:hover {
+      color: $text-secondary;
+    }
+  }
+}
+
+// Field error message
+.red-ai-field-error {
+  font-size: 0.75rem;
+  color: $red;
+  margin-top: 0.375rem;
+}
+
+// 2-column grid
+.red-ai-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+// Remember me + Forgot password row
+.red-ai-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+// Checkbox
+.red-ai-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+
+  &__box {
+    width: 1rem;
+    height: 1rem;
+    border-radius: 0.25rem;
+    border: 1px solid $surface-400;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+    flex-shrink: 0;
+
+    &--checked {
+      background: $green;
+      border-color: $green;
+    }
+  }
+
+  &__label {
+    font-size: 0.875rem;
+    color: $text-muted;
+    transition: color 0.2s;
+  }
+
+  &:hover &__label {
+    color: $text-secondary;
+  }
+
+  &:hover &__box:not(&__box--checked) {
+    border-color: $surface-300;
+  }
+}
+
+// Green link button
+.red-ai-link {
+  background: none;
+  border: none;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: $green;
+  cursor: pointer;
+  padding: 0;
+  transition: color 0.2s;
+  font-family: inherit;
+
+  &:hover {
+    color: rgba($green, 0.8);
+  }
+}
+
+// Primary submit button
+.red-ai-submit {
+  width: 100%;
+  height: 3rem;
+  border-radius: 0.75rem;
+  border: none;
+  background: $green;
+  color: $surface-900;
+  font-weight: 600;
+  font-size: 0.875rem;
+  cursor: pointer;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+
+  &:hover:not(:disabled) {
+    background: rgba($green, 0.9);
+    box-shadow: 0 0 24px rgba($green, 0.25);
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+}
+
+// Spinner
+.red-ai-spinner {
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 2px solid rgba($surface-900, 0.3);
+  border-top-color: $surface-900;
+  border-radius: 50%;
+  animation: rai-spin 0.6s linear infinite;
+}
+
+// Divider with text
+.red-ai-divider {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  font-size: 0.75rem;
+  color: $text-muted;
+
+  &::before,
+  &::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: $surface-500;
+  }
+}
+
+// Social auth buttons
+.red-ai-social {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.red-ai-social-btn {
+  height: 2.75rem;
+  border-radius: 0.75rem;
+  border: 1px solid $surface-500;
+  background: $surface-700;
+  color: $text-secondary;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  transition: all 0.2s;
+  font-family: inherit;
+
+  &:hover {
+    background: $surface-600;
+    color: white;
+    border-color: $surface-400;
+  }
+}
+
+// Switch text (bottom of form)
+.red-ai-switch {
+  text-align: center;
+  font-size: 0.875rem;
+  color: $text-muted;
+
+  button {
+    background: none;
+    border: none;
+    color: $green;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 0;
+    font-family: inherit;
+
+    &:hover {
+      color: rgba($green, 0.8);
+    }
+  }
+}
+
+// ============================================================================
+// TAB NAVIGATION (Bottom center)
+// ============================================================================
+.red-ai-tabs {
+  position: fixed;
+  bottom: 2rem;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  z-index: 40;
+  pointer-events: none;
+
+  &__container {
+    position: relative;
+    display: flex;
+    align-items: center;
+    background: rgba($surface-800, 0.8);
+    backdrop-filter: blur(12px);
+    border: 1px solid $surface-500;
+    border-radius: 9999px;
+    padding: 4px;
+    pointer-events: auto;
+  }
+
+  // Sliding green indicator
+  &__indicator {
+    position: absolute;
+    top: 4px;
+    height: calc(100% - 8px);
+    background: $green;
+    border-radius: 9999px;
+    transition: left 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+                width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  &__btn {
+    position: relative;
+    z-index: 10;
+    padding: 0.5rem 1.25rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    border-radius: 9999px;
+    border: none;
+    cursor: pointer;
+    transition: color 0.3s;
+    background: transparent;
+    color: $text-muted;
+    font-family: inherit;
+    white-space: nowrap;
+
+    &:hover {
+      color: $text-secondary;
+    }
+
+    &--active {
+      color: $surface-900;
+    }
+  }
+}
+
+// ============================================================================
+// PASSWORD RESET SUCCESS
+// ============================================================================
+.red-ai-reset-ok {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 2rem 0;
+  animation: rai-fade-in 0.4s ease-out;
+
+  &__icon {
+    width: 4rem;
+    height: 4rem;
+    border-radius: 1rem;
+    background: rgba($green, 0.1);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 1.5rem;
+    color: $green;
+  }
+
+  &__title {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: white;
+  }
+
+  &__desc {
+    font-size: 0.875rem;
+    color: $text-muted;
+    margin-top: 0.75rem;
+    max-width: 24rem;
+
+    span {
+      color: white;
+      font-weight: 500;
+    }
+  }
+
+  &__back {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 2rem;
+    background: none;
+    border: none;
+    color: $green;
+    font-size: 0.875rem;
+    font-weight: 500;
+    cursor: pointer;
+    font-family: inherit;
+    transition: color 0.2s;
+
+    &:hover {
+      color: rgba($green, 0.8);
+    }
+  }
+}
+
+// ============================================================================
+// ANIMATIONS
+// ============================================================================
+@keyframes rai-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes rai-slide-right {
+  from { opacity: 0; transform: translateX(-20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes rai-glow-pulse {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 0.7; }
+}
+
+@keyframes rai-counter-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes rai-spin {
+  to { transform: rotate(360deg); }
+}
+
+.rai-fade-in {
+  animation: rai-fade-in 0.4s ease-out;
+}
