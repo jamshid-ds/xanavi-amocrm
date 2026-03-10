@@ -328,17 +328,10 @@ class TelegramUserClient:
             sent_code = await self.client.send_code(phone)
             self._phone_code_hash = sent_code.phone_code_hash
 
-            # If code sent to APP, try resend to get SMS instead
-            # (APP codes may not arrive from datacenter IPs)
-            if sent_code.type == enums.SentCodeType.APP:
-                try:
-                    print("[DEBUG] send_code: APP type detected, resending for SMS...")
-                    resent = await self.client.resend_code(phone, sent_code.phone_code_hash)
-                    self._phone_code_hash = resent.phone_code_hash
-                    sent_code = resent
-                    print(f"[DEBUG] send_code: Resent! New type: {resent.type}")
-                except Exception as e:
-                    print(f"[DEBUG] send_code: Resend failed (will use APP code): {e}")
+            # Note: If code_type is APP, the code is sent to the Telegram app
+            # (not SMS). User should check their Telegram app for the code.
+            # We don't auto-resend because resend_code can fail on datacenter IPs
+            # and may invalidate the original code.
 
             # Log detailed info about the sent code
             # Get actual type name from the enum/object
