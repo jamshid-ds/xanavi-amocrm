@@ -190,6 +190,7 @@ export type NodeType =
   | 'agentRouter'  // Multi-agent router
   | 'classifier'   // Intent classification with custom prompt
   | 'condition'    // Expression-based branching
+  | 'responseSynthesizer'  // Multi-agent response synthesis
   | 'knowledge'
   | 'api'
   | 'userInput'
@@ -390,6 +391,18 @@ export interface ConditionNodeData extends BaseNodeData {
   defaultBranchId: string;             // ID of default branch
 }
 
+// Response Synthesizer Node - combines multiple agent responses
+export interface ResponseSynthesizerNodeData extends BaseNodeData {
+  provider: 'gemini' | 'openai' | 'anthropic';
+  model: string;
+  temperature: number;
+  inputVariable: string;
+  outputVariable: string;
+  synthesisPrompt?: string;
+  skipIfSingle: boolean;
+  maxTokens: number;
+}
+
 export type NodeData =
   | StartNodeData
   | LLMNodeData
@@ -397,6 +410,7 @@ export type NodeData =
   | AgentRouterNodeData
   | ClassifierNodeData
   | ConditionNodeData
+  | ResponseSynthesizerNodeData
   | KnowledgeNodeData
   | APINodeData
   | InputNodeData
@@ -651,6 +665,14 @@ export const NODE_LIBRARY: NodeLibraryItem[] = [
     icon: 'GitBranch',
     color: '#06b6d4',
     category: 'flow'
+  },
+  {
+    type: 'responseSynthesizer',
+    label: 'Response Synthesizer',
+    description: 'Combine multiple agent responses',
+    icon: 'Sparkles',
+    color: '#a855f7',
+    category: 'ai'
   }
 ];
 

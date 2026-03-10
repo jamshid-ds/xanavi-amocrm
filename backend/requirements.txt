@@ -10,6 +10,7 @@ python-dotenv==1.0.0
 # Database
 # SQLite is built-in to Python
 asyncpg>=0.29.0  # PostgreSQL async driver for pgvector cloud
+psycopg2-binary>=2.9.9  # PostgreSQL sync driver for pandas
 
 # AI/ML
 google-genai  # NEW SDK with thinking_budget support

@@ -25,6 +25,8 @@ if TYPE_CHECKING:
     from backend.db.models.usage import UsageLog, AIUsageLog, Invoice
     from backend.db.models.agent import UserAgent
     from backend.db.models.operator import Operator
+    from backend.db.models.operator_team import OperatorTeam
+    from backend.db.models.training_type import TrainingType
 
 
 class User(Base):
@@ -223,6 +225,21 @@ class User(Base):
     # Agent relationships
     agents: Mapped[List["UserAgent"]] = relationship(
         "UserAgent",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        lazy="noload"
+    )
+
+    # Team & Training relationships
+    operator_teams: Mapped[List["OperatorTeam"]] = relationship(
+        "OperatorTeam",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        lazy="noload"
+    )
+
+    training_types: Mapped[List["TrainingType"]] = relationship(
+        "TrainingType",
         back_populates="user",
         cascade="all, delete-orphan",
         lazy="noload"

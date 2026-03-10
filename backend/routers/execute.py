@@ -405,15 +405,105 @@ class FlowExecutor:
                     # Classifier saves result to variable, continues normally (no handle routing)
                     next_nodes.extend(self.get_next_nodes(node_id))
                 elif node_type == "condition":
-                    # Condition returns branch_id for routing
-                    matched_nodes = self.get_next_nodes(node_id, result)
-                    if not matched_nodes:
-                        # Branch matched but no edge connected — fallback to first available edge
-                        all_condition_targets = self.get_next_nodes(node_id)
-                        if all_condition_targets:
-                            print(f"  ⚠️ Condition: No edge for branch '{result}', falling back to first connected agent")
-                            matched_nodes = [all_condition_targets[0]]
-                    next_nodes.extend(matched_nodes)
+                    # Check if condition returned multiple branches (multi-intent)
+                    if isinstance(result, list):
+                        # Parallel execution mode
+                        print(f"  🔀 Multi-intent: Executing {len(result)} branches in parallel")
+
+                        async def execute_branch_agent(branch_data: dict):
+                            """Execute single agent for one classification"""
+                            branch_id = branch_data["branch_id"]
+                            classification = branch_data["classification"]
+
+                            # Find target agent via edge
+                            target_nodes = self.get_next_nodes(node_id, branch_id)
+                            if not target_nodes:
+                                return {
+                                    "type": classification["type"],
+                                    "query": classification["query"],
+                                    "response": "",
+                                    "success": False,
+                                    "error": "No agent connected"
+                                }
+
+                            target_node_id = target_nodes[0]
+
+                            # Temporarily override user_input with sub-query
+                            original_input = self.variables.get("user_input")
+                            self.variables["user_input"] = classification["query"]
+
+                            try:
+                                agent_node = self.nodes.get(target_node_id)
+                                response = await self._execute_node(agent_node)
+
+                                return {
+                                    "type": classification["type"],
+                                    "query": classification["query"],
+                                    "response": response,
+                                    "success": True,
+                                    "agent_id": target_node_id
+                                }
+                            finally:
+                                # Restore original user_input
+                                self.variables["user_input"] = original_input
+
+                        # Execute all agents in parallel
+                        # asyncio.gather() ensures ALL agents complete before continuing
+                        parallel_results = await asyncio.gather(
+                            *[execute_branch_agent(b) for b in result],
+                            return_exceptions=True
+                        )
+
+                        # Handle exceptions
+                        responses = []
+                        for r in parallel_results:
+                            if isinstance(r, Exception):
+                                responses.append({"success": False, "error": str(r)})
+                            else:
+                                responses.append(r)
+
+                        # Store results - guaranteed to have all responses at this point
+                        self.variables["parallel_responses"] = responses
+                        self.variables["response_count"] = len(responses)
+
+                        print(f"  ✅ All {len(responses)} agents completed")
+                        # Log each agent's response for debugging
+                        for i, resp in enumerate(responses):
+                            print(f"     [{i+1}] {resp.get('type')}: '{resp.get('query', '')[:50]}...'")
+                            response_preview = resp.get('response', '')[:200]
+                            print(f"         Response: '{response_preview}...'")
+                            print(f"         Success: {resp.get('success')}")
+
+                        # Find common next node (should be ResponseSynthesizer or directly memory_save)
+                        # All agent edges should converge to same node
+                        next_nodes_set = set()
+                        for branch_data in result:
+                            branch_id = branch_data["branch_id"]
+                            target_nodes = self.get_next_nodes(node_id, branch_id)
+                            if target_nodes:
+                                target_id = target_nodes[0]
+                                # Find where target leads to
+                                convergence_nodes = self.get_next_nodes(target_id)
+                                next_nodes_set.update(convergence_nodes)
+
+                        if next_nodes_set:
+                            next_nodes.extend(list(next_nodes_set))
+                        else:
+                            print(f"  ⚠️ Warning: No convergence point found after parallel execution")
+
+                    else:
+                        # Single branch routing (normal behavior)
+                        matched_nodes = self.get_next_nodes(node_id, result)
+                        if not matched_nodes:
+                            # Branch matched but no edge connected — fallback to first available edge
+                            all_condition_targets = self.get_next_nodes(node_id)
+                            if all_condition_targets:
+                                print(f"  ⚠️ Condition: No edge for branch '{result}', falling back to first connected agent")
+                                matched_nodes = [all_condition_targets[0]]
+                        next_nodes.extend(matched_nodes)
+                elif node_type == "responseSynthesizer":
+                    # Response synthesizer - continue to next nodes
+                    next_nodes.extend(self.get_next_nodes(node_id))
                 elif node_type == "human":
                     # Human takeover - stop execution
                     final_response = result
@@ -481,6 +571,9 @@ class FlowExecutor:
 
         elif node_type == "condition":
             return self._execute_condition(data)
+
+        elif node_type == "responseSynthesizer":
+            return await self._execute_response_synthesizer(data)
 
         return ""
 
@@ -1467,7 +1560,9 @@ Use this summary to maintain context about the customer."""
     def _execute_response(self, data: dict) -> str:
         """Execute response node"""
         message = data.get("message", "")
-        return self._replace_variables(message)
+        result = self._replace_variables(message)
+        print(f"  📤 Response: template='{message[:100]}...', result='{result[:100] if result else '(empty)'}...'")
+        return result
 
     async def _execute_memory_store(self, node: dict, data: dict) -> str:
         """
@@ -1929,7 +2024,7 @@ Use this summary to maintain context about the customer."""
             provider = agent.get("provider", "gemini")
             model = agent.get("model", "gemini-2.5-flash")
             temperature = agent.get("temperature", 0.4)
-            max_tokens = agent.get("max_tokens", 1024)
+            max_tokens = agent.get("max_tokens", 4096)
             system_prompt = agent.get("system_prompt", "")
             use_rag = agent.get("use_rag", False)
             rag_top_k = agent.get("rag_top_k", 3)
@@ -2022,9 +2117,13 @@ Use this summary to maintain context about the customer."""
 
             # Save response to variable
             self.variables[output_variable] = response_content
+            # ALSO copy to synthesized_response for universal Response node (single-intent flows)
+            # In multi-intent flows, ResponseSynthesizer will overwrite this with combined response
+            self.variables["synthesized_response"] = response_content
             self.variables["_last_agent_id"] = agent.get("id", "")
 
             print(f"  🤖 AgentRouter: agent={agent.get('name', 'Unknown')}, provider={provider}/{model}")
+            print(f"     ✍️ Saved to '{output_variable}' and 'synthesized_response': '{response_content[:150] if response_content else '(empty)'}...'")
 
             # Track usage
             try:
@@ -2050,9 +2149,11 @@ Use this summary to maintain context about the customer."""
 
     async def _execute_classifier(self, data: dict) -> str:
         """
-        Execute Classifier node (OpenAI-style).
+        Execute Classifier node (multi-intent support).
 
         Classifies user intent using LLM with custom instructions.
+        ALWAYS returns JSON array format: [{type, query}, ...]
+        Supports both single-intent and multi-intent classification.
         Saves result to output variable for use in Condition node.
         Does NOT route by itself - Condition node handles routing.
         """
@@ -2067,13 +2168,33 @@ Use this summary to maintain context about the customer."""
 
             if not instructions:
                 print(f"  ⚠️ Classifier: No instructions provided")
-                self.variables[output_variable] = {"classification": "unknown"}
+                self.variables[output_variable] = {
+                    "classification": "unknown",
+                    "classifications": [{"type": "unknown", "query": user_input}]
+                }
+                self.variables["classification"] = "unknown"
+                self.variables["classifications"] = [{"type": "unknown", "query": user_input}]
                 return ""
 
-            # Build system prompt
+            # Build system prompt with multi-intent support
             system_prompt = f"""{instructions}
 
-Respond with ONLY the classification value, nothing else."""
+IMPORTANT: ALWAYS return a JSON array, even for single intent:
+[
+  {{"type": "intent_type", "query": "extracted question"}}
+]
+
+For multiple intents, return multiple objects:
+[
+  {{"type": "intent_type_1", "query": "extracted sub-question 1"}},
+  {{"type": "intent_type_2", "query": "extracted sub-question 2"}}
+]
+
+Examples:
+- "Какая цена на спрей?" → [{{"type":"product_expert","query":"Какая цена на спрей?"}}]
+- "Какая цена на спрей? Есть акции?" → [{{"type":"product_expert","query":"Какая цена на спрей?"}},{{"type":"promo_expert","query":"Есть акции?"}}]
+
+Respond with ONLY the JSON array, nothing else."""
 
             # Call LLM using chat()
             llm_service = LLMService(
@@ -2081,7 +2202,7 @@ Respond with ONLY the classification value, nothing else."""
                 model=model,
                 config={
                     "temperature": temperature,
-                    "max_tokens": 100,
+                    "max_tokens": 500,  # Increased for multi-intent responses
                     "system_prompt": system_prompt
                 },
                 datacenter=self.datacenter
@@ -2092,36 +2213,267 @@ Respond with ONLY the classification value, nothing else."""
 
             response_text = result.get("content", "").strip()
 
-            # Clean up response - remove quotes if present
-            if response_text.startswith('"') and response_text.endswith('"'):
-                response_text = response_text[1:-1]
-            if response_text.startswith("'") and response_text.endswith("'"):
-                response_text = response_text[1:-1]
-
-            # Handle JSON responses from LLM (e.g. {"type": "general", "confidence": 0.5})
-            if response_text.startswith("{"):
-                try:
-                    parsed = json.loads(response_text)
-                    # Extract the classification value from JSON
-                    response_text = parsed.get("type") or parsed.get("classification") or parsed.get("intent") or response_text
-                except (json.JSONDecodeError, AttributeError):
-                    pass
-
-            # Remove markdown code block wrapping if present
+            # Remove markdown code blocks if present
             if response_text.startswith("```"):
                 response_text = response_text.strip("`").strip()
                 if response_text.startswith("json"):
                     response_text = response_text[4:].strip()
 
-            print(f"  🎯 Classifier: LLM -> '{response_text}'")
+            # Parse JSON array (ALWAYS expected)
+            try:
+                classifications = json.loads(response_text)
+                if not isinstance(classifications, list):
+                    # Fallback: if LLM returned single object, wrap it
+                    classifications = [classifications]
 
-            # Save result to variable (OpenAI style: output_parsed.classification)
-            self.variables[output_variable] = {
-                "classification": response_text
+                # Ensure valid format
+                if len(classifications) == 0:
+                    raise ValueError("Empty classifications array")
+
+                # Validate each classification has required fields
+                for i, cls in enumerate(classifications):
+                    if not isinstance(cls, dict):
+                        raise ValueError(f"Classification {i} is not an object")
+                    if "type" not in cls:
+                        raise ValueError(f"Classification {i} missing 'type' field")
+                    if "query" not in cls:
+                        # Default to full user input if query not provided
+                        cls["query"] = user_input
+
+                # Store results
+                self.variables[output_variable] = {
+                    "classification": classifications[0]["type"],  # First for backward compat
+                    "classifications": classifications  # Full array
+                }
+                self.variables["classification"] = classifications[0]["type"]
+                self.variables["classifications"] = classifications
+
+                print(f"  🎯 Classifier: Detected {len(classifications)} intent(s)")
+                for i, cls in enumerate(classifications):
+                    print(f"     [{i+1}] {cls['type']}: {cls['query'][:50]}...")
+
+                # Track usage
+                try:
+                    from backend.services.usage_tracker import get_usage_tracker
+                    tracker = get_usage_tracker()
+                    await tracker.log_llm_chat(
+                        user_id=self.variables.get("user_id", 0),
+                        bot_id=self.bot_id,
+                        model=model,
+                        input_tokens=result.get("input_tokens", 0),
+                        output_tokens=result.get("output_tokens", 0),
+                        prompt_preview=f"[Classifier] {user_input[:50]}"
+                    )
+                except Exception as e:
+                    print(f"  ⚠️ Usage tracking error: {e}")
+
+                return classifications[0]["type"]
+
+            except (json.JSONDecodeError, ValueError, KeyError) as e:
+                # Fallback: treat entire response as single intent type
+                print(f"  ⚠️ Classifier: JSON parse error, using fallback: {e}")
+                fallback_type = response_text.strip('"\'')
+                self.variables[output_variable] = {
+                    "classification": fallback_type,
+                    "classifications": [{"type": fallback_type, "query": user_input}]
+                }
+                self.variables["classification"] = fallback_type
+                self.variables["classifications"] = [{"type": fallback_type, "query": user_input}]
+                return fallback_type
+
+        except Exception as e:
+            logger.error(f"Classifier error: {e}")
+            print(f"  ❌ Classifier error: {e}")
+            self.variables[data.get("outputVariable", "output_parsed")] = {
+                "classification": "error",
+                "classifications": [{"type": "error", "query": user_input}]
             }
-            # Also store at top level so condition expressions like
-            # input.classification == 'value' work directly
-            self.variables["classification"] = response_text
+            self.variables["classification"] = "error"
+            self.variables["classifications"] = [{"type": "error", "query": user_input}]
+            return "error"
+
+    def _execute_condition(self, data: dict):
+        """
+        Execute Condition node (multi-intent support).
+
+        Evaluates JavaScript-like expressions against variables.
+        ALWAYS processes classifications array from classifier.
+
+        Returns:
+            - Single string: route to ONE branch (single intent)
+            - List[dict]: route to MULTIPLE branches in parallel (multi-intent)
+        """
+        try:
+            branches = data.get("branches", [])
+            default_branch_id = data.get("defaultBranchId", "")
+            input_variable = data.get("inputVariable", "output_parsed")
+
+            if not branches:
+                print(f"  ⚠️ Condition: No branches defined")
+                return default_branch_id or "default"
+
+            # Get classifier output (ALWAYS an array)
+            classifier_output = self.variables.get(input_variable, {})
+            classifications = classifier_output.get("classifications", [])
+
+            if len(classifications) == 0:
+                print(f"  ⚠️ Condition: No classifications found")
+                return default_branch_id or "default"
+
+            # Collect ALL matching branches for all classifications
+            matched_branches = []
+            for classification in classifications:
+                class_type = classification.get("type")
+
+                # Find matching branch for this classification type
+                for branch in branches:
+                    branch_id = branch.get("id", "")
+                    branch_name = branch.get("name", "")
+                    expression = branch.get("expression", "").strip()
+
+                    if not expression:
+                        continue
+
+                    # Create temporary variables object with current classification
+                    temp_variables = self.variables.copy()
+                    temp_variables[input_variable] = {
+                        "classification": class_type,
+                        "classifications": classifications
+                    }
+                    temp_variables["classification"] = class_type
+
+                    # Evaluate expression with temporary variables
+                    eval_context = {"input": temp_variables}
+
+                    try:
+                        result = self._evaluate_expression(expression, eval_context)
+
+                        if result:
+                            print(f"  ✓ Condition: '{branch_name}' matched for '{class_type}' (expr: {expression[:50]})")
+                            matched_branches.append({
+                                "branch_id": branch_id,
+                                "classification": classification
+                            })
+                            break  # Each classification matches only one branch
+
+                    except Exception as eval_error:
+                        print(f"  ⚠️ Condition: Expression error in '{branch_name}': {eval_error}")
+                        continue
+
+            # Return format based on count
+            if len(matched_branches) == 0:
+                print(f"  → Condition: No matches, using default branch")
+                return default_branch_id or branches[-1].get("id", "default")
+            elif len(matched_branches) == 1:
+                # Single branch - return as string for normal routing
+                print(f"  → Condition: Single intent routing")
+                return matched_branches[0]["branch_id"]
+            else:
+                # Multiple branches - return list for parallel execution
+                print(f"  🔀 Condition: Multi-intent detected, {len(matched_branches)} branches for parallel execution")
+                return matched_branches
+
+        except Exception as e:
+            logger.error(f"Condition error: {e}")
+            print(f"  ❌ Condition error: {e}")
+            return data.get("defaultBranchId", "default")
+
+    async def _execute_response_synthesizer(self, data: dict) -> str:
+        """
+        Synthesize multiple agent responses into coherent answer.
+        Skips synthesis if only one response (skipIfSingle=true).
+        """
+        try:
+            input_variable = data.get("inputVariable", "parallel_responses")
+            output_variable = data.get("outputVariable", "synthesized_response")
+            skip_if_single = data.get("skipIfSingle", True)
+            provider = data.get("provider", "gemini")
+            model = data.get("model", "gemini-2.5-flash")
+            temperature = data.get("temperature", 0.3)
+            max_tokens = data.get("maxTokens", 1024)
+
+            responses = self.variables.get(input_variable, [])
+
+            # If no parallel_responses (single-intent flow), synthesized_response already set by AgentRouter
+            # Don't overwrite it!
+            if len(responses) == 0:
+                existing_response = self.variables.get(output_variable, "")
+                print(f"  ✨ Synthesis: No parallel responses (single-intent flow), keeping existing '{output_variable}': '{existing_response[:100] if existing_response else '(empty)'}...'")
+                return existing_response
+
+            # Skip synthesis if only one response
+            if skip_if_single and len(responses) == 1:
+                result = responses[0].get("response", "")
+                self.variables[output_variable] = result
+                print(f"  ✨ Synthesis skipped: single response saved to '{output_variable}': '{result[:100] if result else '(empty)'}...'")
+                return result
+
+            # Build synthesis prompt
+            agent_responses_text = "\n\n".join([
+                f"Sub-question: {r['query']}\nAgent response: {r['response']}"
+                for r in responses if r.get('success')
+            ])
+
+            if not agent_responses_text:
+                self.variables[output_variable] = "Извините, произошла ошибка при обработке запроса."
+                return self.variables[output_variable]
+
+            # Build list of sub-questions for checklist
+            sub_questions = [r['query'] for r in responses if r.get('success')]
+            checklist = "\n".join([f"  ✓ {q}" for q in sub_questions])
+
+            # Default synthesis prompt includes BOTH original question AND agent responses
+            default_synthesis_prompt = f"""You are a response synthesizer for a sales chatbot. Multiple specialized agents answered different parts of the customer's question.
+
+Your task is to combine all agent responses into ONE coherent, natural answer that sounds like it came from a single person.
+
+CRITICAL RULES:
+
+1. **ANSWER ALL SUB-QUESTIONS**: The customer asked multiple questions. You MUST include information for EACH of these:
+{checklist}
+
+2. **Natural Conversation**: Write as if you are a helpful sales assistant responding directly to the customer
+3. **Do NOT mention agents**: Never say "our product expert said..." or "according to our specialists"
+4. **Combine smoothly**: Merge all responses into a flowing, coherent answer
+5. **Include ALL information**: Do NOT skip any agent's response - each agent answered a different part of the question
+6. **If agent refused incorrectly**: If an agent said "I can't help" but another agent DID provide useful info, focus on the useful info and ignore the refusal
+7. **Match language**: Respond in the SAME language as the customer's original question (Russian/Uzbek)
+8. **Maintain tone**: Keep a friendly, professional sales tone
+
+VERIFICATION CHECKLIST (use this before responding):
+- [ ] Did I include information about the product (if customer asked)?
+- [ ] Did I explain the promotion/discount (if customer asked)?
+- [ ] Did I start the order process (if customer wants to order)?
+- [ ] Did I address EVERY sub-question from the list above?
+
+ORIGINAL USER QUESTION: {self.variables.get('user_input', '')}
+
+AGENT RESPONSES (you MUST use information from ALL of these):
+{agent_responses_text}
+
+Now synthesize these responses into a single, natural answer that addresses ALL sub-questions:"""
+
+            system_prompt = data.get("synthesisPrompt", default_synthesis_prompt)
+
+            # Call LLM
+            llm_service = LLMService(
+                provider=provider,
+                model=model,
+                config={
+                    "temperature": temperature,
+                    "max_tokens": max_tokens,
+                    "system_prompt": system_prompt
+                },
+                datacenter=self.datacenter
+            )
+
+            result = await llm_service.chat(
+                messages=[{"role": "user", "content": "Synthesize the responses above."}]
+            )
+
+            synthesized = result.get("content", "").strip()
+            self.variables[output_variable] = synthesized
+            print(f"  ✨ Synthesized response saved to '{output_variable}': '{synthesized[:100] if synthesized else '(empty)'}...'")
 
             # Track usage
             try:
@@ -2133,69 +2485,22 @@ Respond with ONLY the classification value, nothing else."""
                     model=model,
                     input_tokens=result.get("input_tokens", 0),
                     output_tokens=result.get("output_tokens", 0),
-                    prompt_preview=f"[Classifier] {user_input[:50]}"
+                    prompt_preview=f"[Synthesizer] {len(responses)} responses"
                 )
             except Exception as e:
                 print(f"  ⚠️ Usage tracking error: {e}")
 
-            return response_text
+            print(f"  ✨ Synthesized {len(responses)} responses into final answer")
+            return synthesized
 
         except Exception as e:
-            logger.error(f"Classifier error: {e}")
-            print(f"  ❌ Classifier error: {e}")
-            self.variables[data.get("outputVariable", "output_parsed")] = {"classification": "error"}
-            return "error"
-
-    def _execute_condition(self, data: dict) -> str:
-        """
-        Execute Condition node.
-
-        Evaluates JavaScript-like expressions against variables.
-        Returns branch_id for edge routing.
-        """
-        try:
-            branches = data.get("branches", [])
-            default_branch_id = data.get("defaultBranchId", "")
-
-            if not branches:
-                print(f"  ⚠️ Condition: No branches defined")
-                return default_branch_id or "default"
-
-            # Build evaluation context with 'input' containing all variables
-            eval_context = {
-                "input": self.variables.copy()
-            }
-
-            # Evaluate branches in order
-            for branch in branches:
-                branch_id = branch.get("id", "")
-                branch_name = branch.get("name", "")
-                expression = branch.get("expression", "").strip()
-
-                # Skip empty expressions (these are usually default branches)
-                if not expression:
-                    continue
-
-                try:
-                    # Safe expression evaluation
-                    result = self._evaluate_expression(expression, eval_context)
-
-                    if result:
-                        print(f"  ✓ Condition: '{branch_name}' matched (expr: {expression[:50]})")
-                        return branch_id
-
-                except Exception as eval_error:
-                    print(f"  ⚠️ Condition: Expression error in '{branch_name}': {eval_error}")
-                    continue
-
-            # No branch matched, use default
-            print(f"  → Condition: No match, using default branch")
-            return default_branch_id or branches[-1].get("id", "default")
-
-        except Exception as e:
-            logger.error(f"Condition error: {e}")
-            print(f"  ❌ Condition error: {e}")
-            return data.get("defaultBranchId", "default")
+            logger.error(f"ResponseSynthesizer error: {e}")
+            print(f"  ❌ Synthesis error: {e}")
+            # Fallback: concatenate responses
+            responses = self.variables.get(input_variable, [])
+            fallback = "\n\n".join([r.get("response", "") for r in responses if r.get("success")])
+            self.variables[output_variable] = fallback if fallback else "Произошла ошибка."
+            return self.variables[output_variable]
 
     def _evaluate_expression(self, expression: str, context: dict) -> bool:
         """

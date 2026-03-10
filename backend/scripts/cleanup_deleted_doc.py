@@ -13,7 +13,8 @@ backend_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, backend_dir)
 
 from dotenv import load_dotenv
-load_dotenv(os.path.join(backend_dir, '.env'))
+project_root = os.path.dirname(backend_dir)
+load_dotenv(os.path.join(project_root, '.env'))
 
 import asyncio
 import re

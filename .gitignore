@@ -65,6 +65,10 @@ main.db.kill
 # Backend static files (nginx serves frontend directly)
 backend/static/
 
+# Generated media files (NotebookLM training content)
+backend/media/trainings/*
+!backend/media/trainings/.gitkeep
+
 # Test and utility scripts
 check_instagram_leads.py
 fix_cardbody.sh

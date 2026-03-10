@@ -122,6 +122,8 @@ export const translations = {
     nodeClassifierDesc: 'Foydalanuvchi niyatini klassifikatsiya qilish',
     nodeCondition: 'Shart',
     nodeConditionDesc: 'Ifoda asosida tarmoqlanish',
+    nodeResponseSynthesizer: 'Javob sintezatori',
+    nodeResponseSynthesizerDesc: 'Bir nechta agent javoblarini birlashtirish',
 
     // Agent Router config
     agentClassificationMode: 'Klassifikatsiya rejimi',
@@ -170,6 +172,15 @@ export const translations = {
     conditionRoutingInfo: 'Tarmoqlar tartib bo\'yicha tekshiriladi. Birinchi mos keladigan ifoda ishga tushadi. Hech biri mos kelmasa, standart tarmoq ishlatiladi.',
     defaultBranch: 'Standart tarmoq',
     setAsDefault: 'Standart qilish',
+
+    // Response Synthesizer config
+    synthesisMode: 'Sintez rejimi',
+    skipIfSingleResponse: 'Bitta javob bo\'lsa sintez o\'tkazib yuborish',
+    responseSynthesizerInputHint: 'Parallel agent javoblarini o\'z ichiga olgan o\'zgaruvchi',
+    responseSynthesizerOutputHint: 'Sintez qilingan javobni saqlash uchun o\'zgaruvchi',
+    responseSynthesizerPromptHint: 'Standart sintez promptidan foydalanish uchun bo\'sh qoldiring',
+    responseSynthesizerInfo: 'Bir nechta agent javoblarini bitta izchil javobga birlashtiradi. Agar faqat bitta agent javob bergan bo\'lsa va "Bitta javob bo\'lsa o\'tkazib yuborish" yoqilgan bo\'lsa, o\'sha javob sintez qilinmasdan to\'g\'ridan-to\'g\'ri qaytariladi.',
+    customPrompt: 'Maxsus prompt (ixtiyoriy)',
     addBranch: 'Tarmoq qo\'shish',
 
     // Memory Store config
@@ -712,6 +723,8 @@ export const translations = {
     nodeClassifierDesc: 'Classify user intent',
     nodeCondition: 'Condition',
     nodeConditionDesc: 'Expression-based branching',
+    nodeResponseSynthesizer: 'Response Synthesizer',
+    nodeResponseSynthesizerDesc: 'Combine multiple agent responses',
 
     // Agent Router config
     agentClassificationMode: 'Classification Mode',
@@ -761,6 +774,15 @@ export const translations = {
     defaultBranch: 'Default branch',
     setAsDefault: 'Set as default',
     addBranch: 'Add Branch',
+
+    // Response Synthesizer config
+    synthesisMode: 'Synthesis Mode',
+    skipIfSingleResponse: 'Skip synthesis if single response',
+    responseSynthesizerInputHint: 'Variable containing parallel agent responses',
+    responseSynthesizerOutputHint: 'Variable to store synthesized response',
+    responseSynthesizerPromptHint: 'Leave empty for default synthesis prompt',
+    responseSynthesizerInfo: 'Combines multiple agent responses into a single coherent answer. If only one agent responded and "Skip if single" is enabled, that response is returned directly without synthesis.',
+    customPrompt: 'Custom Prompt (Optional)',
 
     // Memory Store config
     memoryAction: 'Action',
@@ -1302,6 +1324,8 @@ export const translations = {
     nodeClassifierDesc: 'Классификация намерений',
     nodeCondition: 'Условие',
     nodeConditionDesc: 'Ветвление по выражению',
+    nodeResponseSynthesizer: 'Синтезатор ответов',
+    nodeResponseSynthesizerDesc: 'Объединение ответов от нескольких агентов',
 
     // Agent Router config
     agentClassificationMode: 'Режим классификации',
@@ -1351,6 +1375,15 @@ export const translations = {
     defaultBranch: 'Ветка по умолчанию',
     setAsDefault: 'Сделать по умолчанию',
     addBranch: 'Добавить ветку',
+
+    // Response Synthesizer config
+    synthesisMode: 'Режим синтеза',
+    skipIfSingleResponse: 'Пропустить синтез если один ответ',
+    responseSynthesizerInputHint: 'Переменная с ответами от параллельных агентов',
+    responseSynthesizerOutputHint: 'Переменная для сохранения синтезированного ответа',
+    responseSynthesizerPromptHint: 'Оставьте пустым для использования стандартного промпта',
+    responseSynthesizerInfo: 'Объединяет ответы от нескольких агентов в один связный ответ. Если ответил только один агент и включена опция "Пропустить если один", этот ответ возвращается напрямую без синтеза.',
+    customPrompt: 'Пользовательский промпт (необязательно)',
 
     // Memory Store config
     memoryAction: 'Действие',

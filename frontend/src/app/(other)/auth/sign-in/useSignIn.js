@@ -30,9 +30,15 @@ const useSignIn = () => {
       password: ''
     }
   });
-  const redirectUser = () => {
+  const redirectUser = (role) => {
     const redirectLink = searchParams.get('redirectTo');
-    if (redirectLink) navigate(redirectLink);else navigate('/');
+    if (redirectLink) {
+      navigate(redirectLink);
+    } else if (role === 'operator') {
+      navigate('/operator/training');
+    } else {
+      navigate('/');
+    }
   };
   const login = handleSubmit(async values => {
     setLoading(true);
@@ -42,9 +48,10 @@ const useSignIn = () => {
         saveSession({
           token: res.token,
           user_id: res.user_id,
-          username: res.username
+          username: res.username,
+          role: res.role || 'user'
         });
-        redirectUser();
+        redirectUser(res.role);
         showNotification({
           message: 'Successfully logged in. Redirecting....',
           variant: 'success'

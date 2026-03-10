@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from backend.db.models.user import User
     from backend.db.models.call import Call
     from backend.db.models.mobile_recording import MobileRecording
+    from backend.db.models.operator_team import OperatorTeam
 
 
 class Operator(Base):
@@ -40,6 +41,7 @@ class Operator(Base):
         Index('idx_operators_user_id', 'user_id'),
         Index('idx_operators_login', 'login'),
         Index('idx_operators_is_active', 'is_active'),
+        Index('idx_operators_team_id', 'team_id'),
     )
 
     # Primary key
@@ -50,6 +52,13 @@ class Operator(Base):
         Integer,
         ForeignKey('users.id', ondelete='CASCADE'),
         nullable=False
+    )
+
+    # Team (optional)
+    team_id: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        ForeignKey('operator_teams.id', ondelete='SET NULL'),
+        nullable=True
     )
 
     # Operator info
@@ -69,6 +78,11 @@ class Operator(Base):
 
     # Relationships
     user: Mapped["User"] = relationship("User", back_populates="operators")
+
+    team: Mapped[Optional["OperatorTeam"]] = relationship(
+        "OperatorTeam",
+        back_populates="operators"
+    )
 
     calls: Mapped[List["Call"]] = relationship(
         "Call",

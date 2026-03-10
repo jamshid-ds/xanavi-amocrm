@@ -14,6 +14,7 @@ import OrderCollectorNode from './OrderCollectorNode';
 import AgentRouterNode from './AgentRouterNode';
 import ClassifierNode from './ClassifierNode';
 import ConditionNode from './ConditionNode';
+import ResponseSynthesizerNode from './ResponseSynthesizerNode';
 
 export const nodeTypes = {
   start: StartNode,
@@ -32,6 +33,7 @@ export const nodeTypes = {
   agentRouter: AgentRouterNode,
   classifier: ClassifierNode,
   condition: ConditionNode,
+  responseSynthesizer: ResponseSynthesizerNode,
 };
 
 export {
@@ -51,4 +53,5 @@ export {
   AgentRouterNode,
   ClassifierNode,
   ConditionNode,
+  ResponseSynthesizerNode,
 };

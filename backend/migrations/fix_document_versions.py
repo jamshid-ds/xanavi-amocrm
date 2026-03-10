@@ -14,7 +14,7 @@ project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(_
 sys.path.insert(0, project_root)
 
 from dotenv import load_dotenv
-load_dotenv(os.path.join(project_root, 'backend', '.env'))
+load_dotenv(os.path.join(project_root, '.env'))
 
 from sqlalchemy import text
 from backend.db import engine

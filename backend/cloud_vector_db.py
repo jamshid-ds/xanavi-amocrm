@@ -13,9 +13,9 @@ from typing import List, Dict, Any, Optional
 from pathlib import Path
 from urllib.parse import urlparse
 
-# Load .env file (needed when this module is imported before main.py loads dotenv)
+# Load .env from project root (parent of backend/)
 from dotenv import load_dotenv
-env_path = Path(__file__).parent / '.env'
+env_path = Path(__file__).parent.parent / '.env'
 if env_path.exists():
     load_dotenv(env_path)
 else:

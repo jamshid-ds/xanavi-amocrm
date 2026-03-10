@@ -19,7 +19,10 @@ from dotenv import load_dotenv
 
 # Load .env from project root (parent of backend/)
 env_path = Path(__file__).parent.parent.parent / ".env"
-load_dotenv(dotenv_path=env_path)
+if env_path.exists():
+    load_dotenv(dotenv_path=env_path)
+else:
+    load_dotenv()
 
 from sqlalchemy.ext.asyncio import (
     AsyncSession,

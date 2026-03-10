@@ -44,6 +44,12 @@ export const MENU_ITEMS = [
     url: '/objections'
   },
   {
+    key: 'training',
+    label: 'menu.training',
+    icon: 'solar:diploma-bold-duotone',
+    url: '/training'
+  },
+  {
     key: 'rules',
     label: 'menu.rules',
     icon: 'solar:filter-linear',

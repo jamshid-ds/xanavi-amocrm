@@ -8,6 +8,7 @@ const Documents = lazy(() => import('@/app/(admin)/documents/page'));
 const CoachDemo = lazy(() => import('@/app/(admin)/coach-demo/page'));
 const CallsEvaluation = lazy(() => import('@/app/(admin)/calls-evaluation/page'));
 const Objections = lazy(() => import('@/app/(admin)/objections/page'));
+const Training = lazy(() => import('@/app/(admin)/training/page'));
 const Rules = lazy(() => import('@/app/(admin)/rules/page'));
 const Billing = lazy(() => import('@/app/(admin)/billing/page'));
 const Chat = lazy(() => import('@/app/(admin)/chat/page'));
@@ -61,6 +62,10 @@ const DemoSignUp = lazy(() => import('@/app/(other)/auth/demo-sign-up/page'));
 const Error404 = lazy(() => import('@/app/(other)/error-pages/pages-404/page'));
 const ErrorAlt = lazy(() => import('@/app/(admin)/pages-404-alt/page'));
 
+// Operator Routes
+const OperatorTraining = lazy(() => import('@/app/(operator)/training/page'));
+const TrainingSession = lazy(() => import('@/app/(operator)/training-session/page'));
+
 //layoutsRoutes
 
 const DarkSideNav = lazy(() => import('@/app/(admin)/(layouts)/dark-sidenav/page'));
@@ -105,6 +110,10 @@ const generalRoutes = [{
   path: '/objections',
   name: 'Objections',
   element: <Objections />
+}, {
+  path: '/training',
+  name: 'Training',
+  element: <Training />
 }, {
   path: '/rules',
   name: 'Rules',
@@ -289,6 +298,17 @@ const layoutsRoutes = [{
   path: '/dark-mode',
   element: <DarkMode />
 }];
+// Operator-specific routes (use OperatorLayout)
+export const operatorRoutes = [{
+  path: '/operator/training',
+  name: 'Operator Training',
+  element: <OperatorTraining />
+}, {
+  path: '/operator/training/:id',
+  name: 'Training Session',
+  element: <TrainingSession />
+}];
+
 export const appRoutes = [...initialRoutes,
 // ...authRoutes,
 ...baseUIRoutes, ...formsRoutes, ...generalRoutes, ...chartsMapsRoutes, ...layoutsRoutes, ...tableRoutes, ...iconRoutes];
