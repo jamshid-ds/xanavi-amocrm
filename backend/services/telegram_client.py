@@ -17,7 +17,7 @@ from typing import Optional, Callable, Dict, Any
 from datetime import datetime
 from pathlib import Path
 
-from pyrogram import Client, filters
+from pyrogram import Client, enums, filters
 from pyrogram.types import Message
 from pyrogram.enums import ChatAction
 from pyrogram.errors import (
@@ -1202,6 +1202,17 @@ What did the user say in this voice message:"""
                     if response:
                         # Cast response to plain str (safety against Pyrogram Str type)
                         response = str(response)
+
+                        # Filter out error messages — don't send errors to users
+                        is_error = response.startswith("Xatolik:") or response.startswith("Gemini API xatosi:") or "RESOURCE_EXHAUSTED" in response or "Traceback" in response
+                        if is_error:
+                            self.log(f"🚫 Filtered error response for @{username}: {response[:80]}...")
+                            self.update_state(current_step='Listening for messages...')
+                            return
+
+                        # Use send_message with DISABLED parse_mode to send text as-is
+                        chat_id = message.chat.id
+
                         # Check for [SPLIT] marker - send multiple messages with pause
                         if '[SPLIT]' in response:
                             parts = response.split('[SPLIT]')
@@ -1210,30 +1221,21 @@ What did the user say in this voice message:"""
                                 if not part:
                                     continue
 
-                                # Show typing indicator
                                 await message.reply_chat_action(ChatAction.TYPING)
-
-                                # Calculate typing time
                                 typing_time = min(max(len(part) / 50, 1.5), 5)
                                 await asyncio.sleep(typing_time)
 
-                                # Send this part
-                                await message.reply(part)
+                                await self.client.send_message(chat_id, part, parse_mode=enums.ParseMode.DISABLED)
                                 self.log(f"Replied part {i+1} to @{username}: {part[:30]}...")
 
-                                # Pause between messages (except after last one)
                                 if i < len(parts) - 1:
-                                    await asyncio.sleep(2)  # 2 second pause
+                                    await asyncio.sleep(2)
                         else:
-                            # Show typing indicator
                             await message.reply_chat_action(ChatAction.TYPING)
-
-                            # Calculate typing time based on response length
                             typing_time = min(max(len(response) / 50, 2), 8)
                             await asyncio.sleep(typing_time)
 
-                            # Send response
-                            await message.reply(response)
+                            await self.client.send_message(chat_id, response, parse_mode=enums.ParseMode.DISABLED)
                             self.log(f"Replied to @{username}: {response[:50]}...")
 
                         self.state['messages_sent'] += 1
