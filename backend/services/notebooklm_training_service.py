@@ -29,6 +29,16 @@ from backend.services.notebooklm_service import (
     NOTEBOOKLM_LANGUAGES
 )
 
+# Import NotebookLM client and types for direct use with async context
+if NOTEBOOKLM_AVAILABLE:
+    from notebooklm import NotebookLMClient
+    from notebooklm.rpc.types import AudioFormat, VideoFormat, VideoStyle
+else:
+    NotebookLMClient = None
+    AudioFormat = None
+    VideoFormat = None
+    VideoStyle = None
+
 # Media storage directory
 MEDIA_DIR = Path(__file__).parent.parent / "media" / "trainings"
 MEDIA_DIR.mkdir(parents=True, exist_ok=True)
@@ -347,57 +357,57 @@ class NotebookLMTrainingService:
         recommendation: str
     ) -> str:
         """
-        Build document for AUDIO generation (dialogue example).
-        NotebookLM will create a dialogue with 2 voices simulating client-operator conversation.
+        Build document for AUDIO generation (short dialogue example).
+        NotebookLM will create a short dialogue with 2 voices - client and operator.
         """
-        content = f"""# ЗАДАНИЕ: Создай пример идеального диалога
+        # Get objection text from calls
+        objection_examples = []
+        for call in calls[:3]:
+            if call.objection_text:
+                objection_examples.append(call.objection_text)
 
-Создай аудио-диалог между клиентом и оператором колл-центра.
-Клиент высказывает возражение "{category_name}".
-Оператор должен профессионально и успешно обработать это возражение.
+        objection_text = objection_examples[0] if objection_examples else category_name
 
-## Формат
-- Диалог должен быть естественным и реалистичным
-- Клиент начинает с возражения
-- Оператор использует правильную технику обработки
-- Диалог заканчивается согласием клиента
+        content = f"""# СТРОГОЕ ЗАДАНИЕ: Короткий диалог на русском языке
 
-## Контекст: примеры ПЛОХОЙ обработки (как НЕ надо делать)
+## КРИТИЧЕСКИ ВАЖНО - ОБЯЗАТЕЛЬНЫЕ ТРЕБОВАНИЯ:
+1. ЯЗЫК: Только РУССКИЙ язык. Весь диалог на русском.
+2. ДЛИТЕЛЬНОСТЬ: Максимум 1 минута. Это короткий диалог, НЕ лекция.
+3. ФОРМАТ: Ролевая игра - один голос клиент, второй голос оператор.
+4. ТЕМА: Только возражение "{category_name}". Ничего больше.
 
-Ниже приведены реальные звонки с низкими оценками. Покажи как ПРАВИЛЬНО нужно было обработать:
+## ЧТО НУЖНО СОЗДАТЬ:
+Короткий диалог (30-60 секунд) между клиентом и оператором колл-центра.
+Клиент говорит: "{objection_text}"
+Оператор правильно обрабатывает это возражение.
 
-"""
+## СЦЕНАРИЙ ДИАЛОГА (следуй точно):
 
-        for i, call in enumerate(calls[:3], 1):  # Max 3 examples
-            content += f"""
-### Пример {i} (Оценка: {call.handling_score}/100)
-Оператор: {call.operator_name or 'Неизвестен'}
-Возражение клиента: "{call.objection_text or 'не указано'}"
+**Клиент**: "{objection_text}"
 
-Фрагмент транскрипции:
-```
-{call.transcription[:1500] if call.transcription else 'Нет транскрипции'}
-```
+**Оператор**: Принимает возражение, не спорит. Например: "Понимаю вас, вопрос цены важен..."
 
-"""
+**Клиент**: Короткий ответ или уточнение.
 
-        content += f"""
-## Рекомендуемая техника обработки
+**Оператор**: Показывает ценность, объясняет выгоду. 2-3 предложения максимум.
 
-{recommendation or 'Стандартная техника: принять возражение, уточнить, переформулировать, показать ценность, закрыть.'}
+**Клиент**: Соглашается или задаёт вопрос.
 
-## Структура ПРАВИЛЬНОГО диалога
+**Оператор**: Закрывает на следующий шаг.
 
-1. **Клиент**: Высказывает возражение
-2. **Оператор**: Принимает возражение (не спорит)
-3. **Оператор**: Задаёт уточняющий вопрос
-4. **Клиент**: Отвечает
-5. **Оператор**: Переформулирует проблему
-6. **Оператор**: Показывает ценность/выгоду
-7. **Клиент**: Соглашается или задаёт дополнительный вопрос
-8. **Оператор**: Закрывает на следующий шаг
+## ТЕХНИКА ОБРАБОТКИ:
+{recommendation or 'Принять → Уточнить → Показать ценность → Закрыть'}
 
-Создай живой, естественный диалог на русском языке.
+## ЗАПРЕЩЕНО:
+- НЕ делай лекцию или обучение
+- НЕ объясняй технику обработки
+- НЕ говори на английском
+- НЕ делай длинные монологи
+- НЕ добавляй вступление или заключение
+
+## РЕЗУЛЬТАТ:
+Простой, естественный диалог на русском языке, 30-60 секунд.
+Два голоса: клиент и оператор. Никаких комментариев или объяснений.
 """
 
         return content
@@ -409,100 +419,69 @@ class NotebookLMTrainingService:
         recommendation: str
     ) -> str:
         """
-        Build document for VIDEO generation (instruction/tutorial).
-        NotebookLM will create an instructional video explaining the technique.
+        Build document for VIDEO generation (short instruction for specific objection).
+        NotebookLM will create a short instructional video.
         """
-        content = f"""# Обучающий материал: {category_name}
+        # Get objection examples from calls
+        objection_examples = []
+        for call in calls[:3]:
+            if call.objection_text:
+                objection_examples.append(f'"{call.objection_text}"')
 
-## Что это за возражение
+        examples_text = ", ".join(objection_examples[:3]) if objection_examples else f'"{category_name}"'
 
-"{category_name}" - одно из частых возражений в продажах.
-Клиент выражает сомнение или несогласие, которое оператор должен грамотно обработать.
+        content = f"""# СТРОГОЕ ЗАДАНИЕ: Короткая инструкция на русском языке
 
-## Типичные ошибки операторов
+## КРИТИЧЕСКИ ВАЖНО - ОБЯЗАТЕЛЬНЫЕ ТРЕБОВАНИЯ:
+1. ЯЗЫК: Только РУССКИЙ язык. Вся инструкция на русском.
+2. ДЛИТЕЛЬНОСТЬ: Максимум 3 минуты. Это краткая инструкция, НЕ лекция.
+3. ТЕМА: Только возражение "{category_name}". Ничего больше.
+4. ФОРМАТ: Практическая инструкция с конкретными примерами фраз.
 
-На основе анализа реальных звонков с низкими оценками выявлены следующие ошибки:
+## О ЧЁМ ИНСТРУКЦИЯ:
+Как оператору колл-центра обрабатывать возражение "{category_name}".
 
-"""
+## Примеры как клиенты формулируют это возражение:
+{examples_text}
 
-        errors = set()
-        for call in calls[:5]:
-            if call.handling_score < 50:
-                errors.add("Игнорирование возражения клиента")
-            if call.handling_score < 60:
-                errors.add("Отсутствие уточняющих вопросов")
-            if call.handling_score < 70:
-                errors.add("Прямой спор с клиентом")
-                errors.add("Неумение переформулировать")
+## СТРУКТУРА ИНСТРУКЦИИ (следуй точно):
 
-        for error in errors:
-            content += f"- {error}\n"
+### 1. Что это за возражение (15 сек)
+Кратко: клиент говорит "{category_name}" потому что [причина].
 
-        content += f"""
-
-## Примеры из реальных звонков
-
-"""
-
-        for i, call in enumerate(calls[:2], 1):
-            content += f"""
-### Звонок {i} (Оценка: {call.handling_score}/100)
-Возражение: "{call.objection_text or category_name}"
-
-Фрагмент (что пошло не так):
-```
-{call.transcription[:800] if call.transcription else 'Нет данных'}
-```
-
-"""
-
-        content += f"""
-## Правильная техника обработки
-
+### 2. Техника обработки (1.5 мин)
 {recommendation or '''
-1. **Принять** - Покажите, что услышали клиента
-   - "Понимаю вас..."
-   - "Да, это важный вопрос..."
+Шаг 1: ПРИНЯТЬ - не спорьте
+Фраза: "Понимаю, вопрос цены важен"
 
-2. **Уточнить** - Задайте вопрос
-   - "Подскажите, с чем сравниваете?"
-   - "Что именно вызывает сомнения?"
+Шаг 2: УТОЧНИТЬ - задайте вопрос
+Фраза: "С чем сравниваете?"
 
-3. **Переформулировать** - Измените угол зрения
-   - Цена → инвестиция
-   - Дорого → экономия в долгосрочной перспективе
+Шаг 3: ЦЕННОСТЬ - покажите выгоду
+Фраза: "Если посчитать экономию за год..."
 
-4. **Доказать** - Приведите факты
-   - Кейсы других клиентов
-   - Конкретные цифры ROI
-
-5. **Закрыть** - Предложите следующий шаг
-   - "Давайте посчитаем выгоду для вас..."
-   - "Предлагаю обсудить детали..."
+Шаг 4: ЗАКРЫТЬ - следующий шаг
+Фраза: "Давайте посчитаем вместе"
 '''}
 
-## Примеры эффективных фраз
+### 3. Готовые фразы для запоминания (1 мин)
+- "Понимаю вас, давайте разберёмся..."
+- "Подскажите, что для вас важнее всего?"
+- "Если посмотреть на это с другой стороны..."
 
-### Принятие возражения:
-- "Понимаю, вопрос бюджета важен для любого бизнеса"
-- "Ценю вашу прямоту, давайте разберёмся"
+### 4. Главное правило (15 сек)
+Не спорьте с клиентом. Покажите ценность.
 
-### Уточняющие вопросы:
-- "С чем сравниваете наше предложение?"
-- "Какой бюджет вы закладывали на это решение?"
+## ЗАПРЕЩЕНО:
+- НЕ давай общую теорию продаж
+- НЕ говори про другие возражения
+- НЕ делай длинные объяснения
+- НЕ говори на английском
+- НЕ добавляй историю или вступление
 
-### Переформулирование:
-- "Если посмотреть на стоимость владения за год..."
-- "Давайте посчитаем, сколько вы сэкономите"
-
-## Итоги
-
-Успешная обработка возражения "{category_name}" требует:
-1. Не спорить с клиентом
-2. Проявлять эмпатию
-3. Задавать правильные вопросы
-4. Показывать ценность, а не цену
-5. Уверенно вести к следующему шагу
+## РЕЗУЛЬТАТ:
+Краткая, практическая инструкция на русском языке, 2-3 минуты.
+Конкретные фразы, которые оператор может использовать сразу.
 """
 
         return content
@@ -520,56 +499,60 @@ class NotebookLMTrainingService:
         try:
             # Build content document
             content = self._build_audio_document(calls, category_name, recommendation)
-
-            # Create notebook
             title = f"Диалог: {training_title}"
-            notebook = await self._with_retry(
-                "create_notebook",
-                self.notebooklm.client.notebooks.create,
-                title
-            )
-
-            # Add content
-            await self._with_retry(
-                "add_text",
-                self.notebooklm.client.sources.add_text,
-                notebook.id,
-                content,
-                wait=True
-            )
-
-            # Generate audio
             lang_code = NOTEBOOKLM_LANGUAGES.get(language, "ru-RU")
 
-            status = await self._with_retry(
-                "generate_audio",
-                self.notebooklm.client.artifacts.generate_audio,
-                notebook.id,
-                format="deep-dive",  # More conversational
-                language=lang_code,
-                instructions="Создай диалог между клиентом и оператором. Один голос - клиент, второй - оператор."
-            )
+            # Initialize client and use within async context
+            print(f"[NotebookLM] Initializing client...")
+            client = await NotebookLMClient.from_storage()
 
-            # Wait for completion
-            await self.notebooklm.client.artifacts.wait_for_completion(
-                notebook.id,
-                status.task_id
-            )
+            async with client:
+                # Create notebook
+                print(f"[NotebookLM] Creating notebook: {title}")
+                notebook = await client.notebooks.create(title)
+                print(f"[NotebookLM] Notebook created: {notebook.id}")
 
-            # Download
-            audio_dir = output_dir / "audio"
-            audio_dir.mkdir(exist_ok=True)
-            audio_path = audio_dir / "dialogue.mp3"
+                # Add content (title is required before content)
+                print(f"[NotebookLM] Adding content ({len(content)} chars)...")
+                await client.sources.add_text(
+                    notebook.id,
+                    title,  # Source title
+                    content,  # Source content
+                    wait=True
+                )
+                print(f"[NotebookLM] Content added")
 
-            await self.notebooklm.client.artifacts.download_audio(
-                notebook.id,
-                str(audio_path)
-            )
+                # Generate audio with Russian language, BRIEF format
+                # Note: audio_length is English-only, so we don't use it
+                print(f"[NotebookLM] Generating audio (lang=ru-RU, format=BRIEF)...")
+                status = await client.artifacts.generate_audio(
+                    notebook.id,
+                    language="ru-RU",
+                    audio_format=AudioFormat.BRIEF,
+                    instructions="Создай короткий диалог между клиентом и оператором. Максимум 1 минута."
+                )
+                print(f"[NotebookLM] Audio generation started, task_id={status.task_id}")
+
+                # Wait for completion (NotebookLM takes 10-15 min, set timeout to 20 min)
+                print(f"[NotebookLM] Waiting for completion (timeout: 20 min)...")
+                await client.artifacts.wait_for_completion(notebook.id, status.task_id, timeout=1200)
+                print(f"[NotebookLM] Audio generation complete")
+
+                # Download
+                audio_dir = output_dir / "audio"
+                audio_dir.mkdir(exist_ok=True)
+                audio_path = audio_dir / "dialogue.mp3"
+
+                print(f"[NotebookLM] Downloading audio to {audio_path}...")
+                await client.artifacts.download_audio(notebook.id, str(audio_path))
+                print(f"[NotebookLM] Audio downloaded successfully")
 
             return str(audio_path)
 
         except Exception as e:
-            print(f"Audio generation failed: {e}")
+            print(f"[NotebookLM] Audio generation failed: {e}")
+            import traceback
+            traceback.print_exc()
             return None
 
     async def _generate_video(
@@ -584,52 +567,59 @@ class NotebookLMTrainingService:
         try:
             # Build content document
             content = self._build_video_document(calls, category_name, recommendation)
-
-            # Create notebook
             title = f"Инструкция: {training_title}"
-            notebook = await self._with_retry(
-                "create_notebook",
-                self.notebooklm.client.notebooks.create,
-                title
-            )
 
-            # Add content
-            await self._with_retry(
-                "add_text",
-                self.notebooklm.client.sources.add_text,
-                notebook.id,
-                content,
-                wait=True
-            )
+            # Initialize client and use within async context
+            print(f"[NotebookLM] Initializing client...")
+            client = await NotebookLMClient.from_storage()
 
-            # Generate video
-            status = await self._with_retry(
-                "generate_video",
-                self.notebooklm.client.artifacts.generate_video,
-                notebook.id,
-                style="whiteboard"
-            )
+            async with client:
+                # Create notebook
+                print(f"[NotebookLM] Creating notebook: {title}")
+                notebook = await client.notebooks.create(title)
+                print(f"[NotebookLM] Notebook created: {notebook.id}")
 
-            # Wait for completion
-            await self.notebooklm.client.artifacts.wait_for_completion(
-                notebook.id,
-                status.task_id
-            )
+                # Add content (title is required before content)
+                print(f"[NotebookLM] Adding content ({len(content)} chars)...")
+                await client.sources.add_text(
+                    notebook.id,
+                    title,  # Source title
+                    content,  # Source content
+                    wait=True
+                )
+                print(f"[NotebookLM] Content added")
 
-            # Download
-            video_dir = output_dir / "video"
-            video_dir.mkdir(exist_ok=True)
-            video_path = video_dir / "instruction.mp4"
+                # Generate video with Russian language, BRIEF format, WHITEBOARD style
+                print(f"[NotebookLM] Generating video (lang=ru-RU, format=BRIEF, style=WHITEBOARD)...")
+                status = await client.artifacts.generate_video(
+                    notebook.id,
+                    language="ru-RU",
+                    video_format=VideoFormat.BRIEF,
+                    video_style=VideoStyle.WHITEBOARD,
+                    instructions="Краткая инструкция по обработке возражения. Максимум 3 минуты."
+                )
+                print(f"[NotebookLM] Video generation started, task_id={status.task_id}")
 
-            await self.notebooklm.client.artifacts.download_video(
-                notebook.id,
-                str(video_path)
-            )
+                # Wait for completion (NotebookLM takes 10-15 min, set timeout to 20 min)
+                print(f"[NotebookLM] Waiting for completion (timeout: 20 min)...")
+                await client.artifacts.wait_for_completion(notebook.id, status.task_id, timeout=1200)
+                print(f"[NotebookLM] Video generation complete")
+
+                # Download
+                video_dir = output_dir / "video"
+                video_dir.mkdir(exist_ok=True)
+                video_path = video_dir / "instruction.mp4"
+
+                print(f"[NotebookLM] Downloading video to {video_path}...")
+                await client.artifacts.download_video(notebook.id, str(video_path))
+                print(f"[NotebookLM] Video downloaded successfully")
 
             return str(video_path)
 
         except Exception as e:
-            print(f"Video generation failed: {e}")
+            print(f"[NotebookLM] Video generation failed: {e}")
+            import traceback
+            traceback.print_exc()
             return None
 
     async def _with_retry(self, operation_name: str, operation, *args, **kwargs):
