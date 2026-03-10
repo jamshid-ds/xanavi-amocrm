@@ -275,6 +275,12 @@ class GeminiProvider(BaseLLMProvider):
                             "tokens_output": getattr(response.usage_metadata, 'candidates_token_count', 0)
                         }
 
+            # Log finish reason for debugging
+            if response.candidates:
+                finish_reason = getattr(response.candidates[0], 'finish_reason', None)
+                resp_text = response.text if response.text else ""
+                print(f"  📝 Gemini finish_reason={finish_reason}, len={len(resp_text)}")
+
             # Return text response
             return {
                 "type": "text",

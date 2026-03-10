@@ -838,6 +838,10 @@ async def logout(user: dict = Depends(get_current_user)):
     if user_id in running_bots and running_bots[user_id].get('is_running'):
         await stop_bot(user)
 
+    # Clear running_bots state so status endpoint returns disconnected
+    if user_id in running_bots:
+        del running_bots[user_id]
+
     try:
         api_id, api_hash = await get_user_telegram_config(user_id)
         if api_id and api_hash:
@@ -849,8 +853,9 @@ async def logout(user: dict = Depends(get_current_user)):
             )
             await client.logout()
             remove_telegram_client(user_id)
-    except:
-        pass
+    except Exception as e:
+        print(f"Error during telegram logout: {e}")
+        remove_telegram_client(user_id)
 
     add_log(user_id, "Logged out")
     return {"success": True, "message": "Logged out"}
