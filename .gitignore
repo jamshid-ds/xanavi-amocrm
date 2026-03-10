@@ -16,6 +16,11 @@ frontend/.env
 frontend/.env.local
 frontend/.env.production
 
+# Google Cloud credentials (NEVER commit!)
+google-credentials.json
+*-credentials.json
+*.json.enc
+
 # Database
 *.db-journal
 *.db-wal
@@ -54,9 +59,15 @@ main.db
 wby.py
 schema.sql
 schema_clean.sql
+main.db.backup
+main.db.kill
 
 # Backend static files (nginx serves frontend directly)
 backend/static/
+
+# Generated media files (NotebookLM training content)
+backend/media/trainings/*
+!backend/media/trainings/.gitkeep
 
 # Test and utility scripts
 check_instagram_leads.py

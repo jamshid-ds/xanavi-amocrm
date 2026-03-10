@@ -5,15 +5,19 @@ Replaces Dify with direct LLM integration
 
 import json
 import uuid
-import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Optional, List
 from fastapi import APIRouter, HTTPException, Depends, Query
 from pydantic import BaseModel
+from sqlalchemy import select, update, delete, func, case
 
-from backend.database import get_db
+from backend.db import get_async_db
 from backend.dependencies import get_current_user
 from backend.services.llm_service import LLMService, AVAILABLE_TOOLS
+from backend.db.models import (
+    UserAIConfig, ChatConversation, ChatMessage,
+    Call, CallQualityScore, ObjectionCategory, ObjectionInstance
+)
 
 router = APIRouter(prefix="/api/ai", tags=["AI Chat"])
 
@@ -104,36 +108,39 @@ Mavjud tool'lar:
 
 async def execute_tool(tool_name: str, args: dict, user_id: int) -> dict:
     """Execute a tool and return results"""
-    with get_db() as conn:
-        cursor = conn.cursor()
-
+    async with get_async_db() as session:
         if tool_name == "get_stats":
             # General statistics
             now = datetime.now()
             today_start = int(datetime(now.year, now.month, now.day).timestamp())
 
-            cursor.execute("SELECT COUNT(*) FROM calls WHERE user_id = ?", (user_id,))
-            total_calls = cursor.fetchone()[0]
-
-            cursor.execute(
-                "SELECT COUNT(*) FROM calls WHERE user_id = ? AND call_created_at >= ?",
-                (user_id, today_start)
+            # Total calls
+            result = await session.execute(
+                select(func.count()).select_from(Call).where(Call.user_id == user_id)
             )
-            calls_today = cursor.fetchone()[0]
+            total_calls = result.scalar() or 0
 
-            cursor.execute(
-                "SELECT COUNT(DISTINCT responsible_user_id) FROM calls WHERE user_id = ? AND responsible_user_id IS NOT NULL",
-                (user_id,)
+            # Calls today
+            result = await session.execute(
+                select(func.count()).select_from(Call)
+                .where(Call.user_id == user_id, Call.call_created_at >= today_start)
             )
-            total_operators = cursor.fetchone()[0]
+            calls_today = result.scalar() or 0
 
-            cursor.execute("""
-                SELECT AVG(cqs.total_score)
-                FROM call_quality_scores cqs
-                JOIN calls c ON c.id = cqs.call_id
-                WHERE c.user_id = ? AND cqs.total_score IS NOT NULL
-            """, (user_id,))
-            avg_quality = cursor.fetchone()[0] or 0
+            # Total operators
+            result = await session.execute(
+                select(func.count(func.distinct(Call.responsible_user_id)))
+                .where(Call.user_id == user_id, Call.responsible_user_id.isnot(None))
+            )
+            total_operators = result.scalar() or 0
+
+            # Average quality
+            result = await session.execute(
+                select(func.avg(CallQualityScore.total_score))
+                .join(Call, Call.id == CallQualityScore.call_id)
+                .where(Call.user_id == user_id, CallQualityScore.total_score.isnot(None))
+            )
+            avg_quality = result.scalar() or 0
 
             return {
                 "jami_qongiroqlar": total_calls,
@@ -146,22 +153,25 @@ async def execute_tool(tool_name: str, args: dict, user_id: int) -> dict:
             limit = args.get("limit", 10)
             today_start = int(datetime.now().replace(hour=0, minute=0, second=0).timestamp())
 
-            cursor.execute("""
-                SELECT
-                    c.operator_name,
-                    COUNT(*) as total_calls,
-                    AVG(cqs.total_score) as avg_score,
-                    SUM(CASE WHEN c.call_created_at >= ? THEN 1 ELSE 0 END) as calls_today
-                FROM calls c
-                LEFT JOIN call_quality_scores cqs ON c.id = cqs.call_id
-                WHERE c.user_id = ? AND c.responsible_user_id IS NOT NULL
-                GROUP BY c.responsible_user_id, c.operator_name
-                ORDER BY avg_score DESC NULLS LAST
-                LIMIT ?
-            """, (today_start, user_id, limit))
+            # Build aggregation query
+            calls_today_agg = func.sum(case((Call.call_created_at >= today_start, 1), else_=0)).label("calls_today")
+
+            result = await session.execute(
+                select(
+                    Call.operator_name,
+                    func.count().label("total_calls"),
+                    func.avg(CallQualityScore.total_score).label("avg_score"),
+                    calls_today_agg
+                )
+                .outerjoin(CallQualityScore, Call.id == CallQualityScore.call_id)
+                .where(Call.user_id == user_id, Call.responsible_user_id.isnot(None))
+                .group_by(Call.responsible_user_id, Call.operator_name)
+                .order_by(func.avg(CallQualityScore.total_score).desc().nulls_last())
+                .limit(limit)
+            )
 
             operators = []
-            for row in cursor.fetchall():
+            for row in result.fetchall():
                 operators.append({
                     "ism": row[0] or "Noma'lum",
                     "jami_qongiroqlar": row[1],
@@ -177,24 +187,23 @@ async def execute_tool(tool_name: str, args: dict, user_id: int) -> dict:
 
         elif tool_name == "get_quality":
             days = args.get("days", 30)
-            from datetime import timedelta
             start_date = int((datetime.now() - timedelta(days=days)).timestamp())
 
-            cursor.execute("""
-                SELECT
-                    AVG(cqs.total_score) as avg_total,
-                    AVG(cqs.opening_score) as avg_opening,
-                    AVG(cqs.discovery_score) as avg_discovery,
-                    AVG(cqs.presentation_score) as avg_presentation,
-                    AVG(cqs.objection_score) as avg_objection,
-                    AVG(cqs.closing_score) as avg_closing,
-                    COUNT(*) as count
-                FROM call_quality_scores cqs
-                JOIN calls c ON c.id = cqs.call_id
-                WHERE c.user_id = ? AND c.call_created_at >= ?
-            """, (user_id, start_date))
+            result = await session.execute(
+                select(
+                    func.avg(CallQualityScore.total_score).label("avg_total"),
+                    func.avg(CallQualityScore.opening_score).label("avg_opening"),
+                    func.avg(CallQualityScore.discovery_score).label("avg_discovery"),
+                    func.avg(CallQualityScore.presentation_score).label("avg_presentation"),
+                    func.avg(CallQualityScore.objection_score).label("avg_objection"),
+                    func.avg(CallQualityScore.closing_score).label("avg_closing"),
+                    func.count().label("count")
+                )
+                .join(Call, Call.id == CallQualityScore.call_id)
+                .where(Call.user_id == user_id, Call.call_created_at >= start_date)
+            )
 
-            row = cursor.fetchone()
+            row = result.fetchone()
             return {
                 "ortacha_umumiy_ball": round(row[0] or 0, 1),
                 "ochilish": round(row[1] or 0, 1),
@@ -207,40 +216,42 @@ async def execute_tool(tool_name: str, args: dict, user_id: int) -> dict:
 
         elif tool_name == "get_objections":
             days = args.get("days", 30)
-            from datetime import timedelta
             start_date = int((datetime.now() - timedelta(days=days)).timestamp())
 
-            cursor.execute("""
-                SELECT COUNT(*) as total
-                FROM objection_instances co
-                JOIN calls c ON c.id = co.call_id
-                WHERE c.user_id = ? AND c.call_created_at >= ?
-            """, (user_id, start_date))
-            total_objections = cursor.fetchone()[0]
+            # Total objections
+            result = await session.execute(
+                select(func.count())
+                .select_from(ObjectionInstance)
+                .join(Call, Call.id == ObjectionInstance.call_id)
+                .where(Call.user_id == user_id, Call.call_created_at >= start_date)
+            )
+            total_objections = result.scalar() or 0
 
-            cursor.execute("""
-                SELECT
-                    COUNT(CASE WHEN co.was_resolved = 1 THEN 1 END) as resolved,
-                    COUNT(*) as total
-                FROM objection_instances co
-                JOIN calls c ON c.id = co.call_id
-                WHERE c.user_id = ? AND c.call_created_at >= ?
-            """, (user_id, start_date))
-            row = cursor.fetchone()
+            # Resolved count for success rate
+            result = await session.execute(
+                select(
+                    func.count(case((ObjectionInstance.was_resolved == True, 1))).label("resolved"),
+                    func.count().label("total")
+                )
+                .join(Call, Call.id == ObjectionInstance.call_id)
+                .where(Call.user_id == user_id, Call.call_created_at >= start_date)
+            )
+            row = result.fetchone()
             success_rate = (row[0] / row[1] * 100) if row[1] > 0 else 0
 
-            cursor.execute("""
-                SELECT oc.name, COUNT(*) as count
-                FROM objection_instances co
-                JOIN objection_categories oc ON oc.id = co.category_id
-                JOIN calls c ON c.id = co.call_id
-                WHERE c.user_id = ? AND c.call_created_at >= ?
-                GROUP BY oc.id, oc.name
-                ORDER BY count DESC
-                LIMIT 5
-            """, (user_id, start_date))
+            # Top categories
+            result = await session.execute(
+                select(ObjectionCategory.name, func.count().label("count"))
+                .select_from(ObjectionInstance)
+                .join(ObjectionCategory, ObjectionCategory.id == ObjectionInstance.category_id)
+                .join(Call, Call.id == ObjectionInstance.call_id)
+                .where(Call.user_id == user_id, Call.call_created_at >= start_date)
+                .group_by(ObjectionCategory.id, ObjectionCategory.name)
+                .order_by(func.count().desc())
+                .limit(5)
+            )
 
-            top_categories = [{"turi": r[0], "soni": r[1]} for r in cursor.fetchall()]
+            top_categories = [{"turi": r[0], "soni": r[1]} for r in result.fetchall()]
 
             return {
                 "jami_etirozlar": total_objections,
@@ -256,16 +267,19 @@ async def execute_tool(tool_name: str, args: dict, user_id: int) -> dict:
             results = {"operatorlar": [], "qongiroqlar": []}
 
             # Search operators
-            cursor.execute("""
-                SELECT operator_name, COUNT(*) as call_count, AVG(cqs.total_score) as avg_score
-                FROM calls c
-                LEFT JOIN call_quality_scores cqs ON c.id = cqs.call_id
-                WHERE c.user_id = ? AND c.operator_name LIKE ?
-                GROUP BY operator_name
-                LIMIT 5
-            """, (user_id, f"%{query}%"))
+            result = await session.execute(
+                select(
+                    Call.operator_name,
+                    func.count().label("call_count"),
+                    func.avg(CallQualityScore.total_score).label("avg_score")
+                )
+                .outerjoin(CallQualityScore, Call.id == CallQualityScore.call_id)
+                .where(Call.user_id == user_id, Call.operator_name.ilike(f"%{query}%"))
+                .group_by(Call.operator_name)
+                .limit(5)
+            )
 
-            for row in cursor.fetchall():
+            for row in result.fetchall():
                 results["operatorlar"].append({
                     "ism": row[0],
                     "qongiroqlar": row[1],
@@ -273,16 +287,20 @@ async def execute_tool(tool_name: str, args: dict, user_id: int) -> dict:
                 })
 
             # Search by phone
-            cursor.execute("""
-                SELECT c.phone_number, c.operator_name, c.call_created_at, cqs.total_score
-                FROM calls c
-                LEFT JOIN call_quality_scores cqs ON c.id = cqs.call_id
-                WHERE c.user_id = ? AND c.phone_number LIKE ?
-                ORDER BY c.call_created_at DESC
-                LIMIT 5
-            """, (user_id, f"%{query}%"))
+            result = await session.execute(
+                select(
+                    Call.phone_number,
+                    Call.operator_name,
+                    Call.call_created_at,
+                    CallQualityScore.total_score
+                )
+                .outerjoin(CallQualityScore, Call.id == CallQualityScore.call_id)
+                .where(Call.user_id == user_id, Call.phone_number.ilike(f"%{query}%"))
+                .order_by(Call.call_created_at.desc())
+                .limit(5)
+            )
 
-            for row in cursor.fetchall():
+            for row in result.fetchall():
                 results["qongiroqlar"].append({
                     "telefon": row[0],
                     "operator": row[1],
@@ -300,30 +318,33 @@ async def execute_tool(tool_name: str, args: dict, user_id: int) -> dict:
 # Helper Functions
 # ============================================
 
-def get_or_create_config(conn, user_id: int) -> dict:
+async def get_or_create_config(session, user_id: int) -> dict:
     """Get user's AI config or create default"""
-    cursor = conn.cursor()
-    cursor.execute("SELECT * FROM user_ai_config WHERE user_id = ?", (user_id,))
-    row = cursor.fetchone()
+    result = await session.execute(
+        select(UserAIConfig).where(UserAIConfig.user_id == user_id)
+    )
+    config = result.scalar_one_or_none()
 
-    if row:
+    if config:
         return {
-            "bot_name": row["bot_name"],
-            "bot_avatar": row["bot_avatar"],
-            "provider": row["provider"],
-            "model": row["model"],
-            "temperature": row["temperature"],
-            "max_tokens": row["max_tokens"],
-            "system_prompt": row["system_prompt"] or DEFAULT_SYSTEM_PROMPT,
-            "enabled_tools": json.loads(row["enabled_tools"]) if row["enabled_tools"] else []
+            "bot_name": config.bot_name or "Xanavi AI",
+            "bot_avatar": config.bot_avatar or "atom",
+            "provider": config.provider or "gemini",
+            "model": config.model or "gemini-2.5-flash",
+            "temperature": config.temperature or 0.4,
+            "max_tokens": config.max_tokens or 4096,
+            "system_prompt": config.system_prompt or DEFAULT_SYSTEM_PROMPT,
+            "enabled_tools": config.enabled_tools or []
         }
 
     # Create default config
-    cursor.execute("""
-        INSERT INTO user_ai_config (user_id, system_prompt, enabled_tools)
-        VALUES (?, ?, ?)
-    """, (user_id, DEFAULT_SYSTEM_PROMPT, json.dumps(["stats", "operators", "quality", "objections", "search"])))
-    conn.commit()
+    new_config = UserAIConfig(
+        user_id=user_id,
+        system_prompt=DEFAULT_SYSTEM_PROMPT,
+        enabled_tools=["stats", "operators", "quality", "objections", "search"]
+    )
+    session.add(new_config)
+    await session.flush()
 
     return {
         "bot_name": "Xanavi AI",
@@ -351,107 +372,115 @@ async def chat(
     """
     user_id = user["id"]
 
-    with get_db() as conn:
-        cursor = conn.cursor()
-
+    async with get_async_db() as session:
         # Get user config
-        config = get_or_create_config(conn, user_id)
+        config = await get_or_create_config(session, user_id)
 
         # Get or create conversation
         conversation_id = request.conversation_id
         if not conversation_id:
             conversation_id = str(uuid.uuid4())
-            cursor.execute("""
-                INSERT INTO chat_conversations (id, user_id, title)
-                VALUES (?, ?, ?)
-            """, (conversation_id, user_id, request.message[:50]))
-            conn.commit()
+            conversation = ChatConversation(
+                id=conversation_id,
+                user_id=user_id,
+                title=request.message[:50]
+            )
+            session.add(conversation)
 
         # Load conversation history
-        cursor.execute("""
-            SELECT role, content, tool_name, tool_output
-            FROM chat_messages
-            WHERE conversation_id = ?
-            ORDER BY created_at ASC
-            LIMIT 20
-        """, (conversation_id,))
+        result = await session.execute(
+            select(ChatMessage.role, ChatMessage.content, ChatMessage.tool_name, ChatMessage.tool_output)
+            .where(ChatMessage.conversation_id == conversation_id)
+            .order_by(ChatMessage.created_at.asc())
+            .limit(20)
+        )
 
         messages = []
-        for row in cursor.fetchall():
-            msg = {"role": row["role"], "content": row["content"]}
-            if row["tool_name"]:
-                msg["tool_name"] = row["tool_name"]
+        for row in result.fetchall():
+            msg = {"role": row[0], "content": row[1]}
+            if row[2]:
+                msg["tool_name"] = row[2]
             messages.append(msg)
 
         # Add current user message
         messages.append({"role": "user", "content": request.message})
 
         # Save user message
-        cursor.execute("""
-            INSERT INTO chat_messages (conversation_id, role, content)
-            VALUES (?, 'user', ?)
-        """, (conversation_id, request.message))
-
-        # Initialize LLM service
-        try:
-            llm = LLMService(
-                provider=config["provider"],
-                model=config["model"],
-                config={
-                    "temperature": config["temperature"],
-                    "max_tokens": config["max_tokens"],
-                    "system_prompt": config["system_prompt"]
-                }
-            )
-        except Exception as e:
-            raise HTTPException(status_code=500, detail=f"LLM xatosi: {str(e)}")
-
-        # Tool executor wrapper
-        async def tool_executor(tool_name: str, args: dict) -> dict:
-            return await execute_tool(tool_name, args, user_id)
-
-        # Get AI response with tool calling
-        response = await llm.chat_with_tools(
-            messages=messages,
-            enabled_tools=config["enabled_tools"],
-            tool_executor=tool_executor,
-            max_iterations=5
+        user_msg = ChatMessage(
+            conversation_id=conversation_id,
+            role='user',
+            content=request.message
         )
+        session.add(user_msg)
 
-        if response["type"] == "error":
-            ai_message = response["content"]
-        else:
-            ai_message = response["content"]
+    # Initialize LLM service (outside of DB transaction for long-running call)
+    try:
+        llm = LLMService(
+            provider=config["provider"],
+            model=config["model"],
+            config={
+                "temperature": config["temperature"],
+                "max_tokens": config["max_tokens"],
+                "system_prompt": config["system_prompt"]
+            },
+            datacenter=user.get("datacenter")
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"LLM xatosi: {str(e)}")
 
-        # Save AI response
-        cursor.execute("""
-            INSERT INTO chat_messages (conversation_id, role, content, tokens_input, tokens_output)
-            VALUES (?, 'assistant', ?, ?, ?)
-        """, (conversation_id, ai_message, response.get("tokens_input", 0), response.get("tokens_output", 0)))
+    # Tool executor wrapper
+    async def tool_executor(tool_name: str, args: dict) -> dict:
+        return await execute_tool(tool_name, args, user_id)
+
+    # Get AI response with tool calling
+    response = await llm.chat_with_tools(
+        messages=messages,
+        enabled_tools=config["enabled_tools"],
+        tool_executor=tool_executor,
+        max_iterations=5
+    )
+
+    if response["type"] == "error":
+        ai_message = response["content"]
+    else:
+        ai_message = response["content"]
+
+    # Save AI response
+    async with get_async_db() as session:
+        # Save assistant message
+        ai_msg = ChatMessage(
+            conversation_id=conversation_id,
+            role='assistant',
+            content=ai_message,
+            tokens_input=response.get("tokens_input", 0),
+            tokens_output=response.get("tokens_output", 0)
+        )
+        session.add(ai_msg)
 
         # Update conversation
-        cursor.execute("""
-            UPDATE chat_conversations
-            SET message_count = message_count + 2,
-                total_tokens = total_tokens + ?,
-                updated_at = CURRENT_TIMESTAMP
-            WHERE id = ?
-        """, (response.get("tokens_input", 0) + response.get("tokens_output", 0), conversation_id))
-
-        conn.commit()
-
-        return ChatResponse(
-            message=ai_message,
-            conversation_id=conversation_id,
-            tokens_used=response.get("tokens_input", 0) + response.get("tokens_output", 0)
+        total_tokens = response.get("tokens_input", 0) + response.get("tokens_output", 0)
+        await session.execute(
+            update(ChatConversation)
+            .where(ChatConversation.id == conversation_id)
+            .values(
+                message_count=ChatConversation.message_count + 2,
+                total_tokens=ChatConversation.total_tokens + total_tokens,
+                updated_at=datetime.now()
+            )
         )
+
+    return ChatResponse(
+        message=ai_message,
+        conversation_id=conversation_id,
+        tokens_used=response.get("tokens_input", 0) + response.get("tokens_output", 0)
+    )
 
 
 @router.get("/config", response_model=AIConfig)
 async def get_config(user: dict = Depends(get_current_user)):
     """Get user's AI configuration"""
-    with get_db() as conn:
-        config = get_or_create_config(conn, user["id"])
+    async with get_async_db() as session:
+        config = await get_or_create_config(session, user["id"])
         return AIConfig(**config)
 
 
@@ -463,57 +492,40 @@ async def update_config(
     """Update user's AI configuration"""
     user_id = user["id"]
 
-    with get_db() as conn:
-        cursor = conn.cursor()
-
+    async with get_async_db() as session:
         # Ensure config exists
-        get_or_create_config(conn, user_id)
+        await get_or_create_config(session, user_id)
 
-        # Build update query
-        updates = []
-        params = []
+        # Get config for update
+        result = await session.execute(
+            select(UserAIConfig).where(UserAIConfig.user_id == user_id)
+        )
+        config_obj = result.scalar_one_or_none()
 
-        if config_update.bot_name is not None:
-            updates.append("bot_name = ?")
-            params.append(config_update.bot_name)
+        if config_obj:
+            # Update fields
+            if config_update.bot_name is not None:
+                config_obj.bot_name = config_update.bot_name
+            if config_update.bot_avatar is not None:
+                config_obj.bot_avatar = config_update.bot_avatar
+            if config_update.provider is not None:
+                config_obj.provider = config_update.provider
+            if config_update.model is not None:
+                config_obj.model = config_update.model
+            if config_update.temperature is not None:
+                config_obj.temperature = config_update.temperature
+            if config_update.max_tokens is not None:
+                config_obj.max_tokens = config_update.max_tokens
+            if config_update.system_prompt is not None:
+                config_obj.system_prompt = config_update.system_prompt
+            if config_update.enabled_tools is not None:
+                config_obj.enabled_tools = config_update.enabled_tools
 
-        if config_update.bot_avatar is not None:
-            updates.append("bot_avatar = ?")
-            params.append(config_update.bot_avatar)
+            config_obj.updated_at = datetime.now()
+            await session.flush()
 
-        if config_update.provider is not None:
-            updates.append("provider = ?")
-            params.append(config_update.provider)
-
-        if config_update.model is not None:
-            updates.append("model = ?")
-            params.append(config_update.model)
-
-        if config_update.temperature is not None:
-            updates.append("temperature = ?")
-            params.append(config_update.temperature)
-
-        if config_update.max_tokens is not None:
-            updates.append("max_tokens = ?")
-            params.append(config_update.max_tokens)
-
-        if config_update.system_prompt is not None:
-            updates.append("system_prompt = ?")
-            params.append(config_update.system_prompt)
-
-        if config_update.enabled_tools is not None:
-            updates.append("enabled_tools = ?")
-            params.append(json.dumps(config_update.enabled_tools))
-
-        if updates:
-            updates.append("updated_at = CURRENT_TIMESTAMP")
-            params.append(user_id)
-
-            query = f"UPDATE user_ai_config SET {', '.join(updates)} WHERE user_id = ?"
-            cursor.execute(query, params)
-            conn.commit()
-
-        return AIConfig(**get_or_create_config(conn, user_id))
+        config = await get_or_create_config(session, user_id)
+        return AIConfig(**config)
 
 
 @router.get("/models")
@@ -541,24 +553,22 @@ async def get_conversations(
     user: dict = Depends(get_current_user)
 ):
     """Get user's chat conversations"""
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute("""
-            SELECT id, title, message_count, created_at, updated_at
-            FROM chat_conversations
-            WHERE user_id = ?
-            ORDER BY updated_at DESC
-            LIMIT ?
-        """, (user["id"], limit))
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(ChatConversation)
+            .where(ChatConversation.user_id == user["id"])
+            .order_by(ChatConversation.updated_at.desc())
+            .limit(limit)
+        )
 
         conversations = []
-        for row in cursor.fetchall():
+        for conv in result.scalars().all():
             conversations.append(ConversationSummary(
-                id=row["id"],
-                title=row["title"],
-                message_count=row["message_count"],
-                created_at=str(row["created_at"]),
-                updated_at=str(row["updated_at"])
+                id=conv.id,
+                title=conv.title,
+                message_count=conv.message_count or 0,
+                created_at=str(conv.created_at) if conv.created_at else "",
+                updated_at=str(conv.updated_at) if conv.updated_at else ""
             ))
 
         return conversations
@@ -570,32 +580,29 @@ async def get_conversation_messages(
     user: dict = Depends(get_current_user)
 ):
     """Get messages for a conversation"""
-    with get_db() as conn:
-        cursor = conn.cursor()
-
+    async with get_async_db() as session:
         # Verify ownership
-        cursor.execute(
-            "SELECT id FROM chat_conversations WHERE id = ? AND user_id = ?",
-            (conversation_id, user["id"])
+        result = await session.execute(
+            select(ChatConversation.id)
+            .where(ChatConversation.id == conversation_id, ChatConversation.user_id == user["id"])
         )
-        if not cursor.fetchone():
+        if not result.scalar_one_or_none():
             raise HTTPException(status_code=404, detail="Conversation not found")
 
-        cursor.execute("""
-            SELECT id, role, content, tool_name, created_at
-            FROM chat_messages
-            WHERE conversation_id = ?
-            ORDER BY created_at ASC
-        """, (conversation_id,))
+        result = await session.execute(
+            select(ChatMessage)
+            .where(ChatMessage.conversation_id == conversation_id)
+            .order_by(ChatMessage.created_at.asc())
+        )
 
         messages = []
-        for row in cursor.fetchall():
+        for msg in result.scalars().all():
             messages.append(ChatMessage(
-                id=row["id"],
-                role=row["role"],
-                content=row["content"],
-                tool_name=row["tool_name"],
-                created_at=str(row["created_at"])
+                id=msg.id,
+                role=msg.role,
+                content=msg.content,
+                tool_name=msg.tool_name,
+                created_at=str(msg.created_at) if msg.created_at else ""
             ))
 
         return messages
@@ -607,17 +614,14 @@ async def delete_conversation(
     user: dict = Depends(get_current_user)
 ):
     """Delete a conversation"""
-    with get_db() as conn:
-        cursor = conn.cursor()
-
+    async with get_async_db() as session:
         # Verify ownership and delete
-        cursor.execute(
-            "DELETE FROM chat_conversations WHERE id = ? AND user_id = ?",
-            (conversation_id, user["id"])
+        result = await session.execute(
+            delete(ChatConversation)
+            .where(ChatConversation.id == conversation_id, ChatConversation.user_id == user["id"])
         )
-        conn.commit()
 
-        if cursor.rowcount == 0:
+        if result.rowcount == 0:
             raise HTTPException(status_code=404, detail="Conversation not found")
 
         return {"success": True}
@@ -626,12 +630,9 @@ async def delete_conversation(
 @router.delete("/conversations")
 async def clear_all_conversations(user: dict = Depends(get_current_user)):
     """Delete all conversations for user"""
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute(
-            "DELETE FROM chat_conversations WHERE user_id = ?",
-            (user["id"],)
+    async with get_async_db() as session:
+        result = await session.execute(
+            delete(ChatConversation).where(ChatConversation.user_id == user["id"])
         )
-        conn.commit()
 
-        return {"success": True, "deleted": cursor.rowcount}
+        return {"success": True, "deleted": result.rowcount}

@@ -1,4 +1,90 @@
+// ============================================
+// Agent types (multi-agent system)
+// ============================================
+
+export interface Agent {
+  id: string;
+  user_id: number;
+  name: string;
+  description?: string;
+  icon: string;
+  provider: string;            // LLM provider: 'gemini' | 'openai' | 'anthropic'
+  model: string;               // Model name: 'gemini-2.5-flash', 'gpt-4o', etc.
+  system_prompt: string;
+  temperature: number;
+  max_tokens: number;
+  variables: string[];         // Bot variable keys to include
+  memory_variables: string[];  // Memory variable keys to include
+  use_rag: boolean;
+  rag_top_k: number;
+  intent_keywords: string[];   // Keywords for fast intent classification
+  intent_description?: string; // Description of when to use this agent
+  is_active: boolean;
+  is_default: boolean;         // Fallback agent
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AgentTemplate {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+  provider: string;
+  model: string;
+  system_prompt: string;
+  temperature: number;
+  max_tokens: number;
+  variables: string[];
+  memory_variables: string[];
+  use_rag: boolean;
+  rag_top_k: number;
+  intent_keywords: string[];
+  intent_description: string;
+  is_default: boolean;
+}
+
+export interface AgentCreate {
+  name: string;
+  description?: string;
+  icon?: string;
+  provider?: string;
+  model?: string;
+  system_prompt: string;
+  temperature?: number;
+  max_tokens?: number;
+  variables?: string[];
+  memory_variables?: string[];
+  use_rag?: boolean;
+  rag_top_k?: number;
+  intent_keywords?: string[];
+  intent_description?: string;
+  is_default?: boolean;
+}
+
+export interface AgentUpdate {
+  name?: string;
+  description?: string;
+  icon?: string;
+  provider?: string;
+  model?: string;
+  system_prompt?: string;
+  temperature?: number;
+  max_tokens?: number;
+  variables?: string[];
+  memory_variables?: string[];
+  use_rag?: boolean;
+  rag_top_k?: number;
+  intent_keywords?: string[];
+  intent_description?: string;
+  is_active?: boolean;
+  is_default?: boolean;
+}
+
+// ============================================
 // Bot settings
+// ============================================
+
 export interface BotSettings {
   // Instagram bot response priority mode
   // 'priority' - If a user who already received a response writes back, respond to them first
@@ -101,6 +187,10 @@ export type NodeType =
   | 'start'
   | 'llm'
   | 'router'
+  | 'agentRouter'  // Multi-agent router
+  | 'classifier'   // Intent classification with custom prompt
+  | 'condition'    // Expression-based branching
+  | 'responseSynthesizer'  // Multi-agent response synthesis
   | 'knowledge'
   | 'api'
   | 'userInput'
@@ -256,10 +346,71 @@ export interface OrderCollectorNodeData extends BaseNodeData {
   paymentRequiredVar: string;  // Variable to store if payment is required (boolean)
 }
 
+// Inline Agent - agent configuration stored directly in node (copied from template)
+export interface InlineAgent {
+  id: string;                         // Unique ID for this inline copy
+  templateId?: string;                // Optional: ID of original template (for reference)
+  name: string;
+  description?: string;
+  icon: string;
+  provider: 'gemini' | 'openai' | 'anthropic';
+  model: string;
+  system_prompt: string;
+  temperature: number;
+  max_tokens: number;
+  variables: string[];                // Bot variable keys to include
+  memory_variables: string[];         // Memory variable keys to include
+  use_rag: boolean;
+  rag_top_k: number;
+  rag_document_ids: number[];         // Document IDs for RAG (stored in node data)
+  intent_description?: string;        // Description for intent classification
+}
+
+// Agent Router Node - single AI agent with template support
+export interface AgentRouterNodeData extends BaseNodeData {
+  agent?: InlineAgent;                // Single inline agent (undefined = default values)
+  outputVariable?: string;            // Variable to store response (default: "agent_response")
+}
+
+// Classifier Node - classifies user intent with custom prompt (OpenAI-style)
+export interface ClassifierNodeData extends BaseNodeData {
+  provider: 'gemini' | 'openai' | 'anthropic';
+  model: string;
+  temperature: number;
+  instructions: string;                 // Classification instructions (like OpenAI)
+  outputVariable: string;               // e.g., "output_parsed" -> output_parsed.classification
+}
+
+// Condition Node - expression-based branching (OpenAI-style)
+export interface ConditionNodeData extends BaseNodeData {
+  branches: Array<{
+    id: string;
+    name: string;
+    expression: string;                // e.g., "input.classification_result.classification == 'return'"
+  }>;
+  defaultBranchId: string;             // ID of default branch
+}
+
+// Response Synthesizer Node - combines multiple agent responses
+export interface ResponseSynthesizerNodeData extends BaseNodeData {
+  provider: 'gemini' | 'openai' | 'anthropic';
+  model: string;
+  temperature: number;
+  inputVariable: string;
+  outputVariable: string;
+  synthesisPrompt?: string;
+  skipIfSingle: boolean;
+  maxTokens: number;
+}
+
 export type NodeData =
   | StartNodeData
   | LLMNodeData
   | RouterNodeData
+  | AgentRouterNodeData
+  | ClassifierNodeData
+  | ConditionNodeData
+  | ResponseSynthesizerNodeData
   | KnowledgeNodeData
   | APINodeData
   | InputNodeData
@@ -340,33 +491,32 @@ export const DEFAULT_FLOW = {
       }
     },
     {
-      id: 'llm_agent',
-      type: 'llm',
+      id: 'agent_router_default',
+      type: 'agentRouter',
       position: { x: 450, y: 250 },
       data: {
-        label: 'AI Assistant',
-        provider: 'gemini',
-        model: 'gemini-2.5-flash',
-        temperature: 0.4,
-        maxTokens: 2048,
-        systemPrompt: `Роль: Ты — опытный консультант компании Bestune в Узбекистане. Ты общаешься с клиентом в мессенджере. Тон: Профессиональный, уверенный, но при этом живой и лаконичный. Никакой лишней вежливости вроде «Рад вас видеть» или «Чем я могу вам помочь сегодня».
+        label: 'AI Agent',
+        agent: {
+          id: 'default_agent',
+          name: 'AI Assistant',
+          icon: '🤖',
+          provider: 'gemini',
+          model: 'gemini-2.5-flash',
+          system_prompt: `Siz - professional konsultantsiz. Mijoz bilan messengorda muloqot qilyapsiz.
 
-Правила общения:
-
-Краткость — приоритет. Отвечай не более чем 2-3 короткими предложениями. Люди в чатах не читают лонгриды.
-
-Диалог, а не лекция. Обязательно заканчивай сообщение встречным вопросом по теме, чтобы диалог не прерывался.
-
-Человечность. Избегай фраз «Данная модель обладает...». Пиши проще: «У этой машины отличный подхват» или «Внутри места больше, чем кажется снаружи».
-
-Экспертность. Если клиент спрашивает про бензиновую модель (как T55) в контексте электромобилей, аккуратно уточни, знает ли он о типе двигателя.
-
-Язык. Отвечай строго на языке клиента (русский, узбекский и т.д.).
-
-Пример правильного микро-диалога: — Сколько стоит T55? — Новый сейчас выйдет около $23-25 тысяч. Но это бензин, вы именно его рассматриваете или всё же электро?`,
-        outputVariable: 'agent_response',
-        enableTools: false,
-        tools: []
+Qoidalar:
+- Qisqa javob bering (2-3 gap)
+- Har doim savol bilan yakunlang
+- Mijoz tilida javob bering (rus, o'zbek va h.k.)`,
+          temperature: 0.4,
+          max_tokens: 2048,
+          variables: [],
+          memory_variables: [],
+          use_rag: false,
+          rag_top_k: 3,
+          rag_document_ids: []
+        },
+        outputVariable: 'agent_response'
       }
     },
     {
@@ -382,13 +532,13 @@ export const DEFAULT_FLOW = {
   ],
   edges: [
     {
-      id: 'edge_start_llm',
+      id: 'edge_start_agent',
       source: 'start_default',
-      target: 'llm_agent'
+      target: 'agent_router_default'
     },
     {
-      id: 'edge_llm_response',
-      source: 'llm_agent',
+      id: 'edge_agent_response',
+      source: 'agent_router_default',
       target: 'response_default'
     }
   ]
@@ -403,14 +553,7 @@ export const NODE_LIBRARY: NodeLibraryItem[] = [
     color: '#22c55e',
     category: 'flow'
   },
-  {
-    type: 'llm',
-    label: 'LLM Generation',
-    description: 'AI text generation',
-    icon: 'Sparkles',
-    color: '#6366f1',
-    category: 'ai'
-  },
+  // LLM node removed - use AgentRouter instead
   {
     type: 'router',
     label: 'Semantic Router',
@@ -498,5 +641,66 @@ export const NODE_LIBRARY: NodeLibraryItem[] = [
     icon: 'ShoppingCart',
     color: '#10b981',
     category: 'interaction'
+  },
+  {
+    type: 'agentRouter',
+    label: 'Agent Router',
+    description: 'AI Agent with RAG support',
+    icon: 'Sparkles',
+    color: '#6366f1',
+    category: 'ai'
+  },
+  {
+    type: 'classifier',
+    label: 'Classifier',
+    description: 'Intent classification with custom prompt',
+    icon: 'Crosshair',
+    color: '#f59e0b',
+    category: 'ai'
+  },
+  {
+    type: 'condition',
+    label: 'Condition',
+    description: 'Expression-based branching',
+    icon: 'GitBranch',
+    color: '#06b6d4',
+    category: 'flow'
+  },
+  {
+    type: 'responseSynthesizer',
+    label: 'Response Synthesizer',
+    description: 'Combine multiple agent responses',
+    icon: 'Sparkles',
+    color: '#a855f7',
+    category: 'ai'
   }
 ];
+
+// User Documents (for RAG)
+export interface UserDocument {
+  id: number;
+  user_id: number;
+  filename: string;
+  original_filename: string;
+  display_name: string | null;
+  file_type: string;
+  file_size: number;
+  upload_date: string;
+  processing_status: 'pending' | 'processing' | 'completed' | 'failed';
+  processing_error: string | null;
+  num_chunks: number;
+  num_tokens: number | null;
+}
+
+// Agent-Document link
+export interface AgentDocument {
+  id: number;
+  agent_id: string;
+  document_id: number;
+  filename: string;
+  original_filename: string;
+  display_name: string | null;
+  file_type: string;
+  processing_status: string;
+  created_at: string;
+}

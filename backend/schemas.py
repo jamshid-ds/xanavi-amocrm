@@ -240,6 +240,7 @@ class LoginResponse(BaseModel):
     user_id: int
     username: str
     token: str
+    role: str = "user"  # "user" or "operator"
 
 
 class UserResponse(BaseModel):

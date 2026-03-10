@@ -1,20 +1,30 @@
 # Core Framework
 fastapi==0.115.5
 uvicorn[standard]==0.32.1
-pydantic==2.10.3
+pydantic==2.11.7
 
 # Database & Vector DB
 chromadb==0.5.23
+
+# SQLAlchemy ORM with async support
+sqlalchemy[asyncio]>=2.0.0
+asyncpg>=0.29.0          # PostgreSQL async driver
+aiosqlite>=0.19.0        # SQLite async driver (for development)
+alembic>=1.13.0          # Database migrations
+greenlet>=3.0.0          # Required for SQLAlchemy async
 
 # AI & ML
 google-genai  # NEW SDK with thinking_budget support
 
 # HTTP & API
-requests==2.31.0
+requests==2.32.4
 aiohttp>=3.9.0
 
 # CORS
 fastapi-cors==0.0.6
+
+# Auth
+bcrypt>=4.0.0
 
 # Environment
 python-dotenv==1.0.0
@@ -26,7 +36,7 @@ python-dotenv==1.0.0
 # sqlite3 - built-in
 
 # Instagram API
-instagrapi>=2.0.0
+instagrapi==2.2.1
 
 # LiveKit (Voice AI)
 livekit-api>=0.7.0

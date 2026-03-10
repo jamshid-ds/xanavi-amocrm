@@ -49,8 +49,8 @@ async def get_current_user(authorization: Optional[str] = Header(None)) -> Dict:
             print("❌ No user_id in payload")  # Critical error - keep
             raise HTTPException(status_code=401, detail="Invalid token")
 
-        # Get user from DB (now cached with P0.3 optimization)
-        user = get_user_by_id(user_id)
+        # Get user from DB (async ORM)
+        user = await get_user_by_id(user_id)
 
         if not user:
             print(f"❌ User {user_id} not found in DB")  # Critical error - keep

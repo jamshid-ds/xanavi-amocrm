@@ -13,8 +13,11 @@ from typing import Optional, Dict, Any, List
 from fastapi import APIRouter, HTTPException, Depends, Query
 from pydantic import BaseModel
 
-from backend.database import get_db
+from backend.db import get_async_db
 from backend.dependencies import get_current_user
+from sqlalchemy import select, update
+
+from backend.db.models import Bot, InstagramSession, InstagramBotUser, BotConversation, BotMessage
 
 router = APIRouter(prefix="/api/instagram", tags=["Instagram Runner"])
 
@@ -144,14 +147,16 @@ async def run_instagram_bot_loop(user_id: int, bot_id: str, device_serial: str, 
         running_bots[user_id]['current_step'] = 'Starting cycle...'
 
         # Update DB
-        with get_db() as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
-                UPDATE instagram_sessions
-                SET status = 'running', cycles_completed = ?, last_activity_at = ?
-                WHERE id = ?
-            """, (cycle, datetime.now().isoformat(), session_id))
-            conn.commit()
+        async with get_async_db() as db_session:
+            await db_session.execute(
+                update(InstagramSession)
+                .where(InstagramSession.id == session_id)
+                .values(
+                    status='running',
+                    cycles_completed=cycle,
+                    last_activity_at=datetime.now()
+                )
+            )
 
         print(f"\n{'='*60}")
         print(f"🔄 CYCLE {cycle} - User {user_id} - Bot {bot_id}")
@@ -179,19 +184,17 @@ async def run_instagram_bot_loop(user_id: int, bot_id: str, device_serial: str, 
             running_bots[user_id]['messages_sent'] += automation.messages_sent
 
             # Update database
-            with get_db() as conn:
-                cursor = conn.cursor()
-                cursor.execute("""
-                    UPDATE instagram_sessions
-                    SET messages_sent = ?, cycles_completed = ?, last_activity_at = ?, status = 'running'
-                    WHERE id = ?
-                """, (
-                    running_bots[user_id]['messages_sent'],
-                    cycle,
-                    datetime.now().isoformat(),
-                    session_id
-                ))
-                conn.commit()
+            async with get_async_db() as db_session:
+                await db_session.execute(
+                    update(InstagramSession)
+                    .where(InstagramSession.id == session_id)
+                    .values(
+                        messages_sent=running_bots[user_id]['messages_sent'],
+                        cycles_completed=cycle,
+                        last_activity_at=datetime.now(),
+                        status='running'
+                    )
+                )
 
             # Close Instagram (not kill) - prepare for pause
             automation.close_instagram()
@@ -210,14 +213,16 @@ async def run_instagram_bot_loop(user_id: int, bot_id: str, device_serial: str, 
             running_bots[user_id]['status'] = 'error'
 
             # Update error in database
-            with get_db() as conn:
-                cursor = conn.cursor()
-                cursor.execute("""
-                    UPDATE instagram_sessions
-                    SET last_error = ?, last_activity_at = ?, status = 'error'
-                    WHERE id = ?
-                """, (error_msg, datetime.now().isoformat(), session_id))
-                conn.commit()
+            async with get_async_db() as db_session:
+                await db_session.execute(
+                    update(InstagramSession)
+                    .where(InstagramSession.id == session_id)
+                    .values(
+                        last_error=error_msg,
+                        last_activity_at=datetime.now(),
+                        status='error'
+                    )
+                )
 
             # Don't continue if there was an error - wait and try again
             print(f"⚠️ Will retry after 1 minute...")
@@ -232,12 +237,12 @@ async def run_instagram_bot_loop(user_id: int, bot_id: str, device_serial: str, 
         running_bots[user_id]['last_activity'] = datetime.now().isoformat()
 
         # Update database status to paused
-        with get_db() as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
-                UPDATE instagram_sessions SET status = 'paused', last_activity_at = ? WHERE id = ?
-            """, (datetime.now().isoformat(), session_id))
-            conn.commit()
+        async with get_async_db() as db_session:
+            await db_session.execute(
+                update(InstagramSession)
+                .where(InstagramSession.id == session_id)
+                .values(status='paused', last_activity_at=datetime.now())
+            )
 
         print(f"\n⏸️ Pausing for 15 minutes...")
         print(f"   Next cycle at: {datetime.now().strftime('%H:%M')} + 15min")
@@ -269,14 +274,12 @@ async def run_instagram_bot_loop(user_id: int, bot_id: str, device_serial: str, 
         running_bots[user_id]['current_step'] = 'Stopped'
 
     # Update database
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute("""
-            UPDATE instagram_sessions
-            SET status = 'stopped', stopped_at = ?
-            WHERE id = ?
-        """, (datetime.now().isoformat(), session_id))
-        conn.commit()
+    async with get_async_db() as db_session:
+        await db_session.execute(
+            update(InstagramSession)
+            .where(InstagramSession.id == session_id)
+            .values(status='stopped', stopped_at=datetime.now())
+        )
 
     print(f"✅ Bot stopped for user {user_id}")
 
@@ -308,13 +311,11 @@ async def start_bot(data: StartRequest, user: dict = Depends(get_current_user)):
         )
 
     # Verify bot exists and belongs to user
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute(
-            "SELECT id, name FROM bots WHERE id = ? AND user_id = ?",
-            (data.bot_id, user_id)
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(Bot).where(Bot.id == data.bot_id, Bot.user_id == user_id)
         )
-        bot = cursor.fetchone()
+        bot = result.scalar_one_or_none()
 
         if not bot:
             raise HTTPException(status_code=404, detail="Bot not found")
@@ -331,20 +332,22 @@ async def start_bot(data: StartRequest, user: dict = Depends(get_current_user)):
 
     # Create session in database
     session_id = str(uuid.uuid4())
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute("""
-            INSERT INTO instagram_sessions
-            (id, user_id, bot_id, device_serial, status, started_at)
-            VALUES (?, ?, ?, ?, 'running', ?)
-        """, (session_id, user_id, data.bot_id, data.device_serial, datetime.now().isoformat()))
-        conn.commit()
+    async with get_async_db() as db_session:
+        ig_session = InstagramSession(
+            id=session_id,
+            user_id=user_id,
+            bot_id=data.bot_id,
+            device_serial=data.device_serial,
+            status='running',
+            started_at=datetime.now()
+        )
+        db_session.add(ig_session)
 
     # Initialize state BEFORE starting task
     running_bots[user_id] = {
         'session_id': session_id,
         'bot_id': data.bot_id,
-        'bot_name': bot['name'],
+        'bot_name': bot.name,
         'device_serial': data.device_serial,
         'status': 'running',
         'should_run': True,
@@ -368,7 +371,7 @@ async def start_bot(data: StartRequest, user: dict = Depends(get_current_user)):
         "status": "started",
         "session_id": session_id,
         "bot_id": data.bot_id,
-        "bot_name": bot['name'],
+        "bot_name": bot.name,
         "device_serial": data.device_serial
     }
 
@@ -402,14 +405,12 @@ async def stop_bot(user: dict = Depends(get_current_user)):
     # Update database
     session_id = running_bots[user_id].get('session_id')
     if session_id:
-        with get_db() as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
-                UPDATE instagram_sessions
-                SET status = 'stopped', stopped_at = ?
-                WHERE id = ?
-            """, (datetime.now().isoformat(), session_id))
-            conn.commit()
+        async with get_async_db() as db_session:
+            await db_session.execute(
+                update(InstagramSession)
+                .where(InstagramSession.id == session_id)
+                .values(status='stopped', stopped_at=datetime.now())
+            )
 
     print(f"✅ Bot stopped immediately for user {user_id}")
 
@@ -452,21 +453,36 @@ async def get_sessions(user: dict = Depends(get_current_user), limit: int = 20):
     """Get Instagram session history"""
     user_id = user["id"]
 
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute("""
-            SELECT s.*, b.name as bot_name
-            FROM instagram_sessions s
-            JOIN bots b ON s.bot_id = b.id
-            WHERE s.user_id = ?
-            ORDER BY s.started_at DESC
-            LIMIT ?
-        """, (user_id, limit))
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(InstagramSession, Bot.name.label("bot_name"))
+            .join(Bot, InstagramSession.bot_id == Bot.id)
+            .where(InstagramSession.user_id == user_id)
+            .order_by(InstagramSession.started_at.desc())
+            .limit(limit)
+        )
 
-        sessions = cursor.fetchall()
+        sessions_list = []
+        for row in result.fetchall():
+            ig_session, bot_name = row
+            sessions_list.append({
+                "id": ig_session.id,
+                "user_id": ig_session.user_id,
+                "bot_id": ig_session.bot_id,
+                "device_serial": ig_session.device_serial,
+                "status": ig_session.status,
+                "messages_sent": ig_session.messages_sent,
+                "cycles_completed": ig_session.cycles_completed,
+                "started_at": ig_session.started_at.isoformat() if ig_session.started_at else None,
+                "stopped_at": ig_session.stopped_at.isoformat() if ig_session.stopped_at else None,
+                "last_activity_at": ig_session.last_activity_at.isoformat() if ig_session.last_activity_at else None,
+                "last_error": ig_session.last_error,
+                "bot_name": bot_name
+            })
+
         return {
-            "sessions": [dict(s) for s in sessions],
-            "count": len(sessions)
+            "sessions": sessions_list,
+            "count": len(sessions_list)
         }
 
 
@@ -502,28 +518,43 @@ class CheckSlideRequest(BaseModel):
 async def track_instagram_user(data: TrackUserRequest, user: dict = Depends(get_current_user)):
     """Track or update an Instagram user for a bot"""
     user_id = user["id"]
-    now = datetime.now().isoformat()
+    now = datetime.now()
 
-    with get_db() as conn:
-        cursor = conn.cursor()
+    async with get_async_db() as session:
+        # Check if user exists
+        result = await session.execute(
+            select(InstagramBotUser).where(
+                InstagramBotUser.user_id == user_id,
+                InstagramBotUser.bot_id == data.bot_id,
+                InstagramBotUser.instagram_username == data.instagram_username
+            )
+        )
+        existing = result.scalar_one_or_none()
 
-        # Upsert: insert or update
-        cursor.execute("""
-            INSERT INTO instagram_bot_users
-            (user_id, bot_id, instagram_username, conversation_id, last_message_at, last_message_from, message_count, first_seen_at, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
-            ON CONFLICT(user_id, bot_id, instagram_username) DO UPDATE SET
-                last_message_at = excluded.last_message_at,
-                last_message_from = COALESCE(excluded.last_message_from, last_message_from),
-                conversation_id = COALESCE(excluded.conversation_id, conversation_id),
-                message_count = message_count + 1,
-                updated_at = excluded.updated_at
-        """, (
-            user_id, data.bot_id, data.instagram_username,
-            data.conversation_id, now, data.last_message_from,
-            now, now, now
-        ))
-        conn.commit()
+        if existing:
+            # Update existing
+            existing.last_message_at = now
+            if data.last_message_from:
+                existing.last_message_from = data.last_message_from
+            if data.conversation_id:
+                existing.conversation_id = data.conversation_id
+            existing.message_count = (existing.message_count or 0) + 1
+            existing.updated_at = now
+        else:
+            # Create new
+            ig_user = InstagramBotUser(
+                user_id=user_id,
+                bot_id=data.bot_id,
+                instagram_username=data.instagram_username,
+                conversation_id=data.conversation_id,
+                last_message_at=now,
+                last_message_from=data.last_message_from,
+                message_count=1,
+                first_seen_at=now,
+                created_at=now,
+                updated_at=now
+            )
+            session.add(ig_user)
 
     return {"status": "ok", "username": data.instagram_username}
 
@@ -536,18 +567,29 @@ async def get_instagram_users(
     """Get all tracked Instagram users for a bot"""
     user_id = user["id"]
 
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute("""
-            SELECT * FROM instagram_bot_users
-            WHERE user_id = ? AND bot_id = ?
-            ORDER BY last_message_at DESC
-        """, (user_id, bot_id))
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(InstagramBotUser)
+            .where(InstagramBotUser.user_id == user_id, InstagramBotUser.bot_id == bot_id)
+            .order_by(InstagramBotUser.last_message_at.desc())
+        )
 
-        users = cursor.fetchall()
+        users_list = result.scalars().all()
         return {
-            "users": [dict(u) for u in users],
-            "count": len(users)
+            "users": [{
+                "id": u.id,
+                "user_id": u.user_id,
+                "bot_id": u.bot_id,
+                "instagram_username": u.instagram_username,
+                "conversation_id": u.conversation_id,
+                "last_message_at": u.last_message_at.isoformat() if u.last_message_at else None,
+                "last_message_from": u.last_message_from,
+                "message_count": u.message_count,
+                "first_seen_at": u.first_seen_at.isoformat() if u.first_seen_at else None,
+                "slide_sent_at": u.slide_sent_at.isoformat() if u.slide_sent_at else None,
+                "slide_type": u.slide_type
+            } for u in users_list],
+            "count": len(users_list)
         }
 
 
@@ -556,16 +598,23 @@ async def check_slide_sent(data: CheckSlideRequest, user: dict = Depends(get_cur
     """Check if a DM slide was already sent to this user"""
     user_id = user["id"]
 
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute("""
-            SELECT slide_sent_at, slide_type FROM instagram_bot_users
-            WHERE user_id = ? AND bot_id = ? AND instagram_username = ?
-        """, (user_id, data.bot_id, data.instagram_username))
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(InstagramBotUser.slide_sent_at, InstagramBotUser.slide_type)
+            .where(
+                InstagramBotUser.user_id == user_id,
+                InstagramBotUser.bot_id == data.bot_id,
+                InstagramBotUser.instagram_username == data.instagram_username
+            )
+        )
+        row = result.fetchone()
 
-        row = cursor.fetchone()
-        if row and row['slide_sent_at']:
-            return {"sent": True, "sent_at": row['slide_sent_at'], "slide_type": row['slide_type']}
+        if row and row[0]:
+            return {
+                "sent": True,
+                "sent_at": row[0].isoformat() if row[0] else None,
+                "slide_type": row[1]
+            }
         return {"sent": False}
 
 
@@ -575,43 +624,64 @@ async def mark_slide_sent(data: SlideSentRequest, user: dict = Depends(get_curre
     If slide_message is provided, also creates a conversation so that
     realtime mode can continue the chat with full context."""
     user_id = user["id"]
-    now = datetime.now().isoformat()
+    now = datetime.now()
     conversation_id = None
 
-    with get_db() as conn:
-        cursor = conn.cursor()
-
+    async with get_async_db() as session:
         # If slide message provided, seed a conversation for context continuity
         if data.slide_message:
             conversation_id = str(uuid.uuid4())
 
             # Create conversation
-            cursor.execute("""
-                INSERT INTO bot_conversations (id, bot_id, user_id, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?)
-            """, (conversation_id, data.bot_id, user_id, now, now))
+            conversation = BotConversation(
+                id=conversation_id,
+                bot_id=data.bot_id,
+                user_id=user_id,
+                created_at=now,
+                updated_at=now
+            )
+            session.add(conversation)
 
             # Save slide message as assistant message (bot sent it)
-            cursor.execute("""
-                INSERT INTO bot_messages (conversation_id, role, content, created_at)
-                VALUES (?, 'assistant', ?, ?)
-            """, (conversation_id, data.slide_message, now))
+            message = BotMessage(
+                conversation_id=conversation_id,
+                role='assistant',
+                content=data.slide_message,
+                created_at=now
+            )
+            session.add(message)
 
-        # Upsert user record with slide info + conversation_id
-        cursor.execute("""
-            INSERT INTO instagram_bot_users
-            (user_id, bot_id, instagram_username, slide_sent_at, slide_type, conversation_id, first_seen_at, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(user_id, bot_id, instagram_username) DO UPDATE SET
-                slide_sent_at = excluded.slide_sent_at,
-                slide_type = excluded.slide_type,
-                conversation_id = COALESCE(excluded.conversation_id, conversation_id),
-                updated_at = excluded.updated_at
-        """, (
-            user_id, data.bot_id, data.instagram_username,
-            now, data.slide_type, conversation_id, now, now, now
-        ))
-        conn.commit()
+        # Check if user exists
+        result = await session.execute(
+            select(InstagramBotUser).where(
+                InstagramBotUser.user_id == user_id,
+                InstagramBotUser.bot_id == data.bot_id,
+                InstagramBotUser.instagram_username == data.instagram_username
+            )
+        )
+        existing = result.scalar_one_or_none()
+
+        if existing:
+            # Update existing
+            existing.slide_sent_at = now
+            existing.slide_type = data.slide_type
+            if conversation_id:
+                existing.conversation_id = conversation_id
+            existing.updated_at = now
+        else:
+            # Create new
+            ig_user = InstagramBotUser(
+                user_id=user_id,
+                bot_id=data.bot_id,
+                instagram_username=data.instagram_username,
+                slide_sent_at=now,
+                slide_type=data.slide_type,
+                conversation_id=conversation_id,
+                first_seen_at=now,
+                created_at=now,
+                updated_at=now
+            )
+            session.add(ig_user)
 
     return {
         "status": "ok",
@@ -692,7 +762,7 @@ Hello [ИМЯ]. We noticed you were interested in our products but didn't get a 
 {{"slide_type": "bought" или "inquired", "language": "ru" или "uz" или "en", "message": "готовый текст сообщения НА ЯЗЫКЕ КЛИЕНТА", "customer_name": "имя или null", "product_name": "товар или null"}}"""
 
     try:
-        llm = LLMService(provider="gemini", model="gemini-2.5-flash")
+        llm = LLMService(provider="gemini", model="gemini-2.5-flash", datacenter=user.get("datacenter"))
         result = await llm.chat([
             {"role": "user", "content": prompt}
         ])

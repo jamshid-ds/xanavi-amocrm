@@ -147,9 +147,13 @@ async def demo_register(request: DemoRegisterRequest):
 
 @router.post("/login", response_model=LoginResponse)
 async def login(request: LoginRequest):
-    """Login with username and password"""
+    """
+    Login with username and password.
+    First checks users table, then operators table if user not found.
+    """
+    # Try login as user first
     try:
-        user, jwt_token = login_user(
+        user, jwt_token = await login_user(
             username=request.username,
             password=request.password
         )
@@ -157,11 +161,51 @@ async def login(request: LoginRequest):
         return LoginResponse(
             user_id=user['id'],
             username=user['username'],
-            token=jwt_token
+            token=jwt_token,
+            role="user"
         )
 
-    except ValueError as e:
-        raise HTTPException(status_code=401, detail=str(e))
+    except ValueError:
+        # User not found or wrong password - try as operator
+        pass
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Login failed: {str(e)}")
+
+    # Try login as operator
+    try:
+        from backend.routers.operators import _verify_password, _generate_operator_jwt
+        from backend.db.session import get_async_db
+        from backend.db.models.operator import Operator
+        from sqlalchemy import select
+
+        async with get_async_db() as session:
+            result = await session.execute(
+                select(Operator).where(Operator.login == request.username)
+            )
+            op = result.scalar_one_or_none()
+
+        if not op:
+            raise HTTPException(status_code=401, detail="Invalid username or password")
+
+        if not op.is_active:
+            raise HTTPException(status_code=403, detail="Account is disabled")
+
+        if not _verify_password(request.password, op.password):
+            raise HTTPException(status_code=401, detail="Invalid username or password")
+
+        token = _generate_operator_jwt(op.id, op.user_id)
+
+        print(f"✅ Operator logged in via unified login: {op.name} (login: {op.login}, id: {op.id})")
+
+        return LoginResponse(
+            user_id=op.id,  # operator_id
+            username=op.name,  # operator name for display
+            token=token,
+            role="operator"
+        )
+
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Login failed: {str(e)}")
 

@@ -8,14 +8,14 @@ import json
 from typing import List, Dict, Any, Optional, AsyncGenerator
 from abc import ABC, abstractmethod
 from datetime import datetime, timedelta
-import google.genai as genai
 from google.genai import types as genai_types
 from dotenv import load_dotenv
 
 load_dotenv()
 
-# API Keys
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+from backend.gemini_client import get_gemini_client
+
+# API Keys (OpenAI/Anthropic only - Gemini uses centralized client)
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY")
 
@@ -111,7 +111,9 @@ class BaseLLMProvider(ABC):
     async def chat(
         self,
         messages: List[Dict[str, str]],
-        tools: List[Dict] = None
+        tools: List[Dict] = None,
+        history: List[Dict[str, str]] = None,
+        media_attachments: list = None
     ) -> Dict[str, Any]:
         """Send chat request and return response"""
         pass
@@ -131,13 +133,12 @@ class BaseLLMProvider(ABC):
 # ============================================
 
 class GeminiProvider(BaseLLMProvider):
-    """Google Gemini API provider"""
+    """Google Gemini API provider (supports Vertex AI and Gemini API)"""
 
-    def __init__(self, model: str, config: Dict[str, Any]):
+    def __init__(self, model: str, config: Dict[str, Any], datacenter: str = None):
         super().__init__(model, config)
-        if not GEMINI_API_KEY:
-            raise ValueError("GEMINI_API_KEY not configured")
-        self.client = genai.Client(api_key=GEMINI_API_KEY)
+        self.datacenter = datacenter
+        self.client = get_gemini_client(location=datacenter)
 
     def _build_gemini_tools(self, tools: List[Dict]) -> List[genai_types.Tool]:
         """Convert tool definitions to Gemini format"""
@@ -188,11 +189,12 @@ class GeminiProvider(BaseLLMProvider):
     async def chat(
         self,
         messages: List[Dict[str, str]],
-        tools: List[Dict] = None
+        tools: List[Dict] = None,
+        history: List[Dict[str, str]] = None,
+        media_attachments: list = None
     ) -> Dict[str, Any]:
-        """Send chat request to Gemini"""
+        """Send chat request to Gemini using Chat API with separate history"""
         try:
-            contents = self._build_messages(messages)
             gemini_tools = self._build_gemini_tools(tools)
 
             # Build config with tools
@@ -203,12 +205,63 @@ class GeminiProvider(BaseLLMProvider):
                 tools=gemini_tools
             )
 
-            # Make request
-            response = self.client.models.generate_content(
+            # Build history in Gemini format (separate from system_instruction!)
+            gemini_history = []
+            if history:
+                for msg in history:
+                    role = msg.get("role", "user")
+                    content = msg.get("content", "")
+
+                    # Map roles to Gemini format
+                    if role == "user":
+                        gemini_role = "user"
+                    elif role == "assistant":
+                        gemini_role = "model"
+                    else:
+                        continue  # Skip system/tool messages in history
+
+                    gemini_history.append(genai_types.Content(
+                        role=gemini_role,
+                        parts=[genai_types.Part(text=content)]
+                    ))
+
+            # Create chat session with history
+            chat = self.client.chats.create(
                 model=self.model,
-                contents=contents,
+                history=gemini_history if gemini_history else None,
                 config=config
             )
+
+            # Get current message (last message from input)
+            current_message = ""
+            if messages:
+                current_message = messages[-1].get("content", "")
+
+            # Build multimodal message if media attachments present
+            if media_attachments:
+                import base64
+                parts = []
+
+                for attachment in media_attachments:
+                    try:
+                        media_bytes = base64.b64decode(attachment["data_base64"])
+                        mime_type = attachment["mime_type"]
+                        parts.append(
+                            genai_types.Part.from_bytes(data=media_bytes, mime_type=mime_type)
+                        )
+                        print(f"  🖼️ Added {attachment.get('media_type', 'media')} part ({len(media_bytes)} bytes, {mime_type})")
+                    except Exception as e:
+                        print(f"  ⚠️ Failed to build media part: {e}")
+
+                # Add text part
+                if current_message:
+                    parts.append(genai_types.Part.from_text(text=current_message))
+
+                # send_message accepts list of Parts
+                response = chat.send_message(parts) if parts else chat.send_message(current_message)
+            else:
+                # Standard text-only path (backward compatible)
+                response = chat.send_message(current_message)
 
             # Check for function calls
             if response.candidates and response.candidates[0].content.parts:
@@ -288,7 +341,9 @@ class OpenAIProvider(BaseLLMProvider):
     async def chat(
         self,
         messages: List[Dict[str, str]],
-        tools: List[Dict] = None
+        tools: List[Dict] = None,
+        history: List[Dict[str, str]] = None,
+        media_attachments: list = None
     ) -> Dict[str, Any]:
         """Send chat request to OpenAI"""
         try:
@@ -296,6 +351,15 @@ class OpenAIProvider(BaseLLMProvider):
             openai_messages = []
             if self.system_prompt:
                 openai_messages.append({"role": "system", "content": self.system_prompt})
+
+            # Add history first (if provided)
+            if history:
+                for msg in history:
+                    role = msg.get("role", "user")
+                    if role == "assistant":
+                        openai_messages.append({"role": "assistant", "content": msg.get("content", "")})
+                    else:
+                        openai_messages.append({"role": "user", "content": msg.get("content", "")})
 
             for msg in messages:
                 role = msg["role"]
@@ -391,16 +455,22 @@ class LLMService:
         self,
         provider: str = "gemini",
         model: str = "gemini-2.5-flash",
-        config: Dict[str, Any] = None
+        config: Dict[str, Any] = None,
+        datacenter: str = None
     ):
         self.provider_name = provider
         self.model = model
         self.config = config or {}
+        self.datacenter = datacenter
 
         if provider not in self.PROVIDERS:
             raise ValueError(f"Unknown provider: {provider}. Available: {list(self.PROVIDERS.keys())}")
 
-        self.provider = self.PROVIDERS[provider](model, self.config)
+        # Pass datacenter only to Gemini provider (other providers don't use it)
+        if provider == "gemini":
+            self.provider = self.PROVIDERS[provider](model, self.config, datacenter=datacenter)
+        else:
+            self.provider = self.PROVIDERS[provider](model, self.config)
 
     def get_tools_for_enabled(self, enabled_tools: List[str]) -> List[Dict]:
         """Get tool definitions for enabled tools"""
@@ -413,10 +483,18 @@ class LLMService:
     async def chat(
         self,
         messages: List[Dict[str, str]],
-        enabled_tools: List[str] = None
+        enabled_tools: List[str] = None,
+        history: List[Dict[str, str]] = None,
+        media_attachments: list = None
     ) -> Dict[str, Any]:
         """
         Send chat request with optional function calling
+
+        Args:
+            messages: Current message(s) to send
+            enabled_tools: List of enabled tool IDs
+            history: Conversation history (separate from system prompt!)
+            media_attachments: Optional list of media dicts with data_base64, mime_type
 
         Returns:
             {
@@ -429,7 +507,7 @@ class LLMService:
             }
         """
         tools = self.get_tools_for_enabled(enabled_tools) if enabled_tools else None
-        return await self.provider.chat(messages, tools)
+        return await self.provider.chat(messages, tools, history=history, media_attachments=media_attachments)
 
     async def chat_with_tools(
         self,
@@ -498,6 +576,27 @@ class LLMService:
             "tokens_input": total_input_tokens,
             "tokens_output": total_output_tokens
         }
+
+    async def generate(
+        self,
+        prompt: str,
+        model: str = None,
+        temperature: float = None,
+        max_tokens: int = None,
+    ) -> Dict[str, Any]:
+        """
+        Simple generate method — wraps chat() for single-prompt use cases.
+        Used by classifier nodes and other simple LLM calls.
+        """
+        if temperature is not None:
+            self.provider.temperature = temperature
+        if max_tokens is not None:
+            self.provider.max_tokens = max_tokens
+        if model:
+            self.provider.model = model
+
+        messages = [{"role": "user", "content": prompt}]
+        return await self.provider.chat(messages, tools=None, history=None)
 
     @classmethod
     def get_available_models(cls) -> Dict[str, List[Dict]]:

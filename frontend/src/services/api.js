@@ -93,6 +93,27 @@ export const getOperatorsAnalytics = async (params = {}) => {
   return await httpClient.get('/operators/analytics', { params });
 };
 
+// Operator Management (CRUD)
+export const getOperatorsList = async () => {
+  return await httpClient.get('/operators/list');
+};
+
+export const createOperator = async (data) => {
+  return await httpClient.post('/operators', data);
+};
+
+export const updateOperator = async (id, data) => {
+  return await httpClient.patch(`/operators/${id}`, data);
+};
+
+export const deleteOperator = async (id) => {
+  return await httpClient.delete(`/operators/${id}`);
+};
+
+export const getRecordingsStatus = async () => {
+  return await httpClient.get('/operators/recordings/status');
+};
+
 // Documents
 export const getDocuments = async (params = {}) => {
   return await httpClient.get('/documents', { params });
@@ -224,6 +245,116 @@ export const getCostForecast = async (samplingRate = 100) => {
 
 export const getPricing = async () => {
   return await httpClient.get('/billing/pricing');
+};
+
+// ============================================================================
+// Training
+// ============================================================================
+
+export const getTeams = async () => {
+  return await httpClient.get('/training/teams');
+};
+
+export const createTeam = async (data) => {
+  return await httpClient.post('/training/teams', data);
+};
+
+export const updateTeam = async (id, data) => {
+  return await httpClient.patch(`/training/teams/${id}`, data);
+};
+
+export const deleteTeam = async (id) => {
+  return await httpClient.delete(`/training/teams/${id}`);
+};
+
+export const getTrainingDashboard = async (teamId) => {
+  return await httpClient.get(`/training/dashboard/${teamId}`);
+};
+
+export const getTrainingTypes = async () => {
+  return await httpClient.get('/training/types');
+};
+
+export const createTrainingType = async (data) => {
+  return await httpClient.post('/training/types', data);
+};
+
+export const updateTrainingType = async (id, data) => {
+  return await httpClient.patch(`/training/types/${id}`, data);
+};
+
+export const deleteTrainingType = async (id) => {
+  return await httpClient.delete(`/training/types/${id}`);
+};
+
+export const assignTraining = async (data) => {
+  return await httpClient.post('/training/assign', data);
+};
+
+export const completeTraining = async (assignmentId, operatorId, data = {}) => {
+  return await httpClient.post(
+    `/training/complete/${assignmentId}/operator/${operatorId}`,
+    data
+  );
+};
+
+export const getTeamAssignments = async (teamId) => {
+  return await httpClient.get(`/training/teams/${teamId}/assignments`);
+};
+
+// =============================================================================
+// Operator-specific API (for operator web interface)
+// =============================================================================
+
+export const getOperatorDashboard = async () => {
+  return await httpClient.get('/training/operator/dashboard');
+};
+
+export const completeOperatorTraining = async (assignmentId, score) => {
+  return await httpClient.post(
+    `/training/operator/training/${assignmentId}/complete`,
+    null,
+    { params: { score } }
+  );
+};
+
+export const getOperatorTrainingContent = async (assignmentId) => {
+  return await httpClient.get(`/training/operator/training/${assignmentId}`);
+};
+
+export const updateTrainingProgress = async (assignmentId, data) => {
+  return await httpClient.post(
+    `/training/operator/training/${assignmentId}/progress`,
+    data
+  );
+};
+
+// =============================================================================
+// NotebookLM Content Generation API
+// =============================================================================
+
+export const getLowScoreCalls = async (params = {}) => {
+  return await httpClient.get('/notebooklm/calls/low-score', { params });
+};
+
+export const getNotebookLMStatus = async () => {
+  return await httpClient.get('/notebooklm/config/status');
+};
+
+export const getNotebookLMLanguages = async () => {
+  return await httpClient.get('/notebooklm/config/languages');
+};
+
+export const generateTrainingContent = async (data) => {
+  return await httpClient.post('/notebooklm/generate', data);
+};
+
+export const getGenerationTaskStatus = async (taskId) => {
+  return await httpClient.get(`/notebooklm/tasks/${taskId}`);
+};
+
+export const deleteGenerationTask = async (taskId) => {
+  return await httpClient.delete(`/notebooklm/tasks/${taskId}`);
 };
 
 export default httpClient;

@@ -42,10 +42,20 @@ export function AuthProvider({ children }) {
     navigate('/auth/sign-in');
   };
 
+  const isOperator = () => {
+    return user?.role === 'operator';
+  };
+
+  const isAdmin = () => {
+    return user?.role === 'user' || (!user?.role && !!user);  // fallback for old sessions
+  };
+
   return (
     <AuthContext.Provider value={{
       user,
       isAuthenticated: !!user,
+      isOperator,
+      isAdmin,
       saveSession,
       removeSession
     }}>

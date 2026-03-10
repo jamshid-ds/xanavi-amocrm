@@ -20,9 +20,11 @@ from datetime import datetime
 from pathlib import Path
 import json
 import asyncio
+from sqlalchemy import select, func, case
 
 from backend.dependencies import get_current_user
-from backend.database import get_db
+from backend.db import get_async_db
+from backend.db.models import ObjectionCategory, ObjectionInstance, Call
 from backend.services.course_generator import (
     CourseGeneratorService,
     CourseType,
@@ -550,51 +552,47 @@ async def list_objections_for_courses(
     """
     user_id = current_user["id"]
 
-    with get_db() as conn:
-        cursor = conn.cursor()
+    async with get_async_db() as session:
+        # Build aggregation query with ORM
+        total_count = func.count(func.distinct(ObjectionInstance.id)).label("total_count")
+        avg_score = func.avg(ObjectionInstance.handling_score).label("avg_score")
+        resolved_count = func.sum(case((ObjectionInstance.was_resolved == True, 1), else_=0))
+        instance_count = func.count(ObjectionInstance.id)
+        success_rate = (resolved_count * 100.0 / func.nullif(instance_count, 0)).label("success_rate")
 
-        # Get categories with stats
-        cursor.execute("""
-            SELECT
-                oc.id,
-                oc.name,
-                oc.name_uz,
-                oc.name_ru,
-                oc.name_en,
-                oc.description,
-                oc.example_phrases,
-                oc.recommendation,
-                oc.color,
-                oc.icon,
-                COUNT(DISTINCT oi.id) as total_count,
-                AVG(oi.handling_score) as avg_score,
-                SUM(CASE WHEN oi.was_resolved THEN 1 ELSE 0 END) * 100.0 / NULLIF(COUNT(oi.id), 0) as success_rate
-            FROM objection_categories oc
-            LEFT JOIN objection_instances oi ON oi.category_id = oc.id
-            LEFT JOIN calls c ON c.id = oi.call_id AND c.user_id = ?
-            WHERE oc.user_id = ? OR oc.is_system = 1
-            GROUP BY oc.id
-            ORDER BY total_count DESC
-        """, (user_id, user_id))
+        query = (
+            select(
+                ObjectionCategory,
+                total_count,
+                avg_score,
+                success_rate
+            )
+            .outerjoin(ObjectionInstance, ObjectionInstance.category_id == ObjectionCategory.id)
+            .outerjoin(Call, (Call.id == ObjectionInstance.call_id) & (Call.user_id == user_id))
+            .where((ObjectionCategory.user_id == user_id) | (ObjectionCategory.is_system == True))
+            .group_by(ObjectionCategory.id)
+            .order_by(total_count.desc())
+        )
 
-        rows = cursor.fetchall()
+        result = await session.execute(query)
+        rows = result.fetchall()
 
         return [{
-            "id": row[0],
-            "name": row[1],
-            "name_uz": row[2],
-            "name_ru": row[3],
-            "name_en": row[4],
-            "description": row[5],
-            "example_phrases": json.loads(row[6]) if row[6] else [],
-            "recommendation": row[7],
-            "color": row[8] or "#6366f1",
-            "icon": row[9] or "solar:chat-round-warning-outline",
-            "total_count": row[10] or 0,
-            "avg_score": round(row[11] or 0, 1),
-            "success_rate": round(row[12] or 0, 1),
-            "priority": "high" if (row[10] or 0) > 50 and (row[12] or 0) < 50 else "normal"
-        } for row in rows]
+            "id": oc.id,
+            "name": oc.name,
+            "name_uz": oc.name_uz,
+            "name_ru": oc.name_ru,
+            "name_en": oc.name_en,
+            "description": oc.description,
+            "example_phrases": oc.example_phrases or [],
+            "recommendation": oc.recommendation,
+            "color": oc.color or "#6366f1",
+            "icon": oc.icon or "solar:chat-round-warning-outline",
+            "total_count": total or 0,
+            "avg_score": round(avg or 0, 1),
+            "success_rate": round(sr or 0, 1),
+            "priority": "high" if (total or 0) > 50 and (sr or 0) < 50 else "normal"
+        } for oc, total, avg, sr in rows]
 
 
 # ============================================================================
@@ -603,51 +601,48 @@ async def list_objections_for_courses(
 
 async def _get_objection_data(category_id: int, user_id: int) -> Optional[ObjectionData]:
     """Fetch objection data from database"""
-    with get_db() as conn:
-        cursor = conn.cursor()
+    async with get_async_db() as session:
+        # Build aggregation query with ORM
+        total_count = func.count(func.distinct(ObjectionInstance.id)).label("total_count")
+        avg_score = func.avg(ObjectionInstance.handling_score).label("avg_score")
+        resolved_count = func.sum(case((ObjectionInstance.was_resolved == True, 1), else_=0))
+        instance_count = func.count(ObjectionInstance.id)
+        success_rate = (resolved_count * 100.0 / func.nullif(instance_count, 0)).label("success_rate")
 
-        cursor.execute("""
-            SELECT
-                oc.id,
-                oc.name,
-                oc.name_uz,
-                oc.name_ru,
-                oc.name_en,
-                oc.description,
-                oc.example_phrases,
-                oc.recommendation,
-                COUNT(DISTINCT oi.id) as total_count,
-                AVG(oi.handling_score) as avg_score,
-                SUM(CASE WHEN oi.was_resolved THEN 1 ELSE 0 END) * 100.0 / NULLIF(COUNT(oi.id), 0) as success_rate
-            FROM objection_categories oc
-            LEFT JOIN objection_instances oi ON oi.category_id = oc.id
-            LEFT JOIN calls c ON c.id = oi.call_id AND c.user_id = ?
-            WHERE oc.id = ? AND (oc.user_id = ? OR oc.is_system = 1)
-            GROUP BY oc.id
-        """, (user_id, category_id, user_id))
+        query = (
+            select(
+                ObjectionCategory,
+                total_count,
+                avg_score,
+                success_rate
+            )
+            .outerjoin(ObjectionInstance, ObjectionInstance.category_id == ObjectionCategory.id)
+            .outerjoin(Call, (Call.id == ObjectionInstance.call_id) & (Call.user_id == user_id))
+            .where(
+                ObjectionCategory.id == category_id,
+                (ObjectionCategory.user_id == user_id) | (ObjectionCategory.is_system == True)
+            )
+            .group_by(ObjectionCategory.id)
+        )
 
-        row = cursor.fetchone()
+        result = await session.execute(query)
+        row = result.fetchone()
 
         if not row:
             return None
 
-        example_phrases = []
-        if row[6]:
-            try:
-                example_phrases = json.loads(row[6])
-            except:
-                pass
+        oc, total, avg, sr = row
 
         return ObjectionData(
-            id=row[0],
-            name=row[1],
-            name_uz=row[2],
-            name_ru=row[3],
-            name_en=row[4],
-            description=row[5],
-            example_phrases=example_phrases,
-            recommendation=row[7],
-            total_count=row[8],
-            avg_score=row[9],
-            success_rate=row[10]
+            id=oc.id,
+            name=oc.name,
+            name_uz=oc.name_uz,
+            name_ru=oc.name_ru,
+            name_en=oc.name_en,
+            description=oc.description,
+            example_phrases=oc.example_phrases or [],
+            recommendation=oc.recommendation,
+            total_count=total,
+            avg_score=avg,
+            success_rate=sr
         )

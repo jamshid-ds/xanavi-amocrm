@@ -109,7 +109,7 @@ const getDefaultNodeData = (type: NodeType): NodeData => {
     case 'response':
       return {
         label: 'Response',
-        message: '',
+        message: '{{synthesized_response}}',
         markdown: true
       };
     case 'memoryStore':
@@ -142,6 +142,48 @@ const getDefaultNodeData = (type: NodeType): NodeData => {
         warmThreshold: 40,
         outputVariable: 'lead_score',
         scoreVariable: 'lead_temperature'
+      };
+    case 'orderCollector':
+      return {
+        label: 'Order Collector',
+        customerNameVar: '{{client_name}}',
+        customerPhoneVar: '{{client_phone}}',
+        deliveryAddressVar: '{{delivery_address}}',
+        productNameVar: '{{selected_product}}',
+        productQuantityVar: '{{product_quantity}}',
+        productPriceVar: '{{product_price}}',
+        telegramChannelId: '',
+        deliveryPrices: {
+          pickup: 0,
+          city: 15000,
+          region: 25000
+        },
+        requirePaymentForRegion: true,
+        alwaysRequirePayment: false,
+        orderIdVar: 'order_id',
+        deliveryTypeVar: 'delivery_type',
+        deliveryPriceVar: 'delivery_price',
+        totalPriceVar: 'total_price',
+        paymentRequiredVar: 'payment_required'
+      };
+    case 'agentRouter':
+      return {
+        label: 'Agent Router',
+        selectedAgents: [],
+        classificationMode: 'auto',
+        defaultAgentId: undefined,
+        outputVariable: 'agent_response'
+      };
+    case 'responseSynthesizer':
+      return {
+        label: 'Response Synthesizer',
+        provider: 'gemini',
+        model: 'gemini-2.5-flash',
+        temperature: 0.3,
+        inputVariable: 'parallel_responses',
+        outputVariable: 'synthesized_response',
+        skipIfSingle: true,
+        maxTokens: 1024
       };
     default:
       return { label: 'Unknown' } as NodeData;

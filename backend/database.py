@@ -512,10 +512,17 @@ def init_database():
                 content TEXT,
                 node_id TEXT,
                 metadata TEXT,
+                intent_type TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (conversation_id) REFERENCES bot_conversations(id) ON DELETE CASCADE
             )
         """)
+
+        # Migration: Add intent_type column if not exists
+        try:
+            cursor.execute("ALTER TABLE bot_messages ADD COLUMN intent_type TEXT")
+        except:
+            pass  # Column already exists
 
         # BOT: Indexes
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_bots_user ON bots(user_id)")
@@ -733,6 +740,59 @@ def init_database():
 
         try:
             cursor.execute("ALTER TABLE orders ADD COLUMN payment_reported_at TIMESTAMP")
+        except sqlite3.OperationalError:
+            pass  # Column already exists
+
+        # ============================================
+        # Mobile Operator Management Tables
+        # ============================================
+
+        # OP.1: Operators table - Mobile app users managed by account owners
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS operators (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                login TEXT UNIQUE NOT NULL,
+                password TEXT NOT NULL,
+                is_active INTEGER DEFAULT 1,
+                created_at INTEGER DEFAULT (strftime('%s', 'now')),
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        """)
+
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_operators_user_id ON operators(user_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_operators_login ON operators(login)")
+
+        # OP.2: Mobile recordings table - Uploaded audio files pending processing
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS mobile_recordings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                operator_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL,
+                original_name TEXT NOT NULL,
+                file_path TEXT NOT NULL,
+                file_size INTEGER,
+                device_path TEXT,
+                status TEXT DEFAULT 'pending',
+                call_id INTEGER,
+                error_message TEXT,
+                uploaded_at INTEGER,
+                processed_at INTEGER,
+                FOREIGN KEY (operator_id) REFERENCES operators(id) ON DELETE CASCADE,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (call_id) REFERENCES calls(id) ON DELETE SET NULL,
+                UNIQUE(original_name, operator_id)
+            )
+        """)
+
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_mobile_recordings_status ON mobile_recordings(status)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_mobile_recordings_operator ON mobile_recordings(operator_id)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_mobile_recordings_user ON mobile_recordings(user_id)")
+
+        # OP: Migration - Add operator_id to calls table
+        try:
+            cursor.execute("ALTER TABLE calls ADD COLUMN operator_id INTEGER REFERENCES operators(id)")
         except sqlite3.OperationalError:
             pass  # Column already exists
 

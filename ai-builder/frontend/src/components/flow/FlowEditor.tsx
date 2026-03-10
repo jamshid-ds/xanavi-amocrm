@@ -131,6 +131,7 @@ export default function FlowEditor() {
                 response: '#22c55e',
                 memoryStore: '#a855f7',
                 leadScoring: '#f43f5e',
+                agentRouter: '#8b5cf6',
               };
               return colors[node.type || ''] || '#71717a';
             }}

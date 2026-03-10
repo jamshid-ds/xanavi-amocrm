@@ -4,12 +4,13 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Bot, Plus, MoreVertical, Copy, Trash2, Edit3, Search,
-  Sparkles, LogOut, ChevronRight, Zap, Smartphone, Send, Globe
+  Sparkles, LogOut, ChevronRight, Zap, Smartphone, Send, Globe, Users, FileText
 } from 'lucide-react';
 import api from '@/lib/api';
 import { Bot as BotType } from '@/lib/types';
 import { useLanguage, LanguageToggle } from '@/lib/LanguageContext';
 import { InstagramRunner } from '@/components/InstagramRunner';
+import { InstagramApiRunner } from '@/components/InstagramApiRunner';
 import { TelegramRunner } from '@/components/TelegramRunner';
 import { UsageStats } from '@/components/UsageStats';
 import { UsageIndicator } from '@/components/UsageIndicator';
@@ -29,6 +30,10 @@ export default function Dashboard() {
   // WebADB Instagram Runner state
   const [showWebAdbRunner, setShowWebAdbRunner] = useState(false);
   const [selectedBotForWebAdb, setSelectedBotForWebAdb] = useState<BotType | null>(null);
+
+  // Instagram API Runner state
+  const [showIgApiRunner, setShowIgApiRunner] = useState(false);
+  const [selectedBotForIgApi, setSelectedBotForIgApi] = useState<BotType | null>(null);
 
   // Telegram Runner state
   const [showTelegramRunner, setShowTelegramRunner] = useState(false);
@@ -142,6 +147,22 @@ export default function Dashboard() {
         </div>
 
         <div className="flex items-center gap-3">
+          <button
+            onClick={() => router.push('/agents')}
+            className="btn btn-secondary flex items-center gap-2"
+            title={t('aiAgentsDesc')}
+          >
+            <Users className="w-4 h-4" />
+            <span className="hidden sm:inline">{t('aiAgents')}</span>
+          </button>
+          <button
+            onClick={() => router.push('/documents')}
+            className="btn btn-secondary flex items-center gap-2"
+            title={t('documentsDesc')}
+          >
+            <FileText className="w-4 h-4" />
+            <span className="hidden sm:inline">{t('documents')}</span>
+          </button>
           <UsageIndicator onClick={() => setShowUsageStats(true)} />
           <LanguageToggle />
           <button onClick={logout} className="icon-btn" title={t('logout')}>
@@ -352,6 +373,19 @@ export default function Dashboard() {
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
+                            setSelectedBotForIgApi(bot);
+                            setShowIgApiRunner(true);
+                            setMenuOpen(null);
+                          }}
+                          className="dropdown-item"
+                          style={{ color: '#E1306C' }}
+                        >
+                          <Globe className="w-[18px] h-[18px]" />
+                          Instagram (API)
+                        </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
                             setSelectedBotForTelegram(bot);
                             setShowTelegramRunner(true);
                             setMenuOpen(null);
@@ -492,6 +526,18 @@ export default function Dashboard() {
           onClose={() => {
             setShowWebAdbRunner(false);
             setSelectedBotForWebAdb(null);
+          }}
+        />
+      )}
+
+      {/* Instagram API Runner */}
+      {showIgApiRunner && selectedBotForIgApi && (
+        <InstagramApiRunner
+          botId={selectedBotForIgApi.id}
+          botName={selectedBotForIgApi.name}
+          onClose={() => {
+            setShowIgApiRunner(false);
+            setSelectedBotForIgApi(null);
           }}
         />
       )}
