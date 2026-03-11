@@ -110,6 +110,14 @@ export const deleteOperator = async (id) => {
   return await httpClient.delete(`/operators/${id}`);
 };
 
+export const getOperatorsStats = async () => {
+  return await httpClient.get('/operators/stats');
+};
+
+export const toggleOperatorStatus = async (id) => {
+  return await httpClient.patch(`/operators/${id}/toggle-status`);
+};
+
 export const getRecordingsStatus = async () => {
   return await httpClient.get('/operators/recordings/status');
 };

@@ -1,0 +1,41 @@
+// Columns (Smart Fields) page styles
+// Matches glassmorphic design of calls/operators pages
+
+.columns-page {
+  // Action buttons in table rows
+  .columns-action-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: opacity 0.15s;
+
+    &:hover {
+      opacity: 0.8;
+    }
+
+    &--primary {
+      background: rgba(59, 130, 246, 0.15);
+      color: #3b82f6;
+    }
+
+    &--success {
+      background: rgba(34, 197, 94, 0.15);
+      color: #22c55e;
+    }
+
+    &--warning {
+      background: rgba(234, 179, 8, 0.15);
+      color: #eab308;
+    }
+
+    &--danger {
+      background: rgba(239, 68, 68, 0.15);
+      color: #ef4444;
+    }
+  }
+}

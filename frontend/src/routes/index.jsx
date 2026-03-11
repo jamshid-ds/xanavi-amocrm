@@ -12,6 +12,7 @@ const Training = lazy(() => import('@/app/(admin)/training/page'));
 const Rules = lazy(() => import('@/app/(admin)/rules/page'));
 const Billing = lazy(() => import('@/app/(admin)/billing/page'));
 const Chat = lazy(() => import('@/app/(admin)/chat/page'));
+const UsersManagement = lazy(() => import('@/app/(admin)/users/page'));
 
 // Base UI Routes
 const Accordions = lazy(() => import('@/app/(admin)/base-ui/accordion/page'));
@@ -126,6 +127,10 @@ const generalRoutes = [{
   path: '/chat',
   name: 'Chat',
   element: <Chat />
+}, {
+  path: '/users',
+  name: 'Users',
+  element: <UsersManagement />
 }];
 export const authRoutes = [{
   name: 'Sign In',

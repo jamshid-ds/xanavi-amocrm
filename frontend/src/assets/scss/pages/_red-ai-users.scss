@@ -1,0 +1,918 @@
+// ============================================================================
+// Red AI Users — harmonized with app's dark glassmorphism theme
+// Uses app's Stolzl font, #0A0D16 surfaces, rgba borders
+// ============================================================================
+
+// === App-matching palette ===
+$rau-green: #66BB6A;
+$rau-green-light: #81C784;
+$rau-red: #E53935;
+$rau-red-light: #FF5252;
+$rau-yellow: #FDD835;
+$rau-purple: #AB47BC;
+
+// Surfaces (matching app's #0A0D16 container system)
+$rau-bg: transparent;
+$rau-card: #0A0D16;
+$rau-card-hover: #0f1420;
+$rau-surface-light: #1e2330;
+$rau-surface-lighter: #262d3d;
+
+// Borders (matching app's subtle borders)
+$rau-border: rgba(255, 255, 255, 0.05);
+$rau-border-hover: rgba(255, 255, 255, 0.1);
+
+// Text (matching app's dark mode text)
+$rau-text-bright: #f1f1f1;
+$rau-text-primary: #b8c5d0;
+$rau-text-secondary: #8c9aa8;
+$rau-text-muted: #8c9aa8;
+
+// Icon backgrounds
+$rau-icon-bg-gray: rgba(255, 255, 255, 0.08);
+$rau-icon-bg-green: rgba(102, 187, 106, 0.15);
+$rau-icon-bg-yellow: rgba(253, 216, 53, 0.12);
+$rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
+
+// ============================================================================
+// Animations
+// ============================================================================
+
+@keyframes rau-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes rau-slide-up {
+  from { transform: translateY(10px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+@keyframes rau-slide-down {
+  from { transform: translateY(-10px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+@keyframes rau-pulse-green {
+  0%, 100% { box-shadow: 0 0 0 0 rgba($rau-green, 0.4); }
+  50% { box-shadow: 0 0 0 6px rgba($rau-green, 0); }
+}
+
+// ============================================================================
+// 1. Page Wrapper — transparent bg, inherits app font
+// ============================================================================
+
+.rau-page {
+  width: 100%;
+  padding: 0;
+  background: $rau-bg;
+  color: $rau-text-primary;
+
+  > * + * {
+    margin-top: 24px;
+  }
+}
+
+// ============================================================================
+// 2. Page Header
+// ============================================================================
+
+.rau-header {
+  &__title {
+    font-size: 20px;
+    font-weight: 500;
+    color: $rau-text-bright;
+    line-height: 1.3;
+  }
+
+  &__subtitle {
+    font-size: 13px;
+    color: $rau-text-secondary;
+    margin-top: 4px;
+  }
+
+  &__actions {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    margin-top: 16px;
+  }
+}
+
+// --- Buttons ---
+
+.rau-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 10px;
+  padding: 0 16px;
+  height: 38px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+  border: none;
+  outline: none;
+  font-family: inherit;
+
+  &--outline {
+    background: $rau-card;
+    border: 1px solid rgba($rau-green, 0.25);
+    color: $rau-green;
+
+    &:hover {
+      background: rgba($rau-green, 0.08);
+      border-color: rgba($rau-green, 0.4);
+    }
+  }
+
+  &--primary {
+    background: $rau-green;
+    color: #000;
+
+    &:hover {
+      background: $rau-green-light;
+    }
+  }
+
+  &--cancel {
+    background: $rau-surface-light;
+    border: 1px solid $rau-border;
+    color: $rau-text-secondary;
+
+    &:hover {
+      color: $rau-text-primary;
+      border-color: $rau-border-hover;
+    }
+  }
+
+  &--danger {
+    background: $rau-red;
+    color: #fff;
+
+    &:hover {
+      background: $rau-red-light;
+    }
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+// ============================================================================
+// 3. Stats Cards — horizontal layout
+// ============================================================================
+
+.rau-stats {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+
+  @media (min-width: 640px) {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  @media (min-width: 1024px) {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.rau-stat {
+  background: $rau-card;
+  border: 1px solid $rau-border;
+  border-radius: 16px;
+  padding: 20px;
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  transition: border-color 0.2s ease;
+
+  &:hover {
+    border-color: $rau-border-hover;
+  }
+
+  &__icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+
+    &--gray { background: $rau-icon-bg-gray; }
+    &--green { background: $rau-icon-bg-green; }
+    &--yellow { background: $rau-icon-bg-yellow; }
+    &--purple { background: $rau-icon-bg-purple; }
+
+    svg { width: 22px; height: 22px; }
+  }
+
+  &__content {
+    display: flex;
+    flex-direction: column;
+  }
+
+  &__value {
+    font-size: 24px;
+    font-weight: 500;
+    color: $rau-text-bright;
+    line-height: 1.2;
+  }
+
+  &__label {
+    font-size: 13px;
+    color: $rau-text-secondary;
+    margin-top: 2px;
+  }
+}
+
+// ============================================================================
+// 4. Filter Bar
+// ============================================================================
+
+.rau-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rau-reset-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: $rau-card;
+  border: 1px solid $rau-border;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: $rau-text-secondary;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  flex-shrink: 0;
+
+  &:hover {
+    color: $rau-text-primary;
+    border-color: $rau-border-hover;
+  }
+
+  svg { width: 14px; height: 14px; }
+}
+
+.rau-filter-label {
+  font-size: 13px;
+  color: $rau-text-secondary;
+  margin-left: 4px;
+  white-space: nowrap;
+}
+
+.rau-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  background: $rau-card;
+  border: 1px solid $rau-border;
+  color: $rau-text-secondary;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-family: inherit;
+  outline: none;
+  white-space: nowrap;
+
+  &:hover {
+    border-color: $rau-border-hover;
+    color: $rau-text-primary;
+  }
+
+  &--active {
+    background: $rau-green;
+    border-color: $rau-green;
+    color: #000;
+  }
+
+  &--blocked {
+    &.rau-chip--active {
+      background: $rau-red;
+      border-color: $rau-red;
+      color: #fff;
+    }
+  }
+}
+
+.rau-separator {
+  width: 1px;
+  height: 24px;
+  background: $rau-border;
+  flex-shrink: 0;
+  margin: 0 4px;
+}
+
+.rau-filter-spacer {
+  flex: 1;
+}
+
+// Search
+.rau-search-wrap {
+  position: relative;
+  width: 13rem;
+
+  .rau-search-icon {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: $rau-text-secondary;
+    pointer-events: none;
+    svg { width: 14px; height: 14px; }
+  }
+}
+
+.rau-search {
+  width: 100%;
+  height: 32px;
+  background: $rau-card;
+  border: 1px solid $rau-border;
+  border-radius: 8px;
+  padding: 0 12px 0 32px;
+  font-size: 13px;
+  color: $rau-text-primary;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.2s ease;
+
+  &::placeholder { color: $rau-text-secondary; }
+  &:focus { border-color: $rau-green; }
+}
+
+.rau-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  background: $rau-card;
+  border: 1px solid $rau-border;
+  border-radius: 8px;
+  font-size: 13px;
+  color: $rau-text-secondary;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-family: inherit;
+  outline: none;
+
+  &:hover { border-color: $rau-border-hover; color: $rau-text-primary; }
+  svg { width: 14px; height: 14px; }
+}
+
+// ============================================================================
+// 5. User Table
+// ============================================================================
+
+.rau-table-wrap {
+  background: $rau-card;
+  border-radius: 16px;
+  border: 1px solid $rau-border;
+  overflow: hidden;
+
+  .rau-table-scroll { overflow-x: auto; }
+}
+
+.rau-table {
+  width: 100%;
+  border-collapse: collapse;
+
+  th {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: $rau-text-secondary;
+    font-weight: 500;
+    padding: 12px 16px;
+    border-bottom: 1px solid $rau-border;
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+    transition: color 0.2s ease;
+
+    &:hover { color: $rau-text-primary; }
+    &:first-child { padding-left: 20px; }
+  }
+
+  td {
+    padding: 12px 16px;
+    border-bottom: 1px solid $rau-border;
+    font-size: 13px;
+    color: $rau-text-primary;
+    vertical-align: middle;
+
+    &:first-child { padding-left: 20px; }
+  }
+
+  tbody tr {
+    transition: background-color 0.15s ease;
+
+    &:hover td { background: $rau-surface-light; }
+    &:last-child td { border-bottom: none; }
+  }
+}
+
+.rau-sort-icon {
+  color: rgba($rau-text-secondary, 0.4);
+  &--active { color: $rau-green; }
+}
+
+// --- User Cell ---
+
+.rau-user-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.rau-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: $rau-surface-light;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 500;
+  color: $rau-text-secondary;
+  flex-shrink: 0;
+  text-transform: uppercase;
+}
+
+.rau-user-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+
+  &__name {
+    font-size: 13px;
+    font-weight: 500;
+    color: $rau-text-bright;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__email {
+    font-size: 12px;
+    color: $rau-text-secondary;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+// --- Badges ---
+
+.rau-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  border: 1px solid;
+
+  &--admin {
+    background: rgba($rau-red, 0.12);
+    color: $rau-red-light;
+    border-color: rgba($rau-red, 0.2);
+  }
+
+  &--rop {
+    background: rgba($rau-yellow, 0.12);
+    color: $rau-yellow;
+    border-color: rgba($rau-yellow, 0.2);
+  }
+
+  &--operator {
+    background: $rau-surface-light;
+    color: $rau-text-secondary;
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+}
+
+// --- Status ---
+
+.rau-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rau-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.rau-status--active {
+  .rau-status-dot {
+    background: $rau-green;
+    animation: rau-pulse-green 2s infinite;
+  }
+  .rau-status__label { font-size: 13px; color: $rau-green; }
+}
+
+.rau-status--blocked {
+  .rau-status-dot { background: $rau-red; }
+  .rau-status__label { font-size: 13px; color: $rau-red; }
+}
+
+// --- Actions Dropdown ---
+
+.rau-actions-cell {
+  position: relative;
+}
+
+.rau-actions-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: transparent;
+  border: none;
+  color: $rau-text-secondary;
+  cursor: pointer;
+  transition: all 0.2s ease;
+
+  &:hover { background: $rau-surface-light; color: $rau-text-primary; }
+  svg { width: 16px; height: 16px; }
+}
+
+.rau-dropdown {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  margin-top: 4px;
+  width: 192px;
+  background: $rau-card;
+  border: 1px solid $rau-border-hover;
+  border-radius: 12px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+  z-index: 30;
+  overflow: hidden;
+  animation: rau-slide-down 0.2s ease-out;
+
+  &__item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 10px 16px;
+    font-size: 13px;
+    color: $rau-text-secondary;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    font-family: inherit;
+    text-align: left;
+
+    &:hover { background: $rau-surface-light; color: $rau-text-bright; }
+
+    &--danger:hover {
+      color: $rau-red;
+      background: rgba(229, 57, 53, 0.08);
+    }
+
+    svg { width: 14px; height: 14px; flex-shrink: 0; }
+  }
+
+  &__divider {
+    height: 1px;
+    background: $rau-border;
+  }
+}
+
+// ============================================================================
+// 6. Empty State
+// ============================================================================
+
+.rau-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 64px 24px;
+
+  &__icon-wrap {
+    width: 64px;
+    height: 64px;
+    border-radius: 16px;
+    background: $rau-surface-light;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 16px;
+    svg { width: 28px; height: 28px; color: $rau-text-secondary; }
+  }
+
+  &__title {
+    font-size: 14px;
+    font-weight: 500;
+    color: $rau-text-primary;
+  }
+
+  &__text {
+    font-size: 13px;
+    color: $rau-text-secondary;
+    margin-top: 4px;
+  }
+}
+
+// ============================================================================
+// 7. Modal
+// ============================================================================
+
+.rau-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  animation: rau-fade-in 0.3s ease-out;
+}
+
+.rau-modal {
+  background: $rau-card;
+  border-radius: 16px;
+  border: 1px solid $rau-border-hover;
+  max-width: 32rem;
+  width: 100%;
+  animation: rau-slide-up 0.3s ease-out;
+  box-shadow: 0 25px 50px rgba(0, 0, 0, 0.5);
+
+  &--sm { max-width: 28rem; }
+
+  &__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 24px;
+    border-bottom: 1px solid $rau-border;
+  }
+
+  &__title {
+    font-size: 16px;
+    font-weight: 500;
+    color: $rau-text-bright;
+  }
+
+  &__body {
+    padding: 20px 24px;
+  }
+
+  &__footer {
+    padding: 16px 24px;
+    border-top: 1px solid $rau-border;
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+  }
+
+  &__close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: transparent;
+    border: none;
+    color: $rau-text-secondary;
+    cursor: pointer;
+    transition: all 0.2s ease;
+
+    &:hover { background: $rau-surface-light; color: $rau-text-bright; }
+    svg { width: 18px; height: 18px; }
+  }
+}
+
+// --- Form Elements ---
+
+.rau-form-group {
+  margin-bottom: 16px;
+  &:last-child { margin-bottom: 0; }
+}
+
+.rau-form-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: $rau-text-secondary;
+  margin-bottom: 6px;
+}
+
+.rau-form-input {
+  display: block;
+  width: 100%;
+  height: 38px;
+  background: $rau-surface-light;
+  border: 1px solid $rau-border;
+  border-radius: 8px;
+  padding: 0 12px;
+  font-size: 13px;
+  color: $rau-text-bright;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.2s ease;
+
+  &::placeholder { color: $rau-text-secondary; }
+  &:focus { border-color: $rau-green; box-shadow: 0 0 0 2px rgba($rau-green, 0.15); }
+
+  &--error {
+    border-color: $rau-red;
+    &:focus { border-color: $rau-red; box-shadow: 0 0 0 2px rgba($rau-red, 0.15); }
+  }
+}
+
+.rau-form-select {
+  display: block;
+  width: 100%;
+  height: 38px;
+  background: $rau-surface-light;
+  border: 1px solid $rau-border;
+  border-radius: 8px;
+  padding: 0 36px 0 12px;
+  font-size: 13px;
+  color: $rau-text-bright;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.2s ease;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238c9aa8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 16px;
+
+  &:focus { border-color: $rau-green; }
+  option { background: $rau-card; color: $rau-text-bright; }
+}
+
+.rau-form-error {
+  font-size: 12px;
+  color: $rau-red;
+  margin-top: 4px;
+}
+
+.rau-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+}
+
+// ============================================================================
+// 8. Role Hierarchy Modal
+// ============================================================================
+
+.rau-role-card {
+  background: $rau-surface-light;
+  border-radius: 12px;
+  padding: 16px;
+
+  &__header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+
+  &__icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    svg { width: 20px; height: 20px; }
+  }
+
+  &__title {
+    font-size: 13px;
+    font-weight: 500;
+    color: $rau-text-bright;
+  }
+
+  &__desc {
+    font-size: 12px;
+    color: $rau-text-secondary;
+  }
+
+  &__perms {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  &__perm {
+    background: $rau-card;
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 12px;
+    color: $rau-text-secondary;
+  }
+}
+
+.rau-role-arrow {
+  display: flex;
+  justify-content: center;
+  padding: 4px 0;
+  color: $rau-text-secondary;
+  svg { width: 16px; height: 16px; }
+}
+
+// ============================================================================
+// 9. Delete Modal
+// ============================================================================
+
+.rau-delete-content {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.rau-delete-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: rgba(229, 57, 53, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  svg { width: 22px; height: 22px; color: $rau-red; }
+}
+
+.rau-delete-text {
+  &__message {
+    font-size: 13px;
+    color: $rau-text-secondary;
+    line-height: 1.5;
+    strong { color: $rau-text-bright; font-weight: 500; }
+  }
+
+  &__warning {
+    font-size: 13px;
+    color: $rau-text-secondary;
+    margin-top: 8px;
+    line-height: 1.5;
+  }
+}
+
+// ============================================================================
+// 10. Footer
+// ============================================================================
+
+.rau-table-footer {
+  padding: 16px 0;
+  font-size: 13px;
+  color: $rau-text-secondary;
+  text-align: center;
+}
+
+// ============================================================================
+// Responsive
+// ============================================================================
+
+@media (max-width: 767px) {
+  .rau-header {
+    flex-direction: column;
+    gap: 16px;
+    &__actions { width: 100%; }
+  }
+
+  .rau-search-wrap { width: 100%; }
+
+  .rau-table-wrap .rau-table-scroll { overflow-x: auto; }
+  .rau-table { min-width: 640px; }
+  .rau-form-grid { grid-template-columns: 1fr; }
+}

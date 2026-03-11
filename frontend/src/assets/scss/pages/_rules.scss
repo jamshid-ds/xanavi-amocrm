@@ -1,0 +1,32 @@
+// Rules page styles
+// Override glassmorphism transparency for cards
+
+.rules-page {
+  padding-top: 16px;
+  .card {
+    background: rgba(26, 31, 44, 0.6) !important;
+    border: none !important;
+    border-radius: 16px !important;
+    box-shadow: none !important;
+  }
+
+  // StatCards use <Card className="card-body"> so element has both .card and .card-body
+  .card.card-body {
+    background: rgba(26, 31, 44, 0.6) !important;
+    border: none !important;
+  }
+
+  .card-header {
+    background: transparent !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05) !important;
+    padding: 16px 20px !important;
+  }
+
+  .card-body {
+    background: transparent !important;
+  }
+
+  .card-title {
+    color: #f1f1f1 !important;
+  }
+}

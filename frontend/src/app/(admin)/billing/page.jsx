@@ -168,7 +168,7 @@ const Billing = () => {
   };
 
   return (
-    <>
+    <div className="billing-page">
       <style>{styles}</style>
 
       <Row>
@@ -275,7 +275,7 @@ const Billing = () => {
       <div className="billing-content">
         {renderContent()}
       </div>
-    </>
+    </div>
   );
 };
 

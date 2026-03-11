@@ -67,6 +67,12 @@ export const MENU_ITEMS = [
     icon: 'solar:chat-round-dots-linear',
     url: '/chat'
   },
+  {
+    key: 'users',
+    label: 'menu.users',
+    icon: 'solar:users-group-rounded-linear',
+    url: '/users'
+  },
 
   // OTHER Section
   {

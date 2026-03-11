@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react';
 import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { Grid, _ } from 'gridjs-react';
 import { h } from 'gridjs';
@@ -14,6 +14,24 @@ import EditOperatorModal from './EditOperatorModal';
 import { formatNumber, formatNumberAbbreviated } from '@/utils/numberFormat';
 import { getColumnTitle } from '@/utils/columnTranslation';
 import useGlobalTimeFilter from '@/hooks/useGlobalTimeFilter';
+
+// Memoized Grid component to prevent re-renders when parent state changes (e.g. dropdown toggle)
+const MemoizedGrid = memo(({ gridKey, columns, data }) => (
+  <Grid
+    key={gridKey}
+    columns={columns}
+    data={data}
+    pagination={false}
+    search={false}
+    sort={false}
+    fixedHeader={false}
+    className={{ table: 'table table-hover' }}
+  />
+), (prevProps, nextProps) => {
+  return prevProps.gridKey === nextProps.gridKey &&
+         prevProps.columns === nextProps.columns &&
+         prevProps.data === nextProps.data;
+});
 
 // Custom CSS for pagination buttons and glassmorphic table design
 const paginationStyles = `
@@ -1337,17 +1355,10 @@ const OperatorsTable = () => {
               ) : (
                 /* Desktop Table View */
                 <div style={{ marginBottom: '0', paddingBottom: '0' }}>
-                  <Grid
-                    key={`${i18n.language}-${operatorsData.length}-${hiddenColumns}`}
+                  <MemoizedGrid
+                    gridKey={`${i18n.language}-${operatorsData.length}-${hiddenColumns}`}
                     columns={gridColumns}
                     data={gridData}
-                    pagination={false}
-                    search={false}
-                    sort={false}
-                    fixedHeader={false}
-                    className={{
-                      table: 'table table-hover'
-                    }}
                   />
                 </div>
               )}

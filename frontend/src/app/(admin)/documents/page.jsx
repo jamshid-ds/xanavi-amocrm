@@ -55,7 +55,7 @@ const DocumentsPage = () => {
   };
 
   return (
-    <>
+    <div className="documents-page">
       <Row>
         <Col xs={12}>
           <div className="page-title-box">
@@ -95,7 +95,7 @@ const DocumentsPage = () => {
           )}
         </Card.Body>
       </Card>
-    </>
+    </div>
   );
 };
 

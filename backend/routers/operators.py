@@ -44,24 +44,44 @@ ALLOWED_EXTENSIONS = {'.mp3', '.wav', '.m4a', '.aac', '.ogg', '.3gp', '.amr', '.
 
 class OperatorCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
+    last_name: Optional[str] = Field(None, max_length=255)
     login: str = Field(..., min_length=3, max_length=100)
     password: str = Field(..., min_length=6)
+    email: Optional[str] = Field(None, max_length=255)
+    phone: Optional[str] = Field(None, max_length=50)
+    role: Optional[str] = Field('operator', pattern='^(admin|rop|operator)$')
 
 
 class OperatorUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=255)
+    last_name: Optional[str] = Field(None, max_length=255)
     login: Optional[str] = Field(None, min_length=3, max_length=100)
     password: Optional[str] = Field(None, min_length=6)
+    email: Optional[str] = Field(None, max_length=255)
+    phone: Optional[str] = Field(None, max_length=50)
+    role: Optional[str] = Field(None, pattern='^(admin|rop|operator)$')
     is_active: Optional[bool] = None
 
 
 class OperatorResponse(BaseModel):
     id: int
     name: str
+    last_name: Optional[str] = None
     login: str
+    email: Optional[str] = None
+    phone: Optional[str] = None
+    role: str = 'operator'
     is_active: bool
     created_at: int
+    team_id: Optional[int] = None
     recordings_count: Optional[int] = 0
+
+
+class UserStatsResponse(BaseModel):
+    total: int
+    active: int
+    managers: int
+    blocked: int
 
 
 class OperatorLoginRequest(BaseModel):
@@ -201,10 +221,14 @@ async def get_current_operator(authorization: Optional[str] = Header(None)) -> D
 # ============================================================================
 
 @router.get("/list", response_model=List[OperatorResponse])
-async def list_operators(user: dict = Depends(get_current_user)):
-    """List all operators for current user"""
+async def list_operators(
+    user: dict = Depends(get_current_user),
+    role: Optional[str] = Query(None),
+    status: Optional[str] = Query(None),
+    search: Optional[str] = Query(None),
+):
+    """List all operators for current user with optional filters"""
     async with get_async_db() as session:
-        # Subquery for recordings count
         rec_count = (
             select(
                 MobileRecording.operator_id,
@@ -214,15 +238,32 @@ async def list_operators(user: dict = Depends(get_current_user)):
             .subquery()
         )
 
-        result = await session.execute(
+        query = (
             select(
                 Operator,
                 func.coalesce(rec_count.c.cnt, 0).label('recordings_count')
             )
             .outerjoin(rec_count, Operator.id == rec_count.c.operator_id)
             .where(Operator.user_id == user['id'])
-            .order_by(Operator.created_at.desc())
         )
+
+        if role and role in ('admin', 'rop', 'operator'):
+            query = query.where(Operator.role == role)
+        if status == 'active':
+            query = query.where(Operator.is_active == True)
+        elif status == 'blocked':
+            query = query.where(Operator.is_active == False)
+        if search:
+            search_pattern = f"%{search}%"
+            query = query.where(
+                Operator.name.ilike(search_pattern) |
+                Operator.login.ilike(search_pattern) |
+                Operator.email.ilike(search_pattern) |
+                Operator.phone.ilike(search_pattern)
+            )
+
+        query = query.order_by(Operator.created_at.desc())
+        result = await session.execute(query)
 
         operators = []
         for row in result.all():
@@ -231,13 +272,35 @@ async def list_operators(user: dict = Depends(get_current_user)):
             operators.append(OperatorResponse(
                 id=op.id,
                 name=op.name,
+                last_name=op.last_name,
                 login=op.login,
+                email=op.email,
+                phone=op.phone,
+                role=getattr(op, 'role', 'operator') or 'operator',
                 is_active=op.is_active,
                 created_at=op.created_at,
+                team_id=op.team_id,
                 recordings_count=count
             ))
 
     return operators
+
+
+@router.get("/stats", response_model=UserStatsResponse)
+async def get_operator_stats(user: dict = Depends(get_current_user)):
+    """Get user management statistics"""
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(Operator).where(Operator.user_id == user['id'])
+        )
+        ops = result.scalars().all()
+
+        total = len(ops)
+        active = sum(1 for o in ops if o.is_active)
+        managers = sum(1 for o in ops if getattr(o, 'role', 'operator') in ('admin', 'rop'))
+        blocked = total - active
+
+    return UserStatsResponse(total=total, active=active, managers=managers, blocked=blocked)
 
 
 @router.post("", response_model=OperatorResponse, status_code=201)
@@ -257,22 +320,30 @@ async def create_operator(data: OperatorCreate, user: dict = Depends(get_current
         operator = Operator(
             user_id=user['id'],
             name=data.name,
+            last_name=data.last_name,
             login=data.login,
             password=hashed_password,
+            email=data.email,
+            phone=data.phone,
+            role=data.role or 'operator',
             is_active=True,
             created_at=created_at
         )
         session.add(operator)
-        await session.flush()  # Get the id
+        await session.flush()
 
         operator_id = operator.id
 
-    print(f"✅ Operator created: {data.name} (login: {data.login}, id: {operator_id})")
+    print(f"✅ Operator created: {data.name} (login: {data.login}, role: {data.role}, id: {operator_id})")
 
     return OperatorResponse(
         id=operator_id,
         name=data.name,
+        last_name=data.last_name,
         login=data.login,
+        email=data.email,
+        phone=data.phone,
+        role=data.role or 'operator',
         is_active=True,
         created_at=created_at,
         recordings_count=0
@@ -294,8 +365,9 @@ async def update_operator(operator_id: int, data: OperatorUpdate, user: dict = D
         # Apply updates
         if data.name is not None:
             op.name = data.name
+        if data.last_name is not None:
+            op.last_name = data.last_name
         if data.login is not None:
-            # Check login uniqueness
             dup = await session.execute(
                 select(Operator).where(Operator.login == data.login, Operator.id != operator_id)
             )
@@ -304,12 +376,17 @@ async def update_operator(operator_id: int, data: OperatorUpdate, user: dict = D
             op.login = data.login
         if data.password is not None:
             op.password = _hash_password(data.password)
+        if data.email is not None:
+            op.email = data.email
+        if data.phone is not None:
+            op.phone = data.phone
+        if data.role is not None:
+            op.role = data.role
         if data.is_active is not None:
             op.is_active = data.is_active
 
         await session.flush()
 
-        # Get recordings count
         rec_result = await session.execute(
             select(func.count(MobileRecording.id)).where(MobileRecording.operator_id == operator_id)
         )
@@ -318,9 +395,14 @@ async def update_operator(operator_id: int, data: OperatorUpdate, user: dict = D
     return OperatorResponse(
         id=op.id,
         name=op.name,
+        last_name=op.last_name,
         login=op.login,
+        email=op.email,
+        phone=op.phone,
+        role=getattr(op, 'role', 'operator') or 'operator',
         is_active=op.is_active,
         created_at=op.created_at,
+        team_id=op.team_id,
         recordings_count=rec_count
     )
 
@@ -340,6 +422,24 @@ async def delete_operator(operator_id: int, user: dict = Depends(get_current_use
         )
 
     return {"status": "deleted"}
+
+
+@router.patch("/{operator_id}/toggle-status")
+async def toggle_operator_status(operator_id: int, user: dict = Depends(get_current_user)):
+    """Toggle operator active/blocked status"""
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(Operator).where(Operator.id == operator_id, Operator.user_id == user['id'])
+        )
+        op = result.scalar_one_or_none()
+        if not op:
+            raise HTTPException(status_code=404, detail="Operator not found")
+
+        op.is_active = not op.is_active
+        await session.flush()
+        new_status = op.is_active
+
+    return {"id": operator_id, "is_active": new_status}
 
 
 # ============================================================================

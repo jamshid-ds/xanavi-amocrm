@@ -39,7 +39,7 @@ const Columns = () => {
   };
 
   return (
-    <>
+    <div className="columns-page">
       <Row>
         <Col xs={12}>
           <div className="page-title-box">
@@ -99,7 +99,7 @@ const Columns = () => {
         column={selectedColumn}
         onSuccess={handleRefresh}
       />
-    </>
+    </div>
   );
 };
 

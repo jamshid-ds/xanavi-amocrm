@@ -25,7 +25,7 @@ const Rules = () => {
   };
 
   return (
-    <>
+    <div className="rules-page">
       <Row>
         <Col xs={12}>
           <div className="page-title-box">
@@ -73,7 +73,7 @@ const Rules = () => {
         rule={selectedRule}
         onSuccess={handleRefresh}
       />
-    </>
+    </div>
   );
 };
 
