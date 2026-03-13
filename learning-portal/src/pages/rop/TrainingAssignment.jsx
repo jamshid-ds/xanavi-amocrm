@@ -33,7 +33,7 @@ export default function TrainingAssignment() {
     setTypesLoading(true);
     getTrainingTypes()
       .then(d => setTrainingTypes(d.training_types || []))
-      .catch(() => toast.error('Failed to load training types'))
+      .catch(() => toast.error(t('failed_load_types')))
       .finally(() => setTypesLoading(false));
   };
 
@@ -46,11 +46,11 @@ export default function TrainingAssignment() {
         training_type_id: parseInt(assignForm.training_type_id),
         due_date: assignForm.due_date || null,
       });
-      toast.success(t('training_assigned') || 'Training assigned');
+      toast.success(t('training_assigned'));
       setShowAssign(false);
       load();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Error assigning training');
+      toast.error(err.response?.data?.detail || t('error_assigning'));
     } finally {
       setSubmitting(false);
     }
@@ -87,7 +87,7 @@ export default function TrainingAssignment() {
             {t('assign_training')}
           </h1>
           <p className="ta-page__subtitle">
-            {trainings.length} {t('trainings') || 'trainings'} {t('assigned') || 'assigned'}
+            {trainings.length} {t('trainings')} {t('assigned').toLowerCase()}
           </p>
         </div>
         <button className="btn btn-accent" onClick={openAssignModal}>
@@ -122,7 +122,7 @@ export default function TrainingAssignment() {
                         {overdue && (
                           <span className="status-badge overdue">
                             <Icon icon="solar:alarm-bold" width={12} />
-                            {t('overdue') || 'Overdue'}
+                            {t('overdue')}
                           </span>
                         )}
                       </div>
@@ -154,9 +154,9 @@ export default function TrainingAssignment() {
                   {stats.total > 0 && (
                     <div className="ta-card__progress">
                       <div className="ta-card__progress-head">
-                        <span className="ta-card__progress-label">{t('progress') || 'Progress'}</span>
+                        <span className="ta-card__progress-label">{t('progress')}</span>
                         <span className="ta-card__progress-count">
-                          {stats.completed}/{stats.total} {t('completed') || 'completed'}
+                          {stats.completed}/{stats.total} {t('completed').toLowerCase()}
                         </span>
                       </div>
                       <div className="ta-card__progress-track">
@@ -172,7 +172,7 @@ export default function TrainingAssignment() {
                         icon={expanded ? 'solar:alt-arrow-up-line-duotone' : 'solar:alt-arrow-down-line-duotone'}
                         width={16}
                       />
-                      <span>{expanded ? (t('hide_details') || 'Hide') : (t('show_details') || 'Show operator details')}</span>
+                      <span>{expanded ? t('hide_details') : t('show_details')}</span>
                     </div>
                   )}
                 </div>
@@ -183,10 +183,10 @@ export default function TrainingAssignment() {
                     <table className="table ta-card__table">
                       <thead>
                         <tr>
-                          <th>{t('operator') || 'Operator'}</th>
-                          <th>{t('status') || 'Status'}</th>
-                          <th>{t('score') || 'Score'}</th>
-                          <th>{t('completed_at') || 'Completed'}</th>
+                          <th>{t('operator')}</th>
+                          <th>{t('status')}</th>
+                          <th>{t('score')}</th>
+                          <th>{t('completed_at')}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -241,11 +241,11 @@ export default function TrainingAssignment() {
               <div className="modal-body">
                 {/* Training Type */}
                 <div className="form-group">
-                  <label className="form-label">{t('training_type') || 'Training Type'}</label>
+                  <label className="form-label">{t('training_type')}</label>
                   {typesLoading ? (
                     <div className="ta-modal__loading">
                       <Icon icon="svg-spinners:ring-resize" width={18} />
-                      <span>{t('loading') || 'Loading'}...</span>
+                      <span>{t('loading')}</span>
                     </div>
                   ) : (
                     <select
@@ -254,7 +254,7 @@ export default function TrainingAssignment() {
                       onChange={e => setAssignForm({ ...assignForm, training_type_id: e.target.value })}
                       required
                     >
-                      <option value="">{t('select_training_type') || 'Select training type...'}</option>
+                      <option value="">{t('select_training_type')}</option>
                       {trainingTypes.map(tt => (
                         <option key={tt.id} value={tt.id}>
                           {tt.name} ({tt.duration_minutes} {t('min')})
@@ -286,14 +286,14 @@ export default function TrainingAssignment() {
 
                 {/* Due Date */}
                 <div className="form-group">
-                  <label className="form-label">{t('due_date') || 'Due Date'}</label>
+                  <label className="form-label">{t('due_date')}</label>
                   <input
                     type="date"
                     className="form-control"
                     value={assignForm.due_date}
                     onChange={e => setAssignForm({ ...assignForm, due_date: e.target.value })}
                   />
-                  <span className="ta-modal__hint">{t('due_date_hint') || 'Optional. Leave empty for no deadline.'}</span>
+                  <span className="ta-modal__hint">{t('due_date_hint')}</span>
                 </div>
               </div>
 
@@ -309,7 +309,7 @@ export default function TrainingAssignment() {
                   {submitting ? (
                     <>
                       <Icon icon="svg-spinners:ring-resize" width={16} />
-                      {t('assigning') || 'Assigning'}...
+                      {t('assigning')}...
                     </>
                   ) : (
                     <>

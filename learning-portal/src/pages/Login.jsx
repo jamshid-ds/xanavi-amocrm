@@ -44,12 +44,12 @@ export default function Login() {
 
         <form onSubmit={handleSubmit} className="login-form">
           <div className="login-field">
-            <label>Login</label>
+            <label>{t('login')}</label>
             <input
               type="text"
               value={form.login}
               onChange={(e) => setForm({ ...form, login: e.target.value })}
-              placeholder="username"
+              placeholder={t('username')}
               required
               autoFocus
             />

@@ -91,15 +91,15 @@ const COLUMNS = [
   { key: 'salary_impact',     label: 'salary_impact' },
 ];
 
-const STATUS_LABELS = {
-  norma: 'Norma',
-  snizhen: 'Snizhen',
-  kritichny: 'Kritichny',
-  no_data: 'No data',
+const STATUS_KEYS = {
+  norma: 'norma',
+  snizhen: 'snizhen',
+  kritichny: 'kritichny',
+  no_data: 'no_data_status',
 };
 
 const COEFF_FILTERS = [
-  { value: 'all',  label: 'All' },
+  { value: 'all',  label: 'all_statuses' },
   { value: 'high', label: '60+' },
   { value: 'mid',  label: '40-59' },
   { value: 'low',  label: '<40' },
@@ -200,12 +200,12 @@ export default function OperatorsManagement() {
     e.preventDefault();
     try {
       await createTeamOperator(form);
-      toast.success(t('operator_created') || 'Operator created');
+      toast.success(t('operator_created'));
       setShowCreate(false);
       setForm({ name: '', last_name: '', login: '', password: '', email: '', phone: '' });
       load();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Error');
+      toast.error(err.response?.data?.detail || t('error'));
     }
   };
 
@@ -215,7 +215,7 @@ export default function OperatorsManagement() {
       await updateTeamOperator(op.id, { is_active: !op.is_active });
       load();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Error');
+      toast.error(err.response?.data?.detail || t('error'));
     }
   };
 
@@ -231,9 +231,9 @@ export default function OperatorsManagement() {
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      toast.success('CSV exported');
+      toast.success(t('csv_exported'));
     } catch {
-      toast.error('Export failed');
+      toast.error(t('export_failed'));
     }
   };
 
@@ -246,7 +246,7 @@ export default function OperatorsManagement() {
     setTrainingsLoading(true);
     getTeamTrainings()
       .then(d => setTrainings(d.trainings || []))
-      .catch(() => toast.error('Failed to load courses'))
+      .catch(() => toast.error(t('failed_load_courses')))
       .finally(() => setTrainingsLoading(false));
   };
 
@@ -267,11 +267,11 @@ export default function OperatorsManagement() {
           priority: assignPriority,
         });
       }
-      toast.success(`${selectedCourses.length} course(s) assigned`);
+      toast.success(t('courses_assigned', { count: selectedCourses.length }));
       setAssignTarget(null);
       load();
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Assignment failed');
+      toast.error(err.response?.data?.detail || t('assignment_failed'));
     } finally {
       setAssignSubmitting(false);
     }
@@ -287,7 +287,7 @@ export default function OperatorsManagement() {
         <div className="op-page__actions">
           <button className="btn btn-outline btn-sm" onClick={handleExportCSV}>
             <Icon icon="solar:download-minimalistic-bold" width={15} />
-            CSV
+            {t('export_csv')}
           </button>
           <button className="btn btn-accent" onClick={() => setShowCreate(true)}>
             <Icon icon="solar:add-circle-bold" width={18} />
@@ -303,11 +303,11 @@ export default function OperatorsManagement() {
           value={statusFilter}
           onChange={e => setStatusFilter(e.target.value)}
         >
-          <option value="all">{t('all_statuses') || 'All statuses'}</option>
-          <option value="norma">Norma</option>
-          <option value="snizhen">Snizhen</option>
-          <option value="kritichny">Kritichny</option>
-          <option value="no_data">No data</option>
+          <option value="all">{t('all_statuses')}</option>
+          <option value="norma">{t('norma')}</option>
+          <option value="snizhen">{t('snizhen')}</option>
+          <option value="kritichny">{t('kritichny')}</option>
+          <option value="no_data">{t('no_data_status')}</option>
         </select>
 
         <select
@@ -317,14 +317,14 @@ export default function OperatorsManagement() {
         >
           {COEFF_FILTERS.map(f => (
             <option key={f.value} value={f.value}>
-              {t('coefficient') || 'Coefficient'}: {f.label}
+              {t('coefficient')}: {f.value === 'all' ? t('all_statuses') : f.label}
             </option>
           ))}
         </select>
 
         <input
           className="filter-search"
-          placeholder={t('search') || 'Search by name...'}
+          placeholder={t('search')}
           value={search}
           onChange={e => setSearch(e.target.value)}
         />
@@ -341,20 +341,20 @@ export default function OperatorsManagement() {
                   onClick={() => handleSort(col.key)}
                   className={sortKey === col.key ? 'sorted' : ''}
                 >
-                  {t(col.label) || col.label}
+                  {t(col.label)}
                   {sortKey === col.key && (
                     <span className="sort-arrow">{sortDir === 'asc' ? '\u2191' : '\u2193'}</span>
                   )}
                 </th>
               ))}
-              <th>{t('actions') || 'Actions'}</th>
+              <th>{t('actions')}</th>
             </tr>
           </thead>
           <tbody>
             {displayed.length === 0 && (
               <tr>
                 <td colSpan={COLUMNS.length + 1} className="op-table__empty">
-                  {t('no_data') || 'No operators found'}
+                  {t('no_data')}
                 </td>
               </tr>
             )}
@@ -373,7 +373,7 @@ export default function OperatorsManagement() {
                       </div>
                       <div className="op-table__name-info">
                         <span className="op-table__fullname">{fullName}</span>
-                        <span className="op-table__role-sub">{op.role || 'operator'}</span>
+                        <span className="op-table__role-sub">{t(op.role || 'operator')}</span>
                       </div>
                     </div>
                   </td>
@@ -406,7 +406,7 @@ export default function OperatorsManagement() {
                   {/* Status */}
                   <td>
                     <span className={`status-badge ${op.status || 'no_data'}`}>
-                      {STATUS_LABELS[op.status] || 'No data'}
+                      {t(STATUS_KEYS[op.status] || 'no_data_status')}
                     </span>
                   </td>
 
@@ -443,14 +443,14 @@ export default function OperatorsManagement() {
                     <div className="op-table__act-row">
                       <button
                         className="action-btn accent"
-                        title={t('assign_course') || 'Assign course'}
+                        title={t('assign_course')}
                         onClick={() => openAssignModal(op)}
                       >
                         <Icon icon="solar:add-circle-linear" width={16} />
                       </button>
                       <button
                         className={`action-btn ${op.is_active ? 'danger' : 'accent'}`}
-                        title={op.is_active ? t('block') || 'Block' : t('activate') || 'Activate'}
+                        title={op.is_active ? t('block') : t('activate')}
                         onClick={() => toggleStatus(op)}
                       >
                         <Icon icon={op.is_active ? 'solar:lock-bold' : 'solar:check-circle-bold'} width={16} />
@@ -469,7 +469,7 @@ export default function OperatorsManagement() {
         <div className="modal-overlay" onClick={() => setShowCreate(false)}>
           <div className="modal-content" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
-              <h2>{t('create')} {(t('operators') || 'Operator').toLowerCase()}</h2>
+              <h2>{t('create')} {t('operator').toLowerCase()}</h2>
               <button className="close-btn" onClick={() => setShowCreate(false)}>
                 <Icon icon="solar:close-circle-linear" width={20} />
               </button>
@@ -499,18 +499,18 @@ export default function OperatorsManagement() {
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label">Login</label>
+                  <label className="form-label">{t('login')}</label>
                   <div className="input-row">
                     <input
                       className="form-control"
                       value={form.login}
                       onChange={e => setForm({ ...form, login: e.target.value })}
                       required
-                      placeholder="Login"
+                      placeholder={t('login')}
                     />
                     <button type="button" className="btn btn-outline btn-sm" onClick={() => setForm({ ...form, login: generateLogin() })}>
                       <Icon icon="solar:refresh-bold" width={13} />
-                      Generate
+                      {t('generate')}
                     </button>
                   </div>
                 </div>
@@ -528,20 +528,20 @@ export default function OperatorsManagement() {
                     />
                     <button type="button" className="btn btn-outline btn-sm" onClick={() => setForm({ ...form, password: generatePassword() })}>
                       <Icon icon="solar:refresh-bold" width={13} />
-                      Generate
+                      {t('generate')}
                     </button>
                   </div>
                 </div>
 
                 <div className="form-row-2">
                   <div className="form-group">
-                    <label className="form-label">Email</label>
+                    <label className="form-label">{t('email')}</label>
                     <input
                       className="form-control"
                       type="email"
                       value={form.email}
                       onChange={e => setForm({ ...form, email: e.target.value })}
-                      placeholder="Email"
+                      placeholder={t('email')}
                     />
                   </div>
                   <div className="form-group">
@@ -576,7 +576,7 @@ export default function OperatorsManagement() {
             <div className="modal-header">
               <h2>
                 <Icon icon="solar:clipboard-add-bold-duotone" width={22} />
-                {t('assign_course') || 'Assign Course'}
+                {t('assign_course')}
               </h2>
               <button className="close-btn" onClick={() => setAssignTarget(null)}>
                 <Icon icon="solar:close-circle-linear" width={20} />
@@ -592,18 +592,18 @@ export default function OperatorsManagement() {
                   </div>
                   <div>
                     <div className="assign-operator-name">{assignTarget.name} {assignTarget.last_name || ''}</div>
-                    <div className="assign-operator-role">{assignTarget.role || 'operator'}</div>
+                    <div className="assign-operator-role">{t(assignTarget.role || 'operator')}</div>
                   </div>
                 </div>
 
                 {/* Course checkboxes */}
                 <label className="form-label" style={{ marginTop: 16 }}>
-                  {t('select_courses') || 'Select courses'}
+                  {t('select_courses')}
                 </label>
                 {trainingsLoading ? (
                   <div className="assign-loading">
                     <Icon icon="svg-spinners:ring-resize" width={20} />
-                    {t('loading') || 'Loading'}...
+                    {t('loading')}
                   </div>
                 ) : (
                   <div className="assign-courses-list">
@@ -623,7 +623,7 @@ export default function OperatorsManagement() {
                           {tr.duration_minutes && (
                             <span className="assign-course-dur">
                               <Icon icon="solar:clock-circle-line-duotone" width={12} />
-                              {tr.duration_minutes} min
+                              {tr.duration_minutes} {t('min')}
                             </span>
                           )}
                         </div>
@@ -631,7 +631,7 @@ export default function OperatorsManagement() {
                     ))}
                     {trainings.length === 0 && (
                       <div className="op-table__muted" style={{ padding: 20, textAlign: 'center' }}>
-                        No courses available
+                        {t('no_courses_available')}
                       </div>
                     )}
                   </div>
@@ -639,7 +639,7 @@ export default function OperatorsManagement() {
 
                 {/* Deadline */}
                 <div className="form-group" style={{ marginTop: 16 }}>
-                  <label className="form-label">{t('deadline') || 'Deadline'}</label>
+                  <label className="form-label">{t('deadline')}</label>
                   <input
                     type="date"
                     className="form-control"
@@ -650,7 +650,7 @@ export default function OperatorsManagement() {
 
                 {/* Priority */}
                 <div className="form-group">
-                  <label className="form-label">{t('priority') || 'Priority'}</label>
+                  <label className="form-label">{t('priority')}</label>
                   <div className="assign-priority-row">
                     {['low', 'normal', 'high'].map(p => (
                       <button
@@ -659,7 +659,7 @@ export default function OperatorsManagement() {
                         className={`assign-priority-btn ${assignPriority === p ? 'active' : ''} ${p}`}
                         onClick={() => setAssignPriority(p)}
                       >
-                        {p}
+                        {t(`priority_${p}`)}
                       </button>
                     ))}
                   </div>
@@ -678,12 +678,12 @@ export default function OperatorsManagement() {
                   {assignSubmitting ? (
                     <>
                       <Icon icon="svg-spinners:ring-resize" width={16} />
-                      {t('assigning') || 'Assigning'}...
+                      {t('assigning')}...
                     </>
                   ) : (
                     <>
                       <Icon icon="solar:check-circle-bold" width={16} />
-                      {t('assign') || 'Assign'} ({selectedCourses.length})
+                      {t('assign')} ({selectedCourses.length})
                     </>
                   )}
                 </button>

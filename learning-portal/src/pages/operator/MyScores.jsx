@@ -43,7 +43,7 @@ export default function MyScores() {
               className={`period-btn ${days === d ? 'active' : ''}`}
               onClick={() => setDays(d)}
             >
-              {d}d
+              {d}{t('days_short')}
             </button>
           ))}
         </div>

@@ -49,7 +49,7 @@ export default function MyCalls() {
         <input
           className="filter-search"
           type="text"
-          placeholder={t('search') || 'Search...'}
+          placeholder={t('search')}
           value={search}
           onChange={e => setSearch(e.target.value)}
         />
@@ -65,7 +65,7 @@ export default function MyCalls() {
                 <tr>
                   <th>{t('date')}</th>
                   <th>{t('phone')}</th>
-                  <th>{t('call_direction') || 'Type'}</th>
+                  <th>{t('call_direction')}</th>
                   <th>{t('score')}</th>
                   <th>{t('transcription')}</th>
                   <th></th>

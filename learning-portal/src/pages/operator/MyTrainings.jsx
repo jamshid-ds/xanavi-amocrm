@@ -52,10 +52,10 @@ export default function MyTrainings() {
               </div>
               <div className="training-action">
                 {tr.my_status === 'pending' && (
-                  <span className="action-text">{t('start_training') || 'Start'}</span>
+                  <span className="action-text">{t('start_training')}</span>
                 )}
                 {tr.my_status === 'in_progress' && (
-                  <span className="action-text">{t('continue') || 'Continue'}</span>
+                  <span className="action-text">{t('continue_training')}</span>
                 )}
                 {tr.my_status === 'completed' && (
                   <Icon icon="solar:verified-check-bold" width={18} style={{ color: '#4ade80' }} />

@@ -39,7 +39,7 @@ export default function TrainingSession() {
       await startTraining(id);
       toast.success(t('training_started'));
       load();
-    } catch { toast.error('Error'); }
+    } catch { toast.error(t('error')); }
     finally { setActionLoading(false); }
   };
 
@@ -49,7 +49,7 @@ export default function TrainingSession() {
       await completeTraining(id);
       toast.success(t('training_completed'));
       load();
-    } catch { toast.error('Error'); }
+    } catch { toast.error(t('error')); }
     finally { setActionLoading(false); }
   };
 
@@ -105,7 +105,7 @@ export default function TrainingSession() {
               <div className="block-icon-wrap">
                 <Icon icon={BLOCK_ICONS[block.type] || 'solar:document-bold'} width={18} />
               </div>
-              <span className="block-type">{block.type}</span>
+              <span className="block-type">{t(block.type)}</span>
             </div>
             {block.title && <h3 className="block-title">{block.title}</h3>}
 

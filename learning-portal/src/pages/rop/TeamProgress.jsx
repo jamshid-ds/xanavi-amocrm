@@ -38,8 +38,8 @@ function StatusCell({ cell, trainingName, operatorName }) {
   const color = STATUS_COLORS[status] || STATUS_COLORS.not_assigned;
 
   const tooltipLines = [operatorName, trainingName, status.replace('_', ' ')];
-  if (cell?.score != null) tooltipLines.push(`Score: ${cell.score}%`);
-  if (cell?.completed_at) tooltipLines.push(`Completed: ${new Date(cell.completed_at).toLocaleDateString()}`);
+  if (cell?.score != null) tooltipLines.push(`${cell.score}%`);
+  if (cell?.completed_at) tooltipLines.push(new Date(cell.completed_at).toLocaleDateString());
 
   return (
     <td className="tp-matrix__cell">

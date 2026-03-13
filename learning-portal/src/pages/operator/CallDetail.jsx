@@ -47,7 +47,7 @@ export default function CallDetail() {
 
       <div className="detail-header glass-card">
         <div className="header-info">
-          <h1>{call.phone_number || 'Call #' + call.id}</h1>
+          <h1>{call.phone_number || `${t('call_number')} #${call.id}`}</h1>
           <div className="header-meta">
             {call.call_created_at && (
               <span>
@@ -62,7 +62,7 @@ export default function CallDetail() {
                   icon={call.call_direction === 'inbound' ? 'solar:incoming-call-bold' : 'solar:outgoing-call-bold'}
                   width={14}
                 />
-                {call.call_direction}
+                {t(call.call_direction)}
               </span>
             )}
           </div>
@@ -74,7 +74,7 @@ export default function CallDetail() {
 
       {call.total_score != null && (
         <div className="scores-breakdown glass-card">
-          <h3>{t('details') || 'Score Breakdown'}</h3>
+          <h3>{t('score_breakdown')}</h3>
           <div className="scores-list">
             {SCORE_BLOCKS.map(b => {
               const val = call[b.key] || 0;
