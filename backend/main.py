@@ -125,7 +125,7 @@ app.add_middleware(
 )
 
 # P2.1: Include routers (modular structure)
-from backend.routers import auth, documents, objections, rules, billing, dify_api, chat_ai, bots, execute, instagram_runner, telegram_runner, instagram_graph, usage, payments, lms, agents, operators as operators_router, training, notebooklm
+from backend.routers import auth, documents, objections, rules, billing, dify_api, chat_ai, bots, execute, instagram_runner, telegram_runner, instagram_graph, usage, payments, lms, agents, operators as operators_router, training, notebooklm, learning_portal
 app.include_router(auth.router)
 app.include_router(documents.router)
 app.include_router(objections.router)
@@ -145,6 +145,7 @@ app.include_router(lms.router)  # LMS - Course generation from objections
 app.include_router(operators_router.router)  # Operator CRUD + mobile app endpoints
 app.include_router(training.router)  # Team-based training system
 app.include_router(notebooklm.router)  # NotebookLM training content generation
+app.include_router(learning_portal.router)  # Learning Portal for operators & ROPs
 
 
 # Thread pool for blocking operations

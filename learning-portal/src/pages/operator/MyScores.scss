@@ -1,0 +1,154 @@
+@import '../../styles/variables';
+
+.scores-page {
+  max-width: 800px;
+}
+
+.scores-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 24px;
+
+  .page-title {
+    margin-bottom: 0;
+  }
+}
+
+.period-selector {
+  display: flex;
+  gap: 4px;
+  background: $bg-elevated;
+  border-radius: $radius-sm;
+  padding: 3px;
+}
+
+.period-btn {
+  padding: 6px 14px;
+  background: transparent;
+  border: none;
+  border-radius: $radius-xs;
+  color: $text-secondary;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.2s;
+
+  &:hover {
+    color: $text-primary;
+  }
+
+  &.active {
+    background: $accent;
+    color: $bg-body;
+  }
+}
+
+// Categories with ScoreCircle items
+.categories-section {
+  margin-bottom: 20px;
+
+  h3 {
+    font-size: 15px;
+    font-weight: 700;
+    color: $text-primary;
+    margin-bottom: 20px;
+  }
+}
+
+.categories-grid-scores {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 16px;
+}
+
+.category-score-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  background: $bg-elevated;
+  border-radius: $radius-sm;
+  border: 1px solid $border-color;
+}
+
+.category-score-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: $text-primary;
+  text-transform: capitalize;
+}
+
+.category-score-value {
+  font-size: 12px;
+  color: $text-tertiary;
+  margin-top: 2px;
+}
+
+// Categories with bars
+.categories-bars {
+  margin-bottom: 20px;
+
+  h3 {
+    font-size: 15px;
+    font-weight: 700;
+    color: $text-primary;
+    margin-bottom: 20px;
+  }
+}
+
+.categories-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.category-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.category-name {
+  width: 120px;
+  font-size: 13px;
+  font-weight: 600;
+  color: $text-primary;
+  flex-shrink: 0;
+  text-transform: capitalize;
+}
+
+.category-bar {
+  flex: 1;
+  height: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.category-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.6s ease;
+}
+
+.category-value {
+  width: 80px;
+  text-align: right;
+  font-size: 13px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+// Trend section
+.trend-section {
+  margin-bottom: 24px;
+
+  h3 {
+    font-size: 15px;
+    font-weight: 700;
+    color: $text-primary;
+    margin-bottom: 20px;
+  }
+}

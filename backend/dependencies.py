@@ -74,6 +74,20 @@ async def get_current_user(authorization: Optional[str] = Header(None)) -> Dict:
         raise HTTPException(status_code=500, detail="Authentication error")
 
 
+async def require_rop(operator: Dict) -> Dict:
+    """Require ROP or admin role. Use with Depends(get_current_operator) first."""
+    if operator.get('role') not in ('rop', 'admin'):
+        raise HTTPException(status_code=403, detail="ROP or admin access required")
+    return operator
+
+
+async def require_any_operator(operator: Dict) -> Dict:
+    """Accept any operator role (operator, rop, admin)."""
+    if operator.get('role') not in ('operator', 'rop', 'admin'):
+        raise HTTPException(status_code=403, detail="Operator access required")
+    return operator
+
+
 async def get_current_user_id(user: Dict = None) -> int:
     """
     Get current user ID

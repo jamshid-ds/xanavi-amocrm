@@ -29,15 +29,6 @@ from backend.services.notebooklm_service import (
     NOTEBOOKLM_LANGUAGES
 )
 
-# Import NotebookLM client and types for direct use with async context
-if NOTEBOOKLM_AVAILABLE:
-    from notebooklm import NotebookLMClient
-    from notebooklm.rpc.types import AudioFormat, VideoFormat, VideoStyle
-else:
-    NotebookLMClient = None
-    AudioFormat = None
-    VideoFormat = None
-    VideoStyle = None
 
 # Media storage directory
 MEDIA_DIR = Path(__file__).parent.parent / "media" / "trainings"
@@ -497,12 +488,12 @@ class NotebookLMTrainingService:
     ) -> Optional[str]:
         """Generate dialogue example audio via NotebookLM"""
         try:
+            from notebooklm import NotebookLMClient
+
             # Build content document
             content = self._build_audio_document(calls, category_name, recommendation)
             title = f"Диалог: {training_title}"
-            lang_code = NOTEBOOKLM_LANGUAGES.get(language, "ru-RU")
 
-            # Initialize client and use within async context
             print(f"[NotebookLM] Initializing client...")
             client = await NotebookLMClient.from_storage()
 
@@ -510,32 +501,22 @@ class NotebookLMTrainingService:
                 # Create notebook
                 print(f"[NotebookLM] Creating notebook: {title}")
                 notebook = await client.notebooks.create(title)
-                print(f"[NotebookLM] Notebook created: {notebook.id}")
+                notebook_id = notebook.id
+                print(f"[NotebookLM] Notebook created: {notebook_id}")
 
-                # Add content (title is required before content)
+                # Add content (notebook_id, title, content, wait=True)
                 print(f"[NotebookLM] Adding content ({len(content)} chars)...")
-                await client.sources.add_text(
-                    notebook.id,
-                    title,  # Source title
-                    content,  # Source content
-                    wait=True
-                )
+                await client.sources.add_text(notebook_id, title, content, wait=True)
                 print(f"[NotebookLM] Content added")
 
-                # Generate audio with Russian language, BRIEF format
-                # Note: audio_length is English-only, so we don't use it
-                print(f"[NotebookLM] Generating audio (lang=ru-RU, format=BRIEF)...")
-                status = await client.artifacts.generate_audio(
-                    notebook.id,
-                    language="ru-RU",
-                    audio_format=AudioFormat.BRIEF,
-                    instructions="Создай короткий диалог между клиентом и оператором. Максимум 1 минута."
-                )
+                # Generate audio (no extra params - this was working)
+                print(f"[NotebookLM] Generating audio...")
+                status = await client.artifacts.generate_audio(notebook_id)
                 print(f"[NotebookLM] Audio generation started, task_id={status.task_id}")
 
-                # Wait for completion (NotebookLM takes 10-15 min, set timeout to 20 min)
+                # Wait for completion (20 min timeout)
                 print(f"[NotebookLM] Waiting for completion (timeout: 20 min)...")
-                await client.artifacts.wait_for_completion(notebook.id, status.task_id, timeout=1200)
+                await client.artifacts.wait_for_completion(notebook_id, status.task_id, timeout=1200)
                 print(f"[NotebookLM] Audio generation complete")
 
                 # Download
@@ -544,7 +525,7 @@ class NotebookLMTrainingService:
                 audio_path = audio_dir / "dialogue.mp3"
 
                 print(f"[NotebookLM] Downloading audio to {audio_path}...")
-                await client.artifacts.download_audio(notebook.id, str(audio_path))
+                await client.artifacts.download_audio(notebook_id, str(audio_path))
                 print(f"[NotebookLM] Audio downloaded successfully")
 
             return str(audio_path)
@@ -565,11 +546,12 @@ class NotebookLMTrainingService:
     ) -> Optional[str]:
         """Generate instruction video via NotebookLM"""
         try:
+            from notebooklm import NotebookLMClient
+
             # Build content document
             content = self._build_video_document(calls, category_name, recommendation)
             title = f"Инструкция: {training_title}"
 
-            # Initialize client and use within async context
             print(f"[NotebookLM] Initializing client...")
             client = await NotebookLMClient.from_storage()
 
@@ -577,32 +559,22 @@ class NotebookLMTrainingService:
                 # Create notebook
                 print(f"[NotebookLM] Creating notebook: {title}")
                 notebook = await client.notebooks.create(title)
-                print(f"[NotebookLM] Notebook created: {notebook.id}")
+                notebook_id = notebook.id
+                print(f"[NotebookLM] Notebook created: {notebook_id}")
 
-                # Add content (title is required before content)
+                # Add content (notebook_id, title, content, wait=True)
                 print(f"[NotebookLM] Adding content ({len(content)} chars)...")
-                await client.sources.add_text(
-                    notebook.id,
-                    title,  # Source title
-                    content,  # Source content
-                    wait=True
-                )
+                await client.sources.add_text(notebook_id, title, content, wait=True)
                 print(f"[NotebookLM] Content added")
 
-                # Generate video with Russian language, BRIEF format, WHITEBOARD style
-                print(f"[NotebookLM] Generating video (lang=ru-RU, format=BRIEF, style=WHITEBOARD)...")
-                status = await client.artifacts.generate_video(
-                    notebook.id,
-                    language="ru-RU",
-                    video_format=VideoFormat.BRIEF,
-                    video_style=VideoStyle.WHITEBOARD,
-                    instructions="Краткая инструкция по обработке возражения. Максимум 3 минуты."
-                )
+                # Generate video (no extra params)
+                print(f"[NotebookLM] Generating video...")
+                status = await client.artifacts.generate_video(notebook_id)
                 print(f"[NotebookLM] Video generation started, task_id={status.task_id}")
 
-                # Wait for completion (NotebookLM takes 10-15 min, set timeout to 20 min)
+                # Wait for completion (20 min timeout)
                 print(f"[NotebookLM] Waiting for completion (timeout: 20 min)...")
-                await client.artifacts.wait_for_completion(notebook.id, status.task_id, timeout=1200)
+                await client.artifacts.wait_for_completion(notebook_id, status.task_id, timeout=1200)
                 print(f"[NotebookLM] Video generation complete")
 
                 # Download
@@ -611,7 +583,7 @@ class NotebookLMTrainingService:
                 video_path = video_dir / "instruction.mp4"
 
                 print(f"[NotebookLM] Downloading video to {video_path}...")
-                await client.artifacts.download_video(notebook.id, str(video_path))
+                await client.artifacts.download_video(notebook_id, str(video_path))
                 print(f"[NotebookLM] Video downloaded successfully")
 
             return str(video_path)

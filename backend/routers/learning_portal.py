@@ -1,0 +1,1149 @@
+#!/usr/bin/env python3
+"""
+Learning Portal API Routes
+
+Endpoints for operators (personal data) and ROPs (team management).
+Used by learn.xanavi-ai.uz frontend.
+"""
+
+import csv
+import io
+import json
+from datetime import datetime, timedelta
+from typing import Optional, List
+
+from fastapi import APIRouter, HTTPException, Depends, Query
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import select, func, and_, or_, desc
+from sqlalchemy.orm import selectinload
+
+from backend.db import get_async_db
+from backend.db.models import (
+    Operator, Call, CallQualityScore, OperatorTeam,
+    OperatorTeamTraining, TrainingType
+)
+from backend.routers.operators import get_current_operator, _hash_password
+
+router = APIRouter(prefix="/api/portal", tags=["Learning Portal"])
+
+
+def _build_operator_call_filter(operator: dict):
+    """
+    Build SQLAlchemy filter that matches calls to operator.
+    AmoCRM calls have operator_name but NULL operator_id.
+    Mobile calls have operator_id set.
+    Match by EITHER operator_id OR operator_name (full name).
+    """
+    conditions = [Call.operator_id == operator['id']]
+    op_name = operator.get('name')
+    if op_name:
+        conditions.append(Call.operator_name == op_name)
+    return or_(*conditions)
+
+
+# ============================================================================
+# Schemas
+# ============================================================================
+
+class PortalCallResponse(BaseModel):
+    id: int
+    phone_number: Optional[str] = None
+    operator_name: Optional[str] = None
+    call_created_at: Optional[int] = None
+    source_type: str = 'call'
+    call_direction: Optional[str] = None
+    total_score: Optional[int] = None
+    has_transcription: bool = False
+
+
+class PortalCallDetailResponse(BaseModel):
+    id: int
+    phone_number: Optional[str] = None
+    operator_name: Optional[str] = None
+    call_created_at: Optional[int] = None
+    source_type: str = 'call'
+    call_direction: Optional[str] = None
+    transcription: Optional[str] = None
+    total_score: Optional[int] = None
+    opening_score: Optional[int] = None
+    discovery_score: Optional[int] = None
+    presentation_score: Optional[int] = None
+    objection_score: Optional[int] = None
+    closing_score: Optional[int] = None
+    top_strengths: Optional[list] = None
+    top_improvements: Optional[list] = None
+
+
+class ScoreCategoryResponse(BaseModel):
+    category: str
+    avg_score: float
+    max_possible: int
+    count: int
+
+
+class MyScoresResponse(BaseModel):
+    avg_total: float
+    total_calls: int
+    scored_calls: int
+    categories: List[ScoreCategoryResponse]
+    trend: List[dict]
+
+
+class TeamDashboardResponse(BaseModel):
+    team_name: str
+    operator_count: int
+    avg_score: float
+    total_calls: int
+    active_trainings: int
+    norma_count: int = 0
+    snizhen_count: int = 0
+    kritichny_count: int = 0
+    courses_on_time_pct: float = 0.0
+    total_courses: int = 0
+
+
+class TeamOperatorResponse(BaseModel):
+    id: int
+    name: str
+    last_name: Optional[str] = None
+    login: str
+    email: Optional[str] = None
+    phone: Optional[str] = None
+    role: str = 'operator'
+    is_active: bool = True
+    avg_score: Optional[float] = None
+    calls_count: int = 0
+    trend: Optional[float] = None
+    status: str = 'no_data'
+    salary_impact: int = 0
+    assigned_courses: List[str] = []
+    completed_courses: int = 0
+    total_assigned_courses: int = 0
+    last_training_date: Optional[str] = None
+
+
+class TrainingResponse(BaseModel):
+    id: int
+    training_name: str
+    description: Optional[str] = None
+    content_type: str = 'course'
+    duration_minutes: int = 30
+    status: str = 'pending'
+    assigned_at: Optional[str] = None
+    operator_status: Optional[dict] = None
+    content_blocks: Optional[list] = None
+    pass_threshold: int = 80
+
+
+class TrainingAssignRequest(BaseModel):
+    training_type_id: int
+    due_date: Optional[str] = None
+
+
+class OperatorCreateRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=255)
+    last_name: Optional[str] = Field(None, max_length=255)
+    login: str = Field(..., min_length=3, max_length=100)
+    password: str = Field(..., min_length=6)
+    email: Optional[str] = Field(None, max_length=255)
+    phone: Optional[str] = Field(None, max_length=50)
+
+
+class OperatorUpdateRequest(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=255)
+    last_name: Optional[str] = Field(None, max_length=255)
+    email: Optional[str] = Field(None, max_length=255)
+    phone: Optional[str] = Field(None, max_length=50)
+    is_active: Optional[bool] = None
+
+
+class ProgressMatrixResponse(BaseModel):
+    operators: List[dict]
+    trainings: List[dict]
+    matrix: List[dict]
+
+
+# ============================================================================
+# Operator (personal) endpoints
+# ============================================================================
+
+@router.get("/my-calls")
+async def get_my_calls(
+    operator: dict = Depends(get_current_operator),
+    page: int = Query(1, ge=1),
+    per_page: int = Query(20, ge=1, le=100),
+    date_from: Optional[int] = Query(None),
+    date_to: Optional[int] = Query(None),
+):
+    """Get operator's own calls with pagination and date filter"""
+    call_filter = _build_operator_call_filter(operator)
+    # Also scope to user_id to prevent cross-account matches
+    user_filter = Call.user_id == operator['user_id']
+
+    async with get_async_db() as session:
+        query = (
+            select(Call, CallQualityScore.total_score)
+            .outerjoin(CallQualityScore, Call.id == CallQualityScore.call_id)
+            .where(call_filter, user_filter)
+        )
+
+        if date_from:
+            query = query.where(Call.call_created_at >= date_from)
+        if date_to:
+            query = query.where(Call.call_created_at <= date_to)
+
+        # Count total
+        count_query = (
+            select(func.count(Call.id))
+            .where(call_filter, user_filter)
+        )
+        if date_from:
+            count_query = count_query.where(Call.call_created_at >= date_from)
+        if date_to:
+            count_query = count_query.where(Call.call_created_at <= date_to)
+
+        total_result = await session.execute(count_query)
+        total = total_result.scalar() or 0
+
+        # Paginate
+        query = query.order_by(desc(Call.call_created_at))
+        query = query.offset((page - 1) * per_page).limit(per_page)
+
+        result = await session.execute(query)
+        rows = result.all()
+
+    calls = [
+        PortalCallResponse(
+            id=call.id,
+            phone_number=call.phone_number,
+            operator_name=call.operator_name,
+            call_created_at=call.call_created_at,
+            source_type=call.source_type,
+            call_direction=call.call_direction,
+            total_score=score,
+            has_transcription=bool(call.transcription)
+        )
+        for call, score in rows
+    ]
+
+    return {
+        "calls": [c.model_dump() for c in calls],
+        "total": total,
+        "page": page,
+        "per_page": per_page,
+        "pages": (total + per_page - 1) // per_page if per_page else 1
+    }
+
+
+@router.get("/my-calls/{call_id}")
+async def get_my_call_detail(
+    call_id: int,
+    operator: dict = Depends(get_current_operator),
+):
+    """Get single call detail with quality scores"""
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(Call, CallQualityScore)
+            .outerjoin(CallQualityScore, Call.id == CallQualityScore.call_id)
+            .where(
+                Call.id == call_id,
+                _build_operator_call_filter(operator),
+                Call.user_id == operator['user_id']
+            )
+        )
+        row = result.one_or_none()
+
+    if not row:
+        raise HTTPException(status_code=404, detail="Call not found")
+
+    call, qs = row
+
+    return PortalCallDetailResponse(
+        id=call.id,
+        phone_number=call.phone_number,
+        operator_name=call.operator_name,
+        call_created_at=call.call_created_at,
+        source_type=call.source_type,
+        call_direction=call.call_direction,
+        transcription=call.transcription,
+        total_score=qs.total_score if qs else None,
+        opening_score=qs.opening_score if qs else None,
+        discovery_score=qs.discovery_score if qs else None,
+        presentation_score=qs.presentation_score if qs else None,
+        objection_score=qs.objection_score if qs else None,
+        closing_score=qs.closing_score if qs else None,
+        top_strengths=qs.top_strengths if qs else None,
+        top_improvements=qs.top_improvements if qs else None,
+    )
+
+
+@router.get("/my-scores")
+async def get_my_scores(
+    operator: dict = Depends(get_current_operator),
+    days: int = Query(30, ge=7, le=365),
+):
+    """Get operator's scores breakdown by category + trend"""
+    async with get_async_db() as session:
+        cutoff = int((datetime.now() - timedelta(days=days)).timestamp())
+
+        call_filter = _build_operator_call_filter(operator)
+        user_filter = Call.user_id == operator['user_id']
+
+        # Get all scored calls
+        result = await session.execute(
+            select(CallQualityScore)
+            .join(Call, Call.id == CallQualityScore.call_id)
+            .where(call_filter, user_filter, Call.call_created_at >= cutoff)
+            .order_by(Call.call_created_at)
+        )
+        scores = result.scalars().all()
+
+        # Total calls count
+        total_result = await session.execute(
+            select(func.count(Call.id))
+            .where(call_filter, user_filter, Call.call_created_at >= cutoff)
+        )
+        total_calls = total_result.scalar() or 0
+
+    if not scores:
+        return MyScoresResponse(
+            avg_total=0, total_calls=total_calls, scored_calls=0,
+            categories=[], trend=[]
+        )
+
+    scored_calls = len(scores)
+    avg_total = sum(s.total_score or 0 for s in scores) / scored_calls
+
+    categories = [
+        ScoreCategoryResponse(
+            category="opening", max_possible=10, count=scored_calls,
+            avg_score=sum(s.opening_score or 0 for s in scores) / scored_calls
+        ),
+        ScoreCategoryResponse(
+            category="discovery", max_possible=25, count=scored_calls,
+            avg_score=sum(s.discovery_score or 0 for s in scores) / scored_calls
+        ),
+        ScoreCategoryResponse(
+            category="presentation", max_possible=30, count=scored_calls,
+            avg_score=sum(s.presentation_score or 0 for s in scores) / scored_calls
+        ),
+        ScoreCategoryResponse(
+            category="objection", max_possible=20, count=scored_calls,
+            avg_score=sum(s.objection_score or 0 for s in scores) / scored_calls
+        ),
+        ScoreCategoryResponse(
+            category="closing", max_possible=15, count=scored_calls,
+            avg_score=sum(s.closing_score or 0 for s in scores) / scored_calls
+        ),
+    ]
+
+    # Trend: group by week
+    trend = []
+    week_scores = {}
+    for s in scores:
+        week_key = s.analyzed_at // (7 * 86400) if s.analyzed_at else 0
+        if week_key not in week_scores:
+            week_scores[week_key] = []
+        week_scores[week_key].append(s.total_score or 0)
+
+    for week_key in sorted(week_scores.keys()):
+        vals = week_scores[week_key]
+        trend.append({
+            "week": week_key * 7 * 86400,
+            "avg_score": round(sum(vals) / len(vals), 1),
+            "count": len(vals)
+        })
+
+    return MyScoresResponse(
+        avg_total=round(avg_total, 1),
+        total_calls=total_calls,
+        scored_calls=scored_calls,
+        categories=categories,
+        trend=trend
+    )
+
+
+# ============================================================================
+# ROP (team) endpoints
+# ============================================================================
+
+@router.get("/team/dashboard")
+async def get_team_dashboard(
+    operator: dict = Depends(get_current_operator),
+):
+    """Team KPI dashboard for ROP"""
+    if operator.get('role') not in ('rop', 'admin'):
+        raise HTTPException(status_code=403, detail="ROP access required")
+
+    team_id = operator.get('team_id')
+    if not team_id:
+        raise HTTPException(status_code=400, detail="Operator not assigned to a team")
+
+    async with get_async_db() as session:
+        # Get team info
+        team_result = await session.execute(
+            select(OperatorTeam).where(OperatorTeam.id == team_id)
+        )
+        team = team_result.scalar_one_or_none()
+        if not team:
+            raise HTTPException(status_code=404, detail="Team not found")
+
+        # Count team operators
+        op_count_result = await session.execute(
+            select(func.count(Operator.id))
+            .where(Operator.team_id == team_id, Operator.is_active == True)
+        )
+        operator_count = op_count_result.scalar() or 0
+
+        # Get team operators (id + name for dual matching)
+        ops_result = await session.execute(
+            select(Operator.id, Operator.name).where(Operator.team_id == team_id)
+        )
+        ops_data = ops_result.all()
+        op_ids = [r[0] for r in ops_data]
+        op_names = [r[1] for r in ops_data if r[1]]
+
+        # Build team call filter: operator_id IN (...) OR operator_name IN (...)
+        team_call_conditions = []
+        if op_ids:
+            team_call_conditions.append(Call.operator_id.in_(op_ids))
+        if op_names:
+            team_call_conditions.append(Call.operator_name.in_(op_names))
+        team_call_filter = or_(*team_call_conditions) if team_call_conditions else Call.operator_id == -1
+
+        # Avg score across team calls (last 30 days)
+        cutoff = int((datetime.now() - timedelta(days=30)).timestamp())
+        avg_result = await session.execute(
+            select(func.avg(CallQualityScore.total_score))
+            .join(Call, Call.id == CallQualityScore.call_id)
+            .where(team_call_filter, Call.call_created_at >= cutoff)
+        )
+        avg_score = avg_result.scalar() or 0
+
+        # Total calls
+        calls_result = await session.execute(
+            select(func.count(Call.id))
+            .where(team_call_filter, Call.call_created_at >= cutoff)
+        )
+        total_calls = calls_result.scalar() or 0
+
+        # Active trainings
+        training_result = await session.execute(
+            select(func.count(OperatorTeamTraining.id))
+            .where(
+                OperatorTeamTraining.team_id == team_id,
+                OperatorTeamTraining.status.in_(['pending', 'in_progress'])
+            )
+        )
+        active_trainings = training_result.scalar() or 0
+
+        # Per-operator avg scores for status classification
+        per_op_result = await session.execute(
+            select(
+                Operator.id,
+                func.avg(CallQualityScore.total_score).label('avg_score')
+            )
+            .outerjoin(Call, and_(
+                or_(
+                    Call.operator_id == Operator.id,
+                    Call.operator_name == Operator.name
+                ),
+                Call.call_created_at >= cutoff
+            ))
+            .outerjoin(CallQualityScore, Call.id == CallQualityScore.call_id)
+            .where(Operator.team_id == team_id, Operator.is_active == True)
+            .group_by(Operator.id)
+        )
+        per_op_rows = per_op_result.all()
+
+        norma_count = 0
+        snizhen_count = 0
+        kritichny_count = 0
+        for _, op_avg in per_op_rows:
+            if op_avg is None:
+                continue
+            avg_val = float(op_avg)
+            if avg_val >= 60:
+                norma_count += 1
+            elif avg_val >= 40:
+                snizhen_count += 1
+            else:
+                kritichny_count += 1
+
+        # Courses stats: on-time completion percentage
+        all_trainings_result = await session.execute(
+            select(OperatorTeamTraining)
+            .where(OperatorTeamTraining.team_id == team_id)
+        )
+        all_trainings = all_trainings_result.scalars().all()
+
+        total_courses = 0
+        on_time_count = 0
+        for t in all_trainings:
+            op_status = t.operator_status or {}
+            for op_id_key, st_data in op_status.items():
+                total_courses += 1
+                if st_data.get("status") == "completed":
+                    completed_at_str = st_data.get("completed_at")
+                    if completed_at_str and t.due_date:
+                        try:
+                            completed_dt = datetime.fromisoformat(completed_at_str)
+                            if completed_dt <= t.due_date:
+                                on_time_count += 1
+                        except (ValueError, TypeError):
+                            pass
+                    elif completed_at_str and not t.due_date:
+                        # No due date means always on time
+                        on_time_count += 1
+
+        courses_on_time_pct = round((on_time_count / total_courses * 100), 1) if total_courses > 0 else 0.0
+
+    return TeamDashboardResponse(
+        team_name=team.name,
+        operator_count=operator_count,
+        avg_score=round(float(avg_score), 1),
+        total_calls=total_calls,
+        active_trainings=active_trainings,
+        norma_count=norma_count,
+        snizhen_count=snizhen_count,
+        kritichny_count=kritichny_count,
+        courses_on_time_pct=courses_on_time_pct,
+        total_courses=total_courses
+    )
+
+
+@router.get("/team/operators")
+async def get_team_operators(
+    operator: dict = Depends(get_current_operator),
+):
+    """List operators in ROP's team with scores"""
+    if operator.get('role') not in ('rop', 'admin'):
+        raise HTTPException(status_code=403, detail="ROP access required")
+
+    team_id = operator.get('team_id')
+    if not team_id:
+        raise HTTPException(status_code=400, detail="Operator not assigned to a team")
+
+    cutoff = int((datetime.now() - timedelta(days=30)).timestamp())
+    now_ts = int(datetime.now().timestamp())
+    week_ago = now_ts - 7 * 86400
+    two_weeks_ago = now_ts - 14 * 86400
+
+    async with get_async_db() as session:
+        # Get operators with avg score and call count
+        # Match calls by operator_id OR operator_name (AmoCRM calls have no operator_id)
+        result = await session.execute(
+            select(
+                Operator,
+                func.avg(CallQualityScore.total_score).label('avg_score'),
+                func.count(Call.id).label('calls_count')
+            )
+            .outerjoin(Call, and_(
+                or_(
+                    Call.operator_id == Operator.id,
+                    Call.operator_name == Operator.name
+                ),
+                Call.call_created_at >= cutoff
+            ))
+            .outerjoin(CallQualityScore, Call.id == CallQualityScore.call_id)
+            .where(Operator.team_id == team_id)
+            .group_by(Operator.id)
+            .order_by(Operator.name)
+        )
+        rows = result.all()
+
+        # Compute trend per operator: this week avg vs last week avg
+        op_list = [r[0] for r in rows]
+        trend_map = {}
+        for op in op_list:
+            call_match = or_(Call.operator_id == op.id, Call.operator_name == op.name) if op.name else (Call.operator_id == op.id)
+            # This week avg
+            tw_result = await session.execute(
+                select(func.avg(CallQualityScore.total_score))
+                .join(Call, Call.id == CallQualityScore.call_id)
+                .where(call_match, Call.call_created_at >= week_ago)
+            )
+            tw_avg = tw_result.scalar()
+
+            # Last week avg
+            lw_result = await session.execute(
+                select(func.avg(CallQualityScore.total_score))
+                .join(Call, Call.id == CallQualityScore.call_id)
+                .where(call_match, Call.call_created_at >= two_weeks_ago, Call.call_created_at < week_ago)
+            )
+            lw_avg = lw_result.scalar()
+
+            if tw_avg is not None and lw_avg is not None:
+                trend_map[op.id] = round(float(tw_avg) - float(lw_avg), 1)
+            else:
+                trend_map[op.id] = None
+
+        # Get team trainings for courses info
+        trainings_result = await session.execute(
+            select(OperatorTeamTraining, TrainingType)
+            .join(TrainingType, TrainingType.id == OperatorTeamTraining.training_type_id)
+            .where(OperatorTeamTraining.team_id == team_id)
+        )
+        training_rows = trainings_result.all()
+
+        # Build per-operator course data
+        assigned_courses_names = [tt.name for _, tt in training_rows]
+        total_assigned = len(training_rows)
+
+        op_completed = {}  # op_id -> count of completed
+        op_last_training = {}  # op_id -> latest completed_at ISO string
+        for ott, tt in training_rows:
+            op_status = ott.operator_status or {}
+            for op_id_key, st_data in op_status.items():
+                oid = int(op_id_key)
+                if st_data.get("status") == "completed":
+                    op_completed[oid] = op_completed.get(oid, 0) + 1
+                    completed_at_str = st_data.get("completed_at")
+                    if completed_at_str:
+                        existing = op_last_training.get(oid)
+                        if existing is None or completed_at_str > existing:
+                            op_last_training[oid] = completed_at_str
+
+    def _derive_status(avg):
+        if avg is None:
+            return "no_data"
+        if avg >= 60:
+            return "norma"
+        if avg >= 40:
+            return "snizhen"
+        return "kritichny"
+
+    def _derive_salary_impact(avg):
+        if avg is None:
+            return 0
+        if avg >= 80:
+            return 5
+        if avg >= 60:
+            return 0
+        if avg >= 40:
+            return -5
+        return -12
+
+    operators = [
+        TeamOperatorResponse(
+            id=op.id,
+            name=op.name,
+            last_name=op.last_name,
+            login=op.login,
+            email=op.email,
+            phone=op.phone,
+            role=op.role,
+            is_active=op.is_active,
+            avg_score=round(float(avg), 1) if avg else None,
+            calls_count=count or 0,
+            trend=trend_map.get(op.id),
+            status=_derive_status(float(avg) if avg else None),
+            salary_impact=_derive_salary_impact(float(avg) if avg else None),
+            assigned_courses=assigned_courses_names,
+            completed_courses=op_completed.get(op.id, 0),
+            total_assigned_courses=total_assigned,
+            last_training_date=op_last_training.get(op.id)
+        )
+        for op, avg, count in rows
+    ]
+
+    return {"operators": [o.model_dump() for o in operators]}
+
+
+@router.get("/team/export-csv")
+async def export_team_csv(
+    operator: dict = Depends(get_current_operator),
+):
+    """Export team operator data as CSV"""
+    if operator.get('role') not in ('rop', 'admin'):
+        raise HTTPException(status_code=403, detail="ROP access required")
+
+    team_id = operator.get('team_id')
+    if not team_id:
+        raise HTTPException(status_code=400, detail="Operator not assigned to a team")
+
+    # Reuse team operators logic
+    response = await get_team_operators(operator)
+    operators = response["operators"]
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["Name", "Avg Score", "Status", "Completed Courses", "Total Courses", "Salary Impact"])
+
+    for op in operators:
+        full_name = op["name"]
+        if op.get("last_name"):
+            full_name += f" {op['last_name']}"
+        writer.writerow([
+            full_name,
+            op.get("avg_score", ""),
+            op.get("status", "no_data"),
+            op.get("completed_courses", 0),
+            op.get("total_assigned_courses", 0),
+            op.get("salary_impact", 0),
+        ])
+
+    output.seek(0)
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=team_operators.csv"}
+    )
+
+
+@router.get("/team/training-types")
+async def get_team_training_types(
+    operator: dict = Depends(get_current_operator),
+):
+    """List available training types for assignment"""
+    if operator.get('role') not in ('rop', 'admin'):
+        raise HTTPException(status_code=403, detail="ROP access required")
+
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(TrainingType)
+            .where(TrainingType.user_id == operator['user_id'])
+            .order_by(TrainingType.name)
+        )
+        types = result.scalars().all()
+
+    return {
+        "training_types": [
+            {
+                "id": tt.id,
+                "name": tt.name,
+                "description": tt.description,
+                "duration_minutes": tt.duration_minutes,
+                "content_type": tt.content_type,
+            }
+            for tt in types
+        ]
+    }
+
+
+@router.post("/team/operators", status_code=201)
+async def create_team_operator(
+    data: OperatorCreateRequest,
+    operator: dict = Depends(get_current_operator),
+):
+    """Create operator and auto-assign to ROP's team"""
+    if operator.get('role') not in ('rop', 'admin'):
+        raise HTTPException(status_code=403, detail="ROP access required")
+
+    team_id = operator.get('team_id')
+    if not team_id:
+        raise HTTPException(status_code=400, detail="Operator not assigned to a team")
+
+    async with get_async_db() as session:
+        # Check login uniqueness
+        dup = await session.execute(
+            select(Operator).where(Operator.login == data.login)
+        )
+        if dup.scalar_one_or_none():
+            raise HTTPException(status_code=400, detail="Login already exists")
+
+        hashed = _hash_password(data.password)
+        new_op = Operator(
+            user_id=operator['user_id'],
+            team_id=team_id,
+            name=data.name,
+            last_name=data.last_name,
+            login=data.login,
+            password=hashed,
+            email=data.email,
+            phone=data.phone,
+            role='operator',
+            is_active=True,
+            created_at=int(datetime.now().timestamp())
+        )
+        session.add(new_op)
+        await session.flush()
+
+        return {
+            "id": new_op.id,
+            "name": new_op.name,
+            "login": new_op.login,
+            "team_id": team_id
+        }
+
+
+@router.patch("/team/operators/{op_id}")
+async def update_team_operator(
+    op_id: int,
+    data: OperatorUpdateRequest,
+    operator: dict = Depends(get_current_operator),
+):
+    """Update operator (only in ROP's own team)"""
+    if operator.get('role') not in ('rop', 'admin'):
+        raise HTTPException(status_code=403, detail="ROP access required")
+
+    team_id = operator.get('team_id')
+
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(Operator).where(
+                Operator.id == op_id,
+                Operator.team_id == team_id
+            )
+        )
+        op = result.scalar_one_or_none()
+        if not op:
+            raise HTTPException(status_code=404, detail="Operator not found in your team")
+
+        if data.name is not None:
+            op.name = data.name
+        if data.last_name is not None:
+            op.last_name = data.last_name
+        if data.email is not None:
+            op.email = data.email
+        if data.phone is not None:
+            op.phone = data.phone
+        if data.is_active is not None:
+            op.is_active = data.is_active
+
+        await session.flush()
+
+    return {"status": "updated", "id": op_id}
+
+
+@router.get("/team/trainings")
+async def get_team_trainings(
+    operator: dict = Depends(get_current_operator),
+):
+    """List trainings assigned to ROP's team"""
+    if operator.get('role') not in ('rop', 'admin'):
+        raise HTTPException(status_code=403, detail="ROP access required")
+
+    team_id = operator.get('team_id')
+    if not team_id:
+        raise HTTPException(status_code=400, detail="Operator not assigned to a team")
+
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(OperatorTeamTraining, TrainingType)
+            .join(TrainingType, TrainingType.id == OperatorTeamTraining.training_type_id)
+            .where(OperatorTeamTraining.team_id == team_id)
+            .order_by(desc(OperatorTeamTraining.assigned_at))
+        )
+        rows = result.all()
+
+    trainings = [
+        TrainingResponse(
+            id=ott.id,
+            training_name=tt.name,
+            description=tt.description,
+            content_type=tt.content_type,
+            duration_minutes=tt.duration_minutes,
+            status=ott.status,
+            assigned_at=ott.assigned_at.isoformat() if ott.assigned_at else None,
+            operator_status=ott.operator_status,
+            content_blocks=tt.content_blocks,
+            pass_threshold=tt.pass_threshold
+        )
+        for ott, tt in rows
+    ]
+
+    return {"trainings": [t.model_dump() for t in trainings]}
+
+
+@router.post("/team/trainings/assign")
+async def assign_training(
+    data: TrainingAssignRequest,
+    operator: dict = Depends(get_current_operator),
+):
+    """Assign a training to ROP's team"""
+    if operator.get('role') not in ('rop', 'admin'):
+        raise HTTPException(status_code=403, detail="ROP access required")
+
+    team_id = operator.get('team_id')
+    if not team_id:
+        raise HTTPException(status_code=400, detail="Operator not assigned to a team")
+
+    async with get_async_db() as session:
+        # Verify training type exists and belongs to same user
+        tt_result = await session.execute(
+            select(TrainingType).where(
+                TrainingType.id == data.training_type_id,
+                TrainingType.user_id == operator['user_id']
+            )
+        )
+        tt = tt_result.scalar_one_or_none()
+        if not tt:
+            raise HTTPException(status_code=404, detail="Training type not found")
+
+        # Check if already assigned
+        existing = await session.execute(
+            select(OperatorTeamTraining).where(
+                OperatorTeamTraining.team_id == team_id,
+                OperatorTeamTraining.training_type_id == data.training_type_id
+            )
+        )
+        if existing.scalar_one_or_none():
+            raise HTTPException(status_code=400, detail="Training already assigned to this team")
+
+        # Build initial operator_status
+        ops_result = await session.execute(
+            select(Operator.id).where(Operator.team_id == team_id, Operator.is_active == True)
+        )
+        op_ids = [row[0] for row in ops_result.all()]
+
+        initial_status = {
+            str(oid): {"status": "pending", "score": None, "completed_at": None}
+            for oid in op_ids
+        }
+
+        due = None
+        if data.due_date:
+            try:
+                due = datetime.fromisoformat(data.due_date)
+            except ValueError:
+                pass
+
+        ott = OperatorTeamTraining(
+            team_id=team_id,
+            training_type_id=data.training_type_id,
+            operator_status=initial_status,
+            status='pending',
+            due_date=due
+        )
+        session.add(ott)
+        await session.flush()
+
+        return {"id": ott.id, "status": "assigned"}
+
+
+@router.get("/team/progress")
+async def get_team_progress(
+    operator: dict = Depends(get_current_operator),
+):
+    """Get training progress matrix: operators x trainings"""
+    if operator.get('role') not in ('rop', 'admin'):
+        raise HTTPException(status_code=403, detail="ROP access required")
+
+    team_id = operator.get('team_id')
+    if not team_id:
+        raise HTTPException(status_code=400, detail="Operator not assigned to a team")
+
+    async with get_async_db() as session:
+        # Get operators
+        ops_result = await session.execute(
+            select(Operator)
+            .where(Operator.team_id == team_id)
+            .order_by(Operator.name)
+        )
+        operators = ops_result.scalars().all()
+
+        # Get team trainings
+        trainings_result = await session.execute(
+            select(OperatorTeamTraining, TrainingType)
+            .join(TrainingType, TrainingType.id == OperatorTeamTraining.training_type_id)
+            .where(OperatorTeamTraining.team_id == team_id)
+            .order_by(desc(OperatorTeamTraining.assigned_at))
+        )
+        training_rows = trainings_result.all()
+
+    operators_list = [
+        {"id": op.id, "name": op.name, "last_name": op.last_name}
+        for op in operators
+    ]
+
+    trainings_list = [
+        {"id": ott.id, "name": tt.name, "status": ott.status}
+        for ott, tt in training_rows
+    ]
+
+    # Build matrix
+    matrix = []
+    for ott, tt in training_rows:
+        op_status = ott.operator_status or {}
+        for op in operators:
+            status_data = op_status.get(str(op.id), {"status": "not_assigned"})
+            matrix.append({
+                "operator_id": op.id,
+                "training_id": ott.id,
+                "status": status_data.get("status", "not_assigned"),
+                "score": status_data.get("score"),
+                "completed_at": status_data.get("completed_at")
+            })
+
+    return ProgressMatrixResponse(
+        operators=operators_list,
+        trainings=trainings_list,
+        matrix=matrix
+    )
+
+
+# ============================================================================
+# Shared: My trainings (for all roles)
+# ============================================================================
+
+@router.get("/my-trainings")
+async def get_my_trainings(
+    operator: dict = Depends(get_current_operator),
+):
+    """Get trainings assigned to operator's team"""
+    team_id = operator.get('team_id')
+    if not team_id:
+        return {"trainings": []}
+
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(OperatorTeamTraining, TrainingType)
+            .join(TrainingType, TrainingType.id == OperatorTeamTraining.training_type_id)
+            .where(OperatorTeamTraining.team_id == team_id)
+            .order_by(desc(OperatorTeamTraining.assigned_at))
+        )
+        rows = result.all()
+
+    trainings = []
+    op_id_str = str(operator['id'])
+    for ott, tt in rows:
+        op_status = (ott.operator_status or {}).get(op_id_str, {"status": "pending"})
+        trainings.append({
+            "id": ott.id,
+            "training_type_id": tt.id,
+            "training_name": tt.name,
+            "description": tt.description,
+            "content_type": tt.content_type,
+            "duration_minutes": tt.duration_minutes,
+            "pass_threshold": tt.pass_threshold,
+            "content_blocks": tt.content_blocks,
+            "practice_goals": tt.practice_goals,
+            "my_status": op_status.get("status", "pending"),
+            "my_score": op_status.get("score"),
+            "assigned_at": ott.assigned_at.isoformat() if ott.assigned_at else None,
+            "due_date": ott.due_date.isoformat() if ott.due_date else None,
+        })
+
+    return {"trainings": trainings}
+
+
+@router.get("/training/{training_id}")
+async def get_training_detail(
+    training_id: int,
+    operator: dict = Depends(get_current_operator),
+):
+    """Get single training detail with content blocks"""
+    team_id = operator.get('team_id')
+
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(OperatorTeamTraining, TrainingType)
+            .join(TrainingType, TrainingType.id == OperatorTeamTraining.training_type_id)
+            .where(
+                OperatorTeamTraining.id == training_id,
+                OperatorTeamTraining.team_id == team_id
+            )
+        )
+        row = result.one_or_none()
+
+    if not row:
+        raise HTTPException(status_code=404, detail="Training not found")
+
+    ott, tt = row
+    op_id_str = str(operator['id'])
+    op_status = (ott.operator_status or {}).get(op_id_str, {"status": "pending"})
+
+    return {
+        "id": ott.id,
+        "training_type_id": tt.id,
+        "training_name": tt.name,
+        "description": tt.description,
+        "content_type": tt.content_type,
+        "duration_minutes": tt.duration_minutes,
+        "pass_threshold": tt.pass_threshold,
+        "content_blocks": tt.content_blocks,
+        "practice_goals": tt.practice_goals,
+        "client_persona": tt.client_persona,
+        "my_status": op_status.get("status", "pending"),
+        "my_score": op_status.get("score"),
+        "assigned_at": ott.assigned_at.isoformat() if ott.assigned_at else None,
+        "due_date": ott.due_date.isoformat() if ott.due_date else None,
+    }
+
+
+class TrainingCompleteRequest(BaseModel):
+    score: Optional[int] = Field(None, ge=0, le=100)
+
+
+@router.post("/training/{training_id}/complete")
+async def complete_training(
+    training_id: int,
+    data: TrainingCompleteRequest = TrainingCompleteRequest(),
+    operator: dict = Depends(get_current_operator),
+):
+    """Mark training as completed for current operator"""
+    team_id = operator.get('team_id')
+    op_id_str = str(operator['id'])
+
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(OperatorTeamTraining)
+            .where(
+                OperatorTeamTraining.id == training_id,
+                OperatorTeamTraining.team_id == team_id
+            )
+        )
+        ott = result.scalar_one_or_none()
+        if not ott:
+            raise HTTPException(status_code=404, detail="Training not found")
+
+        # Update operator status in JSONB
+        op_status = dict(ott.operator_status or {})
+        op_status[op_id_str] = {
+            "status": "completed",
+            "score": data.score,
+            "completed_at": datetime.utcnow().isoformat(),
+        }
+        ott.operator_status = op_status
+
+        # Check if all operators completed → update overall status
+        all_statuses = [v.get("status") for v in op_status.values()]
+        if all(s == "completed" for s in all_statuses):
+            ott.status = "completed"
+            ott.completed_at = datetime.utcnow()
+        elif any(s == "completed" for s in all_statuses):
+            ott.status = "in_progress"
+
+        await session.flush()
+
+    return {"status": "completed", "training_id": training_id}
+
+
+@router.post("/training/{training_id}/start")
+async def start_training(
+    training_id: int,
+    operator: dict = Depends(get_current_operator),
+):
+    """Mark training as in_progress for current operator"""
+    team_id = operator.get('team_id')
+    op_id_str = str(operator['id'])
+
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(OperatorTeamTraining)
+            .where(
+                OperatorTeamTraining.id == training_id,
+                OperatorTeamTraining.team_id == team_id
+            )
+        )
+        ott = result.scalar_one_or_none()
+        if not ott:
+            raise HTTPException(status_code=404, detail="Training not found")
+
+        op_status = dict(ott.operator_status or {})
+        current = op_status.get(op_id_str, {})
+        if current.get("status") != "completed":
+            op_status[op_id_str] = {
+                **current,
+                "status": "in_progress",
+            }
+            ott.operator_status = op_status
+
+            if ott.status == "pending":
+                ott.status = "in_progress"
+
+            await session.flush()
+
+    return {"status": "in_progress", "training_id": training_id}

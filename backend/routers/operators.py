@@ -50,6 +50,7 @@ class OperatorCreate(BaseModel):
     email: Optional[str] = Field(None, max_length=255)
     phone: Optional[str] = Field(None, max_length=50)
     role: Optional[str] = Field('operator', pattern='^(admin|rop|operator)$')
+    team_id: Optional[int] = None
 
 
 class OperatorUpdate(BaseModel):
@@ -61,6 +62,7 @@ class OperatorUpdate(BaseModel):
     phone: Optional[str] = Field(None, max_length=50)
     role: Optional[str] = Field(None, pattern='^(admin|rop|operator)$')
     is_active: Optional[bool] = None
+    team_id: Optional[int] = None
 
 
 class OperatorResponse(BaseModel):
@@ -139,12 +141,12 @@ def _verify_password(password: str, hashed: str) -> bool:
     return bcrypt.checkpw(password.encode('utf-8'), hashed.encode('utf-8'))
 
 
-def _generate_operator_jwt(operator_id: int, user_id: int) -> str:
+def _generate_operator_jwt(operator_id: int, user_id: int, role: str = 'operator') -> str:
     """Generate JWT token for operator (30 days)"""
     payload = {
         'operator_id': operator_id,
         'user_id': user_id,
-        'role': 'operator',
+        'role': role,
         'exp': datetime.utcnow() + timedelta(days=30),
         'iat': datetime.utcnow()
     }
@@ -176,7 +178,7 @@ async def get_current_operator(authorization: Optional[str] = Header(None)) -> D
     try:
         payload = jwt.decode(token, JWT_SECRET_KEY, algorithms=[JWT_ALGORITHM])
 
-        if payload.get('role') != 'operator':
+        if payload.get('role') not in ('operator', 'rop', 'admin'):
             raise HTTPException(status_code=403, detail="Not an operator token")
 
         operator_id = payload.get('operator_id')
@@ -203,7 +205,9 @@ async def get_current_operator(authorization: Optional[str] = Header(None)) -> D
             'name': op.name,
             'login': op.login,
             'user_id': op.user_id,
-            'is_active': op.is_active
+            'is_active': op.is_active,
+            'role': op.role,
+            'team_id': op.team_id
         }
 
     except jwt.ExpiredSignatureError:
@@ -326,6 +330,7 @@ async def create_operator(data: OperatorCreate, user: dict = Depends(get_current
             email=data.email,
             phone=data.phone,
             role=data.role or 'operator',
+            team_id=data.team_id,
             is_active=True,
             created_at=created_at
         )
@@ -346,6 +351,7 @@ async def create_operator(data: OperatorCreate, user: dict = Depends(get_current
         role=data.role or 'operator',
         is_active=True,
         created_at=created_at,
+        team_id=data.team_id,
         recordings_count=0
     )
 
@@ -384,6 +390,8 @@ async def update_operator(operator_id: int, data: OperatorUpdate, user: dict = D
             op.role = data.role
         if data.is_active is not None:
             op.is_active = data.is_active
+        if data.team_id is not None:
+            op.team_id = data.team_id
 
         await session.flush()
 
@@ -464,9 +472,9 @@ async def operator_login(data: OperatorLoginRequest):
     if not _verify_password(data.password, op.password):
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
-    token = _generate_operator_jwt(op.id, op.user_id)
+    token = _generate_operator_jwt(op.id, op.user_id, role=op.role)
 
-    print(f"✅ Operator logged in: {op.name} (login: {op.login}, id: {op.id})")
+    print(f"✅ Operator logged in: {op.name} (login: {op.login}, id: {op.id}, role: {op.role})")
 
     return OperatorLoginResponse(
         token=token,
@@ -474,7 +482,9 @@ async def operator_login(data: OperatorLoginRequest):
             'id': op.id,
             'name': op.name,
             'login': op.login,
-            'user_id': op.user_id
+            'user_id': op.user_id,
+            'role': op.role,
+            'team_id': op.team_id
         }
     )
 

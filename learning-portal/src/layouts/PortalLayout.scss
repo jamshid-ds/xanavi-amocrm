@@ -1,0 +1,371 @@
+@import '../styles/variables';
+
+// ============================================================================
+// Portal Layout
+// ============================================================================
+.portal-layout {
+  min-height: 100vh;
+  background: $bg-body;
+}
+
+// ============================================================================
+// Sidebar — 68px icon-only
+// ============================================================================
+.sidebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: $sidebar-width;
+  background: $bg-card;
+  border-right: 1px solid $border-color;
+  display: flex;
+  flex-direction: column;
+  z-index: 100;
+  transition: width 0.2s ease;
+  overflow: hidden;
+}
+
+.sidebar-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  z-index: 99;
+  backdrop-filter: blur(4px);
+}
+
+// --- Logo ---
+.sidebar-logo {
+  height: $header-height;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 13px;
+  flex-shrink: 0;
+}
+
+.sidebar-logo-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: $radius-sm;
+  background: linear-gradient(135deg, $accent 0%, #7acc00 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #000;
+  flex-shrink: 0;
+}
+
+.sidebar-logo-text {
+  display: none; // hidden in collapsed mode
+  font-weight: 700;
+  font-size: 16px;
+  color: $text-primary;
+  margin-left: 12px;
+  white-space: nowrap;
+}
+
+// --- Nav ---
+.sidebar-nav {
+  flex: 1;
+  padding: 8px 13px;
+  overflow-y: auto;
+  overflow-x: hidden;
+
+  &::-webkit-scrollbar { width: 0; }
+}
+
+.nav-section {
+  margin-bottom: 4px;
+}
+
+.nav-divider {
+  height: 1px;
+  background: $border-color;
+  margin: 8px 0;
+}
+
+.nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: $radius-sm;
+  color: $text-secondary;
+  font-size: 14px;
+  cursor: pointer;
+  transition: all 0.15s;
+  text-decoration: none;
+  background: transparent;
+  border: none;
+  margin-bottom: 4px;
+
+  .nav-label {
+    display: none; // hidden in collapsed mode
+    white-space: nowrap;
+  }
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.06);
+    color: $text-primary;
+  }
+
+  &.active {
+    background: $accent-dim;
+    color: $accent;
+    box-shadow: inset 3px 0 0 $accent;
+  }
+
+  // CSS-only tooltip
+  &::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    left: calc(100% + 12px);
+    top: 50%;
+    transform: translateY(-50%);
+    background: $bg-elevated;
+    color: $text-primary;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 6px 10px;
+    border-radius: 6px;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s;
+    z-index: 200;
+    border: 1px solid $border-color;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  }
+
+  &:hover::after {
+    opacity: 1;
+  }
+}
+
+// --- Bottom section ---
+.sidebar-bottom {
+  padding: 12px 13px;
+  border-top: 1px solid $border-color;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.logout-item {
+  &:hover {
+    background: $red-dim;
+    color: $red;
+  }
+}
+
+.sidebar-avatar {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  border-radius: $radius-sm;
+  background: linear-gradient(135deg, #6366f1, #a78bfa);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  flex-shrink: 0;
+  cursor: default;
+
+  // Tooltip
+  &::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    left: calc(100% + 12px);
+    top: 50%;
+    transform: translateY(-50%);
+    background: $bg-elevated;
+    color: $text-primary;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 6px 10px;
+    border-radius: 6px;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s;
+    z-index: 200;
+    border: 1px solid $border-color;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  }
+
+  &:hover::after {
+    opacity: 1;
+  }
+}
+
+// ============================================================================
+// Header — 64px sticky
+// ============================================================================
+.portal-header {
+  position: sticky;
+  top: 0;
+  height: $header-height;
+  margin-left: $sidebar-width;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 28px;
+  background: rgba($bg-body, 0.7);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-bottom: 1px solid $border-color;
+  z-index: 50;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+}
+
+.mobile-menu-btn {
+  display: none;
+  background: transparent;
+  border: none;
+  color: $text-primary;
+  cursor: pointer;
+  padding: 6px;
+  border-radius: $radius-sm;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.06);
+  }
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.header-lang-switcher {
+  display: flex;
+  background: $bg-elevated;
+  border-radius: 8px;
+  padding: 3px;
+  gap: 2px;
+}
+
+.header-lang-btn {
+  padding: 4px 10px;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: $text-secondary;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+  letter-spacing: 0.3px;
+
+  &:hover {
+    color: $text-primary;
+  }
+
+  &.active {
+    background: $accent;
+    color: #000;
+  }
+}
+
+.header-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: $radius-sm;
+  background: linear-gradient(135deg, #6366f1, #a78bfa);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+// ============================================================================
+// Main content
+// ============================================================================
+.main-content {
+  margin-left: $sidebar-width;
+  padding: 28px;
+  min-height: calc(100vh - $header-height);
+}
+
+// ============================================================================
+// Mobile responsive
+// ============================================================================
+@media (max-width: 768px) {
+  .sidebar {
+    width: $sidebar-width-expanded;
+    transform: translateX(-100%);
+    transition: transform 0.25s ease;
+
+    &.open {
+      transform: translateX(0);
+    }
+
+    // Show labels on mobile expanded sidebar
+    .sidebar-logo-text {
+      display: block;
+    }
+
+    .nav-item {
+      width: 100%;
+      justify-content: flex-start;
+      padding: 0 12px;
+      gap: 12px;
+
+      .nav-label {
+        display: block;
+      }
+
+      // No tooltips on mobile (labels are visible)
+      &::after {
+        display: none;
+      }
+    }
+
+    .sidebar-avatar {
+      &::after {
+        display: none;
+      }
+    }
+
+    .sidebar-logo {
+      justify-content: flex-start;
+      padding: 0 16px;
+    }
+  }
+
+  .sidebar-overlay {
+    &.open {
+      display: block;
+    }
+  }
+
+  .portal-header {
+    margin-left: 0;
+    justify-content: space-between;
+    padding: 0 16px;
+  }
+
+  .mobile-menu-btn {
+    display: flex;
+  }
+
+  .main-content {
+    margin-left: 0;
+    padding: 20px 16px;
+  }
+}

@@ -1,0 +1,192 @@
+@import '../../styles/variables';
+
+.td {
+  // ── Title ──
+  &__title {
+    font-size: 26px;
+    font-weight: 700;
+    color: $text-primary;
+    letter-spacing: -0.5px;
+    margin-bottom: 28px;
+  }
+
+  // ── Stat Cards Grid ──
+  &__stats {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 14px;
+    margin-bottom: 28px;
+
+    @media (max-width: 1200px) { grid-template-columns: repeat(3, 1fr); }
+    @media (max-width: 768px)  { grid-template-columns: repeat(2, 1fr); }
+    @media (max-width: 480px)  { grid-template-columns: 1fr; }
+  }
+
+  // ── Section Label ──
+  &__section-label {
+    font-size: 14px;
+    font-weight: 600;
+    color: $text-secondary;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    margin-bottom: 14px;
+  }
+
+  // ── Status Distribution ──
+  &__status-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    margin-bottom: 28px;
+
+    @media (max-width: 640px) { grid-template-columns: 1fr; }
+  }
+
+  &__status-card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 18px 20px;
+    background: $bg-card;
+    border: 1px solid $border-color;
+    border-left: 4px solid var(--sc);
+    border-radius: $radius;
+    transition: transform 0.2s, box-shadow 0.2s;
+
+    &:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+    }
+  }
+
+  &__status-icon {
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: $radius-sm;
+    background: var(--sc-bg);
+    color: var(--sc);
+    flex-shrink: 0;
+  }
+
+  &__status-body {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  &__status-val {
+    font-size: 24px;
+    font-weight: 800;
+    color: $text-primary;
+    line-height: 1.2;
+    letter-spacing: -0.5px;
+  }
+
+  &__status-lbl {
+    font-size: 12px;
+    font-weight: 500;
+    color: $text-secondary;
+    text-transform: capitalize;
+  }
+
+  // ── Charts Row ──
+  &__charts {
+    display: grid;
+    grid-template-columns: 1.6fr 1fr;
+    gap: 14px;
+    margin-bottom: 28px;
+
+    @media (max-width: 900px) { grid-template-columns: 1fr; }
+  }
+
+  &__chart-card {
+    background: $bg-card;
+    border: 1px solid $border-color;
+    border-radius: $radius;
+    padding: 20px;
+    min-height: 340px;
+    display: flex;
+    flex-direction: column;
+
+    &--donut {
+      min-height: auto;
+    }
+  }
+
+  &__chart-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: $text-primary;
+    margin-bottom: 16px;
+  }
+
+  // ── Donut ──
+  &__donut-wrap {
+    position: relative;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  &__donut-center {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    pointer-events: none;
+  }
+
+  &__donut-num {
+    font-size: 28px;
+    font-weight: 800;
+    color: $text-primary;
+    line-height: 1.1;
+    letter-spacing: -1px;
+  }
+
+  &__donut-lbl {
+    font-size: 10px;
+    color: $text-secondary;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-top: 2px;
+  }
+
+  &__donut-legend {
+    display: flex;
+    gap: 20px;
+    justify-content: center;
+    padding-top: 10px;
+  }
+
+  &__legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  &__legend-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  &__legend-text {
+    font-size: 12px;
+    color: $text-secondary;
+  }
+
+  &__legend-val {
+    font-size: 12px;
+    font-weight: 700;
+    color: $text-primary;
+  }
+}

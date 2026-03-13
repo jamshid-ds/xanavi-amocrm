@@ -1,0 +1,66 @@
+// Colors — Reference design system
+$bg-body: #0a0a0b;
+$bg-card: #111114;
+$bg-elevated: #161619;
+$bg-input: #18181c;
+
+$accent: #BEFF00;
+$accent-hover: #a8e600;
+$accent-dim: rgba(190, 255, 0, 0.12);
+$accent-glow: rgba(190, 255, 0, 0.08);
+
+$text-primary: #f0f0f2;
+$text-secondary: rgba(255, 255, 255, 0.55);
+$text-tertiary: rgba(255, 255, 255, 0.3);
+$text-dark: #3F3F46;
+
+$green: #4ade80;
+$green-dim: rgba(74, 222, 128, 0.12);
+$red: #ff4757;
+$red-dim: rgba(255, 71, 87, 0.12);
+$yellow: #fbbf24;
+$yellow-dim: rgba(251, 191, 36, 0.12);
+$orange: #fb923c;
+$orange-dim: rgba(251, 146, 60, 0.12);
+$cyan: #00e5ff;
+$cyan-dim: rgba(0, 229, 255, 0.12);
+$purple: #a78bfa;
+$purple-dim: rgba(167, 139, 250, 0.12);
+
+$border-color: rgba(255, 255, 255, 0.06);
+$border-hover: rgba(255, 255, 255, 0.1);
+
+// Backward compatibility aliases
+$bg-primary: $bg-body;
+$bg-card-solid: $bg-card;
+$bg-secondary: $bg-card;
+$glass-bg: $bg-card;
+$glass-blur: 7.5px;
+$card-gradient: $bg-card;
+$card-shadow: none;
+$text-bright: $text-primary;
+$text-muted: $text-tertiary;
+$status-good: $green;
+$status-good-bright: $green;
+$status-warning: $yellow;
+$status-warning-bright: $yellow;
+$status-bad: $red;
+$status-bad-bright: $red;
+
+// Sizing
+$sidebar-width: 68px;
+$sidebar-width-expanded: 260px;
+$header-height: 64px;
+$radius: 14px;
+$radius-lg: 20px;
+$radius-sm: 10px;
+$radius-xs: 8px;
+
+// Backward compatibility aliases for sizing
+$border-radius: $radius;
+$border-radius-lg: $radius-lg;
+$border-radius-sm: $radius-sm;
+$border-radius-btn: $radius-sm;
+
+// Font
+$font-family: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
