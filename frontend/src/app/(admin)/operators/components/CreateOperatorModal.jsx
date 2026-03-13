@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Modal, Button, Form, Spinner, Alert } from 'react-bootstrap';
-import { createOperator } from '@/services/api';
+import { createOperator, getTeams } from '@/services/api';
 import { useTranslation } from 'react-i18next';
 
 const darkModalStyle = {
@@ -49,9 +49,18 @@ const CreateOperatorModal = ({ show, onHide, onSuccess }) => {
     name: '',
     login: '',
     password: '',
+    role: 'operator',
+    team_id: '',
   });
+  const [teams, setTeams] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (show) {
+      getTeams().then(res => setTeams(res?.teams || [])).catch(() => {});
+    }
+  }, [show]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -77,8 +86,14 @@ const CreateOperatorModal = ({ show, onHide, onSuccess }) => {
 
     try {
       setLoading(true);
-      await createOperator(formData);
-      setFormData({ name: '', login: '', password: '' });
+      const submitData = { ...formData };
+      if (submitData.team_id) {
+        submitData.team_id = parseInt(submitData.team_id);
+      } else {
+        delete submitData.team_id;
+      }
+      await createOperator(submitData);
+      setFormData({ name: '', login: '', password: '', role: 'operator', team_id: '' });
       setError('');
       onHide();
       onSuccess();
@@ -91,7 +106,7 @@ const CreateOperatorModal = ({ show, onHide, onSuccess }) => {
   };
 
   const handleClose = () => {
-    setFormData({ name: '', login: '', password: '' });
+    setFormData({ name: '', login: '', password: '', role: 'operator', team_id: '' });
     setError('');
     onHide();
   };
@@ -150,6 +165,35 @@ const CreateOperatorModal = ({ show, onHide, onSuccess }) => {
                 placeholder={t('operatorManagement.passwordPlaceholder', 'Min 6 characters')}
                 style={darkModalStyle.input}
               />
+            </Form.Group>
+
+            <Form.Group className="mb-3">
+              <Form.Label style={darkModalStyle.label}>{t('operatorManagement.role', 'Role')}</Form.Label>
+              <Form.Select
+                name="role"
+                value={formData.role}
+                onChange={handleChange}
+                style={darkModalStyle.input}
+              >
+                <option value="operator">Operator</option>
+                <option value="rop">ROP</option>
+                <option value="admin">Admin</option>
+              </Form.Select>
+            </Form.Group>
+
+            <Form.Group className="mb-3">
+              <Form.Label style={darkModalStyle.label}>{t('operatorManagement.team', 'Team')}</Form.Label>
+              <Form.Select
+                name="team_id"
+                value={formData.team_id}
+                onChange={handleChange}
+                style={darkModalStyle.input}
+              >
+                <option value="">{t('operatorManagement.noTeam', '— No team —')}</option>
+                {teams.map(team => (
+                  <option key={team.id} value={team.id}>{team.name}</option>
+                ))}
+              </Form.Select>
             </Form.Group>
           </Modal.Body>
           <Modal.Footer style={darkModalStyle.footer}>
