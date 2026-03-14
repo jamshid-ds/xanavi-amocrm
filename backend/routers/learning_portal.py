@@ -9,10 +9,11 @@ Used by learn.xanavi-ai.uz frontend.
 import csv
 import io
 import json
+import uuid
 from datetime import datetime, timedelta
-from typing import Optional, List
+from typing import Optional, List, Dict, Any
 
-from fastapi import APIRouter, HTTPException, Depends, Query
+from fastapi import APIRouter, HTTPException, Depends, Query, BackgroundTasks
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select, func, and_, or_, desc
@@ -24,6 +25,7 @@ from backend.db.models import (
     OperatorTeamTraining, TrainingType
 )
 from backend.routers.operators import get_current_operator, _hash_password
+from backend.services.training_recommender import TrainingRecommenderService
 
 router = APIRouter(prefix="/api/portal", tags=["Learning Portal"])
 
@@ -1147,3 +1149,165 @@ async def start_training(
             await session.flush()
 
     return {"status": "in_progress", "training_id": training_id}
+
+
+# ════════════════════════════════════════════════════════════════════════════
+# TRAINING RECOMMENDATIONS
+# ════════════════════════════════════════════════════════════════════════════
+
+recommendation_tasks: Dict[str, Dict[str, Any]] = {}
+
+
+class ApproveRecommendationRequest(BaseModel):
+    operator_id: int
+    weakness_type: str  # "quality_block" or "objection_category"
+    block: Optional[str] = None  # opening/discovery/presentation/objection/closing
+    category_id: Optional[int] = None
+    category_name: Optional[str] = None
+    operator_score: Optional[float] = None
+    operator_pct: Optional[float] = None
+    team_avg_pct: Optional[float] = None
+    max_possible: Optional[float] = None
+    gap_pct: Optional[float] = None
+    call_ids: List[int] = []
+    generate_audio: bool = True
+
+
+@router.get("/team/recommendations")
+async def get_team_recommendations(
+    operator: dict = Depends(get_current_operator),
+    days: int = Query(30, ge=7, le=365),
+    min_calls: int = Query(5, ge=1, le=50),
+):
+    """Get training recommendations for all operators in the team."""
+    if operator.get("role") not in ("rop", "admin"):
+        raise HTTPException(status_code=403, detail="ROP or admin role required")
+    team_id = operator.get("team_id")
+    if not team_id:
+        raise HTTPException(status_code=400, detail="Operator not assigned to a team")
+
+    service = TrainingRecommenderService()
+    async with get_async_db() as session:
+        return await service.get_team_recommendations(
+            session=session,
+            team_id=team_id,
+            user_id=operator["user_id"],
+            days=days,
+            min_calls=min_calls,
+        )
+
+
+@router.post("/team/recommendations/approve")
+async def approve_recommendation(
+    req: ApproveRecommendationRequest,
+    background_tasks: BackgroundTasks,
+    operator: dict = Depends(get_current_operator),
+):
+    """Approve a recommendation and start training content generation."""
+    if operator.get("role") not in ("rop", "admin"):
+        raise HTTPException(status_code=403, detail="ROP or admin role required")
+    team_id = operator.get("team_id")
+    if not team_id:
+        raise HTTPException(status_code=400, detail="Operator not assigned to a team")
+
+    task_id = str(uuid.uuid4())
+    recommendation_tasks[task_id] = {
+        "status": "pending",
+        "progress": 0,
+        "progress_message": "В очереди...",
+        "training_type_id": None,
+        "error": None,
+        "started_at": datetime.utcnow().isoformat(),
+        "completed_at": None,
+    }
+
+    # Get operator name
+    async with get_async_db() as session:
+        op_result = await session.execute(
+            select(Operator.name, Operator.last_name)
+            .where(Operator.id == req.operator_id)
+        )
+        op_row = op_result.first()
+        operator_name = f"{op_row[0]} {op_row[1] or ''}".strip() if op_row else f"Operator #{req.operator_id}"
+
+    weakness = {
+        "type": req.weakness_type,
+        "block": req.block,
+        "category_id": req.category_id,
+        "category_name": req.category_name,
+        "operator_score": req.operator_score or 0,
+        "operator_pct": req.operator_pct or 0,
+        "team_avg_pct": req.team_avg_pct or 0,
+        "max_possible": req.max_possible or 100,
+        "gap_pct": req.gap_pct or 0,
+    }
+
+    background_tasks.add_task(
+        _generate_recommendation_content,
+        task_id=task_id,
+        user_id=operator["user_id"],
+        operator_id=req.operator_id,
+        operator_name=operator_name,
+        weakness=weakness,
+        call_ids=req.call_ids,
+        generate_audio=req.generate_audio,
+    )
+
+    return {"task_id": task_id, "status": "pending", "message": "Генерация начата"}
+
+
+@router.get("/team/recommendations/tasks/{task_id}")
+async def get_recommendation_task_status(
+    task_id: str,
+    operator: dict = Depends(get_current_operator),
+):
+    """Check the status of a recommendation generation task."""
+    if task_id not in recommendation_tasks:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return {"task_id": task_id, **recommendation_tasks[task_id]}
+
+
+async def _generate_recommendation_content(
+    task_id: str,
+    user_id: int,
+    operator_id: int,
+    operator_name: str,
+    weakness: Dict,
+    call_ids: List[int],
+    generate_audio: bool,
+):
+    """Background task for generating recommendation training content."""
+    task = recommendation_tasks[task_id]
+    task["status"] = "running"
+
+    def on_progress(pct: int, msg: str):
+        task["progress"] = pct
+        task["progress_message"] = msg
+
+    try:
+        service = TrainingRecommenderService()
+        async with get_async_db() as session:
+            result = await service.generate_training_content(
+                session=session,
+                user_id=user_id,
+                operator_id=operator_id,
+                operator_name=operator_name,
+                weakness=weakness,
+                call_ids=call_ids,
+                generate_audio=generate_audio,
+                on_progress=on_progress,
+            )
+
+        task["status"] = "completed"
+        task["progress"] = 100
+        task["progress_message"] = "Тренинг готов!"
+        task["training_type_id"] = result.get("training_type_id")
+        task["has_audio"] = result.get("has_audio", False)
+        task["completed_at"] = datetime.utcnow().isoformat()
+
+    except Exception as e:
+        task["status"] = "failed"
+        task["error"] = str(e)
+        task["completed_at"] = datetime.utcnow().isoformat()
+        import traceback
+        traceback.print_exc()

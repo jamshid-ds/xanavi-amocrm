@@ -13,6 +13,7 @@ import TeamDashboard from '../pages/rop/TeamDashboard';
 import OperatorsManagement from '../pages/rop/OperatorsManagement';
 import TrainingAssignment from '../pages/rop/TrainingAssignment';
 import TeamProgress from '../pages/rop/TeamProgress';
+import Recommendations from '../pages/rop/Recommendations';
 
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
@@ -69,6 +70,10 @@ export const router = createBrowserRouter([
       {
         path: 'team/progress',
         element: <RopRoute><TeamProgress /></RopRoute>,
+      },
+      {
+        path: 'team/recommendations',
+        element: <RopRoute><Recommendations /></RopRoute>,
       },
     ],
   },

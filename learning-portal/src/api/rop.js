@@ -26,3 +26,12 @@ export const exportTeamCSV = () =>
 
 export const getTrainingTypes = () =>
   client.get('/portal/team/training-types').then(r => r.data);
+
+export const getRecommendations = (days = 30) =>
+  client.get(`/portal/team/recommendations?days=${days}`).then(r => r.data);
+
+export const approveRecommendation = (data) =>
+  client.post('/portal/team/recommendations/approve', data).then(r => r.data);
+
+export const getRecommendationTaskStatus = (taskId) =>
+  client.get(`/portal/team/recommendations/tasks/${taskId}`).then(r => r.data);

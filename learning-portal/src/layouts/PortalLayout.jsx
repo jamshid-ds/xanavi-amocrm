@@ -94,6 +94,10 @@ export default function PortalLayout() {
                 <Icon icon="solar:graph-up-bold" width={20} />
                 <span className="nav-label">{t('team_progress')}</span>
               </NavLink>
+              <NavLink to="/team/recommendations" className="nav-item" onClick={handleNavClick} data-tooltip={t('recommendations')}>
+                <Icon icon="solar:lightbulb-bolt-bold" width={20} />
+                <span className="nav-label">{t('recommendations')}</span>
+              </NavLink>
             </div>
           )}
         </nav>
