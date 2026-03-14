@@ -30,6 +30,7 @@ export default function Recommendations() {
   const { t } = useTranslation();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [days, setDays] = useState(90);
   const [expandedOps, setExpandedOps] = useState({});
   const [expandedEvidence, setExpandedEvidence] = useState({});
   const [generatingTasks, setGeneratingTasks] = useState({});
@@ -38,11 +39,11 @@ export default function Recommendations() {
 
   const load = useCallback(() => {
     setLoading(true);
-    getRecommendations(30)
+    getRecommendations(days, 3)
       .then(setData)
       .catch(() => toast.error(t('error')))
       .finally(() => setLoading(false));
-  }, [t]);
+  }, [t, days]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -147,6 +148,17 @@ export default function Recommendations() {
           <Icon icon="solar:lightbulb-bolt-bold-duotone" width={26} />
           {t('recommendations')}
         </h1>
+        <div className="period-selector">
+          {[30, 90, 180, 365].map(d => (
+            <button
+              key={d}
+              className={`period-btn ${days === d ? 'active' : ''}`}
+              onClick={() => setDays(d)}
+            >
+              {d}{t('days_short')}
+            </button>
+          ))}
+        </div>
       </div>
 
       {operators.length === 0 ? (
