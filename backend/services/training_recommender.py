@@ -70,7 +70,8 @@ BLOCK_CRITERIA_RU = {
     ],
 }
 
-GAP_THRESHOLD = 15  # percentage points below team average to be "weak"
+GAP_THRESHOLD = 15  # percentage points below team average to be "weak" (relative)
+ABSOLUTE_THRESHOLD = 50  # below this % = always weak regardless of team average
 
 MEDIA_DIR = Path(__file__).parent.parent / "media" / "trainings"
 MEDIA_DIR.mkdir(parents=True, exist_ok=True)
@@ -218,7 +219,9 @@ class TrainingRecommenderService:
                 op_pct = round(op_avg / mx * 100, 1)
                 t_pct = team_avg.get(b, 50)
 
-                if op_pct < t_pct - GAP_THRESHOLD:
+                # Weak if: below absolute threshold OR significantly below team
+                is_weak = op_pct < ABSOLUTE_THRESHOLD or op_pct < t_pct - GAP_THRESHOLD
+                if is_weak:
                     # Get worst calls for evidence
                     sorted_rows = sorted(rows, key=lambda r: r[col_idx] or 0)
                     evidence = []
@@ -349,7 +352,9 @@ class TrainingRecommenderService:
             op_avg = round(avg_score, 1)
             t_avg = team_cats.get(cat_id, 50)
             gap = round(t_avg - op_avg, 1)
-            if gap < GAP_THRESHOLD:
+            # Weak if: below absolute threshold OR significantly below team
+            is_weak = op_avg < ABSOLUTE_THRESHOLD or gap >= GAP_THRESHOLD
+            if not is_weak:
                 continue
 
             # Get evidence instances
