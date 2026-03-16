@@ -18,11 +18,11 @@
   width: 56px;
   height: 56px;
   border-radius: 14px;
-  background: linear-gradient(135deg, $accent 0%, #7acc00 100%);
+  background: $accent;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #000;
+  color: #fff;
 }
 
 .login-title {
@@ -72,8 +72,8 @@
     }
 
     &:focus {
-      border-color: $accent;
-      box-shadow: 0 0 0 2px rgba($accent, 0.12);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-glow);
     }
   }
 }
@@ -83,7 +83,7 @@
   padding: 12px;
   margin-top: 8px;
   background: $accent;
-  color: #000;
+  color: #fff;
   font-size: 14px;
   font-weight: 600;
   font-family: inherit;
@@ -109,8 +109,8 @@
 .login-spinner {
   width: 18px;
   height: 18px;
-  border: 2px solid rgba(0, 0, 0, 0.2);
-  border-top-color: #000;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-top-color: #fff;
   border-radius: 50%;
   animation: spin 0.6s linear infinite;
 }

@@ -2,6 +2,7 @@
 
 .call-detail {
   max-width: 800px;
+  // Extra padding handled by .main-content in layout
 }
 
 .back-btn {
@@ -10,28 +11,37 @@
   gap: 6px;
   background: transparent;
   border: none;
-  color: $text-secondary;
+  color: $text-muted;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
-  margin-bottom: 20px;
   padding: 0;
   font-family: inherit;
   transition: color 0.2s;
   &:hover { color: $accent; }
 }
 
+.call-detail__top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+
 .detail-header {
+  background: $bg-card;
+  border: 1px solid $border-color;
+  border-radius: $radius;
+  padding: 20px;
   display: flex;
   justify-content: space-between;
   align-items: center;
   margin-bottom: 20px;
 
   h1 {
-    font-size: 22px;
+    font-size: 20px;
     font-weight: 700;
     color: $text-primary;
-    letter-spacing: -0.5px;
   }
 }
 
@@ -39,7 +49,7 @@
   display: flex;
   gap: 12px;
   font-size: 12px;
-  color: $text-secondary;
+  color: $text-muted;
   margin-top: 8px;
   flex-wrap: wrap;
 
@@ -55,19 +65,21 @@
   border-radius: 6px;
   font-weight: 600;
   font-size: 11px;
-  text-transform: capitalize;
 
-  &.inbound { background: $green-dim; color: $green; }
-  &.outbound { background: $cyan-dim; color: $cyan; }
+  &.inbound { background: $green-dim; color: $green-text; }
+  &.outbound { background: $blue-dim; color: $blue-text; }
 }
 
-// Score breakdown with mini bars
 .scores-breakdown {
+  background: $bg-card;
+  border: 1px solid $border-color;
+  border-radius: $radius;
+  padding: 20px;
   margin-bottom: 20px;
 
   h3 {
     font-size: 15px;
-    font-weight: 700;
+    font-weight: 600;
     color: $text-primary;
     margin-bottom: 20px;
   }
@@ -86,18 +98,17 @@
 }
 
 .score-row-label {
-  width: 120px;
+  width: 140px;
   font-size: 13px;
-  font-weight: 600;
-  color: $text-primary;
+  font-weight: 500;
+  color: $text-secondary;
   flex-shrink: 0;
-  text-transform: capitalize;
 }
 
 .score-row-bar {
   flex: 1;
   height: 8px;
-  background: rgba(255, 255, 255, 0.06);
+  background: $bg-elevated;
   border-radius: 4px;
   overflow: hidden;
 }
@@ -112,12 +123,15 @@
   width: 60px;
   text-align: right;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   flex-shrink: 0;
 }
 
-// Insights cards
 .insights {
+  background: $bg-card;
+  border: 1px solid $border-color;
+  border-radius: $radius;
+  padding: 20px;
   margin-bottom: 16px;
 
   h3 {
@@ -125,7 +139,7 @@
     align-items: center;
     gap: 8px;
     font-size: 15px;
-    font-weight: 700;
+    font-weight: 600;
     color: $text-primary;
     margin-bottom: 14px;
   }
@@ -141,23 +155,22 @@
     }
   }
 
-  &.strengths {
-    border-left: 2px solid $green;
-  }
-
-  &.improvements {
-    border-left: 2px solid $yellow;
-  }
+  &.strengths { border-left: 3px solid $green; }
+  &.improvements { border-left: 3px solid $yellow; }
 }
 
-// Transcription card
 .transcription {
+  background: $bg-card;
+  border: 1px solid $border-color;
+  border-radius: $radius;
+  padding: 20px;
+
   h3 {
     display: flex;
     align-items: center;
     gap: 8px;
     font-size: 15px;
-    font-weight: 700;
+    font-weight: 600;
     color: $text-primary;
     margin-bottom: 14px;
   }

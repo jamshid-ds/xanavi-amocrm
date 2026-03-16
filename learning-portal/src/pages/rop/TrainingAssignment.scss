@@ -50,8 +50,8 @@
   &:hover { border-color: $border-hover; }
 
   &--expanded {
-    border-color: rgba($accent, 0.15);
-    box-shadow: 0 0 24px rgba($accent, 0.04);
+    border-color: var(--border-focus);
+    box-shadow: 0 0 24px var(--accent-glow);
   }
 
   &__top { cursor: pointer; }
@@ -132,7 +132,7 @@
   &__progress-track {
     width: 100%;
     height: 5px;
-    background: rgba(255, 255, 255, 0.06);
+    background: $bg-elevated;
     border-radius: 10px;
     overflow: hidden;
   }
@@ -187,7 +187,7 @@
     align-items: center;
     gap: 8px;
     padding: 14px;
-    background: $bg-input;
+    background: $bg-elevated;
     border: 1px solid $border-color;
     border-radius: $radius-sm;
     color: $text-tertiary;
@@ -195,8 +195,8 @@
   }
 
   &__preview {
-    background: $accent-glow;
-    border: 1px solid rgba($accent, 0.12);
+    background: $accent-dim;
+    border: 1px solid var(--accent-dim);
     border-radius: $radius-sm;
     padding: 14px 16px;
     margin-bottom: 14px;

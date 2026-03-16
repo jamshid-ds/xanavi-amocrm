@@ -1,192 +1,300 @@
 @import '../../styles/variables';
 
-.td {
-  // ── Title ──
-  &__title {
-    font-size: 26px;
-    font-weight: 700;
-    color: $text-primary;
-    letter-spacing: -0.5px;
-    margin-bottom: 28px;
-  }
+// ============================================================================
+// Team Page — matching ObjectionMastery Hub prototype
+// ============================================================================
 
-  // ── Stat Cards Grid ──
-  &__stats {
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: 14px;
-    margin-bottom: 28px;
+.team-page__header {
+  margin-bottom: 24px;
+}
 
-    @media (max-width: 1200px) { grid-template-columns: repeat(3, 1fr); }
-    @media (max-width: 768px)  { grid-template-columns: repeat(2, 1fr); }
-    @media (max-width: 480px)  { grid-template-columns: 1fr; }
-  }
+.team-page__title {
+  font-size: 24px;
+  font-weight: 700;
+  color: $text-primary;
+  margin-bottom: 4px;
 
-  // ── Section Label ──
-  &__section-label {
-    font-size: 14px;
+  @media (min-width: 640px) { font-size: 28px; }
+}
+
+.team-page__subtitle {
+  font-size: 14px;
+  color: $text-muted;
+}
+
+// ── Stats Grid — centered text, no icons ──
+.team-page__stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+  margin-bottom: 24px;
+
+  @media (min-width: 1024px) { grid-template-columns: repeat(4, 1fr); }
+}
+
+.team-stat {
+  background: $bg-card;
+  border: 1px solid $border-color;
+  border-radius: $radius;
+  padding: 20px 16px;
+  text-align: center;
+}
+
+.team-stat__value {
+  font-size: 28px;
+  font-weight: 700;
+  color: $text-primary;
+  line-height: 1.2;
+}
+
+.team-stat__label {
+  font-size: 13px;
+  color: $text-muted;
+  margin-top: 4px;
+}
+
+// ── Two columns ──
+.team-page__columns {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 24px;
+
+  @media (min-width: 1024px) { grid-template-columns: 2fr 1fr; }
+}
+
+// ── Members Table ──
+.team-members {
+  padding: 0;
+  overflow: hidden;
+}
+
+.team-members__header {
+  padding: 20px 20px 16px;
+
+  h3 {
+    font-size: 16px;
     font-weight: 600;
-    color: $text-secondary;
-    text-transform: uppercase;
-    letter-spacing: 0.6px;
-    margin-bottom: 14px;
-  }
-
-  // ── Status Distribution ──
-  &__status-row {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 14px;
-    margin-bottom: 28px;
-
-    @media (max-width: 640px) { grid-template-columns: 1fr; }
-  }
-
-  &__status-card {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    padding: 18px 20px;
-    background: $bg-card;
-    border: 1px solid $border-color;
-    border-left: 4px solid var(--sc);
-    border-radius: $radius;
-    transition: transform 0.2s, box-shadow 0.2s;
-
-    &:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
-    }
-  }
-
-  &__status-icon {
-    width: 40px;
-    height: 40px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: $radius-sm;
-    background: var(--sc-bg);
-    color: var(--sc);
-    flex-shrink: 0;
-  }
-
-  &__status-body {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  &__status-val {
-    font-size: 24px;
-    font-weight: 800;
     color: $text-primary;
-    line-height: 1.2;
-    letter-spacing: -0.5px;
   }
+}
 
-  &__status-lbl {
-    font-size: 12px;
-    font-weight: 500;
-    color: $text-secondary;
-    text-transform: capitalize;
-  }
+.team-members__list {
+  // No extra padding — rows handle their own
+}
 
-  // ── Charts Row ──
-  &__charts {
-    display: grid;
-    grid-template-columns: 1.6fr 1fr;
-    gap: 14px;
-    margin-bottom: 28px;
+.team-members__empty {
+  padding: 40px 20px;
+  text-align: center;
+  color: $text-muted;
+  font-size: 14px;
+}
 
-    @media (max-width: 900px) { grid-template-columns: 1fr; }
-  }
+.team-member {
+  display: flex;
+  align-items: center;
+  padding: 14px 20px;
+  border-top: 1px solid $border-color;
+  transition: background 0.15s;
+  gap: 12px;
 
-  &__chart-card {
-    background: $bg-card;
-    border: 1px solid $border-color;
-    border-radius: $radius;
-    padding: 20px;
-    min-height: 340px;
-    display: flex;
-    flex-direction: column;
+  &:hover { background: $bg-elevated; }
+}
 
-    &--donut {
-      min-height: auto;
-    }
-  }
+.team-member__rank {
+  width: 32px;
+  height: 32px;
+  border-radius: $radius-full;
+  background: $bg-elevated;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: $text-muted;
+  flex-shrink: 0;
+}
 
-  &__chart-title {
-    font-size: 14px;
+.team-member__avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: $radius-full;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  flex-shrink: 0;
+}
+
+.team-member__info {
+  flex: 1;
+  min-width: 0;
+}
+
+.team-member__name {
+  font-size: 14px;
+  font-weight: 500;
+  color: $text-primary;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.team-member__role {
+  font-size: 12px;
+  color: $text-muted;
+}
+
+.team-member__score,
+.team-member__sessions {
+  text-align: center;
+  flex-shrink: 0;
+
+  @media (max-width: 640px) { display: none; }
+}
+
+.team-member__score-val,
+.team-member__sessions-val {
+  font-size: 16px;
+  font-weight: 600;
+  color: $text-primary;
+}
+
+.team-member__score-lbl,
+.team-member__sessions-lbl {
+  font-size: 11px;
+  color: $text-muted;
+}
+
+.team-member__progress {
+  width: 100px;
+  flex-shrink: 0;
+
+  @media (min-width: 640px) { width: 120px; }
+}
+
+.team-member__progress-pct {
+  font-size: 12px;
+  color: $text-muted;
+  text-align: right;
+  margin-bottom: 4px;
+}
+
+.team-member__progress-bar {
+  height: 6px;
+  background: $bg-elevated;
+  border-radius: $radius-full;
+  overflow: hidden;
+}
+
+.team-member__progress-fill {
+  height: 100%;
+  background: $accent;
+  border-radius: $radius-full;
+  transition: width 0.5s ease;
+}
+
+// ── Sidebar ──
+.team-sidebar {
+  // Contains the leaders card
+}
+
+.team-leaders {
+  h3 {
+    font-size: 16px;
     font-weight: 600;
     color: $text-primary;
     margin-bottom: 16px;
   }
+}
 
-  // ── Donut ──
-  &__donut-wrap {
-    position: relative;
-    flex: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
+.team-leaders__list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
 
-  &__donut-center {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    pointer-events: none;
-  }
+.team-leader {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
 
-  &__donut-num {
-    font-size: 28px;
-    font-weight: 800;
-    color: $text-primary;
-    line-height: 1.1;
-    letter-spacing: -1px;
-  }
+.team-leader__rank {
+  width: 32px;
+  height: 32px;
+  border-radius: $radius-full;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  flex-shrink: 0;
+}
 
-  &__donut-lbl {
-    font-size: 10px;
+.team-leader__name {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 500;
+  color: $text-primary;
+}
+
+.team-leader__improvement {
+  font-size: 14px;
+  font-weight: 600;
+  color: $green;
+}
+
+// ── Team Goal ──
+.team-goal {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid $border-color;
+
+  h4 {
+    font-size: 14px;
+    font-weight: 500;
     color: $text-secondary;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    margin-top: 2px;
+    margin-bottom: 12px;
   }
+}
 
-  &__donut-legend {
-    display: flex;
-    gap: 20px;
-    justify-content: center;
-    padding-top: 10px;
-  }
+.team-goal__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
 
-  &__legend-item {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
+.team-goal__label {
+  font-size: 13px;
+  color: $text-muted;
+}
 
-  &__legend-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    flex-shrink: 0;
-  }
+.team-goal__value {
+  font-size: 14px;
+  font-weight: 600;
+  color: $text-primary;
+}
 
-  &__legend-text {
-    font-size: 12px;
-    color: $text-secondary;
-  }
+.team-goal__bar {
+  height: 8px;
+  background: $bg-elevated;
+  border-radius: $radius-full;
+  overflow: hidden;
+  margin-bottom: 8px;
+}
 
-  &__legend-val {
-    font-size: 12px;
-    font-weight: 700;
-    color: $text-primary;
-  }
+.team-goal__fill {
+  height: 100%;
+  background: $accent;
+  border-radius: $radius-full;
+  transition: width 0.5s ease;
+}
+
+.team-goal__remaining {
+  font-size: 12px;
+  color: $text-muted;
 }

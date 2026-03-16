@@ -56,6 +56,13 @@
     font-weight: 600;
     color: $text-primary;
     line-height: 1.3;
+
+    &--link {
+      text-decoration: none;
+      color: $text-primary;
+      transition: color 0.15s;
+      &:hover { color: $accent; }
+    }
   }
 
   &__role-sub {
@@ -110,8 +117,8 @@
     font-weight: 700;
     font-size: 13px;
 
-    &.positive { color: $green; }
-    &.negative { color: $red; }
+    &.positive { color: $green-text; }
+    &.negative { color: $red-text; }
     &.neutral  { color: $text-tertiary; }
   }
 
@@ -139,6 +146,42 @@
   .row-inactive td {
     opacity: 0.4;
   }
+}
+
+/* ── Action Buttons ── */
+.action-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: $radius-sm;
+  border: 1px solid $border-color;
+  background: $bg-card;
+  color: $text-muted;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s;
+
+  &:hover { background: $bg-elevated; border-color: $border-hover; }
+  &.accent { color: var(--accent); &:hover { background: var(--accent-dim); border-color: var(--accent); } }
+  &.danger { color: $red; &:hover { background: var(--red-dim); border-color: $red; } }
+}
+
+/* ── Sort Arrow ── */
+.sort-arrow {
+  margin-left: 4px;
+  font-size: 11px;
+}
+
+/* ── Course Tag ── */
+.course-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  background: $blue-dim;
+  color: $blue-text;
+  border-radius: $radius-xs;
+  font-size: 11px;
+  font-weight: 500;
 }
 
 /* ── Form helpers inside modals ── */
@@ -209,10 +252,10 @@
   border-bottom: 1px solid $border-color;
 
   &:last-child { border-bottom: none; }
-  &:hover { background: rgba(255, 255, 255, 0.03); }
+  &:hover { background: $bg-elevated; }
 
   &.checked {
-    background: $accent-glow;
+    background: $accent-dim;
     border-left: 2px solid $accent;
   }
 
@@ -274,9 +317,9 @@
   &:hover { border-color: $border-hover; }
 
   &.active {
-    &.low    { background: $green-dim; color: $green; border-color: rgba($green, 0.2); }
-    &.normal { background: $accent-dim; color: $accent; border-color: rgba($accent, 0.2); }
-    &.high   { background: $red-dim; color: $red; border-color: rgba($red, 0.2); }
+    &.low    { background: var(--green-dim); color: var(--green-text); border-color: $green; }
+    &.normal { background: var(--accent-dim); color: var(--accent); border-color: var(--accent); }
+    &.high   { background: var(--red-dim); color: var(--red-text); border-color: $red; }
   }
 }
 

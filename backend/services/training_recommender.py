@@ -98,6 +98,13 @@ class ObjectionEvidence:
 
 
 @dataclass
+class AffectedOperator:
+    id: int
+    name: str
+    score_pct: float
+
+
+@dataclass
 class Weakness:
     type: str  # "quality_block" or "objection_category"
     block: Optional[str] = None  # opening/discovery/...
@@ -109,6 +116,9 @@ class Weakness:
     max_possible: float = 0
     gap_pct: float = 0
     evidence: List[Any] = field(default_factory=list)
+    affected_operators: List[AffectedOperator] = field(default_factory=list)
+    affected_count: int = 0
+    existing_training_id: Optional[int] = None
 
 
 @dataclass
@@ -117,6 +127,7 @@ class OperatorRecommendation:
     operator_name: str
     calls_count: int
     avg_total: float
+    responsible_user_id: Optional[int] = None
     weaknesses: List[Weakness] = field(default_factory=list)
 
 
@@ -150,135 +161,211 @@ class TrainingRecommenderService:
         if not operators:
             return {"audio_available": self._check_notebooklm(), "team_avg": {}, "operators": []}
 
-        # 2. For each operator, get quality scores
-        all_scores = {}  # op_id -> [{block_scores}]
-        for op in operators:
-            op_id, op_name, op_last = op
-            result = await session.execute(
-                select(
-                    CallQualityScore.opening_score,
-                    CallQualityScore.discovery_score,
-                    CallQualityScore.presentation_score,
-                    CallQualityScore.objection_score,
-                    CallQualityScore.closing_score,
-                    CallQualityScore.total_score,
-                    CallQualityScore.opening_data,
-                    CallQualityScore.discovery_data,
-                    CallQualityScore.presentation_data,
-                    CallQualityScore.objection_data,
-                    CallQualityScore.closing_data,
-                    Call.id,
-                    Call.call_created_at,
-                )
-                .join(Call, Call.id == CallQualityScore.call_id)
-                .where(
-                    Call.user_id == user_id,
-                    or_(Call.operator_id == op_id, Call.operator_name == op_name),
-                    Call.call_created_at >= cutoff,
-                )
-                .order_by(Call.call_created_at.desc())
-            )
-            rows = result.all()
-            all_scores[op_id] = rows
+        # 2. Get AGGREGATED scores per operator via SQL (not raw rows)
+        op_ids = [o[0] for o in operators]
+        op_names = [o[1] for o in operators]
 
-        # 3. Compute team averages per block (only operators with >= min_calls)
+        # 2a. Aggregated averages + counts per operator_name
+        agg_result = await session.execute(
+            select(
+                Call.operator_name,
+                func.avg(CallQualityScore.opening_score).label("avg_opening"),
+                func.avg(CallQualityScore.discovery_score).label("avg_discovery"),
+                func.avg(CallQualityScore.presentation_score).label("avg_presentation"),
+                func.avg(CallQualityScore.objection_score).label("avg_objection"),
+                func.avg(CallQualityScore.closing_score).label("avg_closing"),
+                func.avg(CallQualityScore.total_score).label("avg_total"),
+                func.count(CallQualityScore.id).label("cnt"),
+                func.max(Call.responsible_user_id).label("resp_uid"),
+            )
+            .join(Call, Call.id == CallQualityScore.call_id)
+            .where(
+                Call.user_id == user_id,
+                Call.operator_name.in_(op_names),
+                Call.call_created_at >= cutoff,
+            )
+            .group_by(Call.operator_name)
+        )
+        agg_rows_list = agg_result.all()
+
+        # Map operator_name -> {avg_opening, ..., cnt, resp_uid}
+        op_name_to_id = {o[1]: o[0] for o in operators}
+        op_agg = {}  # op_id -> {avgs + count + resp_uid}
+        for row in agg_rows_list:
+            op_name_val = row[0]
+            op_id = op_name_to_id.get(op_name_val)
+            if op_id:
+                # Use named access to avoid index confusion
+                resp_uid_val = None
+                try:
+                    resp_uid_val = row._mapping.get("resp_uid") or row[8]
+                except (AttributeError, IndexError):
+                    resp_uid_val = row[8] if len(row) > 8 else None
+                op_agg[op_id] = {
+                    "opening": float(row[1] or 0), "discovery": float(row[2] or 0),
+                    "presentation": float(row[3] or 0), "objection": float(row[4] or 0),
+                    "closing": float(row[5] or 0), "total": float(row[6] or 0),
+                    "cnt": int(row[7]), "resp_uid": resp_uid_val,
+                }
+
+        # 2b. Get worst 3 call IDs per operator per block (for evidence)
+        # Only fetch raw rows for operators that pass min_calls and have weaknesses
+        # We'll determine weaknesses first using aggregates, then fetch evidence
+
+        # 3. Compute team averages from aggregates (pure Python, no queries)
         team_block_sums = {b: 0.0 for b in BLOCK_MAX}
         team_count = 0
-        for op_id, rows in all_scores.items():
-            if len(rows) < min_calls:
+        for op_id, agg in op_agg.items():
+            if agg["cnt"] < min_calls:
                 continue
             team_count += 1
             for b in BLOCK_MAX:
-                col_idx = list(BLOCK_MAX.keys()).index(b)
-                avg = sum(r[col_idx] or 0 for r in rows) / len(rows)
-                team_block_sums[b] += avg
+                team_block_sums[b] += agg[b]
 
         team_avg = {}
         for b, mx in BLOCK_MAX.items():
             if team_count > 0:
-                raw_avg = team_block_sums[b] / team_count
-                team_avg[b] = round(raw_avg / mx * 100, 1)
+                team_avg[b] = round((team_block_sums[b] / team_count) / mx * 100, 1)
             else:
-                team_avg[b] = 50.0  # fallback
+                team_avg[b] = 50.0
 
-        # 4. For each operator, find weaknesses
-        recommendations = []
+        # 4. Detect weaknesses using aggregates (NO DB queries — just math)
+        weak_operators = []  # operators that need evidence
         for op in operators:
             op_id, op_name, op_last = op
-            rows = all_scores.get(op_id, [])
-            if len(rows) < min_calls:
+            agg = op_agg.get(op_id)
+            if not agg or agg["cnt"] < min_calls:
                 continue
 
             full_name = f"{op_name} {op_last or ''}".strip()
-            avg_total = round(sum(r[5] or 0 for r in rows) / len(rows), 1)
-
             weaknesses = []
             for b, mx in BLOCK_MAX.items():
-                col_idx = list(BLOCK_MAX.keys()).index(b)
-                op_avg = sum(r[col_idx] or 0 for r in rows) / len(rows)
-                op_pct = round(op_avg / mx * 100, 1)
+                op_pct = round(agg[b] / mx * 100, 1)
                 t_pct = team_avg.get(b, 50)
 
-                # Weak if: below absolute threshold OR significantly below team
-                is_weak = op_pct < ABSOLUTE_THRESHOLD or op_pct < t_pct - GAP_THRESHOLD
-                if is_weak:
-                    # Get worst calls for evidence
-                    sorted_rows = sorted(rows, key=lambda r: r[col_idx] or 0)
-                    evidence = []
-                    data_col_idx = col_idx + 6  # *_data columns start at index 6
-                    for r in sorted_rows[:3]:
-                        block_data = r[data_col_idx]
-                        quotes = []
-                        tips = []
-                        if isinstance(block_data, dict):
-                            quotes = block_data.get("evidence", [])[:2]
-                            tips = block_data.get("coaching", [])[:2]
-                        elif isinstance(block_data, str):
-                            try:
-                                parsed = json.loads(block_data)
-                                quotes = parsed.get("evidence", [])[:2]
-                                tips = parsed.get("coaching", [])[:2]
-                            except (json.JSONDecodeError, AttributeError):
-                                pass
-                        evidence.append(CallEvidence(
-                            call_id=r[11],  # Call.id
-                            call_date=r[12],  # Call.call_created_at
-                            score=r[col_idx] or 0,
-                            evidence_quotes=quotes,
-                            coaching_tips=tips,
-                        ))
+                if op_pct < ABSOLUTE_THRESHOLD or op_pct < t_pct - GAP_THRESHOLD:
+                    weaknesses.append({
+                        "block": b, "op_avg": round(agg[b], 1), "op_pct": op_pct,
+                        "t_pct": t_pct, "mx": mx,
+                    })
 
-                    weaknesses.append(Weakness(
-                        type="quality_block",
-                        block=b,
-                        operator_score=round(op_avg, 1),
-                        operator_pct=op_pct,
-                        team_avg_pct=t_pct,
-                        max_possible=mx,
-                        gap_pct=round(t_pct - op_pct, 1),
-                        evidence=evidence,
-                    ))
-
-            # 4b. If objection block is weak, drill into categories
-            obj_weakness = next((w for w in weaknesses if w.block == "objection"), None)
-            if obj_weakness:
-                cat_weaknesses = await self._get_objection_category_weaknesses(
-                    session, user_id, op_id, op_name, team_id, cutoff, operators
-                )
-                weaknesses.extend(cat_weaknesses)
-
-            # Sort by gap descending, limit to top 5
-            weaknesses.sort(key=lambda w: w.gap_pct, reverse=True)
+            weaknesses.sort(key=lambda w: w["t_pct"] - w["op_pct"], reverse=True)
             weaknesses = weaknesses[:5]
+            if weaknesses:
+                weak_operators.append((op_id, op_name, full_name, agg["cnt"], round(agg["total"], 1), agg.get("resp_uid"), weaknesses))
+
+        # 4b. For weak operators, get worst 3 call IDs per block — ONE query
+        BLOCK_SCORE_COL = {
+            "opening": CallQualityScore.opening_score,
+            "discovery": CallQualityScore.discovery_score,
+            "presentation": CallQualityScore.presentation_score,
+            "objection": CallQualityScore.objection_score,
+            "closing": CallQualityScore.closing_score,
+        }
+        weak_op_names = [wo[1] for wo in weak_operators]
+        worst_calls_result = await session.execute(
+            select(
+                Call.operator_name, Call.id, Call.call_created_at,
+                CallQualityScore.opening_score, CallQualityScore.discovery_score,
+                CallQualityScore.presentation_score, CallQualityScore.objection_score,
+                CallQualityScore.closing_score,
+            )
+            .join(Call, Call.id == CallQualityScore.call_id)
+            .where(
+                Call.user_id == user_id,
+                Call.operator_name.in_(weak_op_names),
+                Call.call_created_at >= cutoff,
+            )
+        ) if weak_op_names else None
+
+        # Group raw rows by operator for worst-call selection
+        op_raw_rows = {}  # op_id -> [rows]
+        if worst_calls_result:
+            for row in worst_calls_result.all():
+                oid = op_name_to_id.get(row[0])
+                if oid:
+                    if oid not in op_raw_rows:
+                        op_raw_rows[oid] = []
+                    op_raw_rows[oid].append(row)
+
+        # Find worst call IDs per operator per block
+        BLOCK_RAW_COL = {"opening": 3, "discovery": 4, "presentation": 5, "objection": 6, "closing": 7}
+        all_evidence_call_ids = set()
+        op_worst_map = {}  # (op_id, block) -> [(call_id, score, date)]
+        for op_id, op_name, full_name, cnt, avg_total, resp_uid, weak_list in weak_operators:
+            raw_rows = op_raw_rows.get(op_id, [])
+            for w in weak_list:
+                ci = BLOCK_RAW_COL[w["block"]]
+                sorted_rows = sorted(raw_rows, key=lambda r: r[ci] or 0)
+                worst = sorted_rows[:3]
+                calls_info = [(r[1], r[ci] or 0, r[2]) for r in worst]
+                op_worst_map[(op_id, w["block"])] = calls_info
+                all_evidence_call_ids.update(r[1] for r in worst)
+
+        # 4c. BATCH evidence load — ONE query for ALL call IDs
+        evidence_map = await self._batch_load_evidence(session, list(all_evidence_call_ids))
+
+        # 4d. Build final recommendations
+        recommendations = []
+        for op_id, op_name, full_name, cnt, avg_total, resp_uid, weak_list in weak_operators:
+            weaknesses = []
+            for w in weak_list:
+                calls_info = op_worst_map.get((op_id, w["block"]), [])
+                evidence = []
+                for cid, score, date in calls_info:
+                    ev_data = evidence_map.get(cid, {})
+                    block_data = ev_data.get(w["block"], {})
+                    evidence.append(CallEvidence(
+                        call_id=cid, call_date=date, score=score,
+                        evidence_quotes=block_data.get("evidence", [])[:2],
+                        coaching_tips=block_data.get("coaching", [])[:2],
+                    ))
+                weaknesses.append(Weakness(
+                    type="quality_block",
+                    block=w["block"],
+                    operator_score=w["op_avg"],
+                    operator_pct=w["op_pct"],
+                    team_avg_pct=w["t_pct"],
+                    max_possible=w["mx"],
+                    gap_pct=round(w["t_pct"] - w["op_pct"], 1),
+                    evidence=evidence,
+                ))
 
             if weaknesses:
                 recommendations.append(OperatorRecommendation(
                     operator_id=op_id,
                     operator_name=full_name,
-                    calls_count=len(rows),
+                    calls_count=cnt,
                     avg_total=avg_total,
+                    responsible_user_id=resp_uid,
                     weaknesses=weaknesses,
                 ))
+
+        # 5. Cross-reference: find shared weaknesses across operators
+        # Build map: weakness_key -> [operators who have it]
+        weakness_map: Dict[str, List[AffectedOperator]] = {}
+        for rec in recommendations:
+            for w in rec.weaknesses:
+                key = f"block:{w.block}" if w.type == "quality_block" else f"cat:{w.category_id}"
+                if key not in weakness_map:
+                    weakness_map[key] = []
+                weakness_map[key].append(AffectedOperator(
+                    id=rec.operator_id, name=rec.operator_name, score_pct=w.operator_pct
+                ))
+
+        # 6. Check existing trainings for each weakness type
+        existing_trainings = await self._find_existing_trainings(session, user_id, team_id)
+
+        # 7. Enrich each weakness with affected_operators and existing_training_id
+        for rec in recommendations:
+            for w in rec.weaknesses:
+                key = f"block:{w.block}" if w.type == "quality_block" else f"cat:{w.category_id}"
+                all_affected = weakness_map.get(key, [])
+                # Exclude current operator from the list
+                w.affected_operators = [a for a in all_affected if a.id != rec.operator_id]
+                w.affected_count = len(all_affected)
+                # Check existing training
+                w.existing_training_id = existing_trainings.get(key)
 
         # Sort operators by avg_total ascending (weakest first)
         recommendations.sort(key=lambda r: r.avg_total)
@@ -288,6 +375,87 @@ class TrainingRecommenderService:
             "team_avg": {f"{b}_pct": v for b, v in team_avg.items()},
             "operators": [self._serialize_recommendation(r) for r in recommendations],
         }
+
+    async def _batch_load_evidence(
+        self, session: AsyncSession, call_ids: List[int]
+    ) -> Dict[int, Dict[str, dict]]:
+        """Load evidence for ALL calls in ONE query. Returns {call_id: {block: {evidence, coaching}}}."""
+        if not call_ids:
+            return {}
+
+        from backend.db.models.quality import CallQualityScore
+
+        result = await session.execute(
+            select(
+                CallQualityScore.call_id,
+                CallQualityScore.opening_data,
+                CallQualityScore.discovery_data,
+                CallQualityScore.presentation_data,
+                CallQualityScore.objection_data,
+                CallQualityScore.closing_data,
+            )
+            .where(CallQualityScore.call_id.in_(call_ids))
+        )
+
+        evidence_map = {}
+        block_names = ["opening", "discovery", "presentation", "objection", "closing"]
+        for row in result.all():
+            cid = row[0]
+            evidence_map[cid] = {}
+            for i, block in enumerate(block_names):
+                data = row[i + 1]
+                if isinstance(data, str):
+                    try:
+                        data = json.loads(data)
+                    except (json.JSONDecodeError, TypeError):
+                        data = {}
+                evidence_map[cid][block] = data if isinstance(data, dict) else {}
+
+        return evidence_map
+
+    async def _load_block_evidence(
+        self, session: AsyncSession, block: str, call_ids: List[int],
+        scores: List[float], dates: List, user_id: int
+    ) -> List[CallEvidence]:
+        """Load evidence data for specific calls and block (lazy load, only for weak blocks)."""
+        from backend.db.models.call import Call
+        from backend.db.models.quality import CallQualityScore
+
+        BLOCK_DATA_COL = {
+            "opening": CallQualityScore.opening_data,
+            "discovery": CallQualityScore.discovery_data,
+            "presentation": CallQualityScore.presentation_data,
+            "objection": CallQualityScore.objection_data,
+            "closing": CallQualityScore.closing_data,
+        }
+        col = BLOCK_DATA_COL.get(block)
+        if not col or not call_ids:
+            return [CallEvidence(call_id=cid, call_date=d, score=s)
+                    for cid, s, d in zip(call_ids, scores, dates)]
+
+        result = await session.execute(
+            select(CallQualityScore.call_id, col)
+            .where(CallQualityScore.call_id.in_(call_ids))
+        )
+        data_map = {}
+        for row in result.all():
+            block_data = row[1]
+            if isinstance(block_data, str):
+                try:
+                    block_data = json.loads(block_data)
+                except (json.JSONDecodeError, TypeError):
+                    block_data = {}
+            data_map[row[0]] = block_data if isinstance(block_data, dict) else {}
+
+        evidence = []
+        for cid, s, d in zip(call_ids, scores, dates):
+            bd = data_map.get(cid, {})
+            evidence.append(CallEvidence(
+                call_id=cid, call_date=d, score=s,
+                evidence_quotes=bd.get("evidence", [])[:2],
+                coaching_tips=bd.get("coaching", [])[:2],
+            ))
+        return evidence
 
     async def _get_objection_category_weaknesses(
         self,
@@ -399,13 +567,40 @@ class TrainingRecommenderService:
 
         return weaknesses
 
+    async def _find_existing_trainings(
+        self, session: AsyncSession, user_id: int, team_id: int
+    ) -> Dict[str, int]:
+        """Find existing recommendation trainings for this team."""
+        from backend.db.models.training_type import TrainingType
+        from backend.db.models.operator_team_training import OperatorTeamTraining
+
+        result = await session.execute(
+            select(TrainingType.id, TrainingType.name, TrainingType.content_type)
+            .join(OperatorTeamTraining, OperatorTeamTraining.training_type_id == TrainingType.id)
+            .where(
+                TrainingType.user_id == user_id,
+                TrainingType.content_type == "recommendation",
+                TrainingType.is_active == True,
+                OperatorTeamTraining.team_id == team_id,
+            )
+        )
+        existing = {}
+        for tt_id, tt_name, _ in result.all():
+            # Match by name pattern: "Block Name — Operator" or "Category — Operator"
+            name_lower = tt_name.lower()
+            for block_key, block_name_ru in BLOCK_NAMES_RU.items():
+                if block_name_ru.lower() in name_lower:
+                    existing[f"block:{block_key}"] = tt_id
+                    break
+        return existing
+
     # ── Content generation (Gemini) ──────────────────────────────────────────
 
     async def generate_training_content(
         self,
         session: AsyncSession,
         user_id: int,
-        operator_id: int,
+        operator_ids: List[int],
         operator_name: str,
         weakness: Dict[str, Any],
         call_ids: List[int],
@@ -413,11 +608,11 @@ class TrainingRecommenderService:
         on_progress: Optional[callable] = None,
     ) -> Dict[str, Any]:
         """
-        Generate personalized training for a specific weakness.
+        Generate training for a specific weakness, assign to multiple operators.
         Returns training_type_id + content_blocks.
         """
         from backend.db.models.training_type import TrainingType
-        from backend.db.models.training import OperatorTeamTraining
+        from backend.db.models.operator_team_training import OperatorTeamTraining
         from backend.db.models.operator import Operator
 
         def progress(pct: int, msg: str):
@@ -429,12 +624,18 @@ class TrainingRecommenderService:
         block = weakness.get("block", "")
         category_name = weakness.get("category_name", "")
 
-        # Name for the training
+        # Name for the training (no operator name if multiple)
         if weakness_type == "quality_block":
             block_name_ru = BLOCK_NAMES_RU.get(block, block)
-            training_name = f"{block_name_ru} — {operator_name}"
+            if len(operator_ids) > 1:
+                training_name = block_name_ru
+            else:
+                training_name = f"{block_name_ru} — {operator_name}"
         else:
-            training_name = f"{category_name} — {operator_name}"
+            if len(operator_ids) > 1:
+                training_name = category_name
+            else:
+                training_name = f"{category_name} — {operator_name}"
 
         progress(5, "Создание тренинга...")
 
@@ -442,7 +643,7 @@ class TrainingRecommenderService:
         training_type = TrainingType(
             user_id=user_id,
             name=training_name,
-            description=f"Персональный тренинг для {operator_name}",
+            description=f"Тренинг для {len(operator_ids)} оператор(ов)",
             duration_minutes=5,
             content_type="recommendation",
             pass_threshold=70,
@@ -453,17 +654,24 @@ class TrainingRecommenderService:
         await session.flush()
         tt_id = training_type.id
 
-        # 2. Create assignment
-        op_result = await session.execute(
-            select(Operator).where(Operator.id == operator_id)
+        # 2. Get operators and create assignment for ALL
+        ops_result = await session.execute(
+            select(Operator).where(Operator.id.in_(operator_ids))
         )
-        op = op_result.scalar_one_or_none()
-        if op and op.team_id:
+        ops = ops_result.scalars().all()
+        team_id = None
+        op_status = {}
+        for op in ops:
+            op_status[str(op.id)] = {"status": "pending"}
+            if op.team_id:
+                team_id = op.team_id
+
+        if team_id:
             assignment = OperatorTeamTraining(
-                team_id=op.team_id,
+                team_id=team_id,
                 training_type_id=tt_id,
                 trigger_reason="recommendation_system",
-                operator_status={str(operator_id): {"status": "pending"}},
+                operator_status=op_status,
                 status="pending",
             )
             session.add(assignment)
@@ -472,9 +680,11 @@ class TrainingRecommenderService:
 
         progress(10, "Сбор данных из звонков...")
 
-        # 3. Gather evidence from calls
+        # 3. Gather evidence from calls (use first operator's name for matching)
+        first_op = ops[0] if ops else None
         evidence_data = await self._gather_evidence(
-            session, user_id, operator_id, op.name if op else operator_name,
+            session, user_id, operator_ids[0] if operator_ids else 0,
+            first_op.name if first_op else operator_name,
             weakness, call_ids
         )
 
@@ -568,9 +778,12 @@ class TrainingRecommenderService:
                 if isinstance(block_data, dict):
                     evidence["quotes"].extend(block_data.get("evidence", []))
                     evidence["coaching"].extend(block_data.get("coaching", []))
-                # Add transcription excerpt (first 500 chars)
+                # Extract relevant transcription section around evidence quotes
                 if row[5]:
-                    evidence["transcription_excerpts"].append(row[5][:500])
+                    excerpt = self._extract_relevant_excerpt(
+                        row[5], block_data.get("evidence", []) if isinstance(block_data, dict) else []
+                    )
+                    evidence["transcription_excerpts"].append(excerpt)
         else:
             # Objection category
             from backend.db.models.objection import ObjectionInstance, ObjectionCategory
@@ -592,7 +805,8 @@ class TrainingRecommenderService:
                 evidence["quotes"].append(row[0] or "")
                 evidence["coaching"].append(row[2] or "")
                 if row[3]:
-                    evidence["transcription_excerpts"].append(row[3][:500])
+                    excerpt = self._extract_relevant_excerpt(row[3], [row[0]] if row[0] else [])
+                    evidence["transcription_excerpts"].append(excerpt)
 
         return evidence
 
@@ -883,6 +1097,48 @@ class TrainingRecommenderService:
 - Сделать максимально коротко и динамично.
 - НЕ добавлять длинные вступления."""
 
+    def _extract_relevant_excerpt(self, transcription: str, evidence_quotes: List[str]) -> str:
+        """Extract the section of transcription around evidence quotes instead of just first 500 chars."""
+        if not transcription:
+            return ""
+        if not evidence_quotes:
+            # No quotes — return beginning, middle, end samples
+            length = len(transcription)
+            parts = []
+            parts.append(transcription[:300])
+            if length > 800:
+                mid = length // 2
+                parts.append(transcription[mid - 150:mid + 150])
+            if length > 600:
+                parts.append(transcription[-300:])
+            return "\n...\n".join(parts)
+
+        # Find each quote in transcription and extract surrounding context
+        excerpts = []
+        for quote in evidence_quotes[:3]:
+            if not quote or len(quote) < 5:
+                continue
+            # Search for the quote (partial match, first 20 chars)
+            search = quote[:30].lower()
+            pos = transcription.lower().find(search)
+            if pos >= 0:
+                start = max(0, pos - 200)
+                end = min(len(transcription), pos + len(quote) + 200)
+                excerpts.append(transcription[start:end])
+            else:
+                # Try shorter search
+                search_short = quote[:15].lower()
+                pos = transcription.lower().find(search_short)
+                if pos >= 0:
+                    start = max(0, pos - 200)
+                    end = min(len(transcription), pos + 400)
+                    excerpts.append(transcription[start:end])
+
+        if excerpts:
+            return "\n---\n".join(excerpts[:3])
+        # Fallback: beginning + end
+        return transcription[:400] + "\n...\n" + transcription[-400:] if len(transcription) > 800 else transcription[:800]
+
     def _check_notebooklm(self) -> bool:
         """Check if NotebookLM is available."""
         try:
@@ -898,6 +1154,7 @@ class TrainingRecommenderService:
             "operator_name": rec.operator_name,
             "calls_count": rec.calls_count,
             "avg_total": rec.avg_total,
+            "responsible_user_id": rec.responsible_user_id,
             "weaknesses": [self._serialize_weakness(w) for w in rec.weaknesses],
         }
 
@@ -910,6 +1167,12 @@ class TrainingRecommenderService:
             "team_avg_pct": w.team_avg_pct,
             "max_possible": w.max_possible,
             "gap_pct": w.gap_pct,
+            "affected_count": w.affected_count,
+            "affected_operators": [
+                {"id": a.id, "name": a.name, "score_pct": a.score_pct}
+                for a in w.affected_operators
+            ],
+            "existing_training_id": w.existing_training_id,
         }
         if w.type == "quality_block":
             result["block"] = w.block

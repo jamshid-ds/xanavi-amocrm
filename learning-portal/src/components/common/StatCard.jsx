@@ -1,20 +1,23 @@
 import { Icon } from '@iconify/react';
 
 const COLOR_MAP = {
-  accent:  { color: '#BEFF00', bg: 'rgba(190, 255, 0, 0.12)' },
-  cyan:    { color: '#00e5ff', bg: 'rgba(0, 229, 255, 0.12)' },
-  green:   { color: '#4ade80', bg: 'rgba(74, 222, 128, 0.12)' },
-  yellow:  { color: '#fbbf24', bg: 'rgba(251, 191, 36, 0.12)' },
-  red:     { color: '#ff4757', bg: 'rgba(255, 71, 87, 0.12)' },
-  purple:  { color: '#a78bfa', bg: 'rgba(167, 139, 250, 0.12)' },
-  orange:  { color: '#fb923c', bg: 'rgba(251, 146, 60, 0.12)' },
+  blue:    { color: '#2563eb', bg: '#eff6ff' },
+  green:   { color: '#22c55e', bg: '#f0fdf4' },
+  purple:  { color: '#8b5cf6', bg: '#faf5ff' },
+  amber:   { color: '#f59e0b', bg: '#fffbeb' },
+  red:     { color: '#ef4444', bg: '#fef2f2' },
+  cyan:    { color: '#06b6d4', bg: '#ecfeff' },
+  orange:  { color: '#fb923c', bg: '#fff7ed' },
+  // Legacy aliases
+  accent:  { color: '#2563eb', bg: '#eff6ff' },
+  yellow:  { color: '#f59e0b', bg: '#fffbeb' },
 };
 
-export default function StatCard({ icon, label, value, color = 'accent', suffix = '', badge = null }) {
-  const c = COLOR_MAP[color] || COLOR_MAP.accent;
+export default function StatCard({ icon, label, value, color = 'blue', suffix = '', badge = null, onClick }) {
+  const c = COLOR_MAP[color] || COLOR_MAP.blue;
 
   return (
-    <div className={`stat-card ${color}`}>
+    <div className={`stat-card ${onClick ? 'clickable' : ''}`} onClick={onClick}>
       <div className="stat-icon" style={{ color: c.color, background: c.bg }}>
         <Icon icon={icon} width={20} />
       </div>

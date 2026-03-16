@@ -64,12 +64,17 @@ export default function Recommendations() {
 
   const handleApprove = async () => {
     if (!confirmModal) return;
-    const { operatorId, weakness, callIds } = confirmModal;
+    const { operatorId, weakness, callIds, assignAll } = confirmModal;
     const includeAudio = confirmModal.includeAudio;
+
+    // Build operator_ids: just this one, or all affected
+    const operatorIds = assignAll
+      ? [operatorId, ...(weakness.affected_operators || []).map(a => a.id)]
+      : [operatorId];
 
     try {
       const res = await approveRecommendation({
-        operator_id: operatorId,
+        operator_ids: operatorIds,
         weakness_type: weakness.type,
         block: weakness.block || null,
         category_id: weakness.category_id || null,
@@ -81,7 +86,16 @@ export default function Recommendations() {
         gap_pct: weakness.gap_pct,
         call_ids: callIds,
         generate_audio: includeAudio,
+        existing_training_id: weakness.existing_training_id || null,
       });
+
+      // If it was an existing training assignment (no generation needed)
+      if (res.status === 'assigned') {
+        toast.success(res.message);
+        setConfirmModal(null);
+        load();
+        return;
+      }
 
       const taskId = res.task_id;
       const weaknessKey = `${operatorId}_${weakness.block || weakness.category_id}`;
@@ -134,6 +148,7 @@ export default function Recommendations() {
       weakness,
       callIds,
       includeAudio: data?.audio_available || false,
+      assignAll: weakness.affected_count > 1,
     });
   };
 
@@ -174,13 +189,25 @@ export default function Recommendations() {
             const gradient = AVATAR_GRADIENTS[op.operator_id % AVATAR_GRADIENTS.length];
 
             return (
-              <div key={op.operator_id} className="rec-card glass-card">
+              <div key={op.operator_id} className="rec-card card">
                 {/* Operator header */}
                 <div className="rec-card__header" onClick={() => toggleOp(op.operator_id)}>
                   <div className="rec-card__left">
                     <div className="avatar" style={{ background: gradient }}>{initials}</div>
                     <div className="rec-card__info">
-                      <h3 className="rec-card__name">{op.operator_name}</h3>
+                      <h3 className="rec-card__name">
+                        {op.responsible_user_id ? (
+                          <a
+                            href={`https://xanavi-ai.uz/calls?view=calls&operator_id=${op.responsible_user_id}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={e => e.stopPropagation()}
+                            className="rec-card__name-link"
+                          >
+                            {op.operator_name} ↗
+                          </a>
+                        ) : op.operator_name}
+                      </h3>
                       <div className="rec-card__meta">
                         <span className="rec-card__score">{op.avg_total} / 100</span>
                         <span className="rec-card__calls">{op.calls_count} {t('total_calls').toLowerCase()}</span>
@@ -234,6 +261,20 @@ export default function Recommendations() {
                                 <span className="weakness-item__gap">-{w.gap_pct}%</span>
                               </div>
                             </div>
+                            <div className="weakness-item__badges">
+                              {w.affected_count > 1 && (
+                                <span className="weakness-item__affected-badge">
+                                  <Icon icon="solar:users-group-rounded-linear" width={12} />
+                                  {w.affected_count} {t('operators').toLowerCase()}
+                                </span>
+                              )}
+                              {w.existing_training_id && (
+                                <span className="weakness-item__existing-badge">
+                                  <Icon icon="solar:check-circle-linear" width={12} />
+                                  {t('training_generated')}
+                                </span>
+                              )}
+                            </div>
                             <div className="weakness-item__actions">
                               {isGenerating ? (
                                 <div className="weakness-item__generating">
@@ -247,9 +288,17 @@ export default function Recommendations() {
                                     {genTask.progress}% — {genTask.message}
                                   </span>
                                 </div>
+                              ) : w.existing_training_id ? (
+                                <button
+                                  className="btn btn-secondary btn-sm"
+                                  onClick={() => openConfirm(op.operator_id, w)}
+                                >
+                                  <Icon icon="solar:link-bold" width={14} />
+                                  {t('assign')}
+                                </button>
                               ) : (
                                 <button
-                                  className="btn btn-accent btn-sm"
+                                  className="btn btn-primary btn-sm"
                                   onClick={() => openConfirm(op.operator_id, w)}
                                 >
                                   <Icon icon="solar:magic-stick-3-bold" width={14} />
@@ -278,9 +327,15 @@ export default function Recommendations() {
                                   {w.evidence.map((ev, ei) => (
                                     <div key={ei} className="evidence-card">
                                       <div className="evidence-card__header">
-                                        <span className="evidence-card__call">
-                                          #{ev.call_id}
-                                        </span>
+                                        <a
+                                          className="evidence-card__call evidence-card__call--link"
+                                          href={`https://xanavi-ai.uz/calls?deal_id=${ev.call_id}`}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          onClick={e => e.stopPropagation()}
+                                        >
+                                          #{ev.call_id} ↗
+                                        </a>
                                         {ev.score != null && (
                                           <span className="evidence-card__score">{ev.score}/{w.max_possible}</span>
                                         )}
@@ -359,7 +414,21 @@ export default function Recommendations() {
                 </div>
               </div>
 
-              {data?.audio_available && (
+              {confirmModal.weakness.affected_count > 1 && !confirmModal.weakness.existing_training_id && (
+                <label className="rec-modal__audio-toggle">
+                  <input
+                    type="checkbox"
+                    checked={confirmModal.assignAll}
+                    onChange={e => setConfirmModal(prev => ({ ...prev, assignAll: e.target.checked }))}
+                  />
+                  <span>{t('assign')} {confirmModal.weakness.affected_count} {t('operators').toLowerCase()}</span>
+                  <span className="rec-modal__audio-hint">
+                    ({(confirmModal.weakness.affected_operators || []).map(a => a.name).join(', ')})
+                  </span>
+                </label>
+              )}
+
+              {data?.audio_available && !confirmModal.weakness.existing_training_id && (
                 <label className="rec-modal__audio-toggle">
                   <input
                     type="checkbox"
@@ -374,10 +443,10 @@ export default function Recommendations() {
               )}
             </div>
             <div className="modal-footer">
-              <button className="btn btn-outline" onClick={() => setConfirmModal(null)}>
+              <button className="btn btn-secondary" onClick={() => setConfirmModal(null)}>
                 {t('cancel')}
               </button>
-              <button className="btn btn-accent" onClick={handleApprove}>
+              <button className="btn btn-primary" onClick={handleApprove}>
                 <Icon icon="solar:check-circle-bold" width={16} />
                 {t('create_training')}
               </button>

@@ -2,14 +2,14 @@ import './ScoreCircle.scss';
 
 export default function ScoreCircle({ score, max = 100, size = 60 }) {
   const pct = max > 0 ? (score / max) * 100 : 0;
-  const color = pct >= 70 ? '#4ade80' : pct >= 40 ? '#fbbf24' : '#ff4757';
+  const color = pct >= 70 ? '#22c55e' : pct >= 40 ? '#f59e0b' : '#ef4444';
   const circumference = 2 * Math.PI * 22;
   const offset = circumference - (pct / 100) * circumference;
 
   return (
     <div className="score-circle" style={{ width: size, height: size }}>
       <svg viewBox="0 0 50 50">
-        <circle cx="25" cy="25" r="22" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="3" />
+        <circle cx="25" cy="25" r="22" fill="none" stroke="var(--border-color)" strokeWidth="3" />
         <circle
           cx="25" cy="25" r="22" fill="none"
           stroke={color} strokeWidth="3" strokeLinecap="round"

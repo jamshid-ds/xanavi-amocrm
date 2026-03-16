@@ -6,10 +6,10 @@ import EmptyState from '../../components/common/EmptyState';
 import './TeamProgress.scss';
 
 const STATUS_COLORS = {
-  completed:    '#4ade80',
-  in_progress:  '#60a5fa',
-  pending:      '#fbbf24',
-  not_assigned: '#2a2f3c',
+  completed:    '#22c55e',
+  in_progress:  '#3b82f6',
+  pending:      '#f59e0b',
+  not_assigned: '#e5e7eb',
 };
 
 const AVATAR_GRADIENTS = [

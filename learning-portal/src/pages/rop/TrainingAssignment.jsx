@@ -90,7 +90,7 @@ export default function TrainingAssignment() {
             {trainings.length} {t('trainings')} {t('assigned').toLowerCase()}
           </p>
         </div>
-        <button className="btn btn-accent" onClick={openAssignModal}>
+        <button className="btn btn-primary" onClick={openAssignModal}>
           <Icon icon="solar:add-circle-bold" width={18} />
           {t('assign')}
         </button>
@@ -194,7 +194,7 @@ export default function TrainingAssignment() {
                           <tr key={opId}>
                             <td className="ta-card__op-name">
                               <Icon icon="solar:user-circle-line-duotone" width={16} />
-                              #{opId}
+                              {info.name || `#${opId}`}
                             </td>
                             <td>
                               <span className={`status-badge ${info.status}`}>{t(info.status)}</span>
@@ -205,10 +205,10 @@ export default function TrainingAssignment() {
                                   {info.score}%
                                 </span>
                               ) : (
-                                <span style={{ color: 'rgba(255,255,255,0.3)' }}>--</span>
+                                <span style={{ color: '#9ca3af' }}>--</span>
                               )}
                             </td>
-                            <td style={{ fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>
+                            <td style={{ fontSize: 12, color: '#6b7280' }}>
                               {info.completed_at ? new Date(info.completed_at).toLocaleDateString() : '--'}
                             </td>
                           </tr>
@@ -298,12 +298,12 @@ export default function TrainingAssignment() {
               </div>
 
               <div className="modal-footer">
-                <button type="button" className="btn btn-outline" onClick={() => setShowAssign(false)}>
+                <button type="button" className="btn btn-secondary" onClick={() => setShowAssign(false)}>
                   {t('cancel')}
                 </button>
                 <button
                   type="submit"
-                  className="btn btn-accent"
+                  className="btn btn-primary"
                   disabled={submitting || !assignForm.training_type_id}
                 >
                   {submitting ? (

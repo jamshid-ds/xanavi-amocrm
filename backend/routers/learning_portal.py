@@ -10,6 +10,7 @@ import csv
 import io
 import json
 import uuid
+import logging
 from datetime import datetime, timedelta
 from typing import Optional, List, Dict, Any
 
@@ -42,6 +43,7 @@ def _build_operator_call_filter(operator: dict):
     if op_name:
         conditions.append(Call.operator_name == op_name)
     return or_(*conditions)
+
 
 
 # ============================================================================
@@ -123,6 +125,7 @@ class TeamOperatorResponse(BaseModel):
     completed_courses: int = 0
     total_assigned_courses: int = 0
     last_training_date: Optional[str] = None
+    responsible_user_id: Optional[int] = None
 
 
 class TrainingResponse(BaseModel):
@@ -539,7 +542,8 @@ async def get_team_operators(
             select(
                 Operator,
                 func.avg(CallQualityScore.total_score).label('avg_score'),
-                func.count(Call.id).label('calls_count')
+                func.count(Call.id).label('calls_count'),
+                func.max(Call.responsible_user_id).label('responsible_user_id'),
             )
             .outerjoin(Call, and_(
                 or_(
@@ -627,6 +631,17 @@ async def get_team_operators(
             return -5
         return -12
 
+    async with get_async_db() as session2:
+        resp_result = await session2.execute(
+            select(
+                Call.operator_name,
+                func.max(Call.responsible_user_id),
+            )
+            .where(Call.user_id == operator["user_id"])
+            .group_by(Call.operator_name)
+        )
+        resp_map = {r[0]: r[1] for r in resp_result.all() if r[1]}
+
     operators = [
         TeamOperatorResponse(
             id=op.id,
@@ -645,9 +660,10 @@ async def get_team_operators(
             assigned_courses=assigned_courses_names,
             completed_courses=op_completed.get(op.id, 0),
             total_assigned_courses=total_assigned,
-            last_training_date=op_last_training.get(op.id)
+            last_training_date=op_last_training.get(op.id),
+            responsible_user_id=resp_map.get(op.name),
         )
-        for op, avg, count in rows
+        for op, avg, count, _resp_uid in rows
     ]
 
     return {"operators": [o.model_dump() for o in operators]}
@@ -830,8 +846,31 @@ async def get_team_trainings(
         )
         rows = result.all()
 
-    trainings = [
-        TrainingResponse(
+        # Build operator name map for all operator IDs in statuses
+        all_op_ids = set()
+        for ott, tt in rows:
+            if ott.operator_status:
+                all_op_ids.update(int(k) for k in ott.operator_status.keys() if k.isdigit())
+        op_name_map = {}
+        if all_op_ids:
+            ops_result = await session.execute(
+                select(Operator.id, Operator.name, Operator.last_name)
+                .where(Operator.id.in_(list(all_op_ids)))
+            )
+            for op_id, name, last_name in ops_result.all():
+                op_name_map[str(op_id)] = f"{name} {last_name or ''}".strip()
+
+    # Enrich operator_status with names
+    trainings = []
+    for ott, tt in rows:
+        enriched_status = {}
+        if ott.operator_status:
+            for op_id_str, info in ott.operator_status.items():
+                enriched_status[op_id_str] = {
+                    **(info if isinstance(info, dict) else {}),
+                    "name": op_name_map.get(op_id_str, f"#{op_id_str}"),
+                }
+        trainings.append(TrainingResponse(
             id=ott.id,
             training_name=tt.name,
             description=tt.description,
@@ -839,12 +878,10 @@ async def get_team_trainings(
             duration_minutes=tt.duration_minutes,
             status=ott.status,
             assigned_at=ott.assigned_at.isoformat() if ott.assigned_at else None,
-            operator_status=ott.operator_status,
+            operator_status=enriched_status,
             content_blocks=tt.content_blocks,
-            pass_threshold=tt.pass_threshold
-        )
-        for ott, tt in rows
-    ]
+            pass_threshold=tt.pass_threshold,
+        ))
 
     return {"trainings": [t.model_dump() for t in trainings]}
 
@@ -1159,9 +1196,9 @@ recommendation_tasks: Dict[str, Dict[str, Any]] = {}
 
 
 class ApproveRecommendationRequest(BaseModel):
-    operator_id: int
+    operator_ids: List[int]  # can be multiple operators for shared training
     weakness_type: str  # "quality_block" or "objection_category"
-    block: Optional[str] = None  # opening/discovery/presentation/objection/closing
+    block: Optional[str] = None
     category_id: Optional[int] = None
     category_name: Optional[str] = None
     operator_score: Optional[float] = None
@@ -1171,6 +1208,7 @@ class ApproveRecommendationRequest(BaseModel):
     gap_pct: Optional[float] = None
     call_ids: List[int] = []
     generate_audio: bool = True
+    existing_training_id: Optional[int] = None  # reuse existing training
 
 
 @router.get("/team/recommendations")
@@ -1210,25 +1248,51 @@ async def approve_recommendation(
     if not team_id:
         raise HTTPException(status_code=400, detail="Operator not assigned to a team")
 
+    # If existing training — just assign to operators, no generation needed
+    if req.existing_training_id:
+        async with get_async_db() as session:
+            # Add operators to existing assignment
+            result = await session.execute(
+                select(OperatorTeamTraining).where(
+                    OperatorTeamTraining.training_type_id == req.existing_training_id,
+                    OperatorTeamTraining.team_id == team_id,
+                )
+            )
+            assignment = result.scalar_one_or_none()
+            if assignment:
+                op_status = dict(assignment.operator_status or {})
+                for op_id in req.operator_ids:
+                    if str(op_id) not in op_status:
+                        op_status[str(op_id)] = {"status": "pending"}
+                assignment.operator_status = op_status
+                await session.commit()
+            return {
+                "task_id": None,
+                "training_type_id": req.existing_training_id,
+                "status": "assigned",
+                "message": f"{len(req.operator_ids)} operatorga tayinlandi",
+            }
+
     task_id = str(uuid.uuid4())
     recommendation_tasks[task_id] = {
         "status": "pending",
         "progress": 0,
         "progress_message": "В очереди...",
         "training_type_id": None,
+        "operator_count": len(req.operator_ids),
         "error": None,
         "started_at": datetime.utcnow().isoformat(),
         "completed_at": None,
     }
 
-    # Get operator name
+    # Get first operator name (for training title when single operator)
     async with get_async_db() as session:
         op_result = await session.execute(
             select(Operator.name, Operator.last_name)
-            .where(Operator.id == req.operator_id)
+            .where(Operator.id == req.operator_ids[0])
         )
         op_row = op_result.first()
-        operator_name = f"{op_row[0]} {op_row[1] or ''}".strip() if op_row else f"Operator #{req.operator_id}"
+        operator_name = f"{op_row[0]} {op_row[1] or ''}".strip() if op_row else "Operator"
 
     weakness = {
         "type": req.weakness_type,
@@ -1246,14 +1310,14 @@ async def approve_recommendation(
         _generate_recommendation_content,
         task_id=task_id,
         user_id=operator["user_id"],
-        operator_id=req.operator_id,
+        operator_ids=req.operator_ids,
         operator_name=operator_name,
         weakness=weakness,
         call_ids=req.call_ids,
         generate_audio=req.generate_audio,
     )
 
-    return {"task_id": task_id, "status": "pending", "message": "Генерация начата"}
+    return {"task_id": task_id, "status": "pending", "message": f"Генерация начата ({len(req.operator_ids)} оператор)"}
 
 
 @router.get("/team/recommendations/tasks/{task_id}")
@@ -1270,7 +1334,7 @@ async def get_recommendation_task_status(
 async def _generate_recommendation_content(
     task_id: str,
     user_id: int,
-    operator_id: int,
+    operator_ids: List[int],
     operator_name: str,
     weakness: Dict,
     call_ids: List[int],
@@ -1290,7 +1354,7 @@ async def _generate_recommendation_content(
             result = await service.generate_training_content(
                 session=session,
                 user_id=user_id,
-                operator_id=operator_id,
+                operator_ids=operator_ids,
                 operator_name=operator_name,
                 weakness=weakness,
                 call_ids=call_ids,
@@ -1311,3 +1375,238 @@ async def _generate_recommendation_content(
         task["completed_at"] = datetime.utcnow().isoformat()
         import traceback
         traceback.print_exc()
+
+
+# ============================================================================
+# CHAT PRACTICE API — AI-powered sales practice sessions
+# ============================================================================
+
+logger = logging.getLogger(__name__)
+
+# In-memory chat sessions (session_id -> conversation history)
+_chat_sessions: Dict[str, Dict[str, Any]] = {}
+
+
+class ChatMessageRequest(BaseModel):
+    message: str
+    session_id: Optional[str] = None
+
+
+class ChatEvaluateRequest(BaseModel):
+    session_id: str
+
+
+CHAT_SYSTEM_PROMPT = """You are playing the role of a potential CLIENT in a sales training simulation.
+Your name is Dmitry Volkov, Head of Procurement at TechnoGroup Ltd.
+You are skeptical, busy, and value data over promises.
+
+CONTEXT: The sales operator is practicing handling objections based on their training:
+Training: {training_name}
+Description: {training_description}
+
+YOUR BEHAVIOR:
+- Start skeptical, gradually become more open if the operator handles well
+- Present realistic business objections
+- React naturally to the operator's arguments
+- If they give weak arguments, push back harder
+- If they give strong evidence/ROI/cases, show interest
+- Keep responses 1-3 sentences, like a real busy executive
+- Respond in the SAME LANGUAGE the operator writes to you
+
+IMPORTANT: Stay in character. You are the CLIENT, not a coach or AI assistant.
+Never break character or give coaching advice during the conversation."""
+
+EVALUATE_PROMPT = """Analyze this sales practice conversation and score the operator's performance.
+
+Training topic: {training_name}
+
+Conversation:
+{conversation}
+
+Score the operator on these 4 criteria (0-100 scale for each):
+1. Active Listening (25% weight) - Did they acknowledge the client's concerns before responding?
+2. Clarifying Questions (25% weight) - Did they ask good questions to understand the situation?
+3. Value Demonstration (30% weight) - Did they present concrete benefits, ROI, or case studies?
+4. Next Step (20% weight) - Did they propose a clear next action?
+
+Also provide 2-3 brief improvement recommendations.
+
+Respond in this exact JSON format:
+{{
+  "listening": <0-100>,
+  "questions": <0-100>,
+  "value": <0-100>,
+  "closing": <0-100>,
+  "recommendations": ["tip1", "tip2", "tip3"]
+}}
+
+Return ONLY the JSON, no markdown or explanation."""
+
+
+@router.post("/training/{training_id}/chat")
+async def chat_with_ai(
+    training_id: int,
+    req: ChatMessageRequest,
+    operator: dict = Depends(get_current_operator),
+):
+    """Send a message in a chat practice session. AI responds as a client."""
+    from backend.gemini_client import get_gemini_client
+
+    # Load training for context
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(TrainingType).where(TrainingType.id == training_id)
+        )
+        training = result.scalar_one_or_none()
+
+    training_name = training.training_name if training else "Sales objection handling"
+    training_desc = training.description if training else ""
+
+    # Get or create session
+    sid = req.session_id or str(uuid.uuid4())
+    if sid not in _chat_sessions:
+        _chat_sessions[sid] = {
+            "training_id": training_id,
+            "operator_id": operator["id"],
+            "messages": [],
+            "created_at": datetime.utcnow().isoformat(),
+        }
+
+    chat_session = _chat_sessions[sid]
+
+    # Add user message
+    chat_session["messages"].append({"role": "user", "text": req.message})
+
+    # Build conversation for Gemini
+    system_prompt = CHAT_SYSTEM_PROMPT.format(
+        training_name=training_name,
+        training_description=training_desc,
+    )
+
+    contents = [{"role": "user", "parts": [{"text": system_prompt}]}]
+    contents.append({"role": "model", "parts": [{"text": "Understood. I am Dmitry Volkov. Let's begin."}]})
+
+    for msg in chat_session["messages"]:
+        role = "user" if msg["role"] == "user" else "model"
+        contents.append({"role": role, "parts": [{"text": msg["text"]}]})
+
+    try:
+        client = get_gemini_client()
+        response = client.models.generate_content(
+            model="gemini-2.0-flash",
+            contents=contents,
+        )
+        ai_text = response.text.strip()
+    except Exception as e:
+        logger.error(f"Gemini chat error: {e}")
+        raise HTTPException(status_code=500, detail="AI service unavailable")
+
+    # Add AI response to session
+    chat_session["messages"].append({"role": "ai", "text": ai_text})
+
+    # Simple real-time score estimation based on message count
+    msg_count = len([m for m in chat_session["messages"] if m["role"] == "user"])
+    estimated_scores = {
+        "listening": min(25, msg_count * 5),
+        "questions": min(25, msg_count * 4),
+        "value": min(30, msg_count * 5),
+        "closing": min(20, msg_count * 3),
+    }
+
+    return {
+        "response": ai_text,
+        "session_id": sid,
+        "scores": estimated_scores,
+        "message_count": msg_count,
+    }
+
+
+@router.post("/training/{training_id}/chat/evaluate")
+async def evaluate_chat_session(
+    training_id: int,
+    req: ChatEvaluateRequest,
+    operator: dict = Depends(get_current_operator),
+):
+    """Evaluate a completed chat practice session."""
+    from backend.gemini_client import get_gemini_client
+
+    sid = req.session_id
+    if sid not in _chat_sessions:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    chat_session = _chat_sessions[sid]
+
+    # Load training name
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(TrainingType).where(TrainingType.id == training_id)
+        )
+        training = result.scalar_one_or_none()
+
+    training_name = training.training_name if training else "Sales training"
+
+    # Build conversation text
+    conversation_lines = []
+    for msg in chat_session["messages"]:
+        speaker = "Operator" if msg["role"] == "user" else "Client"
+        conversation_lines.append(f"{speaker}: {msg['text']}")
+    conversation_text = "\n".join(conversation_lines)
+
+    prompt = EVALUATE_PROMPT.format(
+        training_name=training_name,
+        conversation=conversation_text,
+    )
+
+    try:
+        client = get_gemini_client()
+        response = client.models.generate_content(
+            model="gemini-2.0-flash",
+            contents=prompt,
+        )
+        raw = response.text.strip()
+        # Clean markdown code blocks if present
+        if raw.startswith("```"):
+            raw = raw.split("\n", 1)[1] if "\n" in raw else raw[3:]
+            if raw.endswith("```"):
+                raw = raw[:-3]
+            raw = raw.strip()
+
+        evaluation = json.loads(raw)
+    except Exception as e:
+        logger.error(f"Gemini evaluation error: {e}")
+        # Return fallback scores
+        msg_count = len([m for m in chat_session["messages"] if m["role"] == "user"])
+        evaluation = {
+            "listening": min(100, msg_count * 12),
+            "questions": min(100, msg_count * 10),
+            "value": min(100, msg_count * 12),
+            "closing": min(100, msg_count * 8),
+            "recommendations": [
+                "Try to ask more clarifying questions",
+                "Use specific case studies and ROI calculations",
+                "Always propose a concrete next step",
+            ],
+        }
+
+    # Calculate weighted total
+    total = round(
+        evaluation.get("listening", 0) * 0.25
+        + evaluation.get("questions", 0) * 0.25
+        + evaluation.get("value", 0) * 0.30
+        + evaluation.get("closing", 0) * 0.20
+    )
+
+    # Clean up session after evaluation
+    if sid in _chat_sessions:
+        del _chat_sessions[sid]
+
+    return {
+        "total_score": total,
+        "criteria_scores": {
+            "listening": evaluation.get("listening", 0),
+            "questions": evaluation.get("questions", 0),
+            "value": evaluation.get("value", 0),
+            "closing": evaluation.get("closing", 0),
+        },
+        "recommendations": evaluation.get("recommendations", []),
+    }

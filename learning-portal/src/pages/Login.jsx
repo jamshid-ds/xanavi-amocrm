@@ -22,7 +22,7 @@ export default function Login() {
       if (operator.role === 'rop' || operator.role === 'admin') {
         navigate('/team');
       } else {
-        navigate('/dashboard');
+        navigate('/hub');
       }
     } catch (err) {
       toast.error(t('login_error'));

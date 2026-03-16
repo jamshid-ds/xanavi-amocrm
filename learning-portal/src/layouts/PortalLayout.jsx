@@ -1,18 +1,41 @@
-import { useState } from 'react';
-import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
+import { useState, useEffect, useCallback } from 'react';
+import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@iconify/react';
 import './PortalLayout.scss';
 
 const LANGS = ['uz', 'ru', 'en'];
+const THEME_KEY = '_LEARN_PORTAL_THEME_';
 
 export default function PortalLayout() {
   const { user, logout } = useAuth();
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const location = useLocation();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // ── Dark mode ──
+  const [isDark, setIsDark] = useState(() => {
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved) return saved === 'dark';
+    return window.matchMedia('(prefers-color-scheme: dark)').matches;
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+    localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light');
+  }, [isDark]);
+
+  const toggleTheme = useCallback(() => setIsDark(prev => !prev), []);
+
+  // ── Language cycling ──
+  const cycleLang = useCallback(() => {
+    const currentIdx = LANGS.indexOf(i18n.language);
+    const nextIdx = (currentIdx + 1) % LANGS.length;
+    const next = LANGS[nextIdx];
+    i18n.changeLanguage(next);
+    localStorage.setItem('_LEARN_PORTAL_LANG_', next);
+  }, [i18n]);
 
   const isRop = user?.role === 'rop' || user?.role === 'admin';
 
@@ -21,125 +44,128 @@ export default function PortalLayout() {
     navigate('/login');
   };
 
-  const changeLang = (lng) => {
-    i18n.changeLanguage(lng);
-    localStorage.setItem('_LEARN_PORTAL_LANG_', lng);
-  };
-
-  const closeSidebar = () => setSidebarOpen(false);
-
-  const handleNavClick = () => {
-    if (window.innerWidth <= 768) {
-      setSidebarOpen(false);
-    }
-  };
+  const handleNavClick = () => setMobileMenuOpen(false);
 
   const userInitial = user?.name ? user.name.charAt(0).toUpperCase() : '?';
+  const userName = user?.name || 'User';
+
+  // Navigation — exactly 3 tabs like prototype
+  const navItems = [
+    { to: '/hub', label: t('program') },
+    { to: '/analytics', label: t('analytics') },
+  ];
+  if (isRop) {
+    navItems.push({ to: '/team', label: t('team') });
+  }
 
   return (
     <div className="portal-layout">
-      {/* Mobile overlay */}
-      <div
-        className={`sidebar-overlay ${sidebarOpen ? 'open' : ''}`}
-        onClick={closeSidebar}
-      />
-
-      {/* Sidebar */}
-      <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
-        {/* Logo */}
-        <div className="sidebar-logo">
-          <div className="sidebar-logo-icon">
-            <Icon icon="solar:graduation-cap-bold" width={24} />
-          </div>
-          <span className="sidebar-logo-text">Xanavi</span>
-        </div>
-
-        {/* Navigation */}
-        <nav className="sidebar-nav">
-          <div className="nav-section">
-            <NavLink to="/dashboard" className="nav-item" onClick={handleNavClick} data-tooltip={t('dashboard')}>
-              <Icon icon="solar:home-2-bold" width={20} />
-              <span className="nav-label">{t('dashboard')}</span>
-            </NavLink>
-            <NavLink to="/my-trainings" className="nav-item" onClick={handleNavClick} data-tooltip={t('my_trainings')}>
-              <Icon icon="solar:book-2-bold" width={20} />
-              <span className="nav-label">{t('my_trainings')}</span>
-            </NavLink>
-            <NavLink to="/my-calls" className="nav-item" onClick={handleNavClick} data-tooltip={t('my_calls')}>
-              <Icon icon="solar:phone-calling-bold" width={20} />
-              <span className="nav-label">{t('my_calls')}</span>
-            </NavLink>
-            <NavLink to="/my-scores" className="nav-item" onClick={handleNavClick} data-tooltip={t('my_scores')}>
-              <Icon icon="solar:chart-2-bold" width={20} />
-              <span className="nav-label">{t('my_scores')}</span>
+      {/* ── Header ── */}
+      <header className="top-header">
+        <div className="top-header__inner">
+          {/* Left: Logo */}
+          <div className="top-header__left">
+            <NavLink to={isRop ? '/team' : '/hub'} className="top-header__logo" onClick={handleNavClick}>
+              <div className="top-header__logo-icon">
+                <Icon icon="solar:graduation-cap-bold" width={20} />
+              </div>
+              <span className="top-header__logo-text">
+                Xanavi <span className="top-header__logo-dim">Learn</span>
+              </span>
             </NavLink>
           </div>
 
-          {isRop && (
-            <div className="nav-section">
-              <div className="nav-divider" />
-              <NavLink to="/team" end className="nav-item" onClick={handleNavClick} data-tooltip={t('team_dashboard')}>
-                <Icon icon="solar:users-group-rounded-bold" width={20} />
-                <span className="nav-label">{t('team_dashboard')}</span>
-              </NavLink>
-              <NavLink to="/team/operators" className="nav-item" onClick={handleNavClick} data-tooltip={t('operators')}>
-                <Icon icon="solar:user-id-bold" width={20} />
-                <span className="nav-label">{t('operators')}</span>
-              </NavLink>
-              <NavLink to="/team/assign-training" className="nav-item" onClick={handleNavClick} data-tooltip={t('assign_training')}>
-                <Icon icon="solar:clipboard-add-bold" width={20} />
-                <span className="nav-label">{t('assign_training')}</span>
-              </NavLink>
-              <NavLink to="/team/progress" className="nav-item" onClick={handleNavClick} data-tooltip={t('team_progress')}>
-                <Icon icon="solar:graph-up-bold" width={20} />
-                <span className="nav-label">{t('team_progress')}</span>
-              </NavLink>
-              <NavLink to="/team/recommendations" className="nav-item" onClick={handleNavClick} data-tooltip={t('recommendations')}>
-                <Icon icon="solar:lightbulb-bolt-bold" width={20} />
-                <span className="nav-label">{t('recommendations')}</span>
-              </NavLink>
-            </div>
-          )}
-        </nav>
-
-        {/* Bottom section */}
-        <div className="sidebar-bottom">
-          <button className="nav-item logout-item" onClick={handleLogout} data-tooltip={t('logout')}>
-            <Icon icon="solar:logout-2-bold" width={20} />
-            <span className="nav-label">{t('logout')}</span>
-          </button>
-          <div className="sidebar-avatar" data-tooltip={user?.name}>
-            <span>{userInitial}</span>
-          </div>
-        </div>
-      </aside>
-
-      {/* Header */}
-      <header className="portal-header">
-        <div className="header-left">
-          <button className="mobile-menu-btn" onClick={() => setSidebarOpen(true)}>
-            <Icon icon="solar:hamburger-menu-bold" width={22} />
-          </button>
-        </div>
-        <div className="header-right">
-          <div className="header-lang-switcher">
-            {LANGS.map(lng => (
-              <button
-                key={lng}
-                className={`header-lang-btn ${i18n.language === lng ? 'active' : ''}`}
-                onClick={() => changeLang(lng)}
+          {/* Center: Desktop Nav */}
+          <nav className="top-header__nav">
+            {navItems.map(item => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                className={({ isActive }) =>
+                  `top-header__nav-tab ${isActive ? 'active' : ''}`
+                }
               >
-                {lng.toUpperCase()}
-              </button>
+                {item.label}
+              </NavLink>
             ))}
-          </div>
-          <div className="header-avatar">
-            <span>{userInitial}</span>
+          </nav>
+
+          {/* Right: Controls */}
+          <div className="top-header__right">
+            {/* One-click language toggle */}
+            <button className="pill-btn" onClick={cycleLang} title={t('language') || 'Language'}>
+              <Icon icon="solar:global-linear" width={15} />
+              <span>{i18n.language.toUpperCase()}</span>
+            </button>
+
+            {/* One-click theme toggle */}
+            <button className="pill-btn" onClick={toggleTheme} title={isDark ? 'Light mode' : 'Dark mode'}>
+              <Icon icon={isDark ? 'solar:sun-bold' : 'solar:moon-bold'} width={15} />
+            </button>
+
+            {/* User */}
+            <div className="top-header__user">
+              <div className="top-header__user-info">
+                <div className="top-header__user-name">{userName}</div>
+                <div className="top-header__user-role">{user?.role || 'operator'}</div>
+              </div>
+              <div className="top-header__avatar">{userInitial}</div>
+            </div>
+
+            {/* Logout */}
+            <button className="pill-btn pill-btn--ghost" onClick={handleLogout} title={t('logout')}>
+              <Icon icon="solar:logout-2-linear" width={16} />
+            </button>
+
+            {/* Mobile hamburger */}
+            <button
+              className="top-header__hamburger"
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            >
+              {mobileMenuOpen
+                ? <Icon icon="solar:close-circle-linear" width={24} />
+                : <Icon icon="solar:hamburger-menu-linear" width={24} />
+              }
+            </button>
           </div>
         </div>
+
+        {/* Mobile Menu */}
+        {mobileMenuOpen && (
+          <div className="mobile-menu">
+            <div className="mobile-menu__nav">
+              {navItems.map(item => (
+                <NavLink key={item.to} to={item.to} className="mobile-menu__item" onClick={handleNavClick}>
+                  {item.label}
+                </NavLink>
+              ))}
+            </div>
+            <div className="mobile-menu__footer">
+              <div className="mobile-menu__user">
+                <div className="top-header__avatar">{userInitial}</div>
+                <div>
+                  <div className="top-header__user-name">{userName}</div>
+                  <div className="top-header__user-role">{user?.role}</div>
+                </div>
+              </div>
+              <div className="mobile-menu__actions">
+                <button className="pill-btn" onClick={cycleLang}>
+                  <Icon icon="solar:global-linear" width={15} />
+                  <span>{i18n.language.toUpperCase()}</span>
+                </button>
+                <button className="pill-btn" onClick={toggleTheme}>
+                  <Icon icon={isDark ? 'solar:sun-bold' : 'solar:moon-bold'} width={15} />
+                </button>
+                <button className="pill-btn pill-btn--danger" onClick={handleLogout}>
+                  <Icon icon="solar:logout-2-linear" width={15} />
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </header>
 
-      {/* Main content */}
+      {/* ── Main Content ── */}
       <main className="main-content">
         <Outlet />
       </main>

@@ -17,9 +17,9 @@ const SCORE_BLOCKS = [
 
 function barColor(score, max) {
   const pct = max > 0 ? (score / max) * 100 : 0;
-  if (pct >= 70) return '#4ade80';
-  if (pct >= 40) return '#fbbf24';
-  return '#ff4757';
+  if (pct >= 70) return '#22c55e';
+  if (pct >= 40) return '#f59e0b';
+  return '#ef4444';
 }
 
 export default function CallDetail() {
@@ -32,7 +32,7 @@ export default function CallDetail() {
   useEffect(() => {
     getMyCallDetail(id)
       .then(setCall)
-      .catch(() => navigate('/my-calls'))
+      .catch(() => navigate('/analytics'))
       .finally(() => setLoading(false));
   }, [id]);
 
@@ -41,11 +41,21 @@ export default function CallDetail() {
 
   return (
     <div className="call-detail">
-      <button className="back-btn" onClick={() => navigate('/my-calls')}>
-        <Icon icon="solar:arrow-left-bold" width={18} /> {t('back')}
-      </button>
+      <div className="call-detail__top-bar">
+        <button className="back-btn" onClick={() => navigate('/analytics')}>
+          <Icon icon="solar:arrow-left-bold" width={18} /> {t('back')}
+        </button>
+        <a
+          className="btn btn-secondary btn-sm"
+          href={`https://xanavi-ai.uz/calls?deal_id=${call.id}`}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <Icon icon="solar:monitor-linear" width={14} /> Admin
+        </a>
+      </div>
 
-      <div className="detail-header glass-card">
+      <div className="detail-header card">
         <div className="header-info">
           <h1>{call.phone_number || `${t('call_number')} #${call.id}`}</h1>
           <div className="header-meta">
@@ -73,7 +83,7 @@ export default function CallDetail() {
       </div>
 
       {call.total_score != null && (
-        <div className="scores-breakdown glass-card">
+        <div className="scores-breakdown card">
           <h3>{t('score_breakdown')}</h3>
           <div className="scores-list">
             {SCORE_BLOCKS.map(b => {
@@ -99,7 +109,7 @@ export default function CallDetail() {
       )}
 
       {call.top_strengths?.length > 0 && (
-        <div className="glass-card insights strengths">
+        <div className="card insights strengths">
           <h3>
             <Icon icon="solar:star-bold" width={18} style={{ color: '#4ade80' }} />
             {t('strengths')}
@@ -111,7 +121,7 @@ export default function CallDetail() {
       )}
 
       {call.top_improvements?.length > 0 && (
-        <div className="glass-card insights improvements">
+        <div className="card insights improvements">
           <h3>
             <Icon icon="solar:arrow-up-bold" width={18} style={{ color: '#fbbf24' }} />
             {t('improvements')}
@@ -123,7 +133,7 @@ export default function CallDetail() {
       )}
 
       {call.transcription && (
-        <div className="glass-card transcription">
+        <div className="card transcription">
           <h3>
             <Icon icon="solar:document-text-bold" width={18} style={{ color: '#00e5ff' }} />
             {t('transcription')}

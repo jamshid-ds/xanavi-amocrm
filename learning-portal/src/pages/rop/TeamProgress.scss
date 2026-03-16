@@ -76,7 +76,7 @@
     tbody tr {
       transition: background 0.15s;
 
-      &:hover { background: rgba(255, 255, 255, 0.02); }
+      &:hover { background: $bg-elevated; }
       &:not(:last-child) td { border-bottom: 1px solid $border-color; }
     }
 
@@ -160,7 +160,7 @@
       bottom: calc(100% + 8px);
       left: 50%;
       transform: translateX(-50%);
-      background: $bg-elevated;
+      background: $bg-card;
       border: 1px solid $border-hover;
       color: $text-primary;
       padding: 8px 12px;
@@ -174,7 +174,7 @@
       z-index: 10;
       min-width: 140px;
       text-align: left;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+      box-shadow: $shadow-lg;
     }
 
     &:hover::after { opacity: 1; }
@@ -186,7 +186,7 @@
     border-radius: 50%;
     display: inline-block;
     transition: transform 0.15s;
-    box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.2);
+    box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.08);
   }
 
   &__cell-inner:hover &__dot {
@@ -211,10 +211,10 @@
     color: $text-secondary;
     padding: 3px 10px;
     border-radius: 20px;
-    background: rgba(255, 255, 255, 0.04);
+    background: $bg-elevated;
 
     &.full {
-      color: $green;
+      color: $green-text;
       background: $green-dim;
     }
   }

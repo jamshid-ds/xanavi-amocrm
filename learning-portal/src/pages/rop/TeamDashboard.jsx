@@ -1,20 +1,22 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
-import { Icon } from '@iconify/react';
 import { getTeamDashboard, getTeamOperators } from '../../api/rop';
-import StatCard from '../../components/common/StatCard';
-import TeamComparisonChart from '../../components/charts/TeamComparisonChart';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import './TeamDashboard.scss';
 
-const DONUT_COLORS = ['#4ade80', '#fbbf24', '#a78bfa'];
+// Avatar color palette
+const AVATAR_COLORS = ['#3b82f6', '#ec4899', '#14b8a6', '#f59e0b', '#6366f1', '#ef4444', '#8b5cf6', '#10b981'];
+function getAvatarColor(name) {
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
+  return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
+}
 
-const STATUS_CONFIG = {
-  norma:     { color: '#4ade80', bg: 'rgba(74,222,128,0.12)',  icon: 'solar:check-circle-bold',    label: 'norma' },
-  snizhen:   { color: '#fbbf24', bg: 'rgba(251,191,36,0.12)',  icon: 'solar:danger-triangle-bold',  label: 'snizhen' },
-  kritichny: { color: '#ff4757', bg: 'rgba(255,71,87,0.12)',   icon: 'solar:close-circle-bold',     label: 'kritichny' },
-};
+function getInitials(name) {
+  return name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
+}
+
+const TEAM_GOAL = 85; // Target avg score
 
 export default function TeamDashboard() {
   const { t } = useTranslation();
@@ -33,158 +35,150 @@ export default function TeamDashboard() {
     }).catch(() => setLoading(false));
   }, []);
 
-  const chartData = useMemo(() =>
-    operators
-      .filter(op => op.avg_score != null)
-      .map(op => ({ name: op.name, avg_score: op.avg_score })),
+  // Sort members by score descending
+  const members = useMemo(() =>
+    [...operators]
+      .filter(op => op.is_active !== false)
+      .sort((a, b) => (b.avg_score || 0) - (a.avg_score || 0)),
     [operators]
   );
 
-  const courseDonutData = useMemo(() => {
-    if (!operators.length) return [];
-    let completed = 0;
-    let inProgress = 0;
-    let pending = 0;
-    operators.forEach(op => {
-      completed += op.completed_courses || 0;
-      const assigned = op.assigned_courses || 0;
-      const total = op.total_assigned_courses || 0;
-      inProgress += assigned;
-      pending += Math.max(0, total - (op.completed_courses || 0) - assigned);
-    });
-    return [
-      { name: t('completed'), value: completed },
-      { name: t('in_progress'), value: inProgress },
-      { name: t('pending'), value: pending },
-    ].filter(d => d.value > 0);
-  }, [operators, t]);
+  // Top 3 leaders
+  const leaders = useMemo(() =>
+    members.slice(0, 3).map(op => ({
+      name: `${op.name || ''} ${op.last_name || ''}`.trim() || `Operator #${op.id}`,
+      improvement: op.avg_score ? `${op.avg_score}%` : '—',
+    })),
+    [members]
+  );
 
   if (loading) return <LoadingSpinner />;
   if (!dashboard) return null;
 
-  const statusItems = [
-    { key: 'norma',     count: dashboard.norma_count },
-    { key: 'snizhen',   count: dashboard.snizhen_count },
-    { key: 'kritichny', count: dashboard.kritichny_count },
+  const teamName = dashboard.team_name || 'Sales';
+  const avgScore = dashboard.avg_score || 0;
+  const completionRate = dashboard.courses_on_time_pct || 0;
+  const remaining = Math.max(0, TEAM_GOAL - avgScore);
+
+  // Stats — centered, no icons, like prototype
+  const stats = [
+    { label: t('team_members') || 'Участников', value: members.length },
+    { label: t('avg_score'), value: `${avgScore}%` },
+    { label: t('courses_completed'), value: `${completionRate}%` },
+    { label: t('active_today') || 'Активных сегодня', value: members.length },
   ];
 
-  const totalDonut = courseDonutData.reduce((s, d) => s + d.value, 0);
-
   return (
-    <div className="td">
-      <h1 className="td__title">{dashboard.team_name}</h1>
-
-      {/* Stat Cards */}
-      <div className="td__stats">
-        <StatCard
-          icon="solar:users-group-rounded-bold"
-          label={t('total_operators')}
-          value={dashboard.operator_count}
-          color="accent"
-        />
-        <StatCard
-          icon="solar:chart-2-bold"
-          label={t('team_score')}
-          value={dashboard.avg_score}
-          color="green"
-        />
-        <StatCard
-          icon="solar:phone-calling-bold"
-          label={t('total_calls')}
-          value={dashboard.total_calls}
-          color="cyan"
-        />
-        <StatCard
-          icon="solar:book-2-bold"
-          label={t('active_trainings')}
-          value={dashboard.active_trainings}
-          color="yellow"
-        />
-        <StatCard
-          icon="solar:diploma-verified-bold"
-          label={t('courses_on_time')}
-          value={dashboard.courses_on_time_pct}
-          suffix="%"
-          color="purple"
-        />
+    <div className="team-page">
+      {/* Header */}
+      <div className="team-page__header">
+        <h1 className="team-page__title">{t('team')}</h1>
+        <p className="team-page__subtitle">
+          {t('team_subtitle') || 'Прогресс участников'} {teamName}
+        </p>
       </div>
 
-      {/* Status Distribution */}
-      <div className="td__section-label">{t('status_distribution')}</div>
-      <div className="td__status-row">
-        {statusItems.map(({ key, count }) => {
-          const cfg = STATUS_CONFIG[key];
-          return (
-            <div key={key} className="td__status-card" style={{ '--sc': cfg.color, '--sc-bg': cfg.bg }}>
-              <div className="td__status-icon">
-                <Icon icon={cfg.icon} width={20} />
-              </div>
-              <div className="td__status-body">
-                <span className="td__status-val">{count}</span>
-                <span className="td__status-lbl">{t(key)}</span>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Charts */}
-      <div className="td__charts">
-        {chartData.length > 0 && (
-          <div className="td__chart-card">
-            <h3 className="td__chart-title">{t('operators')} — {t('team_score')}</h3>
-            <TeamComparisonChart data={chartData} />
+      {/* Stats Grid — 4 cards, centered text, no icons */}
+      <div className="team-page__stats">
+        {stats.map((s, i) => (
+          <div key={i} className="team-stat">
+            <div className="team-stat__value">{s.value}</div>
+            <div className="team-stat__label">{s.label}</div>
           </div>
-        )}
+        ))}
+      </div>
 
-        {courseDonutData.length > 0 && (
-          <div className="td__chart-card td__chart-card--donut">
-            <h3 className="td__chart-title">{t('course_status')}</h3>
-            <div className="td__donut-wrap">
-              <ResponsiveContainer width="100%" height={260}>
-                <PieChart>
-                  <Pie
-                    data={courseDonutData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={70}
-                    outerRadius={100}
-                    paddingAngle={3}
-                    dataKey="value"
-                    stroke="none"
-                  >
-                    {courseDonutData.map((_, i) => (
-                      <Cell key={i} fill={DONUT_COLORS[i % DONUT_COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    contentStyle={{
-                      background: '#111114',
-                      border: '1px solid rgba(255,255,255,0.1)',
-                      borderRadius: 10,
-                      color: '#f0f0f2',
-                      fontSize: 12,
-                    }}
-                    formatter={(value) => [`${value} (${Math.round((value / totalDonut) * 100)}%)`, '']}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
-              <div className="td__donut-center">
-                <span className="td__donut-num">{totalDonut}</span>
-                <span className="td__donut-lbl">{t('total_courses')}</span>
-              </div>
-            </div>
-            <div className="td__donut-legend">
-              {courseDonutData.map((entry, i) => (
-                <div key={entry.name} className="td__legend-item">
-                  <span className="td__legend-dot" style={{ background: DONUT_COLORS[i % DONUT_COLORS.length] }} />
-                  <span className="td__legend-text">{entry.name}</span>
-                  <span className="td__legend-val">{entry.value}</span>
+      {/* Two-column layout */}
+      <div className="team-page__columns">
+        {/* LEFT — Members table */}
+        <div className="team-members card">
+          <div className="team-members__header">
+            <h3>{t('team_members_title') || 'Участники команды'}</h3>
+          </div>
+          <div className="team-members__list">
+            {members.map((op, idx) => {
+              const fullName = `${op.name || ''} ${op.last_name || ''}`.trim() || `Operator #${op.id}`;
+              const role = op.role === 'rop' ? 'ROP' : 'Operator';
+              const score = op.avg_score || 0;
+              const sessions = op.total_calls || 0;
+              const completedCourses = op.completed_courses || 0;
+              const totalCourses = op.total_assigned_courses || 1;
+              const progress = Math.round((completedCourses / Math.max(totalCourses, 1)) * 100);
+
+              return (
+                <div key={op.id} className="team-member">
+                  <div className="team-member__rank">{idx + 1}</div>
+                  <div className="team-member__avatar" style={{ background: getAvatarColor(fullName) }}>
+                    {getInitials(fullName)}
+                  </div>
+                  <div className="team-member__info">
+                    <div className="team-member__name">{fullName}</div>
+                    <div className="team-member__role">{role}</div>
+                  </div>
+                  <div className="team-member__score">
+                    <div className="team-member__score-val">{score}</div>
+                    <div className="team-member__score-lbl">{t('score')}</div>
+                  </div>
+                  <div className="team-member__sessions">
+                    <div className="team-member__sessions-val">{sessions}</div>
+                    <div className="team-member__sessions-lbl">{t('sessions_label') || 'Сессий'}</div>
+                  </div>
+                  <div className="team-member__progress">
+                    <div className="team-member__progress-pct">{progress}%</div>
+                    <div className="team-member__progress-bar">
+                      <div className="team-member__progress-fill" style={{ width: `${progress}%` }} />
+                    </div>
+                  </div>
                 </div>
-              ))}
+              );
+            })}
+            {members.length === 0 && (
+              <div className="team-members__empty">{t('no_data')}</div>
+            )}
+          </div>
+        </div>
+
+        {/* RIGHT — Weekly Leaders + Team Goal */}
+        <div className="team-sidebar">
+          <div className="team-leaders card">
+            <h3>{t('weekly_leaders') || 'Лидеры недели'}</h3>
+            <div className="team-leaders__list">
+              {leaders.map((leader, idx) => {
+                const medalColors = ['#f59e0b', '#9ca3af', '#fb923c'];
+                return (
+                  <div key={idx} className="team-leader">
+                    <div className="team-leader__rank" style={{ background: medalColors[idx] || '#e5e7eb' }}>
+                      {idx + 1}
+                    </div>
+                    <div className="team-leader__name">{leader.name}</div>
+                    <div className="team-leader__improvement">{leader.improvement}</div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Team Goal */}
+            <div className="team-goal">
+              <h4>{t('team_goal') || 'Цель команды'}</h4>
+              <div className="team-goal__row">
+                <span className="team-goal__label">{t('avg_score')} {TEAM_GOAL}%</span>
+                <span className="team-goal__value">{avgScore}/{TEAM_GOAL}</span>
+              </div>
+              <div className="team-goal__bar">
+                <div
+                  className="team-goal__fill"
+                  style={{ width: `${Math.min(100, (avgScore / TEAM_GOAL) * 100)}%` }}
+                />
+              </div>
+              <p className="team-goal__remaining">
+                {remaining > 0
+                  ? `${t('remaining') || 'Осталось'} +${remaining}% ${t('to_goal') || 'до цели'}`
+                  : t('goal_reached') || 'Цель достигнута!'
+                }
+              </p>
             </div>
           </div>
-        )}
+        </div>
       </div>
     </div>
   );

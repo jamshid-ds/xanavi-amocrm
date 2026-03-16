@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { getTrainingDetail, startTraining, completeTraining } from '../../api/operator';
@@ -7,32 +7,110 @@ import { toast } from 'react-toastify';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import './TrainingSession.scss';
 
-const BLOCK_ICONS = {
-  video: 'solar:videocamera-record-bold',
-  audio: 'solar:music-note-2-bold',
-  text: 'solar:document-text-bold',
-  infographic: 'solar:gallery-bold',
-  checklist: 'solar:checklist-bold',
-  phrases: 'solar:chat-round-dots-bold',
+// ── Block config ──────────────────────────────────────────────
+const BLOCK_META = {
+  video:       { icon: 'solar:videocamera-record-bold',  color: 'blue',   label: 'video' },
+  audio:       { icon: 'solar:music-note-2-bold',        color: 'purple', label: 'audio' },
+  text:        { icon: 'solar:document-text-bold',        color: 'amber',  label: 'text' },
+  infographic: { icon: 'solar:chart-square-bold',         color: 'teal',   label: 'infographic' },
+  checklist:   { icon: 'solar:checklist-minimalistic-bold', color: 'green',  label: 'checklist' },
+  phrases:     { icon: 'solar:chat-round-dots-bold',      color: 'indigo', label: 'phrases' },
 };
 
+const PHRASE_COLORS = ['blue', 'green', 'purple'];
+
+function estimateReadTime(block) {
+  if (block.type === 'video') return '3:00';
+  if (block.type === 'audio') return '2:00';
+  if (block.type === 'text') {
+    const words = (block.content || '').split(/\s+/).length;
+    const mins = Math.max(1, Math.ceil(words / 200));
+    return `${mins} min`;
+  }
+  if (block.type === 'infographic') return `${(block.steps || []).length} steps`;
+  if (block.type === 'checklist') return `${(block.items || []).length} items`;
+  if (block.type === 'phrases') return `${(block.items || []).length} phrases`;
+  return '';
+}
+
+// ── Main component ────────────────────────────────────────────
 export default function TrainingSession() {
   const { id } = useParams();
   const { t } = useTranslation();
   const navigate = useNavigate();
+
   const [training, setTraining] = useState(null);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
+  const [activeBlock, setActiveBlock] = useState(0);
+  const [completedBlocks, setCompletedBlocks] = useState(new Set());
+  const [checkedItems, setCheckedItems] = useState({});
+  const [audioPlaying, setAudioPlaying] = useState(null);
 
-  const load = () => {
+  const blockRefs = useRef([]);
+  const sidebarRef = useRef(null);
+
+  // ── Data loading ──
+  const load = useCallback(() => {
     getTrainingDetail(id)
       .then(setTraining)
       .catch(() => navigate('/my-trainings'))
       .finally(() => setLoading(false));
-  };
+  }, [id, navigate]);
 
-  useEffect(() => { load(); }, [id]);
+  useEffect(() => { load(); }, [load]);
 
+  // ── Prepare content blocks (inject audio_url if needed) ──
+  const blocks = useMemo(() => {
+    if (!training) return [];
+    const raw = [...(training.content_blocks || [])];
+    if (training.audio_url && !raw.some(b => b.type === 'audio')) {
+      raw.unshift({
+        type: 'audio',
+        title: t('audio'),
+        url: training.audio_url,
+      });
+    }
+    return raw;
+  }, [training, t]);
+
+  // ── Scroll to block ──
+  const scrollToBlock = useCallback((index) => {
+    setActiveBlock(index);
+    blockRefs.current[index]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, []);
+
+  // ── Mark block completed when scrolling past ──
+  useEffect(() => {
+    if (!blocks.length) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            const idx = Number(entry.target.dataset.blockIndex);
+            if (!isNaN(idx)) {
+              setActiveBlock(idx);
+              setCompletedBlocks((prev) => {
+                const next = new Set(prev);
+                next.add(idx);
+                return next;
+              });
+            }
+          }
+        });
+      },
+      { rootMargin: '-20% 0px -60% 0px', threshold: 0 }
+    );
+    blockRefs.current.forEach((el) => el && observer.observe(el));
+    return () => observer.disconnect();
+  }, [blocks.length]);
+
+  // ── Progress ──
+  const progress = blocks.length > 0
+    ? Math.round((completedBlocks.size / blocks.length) * 100)
+    : 0;
+
+  // ── Actions ──
   const handleStart = async () => {
     setActionLoading(true);
     try {
@@ -53,109 +131,336 @@ export default function TrainingSession() {
     finally { setActionLoading(false); }
   };
 
+  // ── Checklist toggle ──
+  const toggleCheck = (blockIdx, itemIdx) => {
+    setCheckedItems((prev) => {
+      const key = `${blockIdx}-${itemIdx}`;
+      const next = { ...prev };
+      next[key] = !next[key];
+      return next;
+    });
+  };
+
+  // ── Prev / Next ──
+  const goPrev = () => activeBlock > 0 && scrollToBlock(activeBlock - 1);
+  const goNext = () => activeBlock < blocks.length - 1 && scrollToBlock(activeBlock + 1);
+
+  // ── Loading / empty ──
   if (loading) return <LoadingSpinner />;
   if (!training) return null;
 
-  const blocks = training.content_blocks || [];
   const status = training.my_status;
 
   return (
-    <div className="training-session">
-      <button className="back-btn" onClick={() => navigate('/my-trainings')}>
-        <Icon icon="solar:arrow-left-bold" width={18} /> {t('back')}
-      </button>
+    <div className="ts">
+      {/* ── Breadcrumbs ── */}
+      <nav className="ts__breadcrumbs">
+        <button className="ts__crumb" onClick={() => navigate('/dashboard')}>
+          <Icon icon="solar:home-2-bold" width={14} />
+          {t('dashboard')}
+        </button>
+        <Icon icon="solar:alt-arrow-right-linear" width={14} className="ts__crumb-sep" />
+        <button className="ts__crumb" onClick={() => navigate('/my-trainings')}>
+          {t('my_trainings')}
+        </button>
+        <Icon icon="solar:alt-arrow-right-linear" width={14} className="ts__crumb-sep" />
+        <span className="ts__crumb ts__crumb--active">{training.training_name}</span>
+      </nav>
 
-      <div className="session-header glass-card">
-        <div className="session-header-top">
-          <div className="session-header-info">
-            <h1>{training.training_name}</h1>
-            {training.description && <p className="session-desc">{training.description}</p>}
-            <div className="session-meta">
-              <span className={`status-badge ${status}`}>{t(status)}</span>
-              <span className="session-duration">
-                <Icon icon="solar:clock-circle-bold" width={14} />
-                {training.duration_minutes} {t('min')}
-              </span>
-            </div>
-          </div>
-          <div className="session-actions">
-            {status === 'pending' && (
-              <button className="btn btn-accent" onClick={handleStart} disabled={actionLoading}>
-                <Icon icon="solar:play-bold" width={16} /> {t('start_training')}
-              </button>
-            )}
-            {status === 'in_progress' && (
-              <button className="btn btn-accent" onClick={handleComplete} disabled={actionLoading}>
-                <Icon icon="solar:check-circle-bold" width={16} /> {t('complete_training')}
-              </button>
-            )}
-            {status === 'completed' && (
-              <span className="completed-badge">
-                <Icon icon="solar:verified-check-bold" width={20} /> {t('completed')}
-              </span>
-            )}
+      {/* ── Header ── */}
+      <header className="ts__header">
+        <div className="ts__header-body">
+          <h1 className="ts__title">{training.training_name}</h1>
+          {training.description && (
+            <p className="ts__desc">{training.description}</p>
+          )}
+          <div className="ts__meta">
+            <span className={`status-badge ${status}`}>{t(status)}</span>
+            <span className="ts__meta-item">
+              <Icon icon="solar:clock-circle-bold" width={14} />
+              {training.duration_minutes} {t('min')}
+            </span>
+            <span className="ts__meta-item">
+              <Icon icon="solar:layers-bold" width={14} />
+              {blocks.length} {t('blocks_count')}
+            </span>
           </div>
         </div>
-      </div>
+        <div className="ts__header-actions">
+          {status === 'pending' && (
+            <button className="btn btn-primary" onClick={handleStart} disabled={actionLoading}>
+              <Icon icon="solar:play-bold" width={16} />
+              {t('start_training')}
+            </button>
+          )}
+          {status === 'completed' && (
+            <span className="ts__completed-badge">
+              <Icon icon="solar:verified-check-bold" width={22} />
+              {t('completed')}
+            </span>
+          )}
+        </div>
+      </header>
 
-      <div className="content-blocks">
-        {blocks.map((block, i) => (
-          <div key={i} className="content-block glass-card">
-            <div className="block-header">
-              <div className="block-icon-wrap">
-                <Icon icon={BLOCK_ICONS[block.type] || 'solar:document-bold'} width={18} />
-              </div>
-              <span className="block-type">{t(block.type)}</span>
-            </div>
-            {block.title && <h3 className="block-title">{block.title}</h3>}
-
-            {block.type === 'video' && block.url && (
-              <div className="block-video">
-                <video controls src={block.url} style={{ width: '100%', borderRadius: 10 }} />
-              </div>
-            )}
-
-            {block.type === 'audio' && block.url && (
-              <audio controls src={block.url} style={{ width: '100%' }} />
-            )}
-
-            {block.type === 'text' && (
-              <div className="block-text">{block.content}</div>
-            )}
-
-            {block.type === 'infographic' && block.url && (
-              <img src={block.url} alt="" style={{ width: '100%', borderRadius: 10 }} />
-            )}
-
-            {block.type === 'checklist' && block.items && (
-              <ul className="block-checklist">
-                {block.items.map((item, j) => (
-                  <li key={j}><Icon icon="solar:check-circle-bold" width={16} /> {item}</li>
-                ))}
-              </ul>
-            )}
-
-            {block.type === 'phrases' && block.items && (
-              <div className="block-phrases">
-                {block.items.map((phrase, j) => (
-                  <div key={j} className="phrase-item">
-                    <div className="phrase-label">{phrase.label || `#${j + 1}`}</div>
-                    <div className="phrase-text">{phrase.text}</div>
+      {/* ── Main layout ── */}
+      <div className="ts__layout">
+        {/* LEFT — Content blocks */}
+        <main className="ts__content">
+          {blocks.map((block, i) => {
+            const meta = BLOCK_META[block.type] || BLOCK_META.text;
+            const isActive = activeBlock === i;
+            const isCompleted = completedBlocks.has(i);
+            return (
+              <section
+                key={i}
+                ref={(el) => (blockRefs.current[i] = el)}
+                data-block-index={i}
+                className={`ts__block ${isActive ? 'ts__block--active' : ''}`}
+                id={`block-${i}`}
+              >
+                {/* Block header */}
+                <div className="ts__block-head">
+                  <div className={`ts__block-icon ts__block-icon--${meta.color}`}>
+                    <Icon icon={meta.icon} width={18} />
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
+                  <div className="ts__block-head-info">
+                    <span className="ts__block-type">{t(meta.label)}</span>
+                    {block.title && <h3 className="ts__block-title">{block.title}</h3>}
+                  </div>
+                  <div className="ts__block-head-right">
+                    <span className="ts__block-estimate">{estimateReadTime(block)}</span>
+                    {isCompleted && (
+                      <span className="ts__block-check">
+                        <Icon icon="solar:check-circle-bold" width={18} />
+                      </span>
+                    )}
+                  </div>
+                </div>
 
-      {status === 'in_progress' && blocks.length > 0 && (
-        <div className="bottom-action">
-          <button className="btn btn-accent btn-lg" onClick={handleComplete} disabled={actionLoading}>
-            <Icon icon="solar:check-circle-bold" width={20} /> {t('complete_training')}
-          </button>
-        </div>
-      )}
+                {/* Block body */}
+                <div className="ts__block-body">
+                  {/* VIDEO */}
+                  {block.type === 'video' && (
+                    <div className="ts__video">
+                      {block.url ? (
+                        <video controls src={block.url} className="ts__video-player" />
+                      ) : (
+                        <div className="ts__video-placeholder">
+                          <div className="ts__video-play">
+                            <Icon icon="solar:play-bold" width={32} />
+                          </div>
+                          <span className="ts__video-duration">3:00</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* AUDIO */}
+                  {block.type === 'audio' && block.url && (
+                    <div className="ts__audio">
+                      <button
+                        className="ts__audio-play"
+                        onClick={() => setAudioPlaying(audioPlaying === i ? null : i)}
+                      >
+                        <Icon
+                          icon={audioPlaying === i ? 'solar:pause-bold' : 'solar:play-bold'}
+                          width={20}
+                        />
+                      </button>
+                      <div className="ts__audio-track">
+                        <div className="ts__audio-wave">
+                          {Array.from({ length: 40 }).map((_, j) => (
+                            <span
+                              key={j}
+                              className="ts__audio-bar"
+                              style={{ height: `${Math.random() * 60 + 20}%` }}
+                            />
+                          ))}
+                        </div>
+                        <audio
+                          controls
+                          src={block.url}
+                          className="ts__audio-native"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* TEXT */}
+                  {block.type === 'text' && (
+                    <div className="ts__text-content">
+                      {(block.content || '').split('\n\n').map((para, pi) => (
+                        <p key={pi}>{para}</p>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* INFOGRAPHIC */}
+                  {block.type === 'infographic' && block.steps && (
+                    <div className="ts__infographic">
+                      {block.steps.map((step, si) => (
+                        <div key={si} className="ts__step-card">
+                          <div className="ts__step-num">{step.num || si + 1}</div>
+                          <h4 className="ts__step-title">{step.title}</h4>
+                          <p className="ts__step-desc">{step.desc}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* CHECKLIST */}
+                  {block.type === 'checklist' && block.items && (
+                    <ul className="ts__checklist">
+                      {block.items.map((item, ci) => {
+                        const isChecked = !!checkedItems[`${i}-${ci}`];
+                        return (
+                          <li
+                            key={ci}
+                            className={`ts__check-item ${isChecked ? 'ts__check-item--done' : ''}`}
+                            onClick={() => toggleCheck(i, ci)}
+                          >
+                            <span className="ts__check-box">
+                              {isChecked && <Icon icon="solar:check-read-bold" width={14} />}
+                            </span>
+                            <span className="ts__check-label">{item}</span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+
+                  {/* PHRASES */}
+                  {block.type === 'phrases' && block.items && (
+                    <div className="ts__phrases">
+                      {block.items.map((phrase, pi) => (
+                        <div
+                          key={pi}
+                          className={`ts__phrase ts__phrase--${PHRASE_COLORS[pi % PHRASE_COLORS.length]}`}
+                        >
+                          <div className="ts__phrase-label">{phrase.label || `#${pi + 1}`}</div>
+                          <div className="ts__phrase-text">{phrase.text}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </section>
+            );
+          })}
+
+          {/* ── Bottom navigation ── */}
+          {blocks.length > 1 && (
+            <div className="ts__bottom-nav">
+              <button
+                className="btn btn-secondary"
+                onClick={goPrev}
+                disabled={activeBlock === 0}
+              >
+                <Icon icon="solar:arrow-left-bold" width={16} />
+                {t('prev_block')}
+              </button>
+              <span className="ts__bottom-nav-label">
+                {activeBlock + 1} / {blocks.length}
+              </span>
+              <button
+                className="btn btn-secondary"
+                onClick={goNext}
+                disabled={activeBlock === blocks.length - 1}
+              >
+                {t('next_block')}
+                <Icon icon="solar:arrow-right-bold" width={16} />
+              </button>
+            </div>
+          )}
+        </main>
+
+        {/* RIGHT — Sidebar */}
+        <aside className="ts__sidebar" ref={sidebarRef}>
+          <div className="ts__sidebar-inner">
+            {/* Progress */}
+            <div className="ts__sidebar-section">
+              <div className="ts__progress-header">
+                <span className="ts__progress-label">{t('progress')}</span>
+                <span className="ts__progress-pct">{progress}%</span>
+              </div>
+              <div className="ts__progress-bar">
+                <div
+                  className="ts__progress-fill"
+                  style={{ width: `${progress}%` }}
+                />
+              </div>
+              <div className="ts__progress-meta">
+                <Icon icon="solar:clock-circle-bold" width={14} />
+                <span>{training.duration_minutes} {t('min')} {t('estimated_time')}</span>
+              </div>
+            </div>
+
+            {/* Block navigation */}
+            <div className="ts__sidebar-section">
+              <h4 className="ts__sidebar-title">{t('content_blocks')}</h4>
+              <ul className="ts__nav-list">
+                {blocks.map((block, i) => {
+                  const meta = BLOCK_META[block.type] || BLOCK_META.text;
+                  const isActive = activeBlock === i;
+                  const isDone = completedBlocks.has(i);
+                  return (
+                    <li
+                      key={i}
+                      className={`ts__nav-item ${isActive ? 'ts__nav-item--active' : ''} ${isDone ? 'ts__nav-item--done' : ''}`}
+                      onClick={() => scrollToBlock(i)}
+                    >
+                      <span className={`ts__nav-icon ts__nav-icon--${meta.color}`}>
+                        <Icon icon={meta.icon} width={14} />
+                      </span>
+                      <span className="ts__nav-label">
+                        {block.title || t(meta.label)}
+                      </span>
+                      <span className="ts__nav-status">
+                        {isDone ? (
+                          <Icon icon="solar:check-circle-bold" width={16} className="ts__nav-check" />
+                        ) : (
+                          <span className="ts__nav-dot" />
+                        )}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+
+            {/* Actions */}
+            <div className="ts__sidebar-actions">
+              {status === 'in_progress' && (
+                <button
+                  className="btn btn-primary ts__sidebar-btn"
+                  onClick={handleComplete}
+                  disabled={actionLoading}
+                >
+                  <Icon icon="solar:check-circle-bold" width={18} />
+                  {t('complete_training')}
+                </button>
+              )}
+              <button
+                className="btn btn-primary ts__sidebar-btn ts__sidebar-btn--practice"
+                onClick={() => navigate(`/training/${id}/practice`)}
+              >
+                <Icon icon="solar:chat-round-dots-bold" width={18} />
+                {t('practice_with_ai')}
+              </button>
+              <div className="ts__sidebar-ghost-row">
+                <button className="btn btn-ghost btn-sm">
+                  <Icon icon="solar:download-minimalistic-bold" width={16} />
+                  {t('download')}
+                </button>
+                <button className="btn btn-ghost btn-sm">
+                  <Icon icon="solar:restart-bold" width={16} />
+                  {t('reset_progress')}
+                </button>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
     </div>
   );
 }

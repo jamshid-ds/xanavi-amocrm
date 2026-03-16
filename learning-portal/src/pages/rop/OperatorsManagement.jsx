@@ -44,10 +44,10 @@ function avatarGradient(name, lastName) {
 }
 
 function coeffColor(score) {
-  if (score == null) return 'rgba(255,255,255,0.3)';
-  if (score >= 60) return '#4ade80';
-  if (score >= 40) return '#fbbf24';
-  return '#ff4757';
+  if (score == null) return '#9ca3af';
+  if (score >= 60) return '#15803d';
+  if (score >= 40) return '#d97706';
+  return '#dc2626';
 }
 
 function generateLogin() {
@@ -285,11 +285,11 @@ export default function OperatorsManagement() {
       <div className="op-page__header">
         <h1 className="page-title">{t('operators')}</h1>
         <div className="op-page__actions">
-          <button className="btn btn-outline btn-sm" onClick={handleExportCSV}>
+          <button className="btn btn-secondary btn-sm" onClick={handleExportCSV}>
             <Icon icon="solar:download-minimalistic-bold" width={15} />
             {t('export_csv')}
           </button>
-          <button className="btn btn-accent" onClick={() => setShowCreate(true)}>
+          <button className="btn btn-primary" onClick={() => setShowCreate(true)}>
             <Icon icon="solar:add-circle-bold" width={18} />
             {t('create')}
           </button>
@@ -372,7 +372,14 @@ export default function OperatorsManagement() {
                         {getInitials(op.name, op.last_name)}
                       </div>
                       <div className="op-table__name-info">
-                        <span className="op-table__fullname">{fullName}</span>
+                        <a
+                          className="op-table__fullname op-table__fullname--link"
+                          href={op.responsible_user_id ? `https://xanavi-ai.uz/calls?view=calls&operator_id=${op.responsible_user_id}` : '#'}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          {fullName} {op.responsible_user_id ? '↗' : ''}
+                        </a>
                         <span className="op-table__role-sub">{t(op.role || 'operator')}</span>
                       </div>
                     </div>
@@ -508,7 +515,7 @@ export default function OperatorsManagement() {
                       required
                       placeholder={t('login')}
                     />
-                    <button type="button" className="btn btn-outline btn-sm" onClick={() => setForm({ ...form, login: generateLogin() })}>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setForm({ ...form, login: generateLogin() })}>
                       <Icon icon="solar:refresh-bold" width={13} />
                       {t('generate')}
                     </button>
@@ -526,7 +533,7 @@ export default function OperatorsManagement() {
                       required
                       placeholder={t('password')}
                     />
-                    <button type="button" className="btn btn-outline btn-sm" onClick={() => setForm({ ...form, password: generatePassword() })}>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setForm({ ...form, password: generatePassword() })}>
                       <Icon icon="solar:refresh-bold" width={13} />
                       {t('generate')}
                     </button>
@@ -557,10 +564,10 @@ export default function OperatorsManagement() {
               </div>
 
               <div className="modal-footer">
-                <button type="button" className="btn btn-outline" onClick={() => setShowCreate(false)}>
+                <button type="button" className="btn btn-secondary" onClick={() => setShowCreate(false)}>
                   {t('cancel')}
                 </button>
-                <button type="submit" className="btn btn-accent">
+                <button type="submit" className="btn btn-primary">
                   {t('create')}
                 </button>
               </div>
@@ -667,12 +674,12 @@ export default function OperatorsManagement() {
               </div>
 
               <div className="modal-footer">
-                <button type="button" className="btn btn-outline" onClick={() => setAssignTarget(null)}>
+                <button type="button" className="btn btn-secondary" onClick={() => setAssignTarget(null)}>
                   {t('cancel')}
                 </button>
                 <button
                   type="submit"
-                  className="btn btn-accent"
+                  className="btn btn-primary"
                   disabled={assignSubmitting || selectedCourses.length === 0}
                 >
                   {assignSubmitting ? (

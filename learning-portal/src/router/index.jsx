@@ -4,11 +4,10 @@ import { useAuth } from '../context/AuthContext';
 import PortalLayout from '../layouts/PortalLayout';
 import Login from '../pages/Login';
 import Dashboard from '../pages/operator/Dashboard';
-import MyTrainings from '../pages/operator/MyTrainings';
 import TrainingSession from '../pages/operator/TrainingSession';
-import MyCalls from '../pages/operator/MyCalls';
+import Chat from '../pages/operator/Chat';
+import Analytics from '../pages/operator/Analytics';
 import CallDetail from '../pages/operator/CallDetail';
-import MyScores from '../pages/operator/MyScores';
 import TeamDashboard from '../pages/rop/TeamDashboard';
 import OperatorsManagement from '../pages/rop/OperatorsManagement';
 import TrainingAssignment from '../pages/rop/TrainingAssignment';
@@ -26,7 +25,7 @@ function RopRoute({ children }) {
   const { user, loading } = useAuth();
   if (loading) return null;
   if (!user) return <Navigate to="/login" replace />;
-  if (user.role !== 'rop' && user.role !== 'admin') return <Navigate to="/dashboard" replace />;
+  if (user.role !== 'rop' && user.role !== 'admin') return <Navigate to="/hub" replace />;
   return children;
 }
 
@@ -34,7 +33,7 @@ function GuestRoute({ children }) {
   const { user, loading } = useAuth();
   if (loading) return null;
   if (user) {
-    return <Navigate to={user.role === 'rop' || user.role === 'admin' ? '/team' : '/dashboard'} replace />;
+    return <Navigate to={user.role === 'rop' || user.role === 'admin' ? '/team' : '/hub'} replace />;
   }
   return children;
 }
@@ -48,33 +47,24 @@ export const router = createBrowserRouter([
     path: '/',
     element: <ProtectedRoute><PortalLayout /></ProtectedRoute>,
     children: [
-      { index: true, element: <Navigate to="/dashboard" replace /> },
-      { path: 'dashboard', element: <Dashboard /> },
-      { path: 'my-trainings', element: <MyTrainings /> },
+      { index: true, element: <Navigate to="/hub" replace /> },
+      // Operator pages
+      { path: 'hub', element: <Dashboard /> },
       { path: 'training/:id', element: <TrainingSession /> },
-      { path: 'my-calls', element: <MyCalls /> },
+      { path: 'training/:id/practice', element: <Chat /> },
+      { path: 'analytics', element: <Analytics /> },
       { path: 'my-calls/:id', element: <CallDetail /> },
-      { path: 'my-scores', element: <MyScores /> },
-      {
-        path: 'team',
-        element: <RopRoute><TeamDashboard /></RopRoute>,
-      },
-      {
-        path: 'team/operators',
-        element: <RopRoute><OperatorsManagement /></RopRoute>,
-      },
-      {
-        path: 'team/assign-training',
-        element: <RopRoute><TrainingAssignment /></RopRoute>,
-      },
-      {
-        path: 'team/progress',
-        element: <RopRoute><TeamProgress /></RopRoute>,
-      },
-      {
-        path: 'team/recommendations',
-        element: <RopRoute><Recommendations /></RopRoute>,
-      },
+      // Legacy redirects
+      { path: 'dashboard', element: <Navigate to="/hub" replace /> },
+      { path: 'my-trainings', element: <Navigate to="/hub" replace /> },
+      { path: 'my-calls', element: <Navigate to="/analytics" replace /> },
+      { path: 'my-scores', element: <Navigate to="/analytics" replace /> },
+      // ROP pages
+      { path: 'team', element: <RopRoute><TeamDashboard /></RopRoute> },
+      { path: 'team/operators', element: <RopRoute><OperatorsManagement /></RopRoute> },
+      { path: 'team/assign-training', element: <RopRoute><TrainingAssignment /></RopRoute> },
+      { path: 'team/progress', element: <RopRoute><TeamProgress /></RopRoute> },
+      { path: 'team/recommendations', element: <RopRoute><Recommendations /></RopRoute> },
     ],
   },
 ]);

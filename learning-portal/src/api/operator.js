@@ -20,3 +20,9 @@ export const startTraining = (id) =>
 
 export const completeTraining = (id, score = null) =>
   client.post(`/portal/training/${id}/complete`, { score }).then(r => r.data);
+
+export const sendChatMessage = (trainingId, message, sessionId) =>
+  client.post(`/portal/training/${trainingId}/chat`, { message, session_id: sessionId }).then(r => r.data);
+
+export const evaluateChat = (trainingId, sessionId) =>
+  client.post(`/portal/training/${trainingId}/chat/evaluate`, { session_id: sessionId }).then(r => r.data);
