@@ -33,11 +33,18 @@ function getInitials(name, lastName) {
   return (first + last).toUpperCase() || '?';
 }
 
-function StatusCell({ cell, trainingName, operatorName }) {
+const STATUS_I18N_MAP = {
+  completed: 'completed',
+  in_progress: 'in_progress',
+  pending: 'pending',
+  not_assigned: 'not_assigned',
+};
+
+function StatusCell({ cell, trainingName, operatorName, t }) {
   const status = cell?.status || 'not_assigned';
   const color = STATUS_COLORS[status] || STATUS_COLORS.not_assigned;
 
-  const tooltipLines = [operatorName, trainingName, status.replace('_', ' ')];
+  const tooltipLines = [operatorName, trainingName, t(STATUS_I18N_MAP[status] || status)];
   if (cell?.score != null) tooltipLines.push(`${cell.score}%`);
   if (cell?.completed_at) tooltipLines.push(new Date(cell.completed_at).toLocaleDateString());
 
@@ -135,6 +142,7 @@ export default function TeamProgress() {
                           cell={cell}
                           trainingName={tr.name}
                           operatorName={fullName}
+                          t={t}
                         />
                       );
                     })}

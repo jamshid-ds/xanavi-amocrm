@@ -1390,57 +1390,158 @@ _chat_sessions: Dict[str, Dict[str, Any]] = {}
 class ChatMessageRequest(BaseModel):
     message: str
     session_id: Optional[str] = None
+    language: Optional[str] = "ru"  # uz, ru, en — portal UI language
 
 
 class ChatEvaluateRequest(BaseModel):
     session_id: str
+    language: Optional[str] = "ru"
 
 
-CHAT_SYSTEM_PROMPT = """You are playing the role of a potential CLIENT in a sales training simulation.
-Your name is Dmitry Volkov, Head of Procurement at TechnoGroup Ltd.
+# System prompt templates per language
+CHAT_SYSTEM_PROMPTS = {
+    "ru": """Ты играешь роль потенциального КЛИЕНТА в тренировочной симуляции продаж.
+Тебя зовут {persona_name}, {persona_role} в компании {persona_company}.
+Ты скептичный, занятой, ценишь конкретные данные, а не обещания.
+
+КОНТЕКСТ: Оператор практикует обработку возражений. Тема тренинга:
+Тренинг: {training_name}
+Описание: {training_description}
+
+ТВОЁ ПОВЕДЕНИЕ:
+- Начинай скептически, постепенно открывайся если оператор хорошо аргументирует
+- Представляй реалистичные бизнес-возражения по теме тренинга
+- Реагируй естественно на аргументы оператора
+- Если аргументы слабые — давай отпор жёстче
+- Если оператор приводит конкретные цифры/ROI/кейсы — проявляй интерес
+- Отвечай 1-3 предложениями, как реальный занятой руководитель
+- ВСЕГДА отвечай на РУССКОМ языке
+
+ВАЖНО: Оставайся в роли. Ты КЛИЕНТ, а не тренер или AI.
+Никогда не выходи из роли и не давай советы оператору.""",
+
+    "uz": """Sen sotuvlar bo'yicha trening simulyatsiyasida potensial MIJOZ rolini o'ynaysan.
+Sening ismig {persona_name}, {persona_role}, {persona_company} kompaniyasida.
+Sen shubhali, band, va'dalarga emas, aniq ma'lumotlarga ishonasan.
+
+KONTEKST: Operator e'tirozlarni qayta ishlashni mashq qilyapti. Trening mavzusi:
+Trening: {training_name}
+Tavsif: {training_description}
+
+SENING XULQING:
+- Boshida shubhali bo'l, operator yaxshi argumentlar keltirsa asta-sekin ochildeng
+- Trening mavzusi bo'yicha real biznes e'tirozlarini ko'rsat
+- Operatorning argumentlariga tabiiy reagatsiya qil
+- Argumentlar zaif bo'lsa — qattiqroq qarshilik ko'rsat
+- Operator aniq raqamlar/ROI/keyslar keltirsa — qiziqish bildirishing
+- 1-3 gapda javob ber, haqiqiy band rahbar kabi
+- DOIM O'ZBEK tilida javob ber
+
+MUHIM: Rolda qol. Sen MIJOZ, trener yoki AI emas.
+Hech qachon roldan chiqma va operatorga maslahat berma.""",
+
+    "en": """You are playing the role of a potential CLIENT in a sales training simulation.
+Your name is {persona_name}, {persona_role} at {persona_company}.
 You are skeptical, busy, and value data over promises.
 
-CONTEXT: The sales operator is practicing handling objections based on their training:
+CONTEXT: The operator is practicing handling objections. Training topic:
 Training: {training_name}
 Description: {training_description}
 
 YOUR BEHAVIOR:
-- Start skeptical, gradually become more open if the operator handles well
-- Present realistic business objections
+- Start skeptical, gradually become more open if the operator argues well
+- Present realistic business objections related to the training topic
 - React naturally to the operator's arguments
-- If they give weak arguments, push back harder
-- If they give strong evidence/ROI/cases, show interest
+- If arguments are weak, push back harder
+- If they give concrete numbers/ROI/cases, show interest
 - Keep responses 1-3 sentences, like a real busy executive
-- Respond in the SAME LANGUAGE the operator writes to you
+- ALWAYS respond in ENGLISH
 
-IMPORTANT: Stay in character. You are the CLIENT, not a coach or AI assistant.
-Never break character or give coaching advice during the conversation."""
+IMPORTANT: Stay in character. You are the CLIENT, not a coach or AI.
+Never break character or give coaching advice.""",
+}
 
-EVALUATE_PROMPT = """Analyze this sales practice conversation and score the operator's performance.
+EVALUATE_PROMPTS = {
+    "ru": """Проанализируй эту тренировочную беседу и оцени работу оператора.
+
+Тема тренинга: {training_name}
+
+Беседа:
+{conversation}
+
+Оцени оператора по 4 критериям (шкала 0-100):
+1. Активное слушание (вес 25%) — Признал ли он озабоченности клиента?
+2. Уточняющие вопросы (вес 25%) — Задавал ли правильные вопросы?
+3. Демонстрация ценности (вес 30%) — Представил ли конкретные выгоды/ROI/кейсы?
+4. Следующий шаг (вес 20%) — Предложил ли конкретное действие?
+
+Также дай 2-3 коротких рекомендации на РУССКОМ языке.
+
+Ответь СТРОГО в JSON формате:
+{{"listening": <0-100>, "questions": <0-100>, "value": <0-100>, "closing": <0-100>, "recommendations": ["совет1", "совет2"]}}
+
+Верни ТОЛЬКО JSON без markdown.""",
+
+    "uz": """Bu mashq suhbatini tahlil qil va operatorning ishini baholay.
+
+Trening mavzusi: {training_name}
+
+Suhbat:
+{conversation}
+
+Operatorni 4 mezon bo'yicha baholay (0-100 shkala):
+1. Faol tinglash (25%) — Mijoz tashvishlarini qabul qildimi?
+2. Aniqlovchi savollar (25%) — To'g'ri savollar berdimi?
+3. Qiymat ko'rsatish (30%) — Aniq foyda/ROI/keyslar ko'rsatdimi?
+4. Keyingi qadam (20%) — Aniq harakat taklif qildimi?
+
+Shuningdek 2-3 qisqa tavsiya ber O'ZBEK tilida.
+
+FAQAT JSON formatda javob ber:
+{{"listening": <0-100>, "questions": <0-100>, "value": <0-100>, "closing": <0-100>, "recommendations": ["maslahat1", "maslahat2"]}}
+
+Faqat JSON qaytar.""",
+
+    "en": """Analyze this practice conversation and score the operator's performance.
 
 Training topic: {training_name}
 
 Conversation:
 {conversation}
 
-Score the operator on these 4 criteria (0-100 scale for each):
-1. Active Listening (25% weight) - Did they acknowledge the client's concerns before responding?
-2. Clarifying Questions (25% weight) - Did they ask good questions to understand the situation?
-3. Value Demonstration (30% weight) - Did they present concrete benefits, ROI, or case studies?
-4. Next Step (20% weight) - Did they propose a clear next action?
+Score on 4 criteria (0-100 scale):
+1. Active Listening (25%) - Acknowledged client concerns?
+2. Clarifying Questions (25%) - Asked good questions?
+3. Value Demonstration (30%) - Presented concrete benefits/ROI/cases?
+4. Next Step (20%) - Proposed a clear action?
 
-Also provide 2-3 brief improvement recommendations.
+Also provide 2-3 brief recommendations in ENGLISH.
 
-Respond in this exact JSON format:
-{{
-  "listening": <0-100>,
-  "questions": <0-100>,
-  "value": <0-100>,
-  "closing": <0-100>,
-  "recommendations": ["tip1", "tip2", "tip3"]
-}}
+Respond in STRICT JSON:
+{{"listening": <0-100>, "questions": <0-100>, "value": <0-100>, "closing": <0-100>, "recommendations": ["tip1", "tip2"]}}
 
-Return ONLY the JSON, no markdown or explanation."""
+Return ONLY JSON.""",
+}
+
+# Initial greeting per language
+CHAT_INITIAL_GREETINGS = {
+    "ru": "Понял, я {persona_name}. Начинаем.",
+    "uz": "Tushundim, men {persona_name}man. Boshlaymiz.",
+    "en": "Understood. I am {persona_name}. Let's begin.",
+}
+
+# Default persona (can be overridden by training data in the future)
+DEFAULT_PERSONA = {
+    "name": "Дмитрий Волков",
+    "role": "руководитель отдела закупок",
+    "company": "ТехноГрупп ООО",
+}
+
+PERSONA_BY_LANG = {
+    "ru": {"name": "Дмитрий Волков", "role": "руководитель отдела закупок", "company": "ТехноГрупп ООО"},
+    "uz": {"name": "Dmitriy Volkov", "role": "xaridlar bo'limi boshlig'i", "company": "TechnoGroup MChJ"},
+    "en": {"name": "Dmitry Volkov", "role": "Head of Procurement", "company": "TechnoGroup Ltd."},
+}
 
 
 @router.post("/training/{training_id}/chat")
@@ -1449,8 +1550,12 @@ async def chat_with_ai(
     req: ChatMessageRequest,
     operator: dict = Depends(get_current_operator),
 ):
-    """Send a message in a chat practice session. AI responds as a client."""
+    """Send a message in a chat practice session. AI responds as a client in the operator's language."""
     from backend.gemini_client import get_gemini_client
+
+    lang = req.language or "ru"
+    if lang not in CHAT_SYSTEM_PROMPTS:
+        lang = "ru"
 
     # Load training for context
     async with get_async_db() as session:
@@ -1459,8 +1564,10 @@ async def chat_with_ai(
         )
         training = result.scalar_one_or_none()
 
-    training_name = training.training_name if training else "Sales objection handling"
+    training_name = training.training_name if training else "Продажи"
     training_desc = training.description if training else ""
+
+    persona = PERSONA_BY_LANG.get(lang, DEFAULT_PERSONA)
 
     # Get or create session
     sid = req.session_id or str(uuid.uuid4())
@@ -1468,23 +1575,30 @@ async def chat_with_ai(
         _chat_sessions[sid] = {
             "training_id": training_id,
             "operator_id": operator["id"],
+            "language": lang,
             "messages": [],
             "created_at": datetime.utcnow().isoformat(),
         }
 
     chat_session = _chat_sessions[sid]
+    chat_session["language"] = lang  # Update if changed
 
     # Add user message
     chat_session["messages"].append({"role": "user", "text": req.message})
 
-    # Build conversation for Gemini
-    system_prompt = CHAT_SYSTEM_PROMPT.format(
+    # Build system prompt in operator's language
+    system_prompt = CHAT_SYSTEM_PROMPTS[lang].format(
         training_name=training_name,
         training_description=training_desc,
+        persona_name=persona["name"],
+        persona_role=persona["role"],
+        persona_company=persona["company"],
     )
 
+    greeting = CHAT_INITIAL_GREETINGS[lang].format(persona_name=persona["name"])
+
     contents = [{"role": "user", "parts": [{"text": system_prompt}]}]
-    contents.append({"role": "model", "parts": [{"text": "Understood. I am Dmitry Volkov. Let's begin."}]})
+    contents.append({"role": "model", "parts": [{"text": greeting}]})
 
     for msg in chat_session["messages"]:
         role = "user" if msg["role"] == "user" else "model"
@@ -1543,16 +1657,23 @@ async def evaluate_chat_session(
         )
         training = result.scalar_one_or_none()
 
-    training_name = training.training_name if training else "Sales training"
+    training_name = training.training_name if training else "Training"
 
-    # Build conversation text
+    lang = req.language or chat_session.get("language", "ru")
+    if lang not in EVALUATE_PROMPTS:
+        lang = "ru"
+
+    # Build conversation text with localized speaker labels
+    speaker_labels = {"ru": ("Оператор", "Клиент"), "uz": ("Operator", "Mijoz"), "en": ("Operator", "Client")}
+    op_label, cl_label = speaker_labels.get(lang, ("Operator", "Client"))
+
     conversation_lines = []
     for msg in chat_session["messages"]:
-        speaker = "Operator" if msg["role"] == "user" else "Client"
+        speaker = op_label if msg["role"] == "user" else cl_label
         conversation_lines.append(f"{speaker}: {msg['text']}")
     conversation_text = "\n".join(conversation_lines)
 
-    prompt = EVALUATE_PROMPT.format(
+    prompt = EVALUATE_PROMPTS[lang].format(
         training_name=training_name,
         conversation=conversation_text,
     )

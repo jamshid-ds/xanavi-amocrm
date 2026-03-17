@@ -76,10 +76,7 @@ function salaryClass(val) {
   return 'neutral';
 }
 
-function formatDate(d) {
-  if (!d) return '--';
-  return new Date(d).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
-}
+const DATE_LOCALE_MAP = { uz: 'uz-UZ', ru: 'ru-RU', en: 'en-US' };
 
 const COLUMNS = [
   { key: 'name',              label: 'name' },
@@ -107,7 +104,13 @@ const COEFF_FILTERS = [
 
 /* ── Component ── */
 export default function OperatorsManagement() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+
+  const formatDate = (d) => {
+    if (!d) return '--';
+    const locale = DATE_LOCALE_MAP[i18n.language] || 'en-US';
+    return new Date(d).toLocaleDateString(locale, { day: '2-digit', month: '2-digit', year: 'numeric' });
+  };
 
   /* Data */
   const [operators, setOperators] = useState([]);

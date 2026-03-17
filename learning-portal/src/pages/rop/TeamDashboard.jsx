@@ -62,10 +62,10 @@ export default function TeamDashboard() {
 
   // Stats — centered, no icons, like prototype
   const stats = [
-    { label: t('team_members') || 'Участников', value: members.length },
+    { label: t('team_members'), value: members.length },
     { label: t('avg_score'), value: `${avgScore}%` },
     { label: t('courses_completed'), value: `${completionRate}%` },
-    { label: t('active_today') || 'Активных сегодня', value: members.length },
+    { label: t('active_today'), value: members.length },
   ];
 
   return (
@@ -74,7 +74,7 @@ export default function TeamDashboard() {
       <div className="team-page__header">
         <h1 className="team-page__title">{t('team')}</h1>
         <p className="team-page__subtitle">
-          {t('team_subtitle') || 'Прогресс участников'} {teamName}
+          {t('team_subtitle')} {teamName}
         </p>
       </div>
 
@@ -93,12 +93,12 @@ export default function TeamDashboard() {
         {/* LEFT — Members table */}
         <div className="team-members card">
           <div className="team-members__header">
-            <h3>{t('team_members_title') || 'Участники команды'}</h3>
+            <h3>{t('team_members_title')}</h3>
           </div>
           <div className="team-members__list">
             {members.map((op, idx) => {
               const fullName = `${op.name || ''} ${op.last_name || ''}`.trim() || `Operator #${op.id}`;
-              const role = op.role === 'rop' ? 'ROP' : 'Operator';
+              const role = op.role === 'rop' ? t('rop') : t('operator');
               const score = op.avg_score || 0;
               const sessions = op.total_calls || 0;
               const completedCourses = op.completed_courses || 0;
@@ -121,7 +121,7 @@ export default function TeamDashboard() {
                   </div>
                   <div className="team-member__sessions">
                     <div className="team-member__sessions-val">{sessions}</div>
-                    <div className="team-member__sessions-lbl">{t('sessions_label') || 'Сессий'}</div>
+                    <div className="team-member__sessions-lbl">{t('sessions_label')}</div>
                   </div>
                   <div className="team-member__progress">
                     <div className="team-member__progress-pct">{progress}%</div>
@@ -141,7 +141,7 @@ export default function TeamDashboard() {
         {/* RIGHT — Weekly Leaders + Team Goal */}
         <div className="team-sidebar">
           <div className="team-leaders card">
-            <h3>{t('weekly_leaders') || 'Лидеры недели'}</h3>
+            <h3>{t('weekly_leaders')}</h3>
             <div className="team-leaders__list">
               {leaders.map((leader, idx) => {
                 const medalColors = ['#f59e0b', '#9ca3af', '#fb923c'];
@@ -159,7 +159,7 @@ export default function TeamDashboard() {
 
             {/* Team Goal */}
             <div className="team-goal">
-              <h4>{t('team_goal') || 'Цель команды'}</h4>
+              <h4>{t('team_goal')}</h4>
               <div className="team-goal__row">
                 <span className="team-goal__label">{t('avg_score')} {TEAM_GOAL}%</span>
                 <span className="team-goal__value">{avgScore}/{TEAM_GOAL}</span>
@@ -172,8 +172,8 @@ export default function TeamDashboard() {
               </div>
               <p className="team-goal__remaining">
                 {remaining > 0
-                  ? `${t('remaining') || 'Осталось'} +${remaining}% ${t('to_goal') || 'до цели'}`
-                  : t('goal_reached') || 'Цель достигнута!'
+                  ? `${t('remaining')} +${remaining}% ${t('to_goal')}`
+                  : t('goal_reached')
                 }
               </p>
             </div>

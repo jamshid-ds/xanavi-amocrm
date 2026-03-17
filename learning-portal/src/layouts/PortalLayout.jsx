@@ -93,13 +93,13 @@ export default function PortalLayout() {
           {/* Right: Controls */}
           <div className="top-header__right">
             {/* One-click language toggle */}
-            <button className="pill-btn" onClick={cycleLang} title={t('language') || 'Language'}>
+            <button className="pill-btn" onClick={cycleLang} title={t('language')}>
               <Icon icon="solar:global-linear" width={15} />
               <span>{i18n.language.toUpperCase()}</span>
             </button>
 
             {/* One-click theme toggle */}
-            <button className="pill-btn" onClick={toggleTheme} title={isDark ? 'Light mode' : 'Dark mode'}>
+            <button className="pill-btn" onClick={toggleTheme} title={isDark ? t('light_mode') : t('dark_mode')}>
               <Icon icon={isDark ? 'solar:sun-bold' : 'solar:moon-bold'} width={15} />
             </button>
 
@@ -107,7 +107,7 @@ export default function PortalLayout() {
             <div className="top-header__user">
               <div className="top-header__user-info">
                 <div className="top-header__user-name">{userName}</div>
-                <div className="top-header__user-role">{user?.role || 'operator'}</div>
+                <div className="top-header__user-role">{t(user?.role || 'operator')}</div>
               </div>
               <div className="top-header__avatar">{userInitial}</div>
             </div>
@@ -145,7 +145,7 @@ export default function PortalLayout() {
                 <div className="top-header__avatar">{userInitial}</div>
                 <div>
                   <div className="top-header__user-name">{userName}</div>
-                  <div className="top-header__user-role">{user?.role}</div>
+                  <div className="top-header__user-role">{t(user?.role || 'operator')}</div>
                 </div>
               </div>
               <div className="mobile-menu__actions">

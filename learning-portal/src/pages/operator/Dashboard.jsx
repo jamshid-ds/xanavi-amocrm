@@ -56,12 +56,6 @@ const STATUS_MAP = {
   completed: 'completed',
 };
 
-const STATUS_LABELS = {
-  pending: 'Не начат',
-  in_progress: 'В процессе',
-  completed: 'Завершён',
-};
-
 const TAG_COLORS = ['blue', 'purple', 'amber', 'green', 'red'];
 
 function getTagColor(index) {
@@ -74,13 +68,7 @@ function scoreColor(score) {
   return 'red';
 }
 
-/* ── Filter tabs config ── */
-const FILTER_TABS = [
-  { key: 'all', label: 'Все' },
-  { key: 'pending', label: 'Не начаты' },
-  { key: 'in_progress', label: 'В процессе' },
-  { key: 'completed', label: 'Завершены' },
-];
+const FILTER_KEYS = ['all', 'pending', 'in_progress', 'completed'];
 
 export default function Dashboard() {
   const { t } = useTranslation();
@@ -92,6 +80,17 @@ export default function Dashboard() {
   const [calls, setCalls] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activeFilter, setActiveFilter] = useState('all');
+
+  const STATUS_LABELS = {
+    pending: t('not_started'),
+    in_progress: t('in_progress'),
+    completed: t('completed'),
+  };
+
+  const FILTER_TABS = FILTER_KEYS.map(key => ({
+    key,
+    label: key === 'all' ? t('all') : key === 'pending' ? t('not_started') : key === 'in_progress' ? t('in_progress') : t('completed'),
+  }));
 
   useEffect(() => {
     Promise.all([
@@ -147,15 +146,15 @@ export default function Dashboard() {
             </p>
             <p className="hub-hero__stats-text">
               {completedCount > 0
-                ? `Вы прошли ${completedCount} из ${allTrainings.length} модулей`
-                : `${allTrainings.length} модулей доступно для изучения`
+                ? t('hub_modules_completed', { done: completedCount, total: allTrainings.length })
+                : t('hub_modules_available', { count: allTrainings.length })
               }
             </p>
 
             {/* Module progress bar */}
             <div className="hub-hero__progress">
               <div className="hub-hero__progress-header">
-                <span className="hub-hero__progress-label">Прогресс модулей</span>
+                <span className="hub-hero__progress-label">{t('module_progress')}</span>
                 <span className="hub-hero__progress-pct">{modulePct}%</span>
               </div>
               <div className="hub-hero__progress-track">
@@ -179,7 +178,7 @@ export default function Dashboard() {
         <div className="hub-hero__goal card">
           <div className="hub-hero__goal-header">
             <Icon icon="solar:target-bold" width={20} className="hub-hero__goal-icon" />
-            <span className="hub-hero__goal-title">Дневная цель</span>
+            <span className="hub-hero__goal-title">{t('daily_goal')}</span>
           </div>
 
           <div className="hub-hero__goal-ring">
@@ -193,8 +192,8 @@ export default function Dashboard() {
 
           <p className="hub-hero__goal-desc">
             {completedCount < allTrainings.length
-              ? `Осталось ${allTrainings.length - completedCount} тренировок`
-              : 'Все тренинги пройдены!'
+              ? t('hub_remaining', { count: allTrainings.length - completedCount })
+              : t('hub_all_completed')
             }
           </p>
 
@@ -204,7 +203,7 @@ export default function Dashboard() {
               onClick={() => navigate(`/training/${inProgressTraining.id}`)}
             >
               <Icon icon="solar:play-bold" width={16} />
-              Начать практику
+              {t('start_practice')}
             </button>
           )}
         </div>
@@ -218,11 +217,11 @@ export default function Dashboard() {
               <Icon icon="solar:bolt-bold" width={20} />
             </div>
             <div className="hub-continue__info">
-              <span className="hub-continue__label">Продолжить обучение</span>
+              <span className="hub-continue__label">{t('continue_learning')}</span>
               <span className="hub-continue__title">{inProgressTraining.training_name}</span>
               {inProgressTraining.content_blocks?.length > 0 && (
                 <span className="hub-continue__section">
-                  {inProgressTraining.content_blocks.length} блоков
+                  {inProgressTraining.content_blocks.length} {t('blocks_count')}
                   {inProgressTraining.duration_minutes && ` · ${inProgressTraining.duration_minutes} ${t('min')}`}
                 </span>
               )}
@@ -233,14 +232,14 @@ export default function Dashboard() {
               className="btn btn-secondary btn-sm"
               onClick={() => navigate(`/training/${inProgressTraining.id}`)}
             >
-              К материалам
+              {t('to_materials')}
             </button>
             <button
               className="btn btn-primary btn-sm"
               onClick={() => navigate(`/training/${inProgressTraining.id}`)}
             >
               <Icon icon="solar:play-bold" width={14} />
-              Практика
+              {t('practice')}
             </button>
           </div>
         </section>
@@ -281,7 +280,7 @@ export default function Dashboard() {
                   <div className="scenario-card__top">
                     <span className={`tag ${getTagColor(idx)}`}>
                       <Icon icon="solar:document-text-bold" width={12} />
-                      {tr.content_type || 'Сценарий'}
+                      {tr.content_type || t('scenario')}
                     </span>
                     <div className="scenario-card__meta-right">
                       {tr.duration_minutes && (
@@ -306,14 +305,14 @@ export default function Dashboard() {
                       onClick={() => navigate(`/training/${tr.id}`)}
                     >
                       <Icon icon="solar:book-2-linear" width={15} />
-                      Материалы
+                      {t('view_materials')}
                     </button>
                     <button
                       className="btn btn-primary btn-sm"
                       onClick={() => navigate(`/training/${tr.id}`)}
                     >
                       <Icon icon="solar:play-bold" width={14} />
-                      {tr.my_status === 'completed' ? 'Повторить' : 'Практика с AI'}
+                      {tr.my_status === 'completed' ? t('try_again') : t('practice_with_ai')}
                     </button>
                   </div>
                 </div>

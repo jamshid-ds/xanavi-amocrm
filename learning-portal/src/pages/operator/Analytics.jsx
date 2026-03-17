@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import i18n from '../../i18n';
 import { Icon } from '@iconify/react';
 import { getMyScores, getMyCalls } from '../../api/operator';
 import StatCard from '../../components/common/StatCard';
@@ -10,6 +11,12 @@ import './Analytics.scss';
 
 const PERIODS = [7, 30, 90];
 const CALLS_PER_PAGE = 15;
+
+const LOCALE_MAP = { uz: 'uz-UZ', ru: 'ru-RU', en: 'en-GB' };
+
+function getDateLocale() {
+  return LOCALE_MAP[i18n.language] || 'en-GB';
+}
 
 function scoreColor(score) {
   if (score >= 80) return 'green';
@@ -26,13 +33,13 @@ function categoryBarColor(pct) {
 function formatShortDate(dateStr) {
   if (!dateStr) return '—';
   const d = new Date(dateStr);
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  return d.toLocaleDateString(getDateLocale(), { day: 'numeric', month: 'short' });
 }
 
 function formatCallDate(ts) {
   if (!ts) return '—';
   const d = new Date(ts * 1000);
-  const date = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const date = d.toLocaleDateString(getDateLocale(), { day: 'numeric', month: 'short' });
   const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   return `${date}, ${time}`;
 }
@@ -104,8 +111,8 @@ export default function Analytics() {
       {/* ── Header ── */}
       <div className="analytics-page__header">
         <div>
-          <h1 className="page-title">{t('analytics') || 'Analytics'}</h1>
-          <p className="page-subtitle">{t('analytics_subtitle') || 'Your performance overview'}</p>
+          <h1 className="page-title">{t('analytics')}</h1>
+          <p className="page-subtitle">{t('analytics_subtitle')}</p>
         </div>
         <div className="period-btns">
           {PERIODS.map(d => (
@@ -114,7 +121,7 @@ export default function Analytics() {
               className={`period-btn ${days === d ? 'active' : ''}`}
               onClick={() => setDays(d)}
             >
-              {d}{t('days_short') || 'd'}
+              {d}{t('days_short')}
             </button>
           ))}
         </div>
@@ -144,7 +151,7 @@ export default function Analytics() {
             />
             <StatCard
               icon="solar:cup-star-bold"
-              label={t('best_category') || 'Best Category'}
+              label={t('best_category')}
               value={bestCategory ? t(bestCategory.category) : '—'}
               color="orange"
             />
@@ -157,7 +164,7 @@ export default function Analytics() {
               <div className="analytics-card__header">
                 <h3>
                   <Icon icon="solar:graph-up-bold" width={18} />
-                  {t('trend') || 'Score Trend'}
+                  {t('trend')}
                 </h3>
               </div>
               {scores.trend?.length > 0 ? (
@@ -182,7 +189,7 @@ export default function Analytics() {
               ) : (
                 <div className="analytics-card__empty">
                   <Icon icon="solar:graph-up-line-duotone" width={32} />
-                  <span>{t('no_data') || 'No data yet'}</span>
+                  <span>{t('no_data')}</span>
                 </div>
               )}
             </div>
@@ -192,7 +199,7 @@ export default function Analytics() {
               <div className="analytics-card__header">
                 <h3>
                   <Icon icon="solar:chart-square-bold" width={18} />
-                  {t('details') || 'Category Scores'}
+                  {t('category_scores')}
                 </h3>
               </div>
               {scores.categories?.length > 0 ? (
@@ -221,7 +228,7 @@ export default function Analytics() {
               ) : (
                 <div className="analytics-card__empty">
                   <Icon icon="solar:chart-square-line-duotone" width={32} />
-                  <span>{t('no_data') || 'No data yet'}</span>
+                  <span>{t('no_data')}</span>
                 </div>
               )}
             </div>
@@ -236,7 +243,7 @@ export default function Analytics() {
         <div className="analytics-calls__header">
           <h3>
             <Icon icon="solar:phone-bold" width={18} />
-            {t('my_calls') || 'Call History'}
+            {t('call_history')}
             {calls.total > 0 && <span className="analytics-calls__count">{calls.total}</span>}
           </h3>
           <div className="analytics-calls__search-wrap">
@@ -244,7 +251,7 @@ export default function Analytics() {
             <input
               type="text"
               className="analytics-calls__search"
-              placeholder={t('search') || 'Search...'}
+              placeholder={t('search')}
               value={callsSearch}
               onChange={handleSearch}
             />
@@ -306,7 +313,7 @@ export default function Analytics() {
                   onClick={() => setCallsPage(p => p - 1)}
                 >
                   <Icon icon="solar:arrow-left-bold" width={14} />
-                  {t('prev') || 'Prev'}
+                  {t('prev')}
                 </button>
                 <span className="pagination-info">
                   {callsPage} / {calls.total_pages || calls.pages || 1}
@@ -316,7 +323,7 @@ export default function Analytics() {
                   disabled={callsPage >= (calls.total_pages || calls.pages || 1)}
                   onClick={() => setCallsPage(p => p + 1)}
                 >
-                  {t('next') || 'Next'}
+                  {t('next')}
                   <Icon icon="solar:arrow-right-bold" width={14} />
                 </button>
               </div>

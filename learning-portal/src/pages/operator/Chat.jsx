@@ -1,85 +1,79 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@iconify/react';
 import { getTrainingDetail, sendChatMessage, evaluateChat } from '../../api/operator';
+import i18n from '../../i18n';
 import './Chat.scss';
 
 // ---------------------------------------------------------------------------
-// Scoring criteria
-// ---------------------------------------------------------------------------
-const CRITERIA = [
-  { id: 'listening', name: 'Active Listening', maxScore: 25, icon: 'solar:headphones-round-sound-bold', color: '#2563eb' },
-  { id: 'questions', name: 'Clarifying Questions', maxScore: 25, icon: 'solar:chat-round-dots-bold', color: '#8b5cf6' },
-  { id: 'value', name: 'Value Demonstration', maxScore: 30, icon: 'solar:star-bold', color: '#22c55e' },
-  { id: 'closing', name: 'Next Step', maxScore: 20, icon: 'solar:flag-bold', color: '#f59e0b' },
-];
-
-// ---------------------------------------------------------------------------
-// Practice goals shown in sidebar
-// ---------------------------------------------------------------------------
-const PRACTICE_GOALS = [
-  { icon: 'solar:shield-check-bold', text: 'Listen and acknowledge the objection' },
-  { icon: 'solar:chat-square-like-bold', text: 'Ask clarifying questions' },
-  { icon: 'solar:medal-ribbons-star-bold', text: 'Demonstrate product value' },
-  { icon: 'solar:arrow-right-up-bold', text: 'Propose a concrete next step' },
-];
-
-// ---------------------------------------------------------------------------
 // Fallback keyword-based response system (used when API is unavailable)
+// Multi-language: triggers cover ru/uz/en, responses per language
 // ---------------------------------------------------------------------------
 const FALLBACK_RESPONSES = [
   {
-    triggers: ['understand', 'see', 'hear you', 'get it', 'makes sense', 'ponimay', 'ponimayu'],
-    response: "Understanding alone won't solve our problem. We need concrete results, not sympathy. What exactly can you offer that your competitors can't?",
+    triggers: ['понимаю', 'слышу', 'вижу', 'ясно', 'tushunaman', 'ko\'ryapman', 'understand', 'see', 'hear'],
+    response: {
+      ru: 'Понимание — это хорошо, но оно не решит нашу проблему. Нам нужны конкретные результаты. Что именно вы можете предложить такого, чего нет у конкурентов?',
+      uz: "Tushunish yaxshi, lekin bu bizning muammomizni hal qilmaydi. Bizga aniq natijalar kerak. Raqobatchilardan qanday farq qilasiz?",
+      en: "Understanding alone won't solve our problem. We need concrete results. What exactly can you offer that competitors can't?",
+    },
     scoreUpdate: { listening: 8 },
   },
   {
-    triggers: ['tell me more', 'could you explain', 'what exactly', 'specifically', 'which', 'how do you', 'pochemu', 'kakoy'],
-    response: "Good question. We tried a similar solution 6 months ago and it didn't work out. The implementation took too long and the ROI was questionable.",
+    triggers: ['расскажите', 'объясните', 'конкретно', 'какой', 'почему', 'как', 'gapirib', 'tushuntiring', 'qanday', 'nima uchun', 'tell me', 'explain', 'specifically'],
+    response: {
+      ru: 'Хороший вопрос. Мы пробовали похожее решение полгода назад — не сработало. Внедрение затянулось, а ROI был под вопросом.',
+      uz: "Yaxshi savol. Biz yarim yil oldin shunga o'xshash yechimni sinab ko'rgan edik — ishlamadi. Joriy etish cho'zildi va ROI savollar ostida edi.",
+      en: "Good question. We tried a similar solution 6 months ago and it didn't work out. Implementation took too long and ROI was questionable.",
+    },
     scoreUpdate: { questions: 10 },
   },
   {
-    triggers: ['save', 'increase', 'reduce', 'improve', 'benefit', 'result', 'roi', 'value', 'advantage'],
-    response: "Those numbers sound impressive on paper. But how do I know this will actually work for our specific industry? We're not a typical company.",
+    triggers: ['экономия', 'увеличит', 'снизит', 'улучшит', 'выгода', 'результат', 'roi', 'преимущество', 'tejash', 'oshirish', 'foyda', 'natija', 'save', 'increase', 'benefit', 'value'],
+    response: {
+      ru: 'На бумаге цифры впечатляют. Но откуда мне знать, что это сработает именно в нашей отрасли? Мы не типичная компания.',
+      uz: "Raqamlar qog'ozda ta'sirli. Lekin bu bizning sohamizda ishlashini qayerdan bilaman? Biz oddiy kompaniya emasmiz.",
+      en: "Those numbers look impressive on paper. But how do I know this will work for our specific industry? We're not a typical company.",
+    },
     scoreUpdate: { value: 12 },
   },
   {
-    triggers: ['meet', 'call', 'demo', 'schedule', 'next step', 'try', 'pilot', 'test'],
-    response: "A demo might be worth considering. But I'd need to involve our CTO and that's going to be difficult to arrange this month.",
+    triggers: ['встреча', 'звонок', 'демо', 'пилот', 'попробовать', 'следующий шаг', 'uchrashuv', 'demo', 'sinab', 'keyingi qadam', 'meet', 'call', 'demo', 'pilot', 'next step'],
+    response: {
+      ru: 'Демо стоит рассмотреть. Но мне нужно подключить нашего CTO, а это будет сложно организовать в этом месяце.',
+      uz: "Demo ko'rib chiqishga arziydi. Lekin men CTO ni ham jalb qilishim kerak, va bu oyda uni tashkil qilish qiyin bo'ladi.",
+      en: "A demo might be worth considering. But I'd need to involve our CTO and that's going to be difficult to arrange this month.",
+    },
     scoreUpdate: { closing: 10 },
   },
   {
-    triggers: ['price', 'cost', 'expensive', 'budget', 'afford', 'tsena', 'dorogo'],
-    response: "That's exactly the issue. Our budget is already stretched thin this quarter. I can't justify another expense without guaranteed results.",
+    triggers: ['цена', 'стоимость', 'дорого', 'бюджет', 'narx', 'qimmat', 'byudjet', 'price', 'cost', 'expensive', 'budget'],
+    response: {
+      ru: 'Именно! Наш бюджет и так на пределе в этом квартале. Я не могу обосновать ещё одну статью расходов без гарантированных результатов.',
+      uz: "Aynan shu! Bizning byudjetimiz bu chorakda allaqachon chegarada. Kafolatlangan natijalarsiz yana bir xarajatni asoslash qiyin.",
+      en: "That's exactly the issue. Our budget is already stretched thin this quarter. I can't justify another expense without guaranteed results.",
+    },
     scoreUpdate: { listening: 4, value: 5 },
   },
   {
-    triggers: ['competitor', 'alternative', 'compare', 'difference', 'better', 'konkurrent'],
-    response: "We've been looking at several options. Your main competitor offered a lower price point. What makes your solution worth the premium?",
+    triggers: ['конкурент', 'альтернатив', 'сравнен', 'raqobat', 'muqobil', 'solishtir', 'competitor', 'alternative', 'compare'],
+    response: {
+      ru: 'Мы рассматриваем несколько вариантов. Ваш основной конкурент предложил цену ниже. Чем ваше решение стоит такой надбавки?',
+      uz: "Biz bir nechta variantni ko'rib chiqyapmiz. Sizning asosiy raqobatingiz pastroq narx taklif qildi. Sizning yechimingiz nima bilan afzal?",
+      en: "We've been looking at several options. Your main competitor offered a lower price. What makes your solution worth the premium?",
+    },
     scoreUpdate: { questions: 6, value: 4 },
   },
 ];
 
 const FALLBACK_DEFAULT = {
-  response: "I'm not sure that addresses my concern. We're really struggling with implementation timelines and integration with our existing systems.",
+  response: {
+    ru: 'Не уверен, что это отвечает на мою озабоченность. Нас больше всего беспокоят сроки внедрения и интеграция с нашими текущими системами.',
+    uz: "Mening tashvishimga javob berganingizga ishonchim komil emas. Bizni ko'proq joriy etish muddatlari va mavjud tizimlarimiz bilan integratsiya tashvishlantiradi.",
+    en: "I'm not sure that addresses my concern. We're really struggling with implementation timelines and integration with our existing systems.",
+  },
   scoreUpdate: {},
-};
-
-const INITIAL_CLIENT_MESSAGE = {
-  role: 'ai',
-  text: "Hi. We received your proposal, but honestly, I'm not convinced. We've been working with our current provider for 3 years and switching seems like too much hassle. Why should we even consider your offer?",
-};
-
-// ---------------------------------------------------------------------------
-// Client persona
-// ---------------------------------------------------------------------------
-const CLIENT_PERSONA = {
-  name: 'Dmitry Volkov',
-  role: 'Head of Procurement',
-  company: 'TechnoGroup Ltd.',
-  mood: 'Skeptical, busy, values data over promises',
-  avatar: 'D',
 };
 
 // ---------------------------------------------------------------------------
@@ -91,24 +85,20 @@ function formatTime(seconds) {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-function getScoreLabel(score) {
-  if (score >= 80) return { text: 'Excellent!', cls: 'excellent' };
-  if (score >= 60) return { text: 'Good', cls: 'good' };
-  return { text: 'Needs Practice', cls: 'needs-practice' };
-}
-
 function getBarColor(pct) {
   if (pct >= 70) return 'green';
   if (pct >= 40) return 'blue';
   return 'amber';
 }
 
-function matchFallback(text) {
+function matchFallback(text, lang = 'ru') {
   const lower = text.toLowerCase();
   for (const entry of FALLBACK_RESPONSES) {
-    if (entry.triggers.some(t => lower.includes(t))) return entry;
+    if (entry.triggers.some(t => lower.includes(t))) {
+      return { response: entry.response[lang] || entry.response.ru, scoreUpdate: entry.scoreUpdate };
+    }
   }
-  return FALLBACK_DEFAULT;
+  return { response: FALLBACK_DEFAULT.response[lang] || FALLBACK_DEFAULT.response.ru, scoreUpdate: FALLBACK_DEFAULT.scoreUpdate };
 }
 
 // ---------------------------------------------------------------------------
@@ -118,6 +108,42 @@ export default function Chat() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { t } = useTranslation();
+
+  // ---------------------------------------------------------------------------
+  // Translated constants (must be inside component where t() is available)
+  // ---------------------------------------------------------------------------
+  const CRITERIA = useMemo(() => [
+    { id: 'listening', name: t('chat_active_listening'), maxScore: 25, icon: 'solar:headphones-round-sound-bold', color: '#2563eb' },
+    { id: 'questions', name: t('chat_clarifying_questions'), maxScore: 25, icon: 'solar:chat-round-dots-bold', color: '#8b5cf6' },
+    { id: 'value', name: t('chat_value_demonstration'), maxScore: 30, icon: 'solar:star-bold', color: '#22c55e' },
+    { id: 'closing', name: t('chat_next_step'), maxScore: 20, icon: 'solar:flag-bold', color: '#f59e0b' },
+  ], [t]);
+
+  const PRACTICE_GOALS = useMemo(() => [
+    { icon: 'solar:shield-check-bold', text: t('chat_goal_listen') },
+    { icon: 'solar:chat-square-like-bold', text: t('chat_goal_questions') },
+    { icon: 'solar:medal-ribbons-star-bold', text: t('chat_goal_value') },
+    { icon: 'solar:arrow-right-up-bold', text: t('chat_goal_next_step') },
+  ], [t]);
+
+  const CLIENT_PERSONA = useMemo(() => ({
+    name: t('chat_persona_name'),
+    role: t('chat_persona_role'),
+    company: t('chat_persona_company'),
+    mood: t('chat_persona_mood'),
+    avatar: 'D',
+  }), [t]);
+
+  const INITIAL_CLIENT_MESSAGE = useMemo(() => ({
+    role: 'ai',
+    text: t('chat_initial_message'),
+  }), [t]);
+
+  function getScoreLabel(score) {
+    if (score >= 80) return { text: t('excellent'), cls: 'excellent' };
+    if (score >= 60) return { text: t('good'), cls: 'good' };
+    return { text: t('needs_practice'), cls: 'needs-practice' };
+  }
 
   // State
   const [training, setTraining] = useState(null);
@@ -164,12 +190,12 @@ export default function Chat() {
     if (messages.length === 1 && !completed) {
       const timer = setTimeout(() => {
         setHintVisible(true);
-        setHintText('Try acknowledging the client\'s concern first, then ask a clarifying question about their current provider.');
+        setHintText(t('chat_hint_text'));
       }, 12000);
       return () => clearTimeout(timer);
     }
     setHintVisible(false);
-  }, [messages.length, completed]);
+  }, [messages.length, completed, t]);
 
   // ---- Compute total score ----
   const totalScore = CRITERIA.reduce((sum, c) => sum + Math.min(scores[c.id] || 0, c.maxScore), 0);
@@ -192,7 +218,7 @@ export default function Chat() {
     try {
       if (useFallback) throw new Error('using fallback');
 
-      const data = await sendChatMessage(id, text, sessionId);
+      const data = await sendChatMessage(id, text, sessionId, i18n.language);
 
       // Store session_id from first response
       if (data.session_id && !sessionId) {
@@ -222,7 +248,7 @@ export default function Chat() {
     } catch {
       // Fallback to keyword matching
       setUseFallback(true);
-      const match = matchFallback(text);
+      const match = matchFallback(text, i18n.language);
 
       // Update scores from fallback
       if (match.scoreUpdate) {
@@ -244,7 +270,7 @@ export default function Chat() {
         setSending(false);
       }, 1000 + Math.random() * 1000);
     }
-  }, [input, sending, completed, id, sessionId, useFallback]);
+  }, [input, sending, completed, id, sessionId, useFallback, CRITERIA]);
 
   // ---- Finish session ----
   const handleFinish = useCallback(async () => {
@@ -254,7 +280,7 @@ export default function Chat() {
 
     try {
       if (useFallback || !sessionId) throw new Error('using fallback');
-      const data = await evaluateChat(id, sessionId);
+      const data = await evaluateChat(id, sessionId, i18n.language);
       setResults({
         totalScore: data.total_score,
         criteriaScores: data.criteria_scores || scores,
@@ -263,11 +289,11 @@ export default function Chat() {
     } catch {
       // Fallback results
       const recs = [];
-      if (scores.listening < 15) recs.push('Practice acknowledging client concerns before presenting solutions.');
-      if (scores.questions < 15) recs.push('Ask more open-ended questions to understand the client\'s specific needs.');
-      if (scores.value < 20) recs.push('Focus on concrete ROI and measurable benefits for the client\'s business.');
-      if (scores.closing < 12) recs.push('Always propose a specific next step with a clear timeline.');
-      if (recs.length === 0) recs.push('Great job! Continue practicing to maintain your skills.');
+      if (scores.listening < 15) recs.push(t('chat_rec_listening'));
+      if (scores.questions < 15) recs.push(t('chat_rec_questions'));
+      if (scores.value < 20) recs.push(t('chat_rec_value'));
+      if (scores.closing < 12) recs.push(t('chat_rec_closing'));
+      if (recs.length === 0) recs.push(t('chat_rec_great'));
 
       setResults({
         totalScore,
@@ -278,7 +304,7 @@ export default function Chat() {
 
     setCompleted(true);
     setEvaluating(false);
-  }, [completed, id, sessionId, scores, totalScore, useFallback]);
+  }, [completed, id, sessionId, scores, totalScore, useFallback, t]);
 
   // ---- Key handler ----
   const handleKeyDown = (e) => {
@@ -315,25 +341,25 @@ export default function Chat() {
               <Icon icon="solar:cup-star-bold" width={48} />
             </div>
 
-            <h1 className="results-title">Session Complete!</h1>
+            <h1 className="results-title">{t('session_complete')}</h1>
             <div className={`results-label ${label.cls}`}>{label.text}</div>
 
             {/* Score + time */}
             <div className="results-stats">
               <div className="results-stat">
                 <span className="results-stat__value">{results.totalScore}</span>
-                <span className="results-stat__label">/ 100 points</span>
+                <span className="results-stat__label">/ 100 {t('chat_points')}</span>
               </div>
               <div className="results-stat">
                 <Icon icon="solar:clock-circle-bold" width={18} />
                 <span className="results-stat__value">{formatTime(elapsed)}</span>
-                <span className="results-stat__label">elapsed</span>
+                <span className="results-stat__label">{t('chat_elapsed')}</span>
               </div>
             </div>
 
             {/* Criteria breakdown */}
             <div className="results-criteria">
-              <h3>Score Breakdown</h3>
+              <h3>{t('score_details')}</h3>
               {CRITERIA.map(c => {
                 const val = Math.min(finalScores[c.id] || 0, c.maxScore);
                 const pct = Math.round((val / c.maxScore) * 100);
@@ -362,7 +388,7 @@ export default function Chat() {
               <div className="results-recs">
                 <h3>
                   <Icon icon="solar:lightbulb-bolt-bold" width={18} />
-                  Recommendations
+                  {t('ai_recommendations')}
                 </h3>
                 <ul>
                   {results.recommendations.map((rec, i) => (
@@ -379,11 +405,11 @@ export default function Chat() {
             <div className="results-actions">
               <button className="btn btn-secondary" onClick={() => navigate(`/training/${id}`)}>
                 <Icon icon="solar:arrow-left-bold" width={16} />
-                Back to materials
+                {t('back_to_materials')}
               </button>
               <button className="btn btn-primary" onClick={handleRetry}>
                 <Icon icon="solar:refresh-bold" width={16} />
-                Try again
+                {t('try_again')}
               </button>
             </div>
           </div>
@@ -403,7 +429,7 @@ export default function Chat() {
           </button>
           <div className="chat-topbar__info">
             <h1>{training?.training_name || t('training')}</h1>
-            <span>Practice with AI</span>
+            <span>{t('practice_with_ai')}</span>
           </div>
         </div>
         <div className="chat-topbar__right">
@@ -419,12 +445,12 @@ export default function Chat() {
             {evaluating ? (
               <>
                 <span className="chat-spinner" />
-                Evaluating...
+                {t('chat_evaluating')}
               </>
             ) : (
               <>
                 <Icon icon="solar:flag-bold" width={14} />
-                Finish
+                {t('finish')}
               </>
             )}
           </button>
@@ -452,8 +478,8 @@ export default function Chat() {
           <div className="chat-messages">
             {messages.map((msg, i) => (
               <div key={i} className={`chat-bubble chat-bubble--${msg.role}`}>
-                {msg.role === 'ai' && <div className="chat-bubble__label">Client</div>}
-                {msg.role === 'user' && <div className="chat-bubble__label">You</div>}
+                {msg.role === 'ai' && <div className="chat-bubble__label">{t('client')}</div>}
+                {msg.role === 'user' && <div className="chat-bubble__label">{t('chat_you')}</div>}
                 <div className="chat-bubble__text">{msg.text}</div>
               </div>
             ))}
@@ -461,7 +487,7 @@ export default function Chat() {
             {/* Typing indicator */}
             {typing && (
               <div className="chat-bubble chat-bubble--ai">
-                <div className="chat-bubble__label">Client</div>
+                <div className="chat-bubble__label">{t('client')}</div>
                 <div className="chat-typing">
                   <span /><span /><span />
                 </div>
@@ -473,7 +499,7 @@ export default function Chat() {
               <div className="chat-hint">
                 <Icon icon="solar:lightbulb-bold" width={18} />
                 <div>
-                  <strong>Hint:</strong> {hintText}
+                  <strong>{t('chat_hint_prefix')}</strong> {hintText}
                 </div>
               </div>
             )}
@@ -488,7 +514,7 @@ export default function Chat() {
                 ref={inputRef}
                 type="text"
                 className="chat-input"
-                placeholder="Enter your response..."
+                placeholder={t('enter_response')}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
@@ -512,7 +538,7 @@ export default function Chat() {
           <div className="chat-sidebar__section">
             <h3 className="chat-sidebar__title">
               <Icon icon="solar:target-bold" width={18} />
-              Practice Goals
+              {t('practice_goals')}
             </h3>
             <div className="chat-goals">
               {PRACTICE_GOALS.map((goal, i) => {
@@ -535,7 +561,7 @@ export default function Chat() {
           <div className="chat-sidebar__section">
             <h3 className="chat-sidebar__title">
               <Icon icon="solar:chart-2-bold" width={18} />
-              Current Scores
+              {t('current_scores')}
             </h3>
             <div className="chat-scores">
               {CRITERIA.map(c => {
@@ -563,7 +589,7 @@ export default function Chat() {
 
             {/* Total */}
             <div className="chat-total-score">
-              <span className="chat-total-score__label">Total</span>
+              <span className="chat-total-score__label">{t('chat_total')}</span>
               <span className="chat-total-score__value">{totalScore}<small>/100</small></span>
             </div>
           </div>

@@ -51,7 +51,7 @@ export default function CallDetail() {
           target="_blank"
           rel="noopener noreferrer"
         >
-          <Icon icon="solar:monitor-linear" width={14} /> Admin
+          <Icon icon="solar:monitor-linear" width={14} /> {t('admin_panel')}
         </a>
       </div>
 

@@ -19,17 +19,17 @@ const BLOCK_META = {
 
 const PHRASE_COLORS = ['blue', 'green', 'purple'];
 
-function estimateReadTime(block) {
+function estimateReadTime(block, t) {
   if (block.type === 'video') return '3:00';
   if (block.type === 'audio') return '2:00';
   if (block.type === 'text') {
     const words = (block.content || '').split(/\s+/).length;
     const mins = Math.max(1, Math.ceil(words / 200));
-    return `${mins} min`;
+    return `${mins} ${t('min')}`;
   }
-  if (block.type === 'infographic') return `${(block.steps || []).length} steps`;
-  if (block.type === 'checklist') return `${(block.items || []).length} items`;
-  if (block.type === 'phrases') return `${(block.items || []).length} phrases`;
+  if (block.type === 'infographic') return `${(block.steps || []).length} ${t('ts_steps')}`;
+  if (block.type === 'checklist') return `${(block.items || []).length} ${t('ts_items')}`;
+  if (block.type === 'phrases') return `${(block.items || []).length} ${t('ts_phrases')}`;
   return '';
 }
 
@@ -228,7 +228,7 @@ export default function TrainingSession() {
                     {block.title && <h3 className="ts__block-title">{block.title}</h3>}
                   </div>
                   <div className="ts__block-head-right">
-                    <span className="ts__block-estimate">{estimateReadTime(block)}</span>
+                    <span className="ts__block-estimate">{estimateReadTime(block, t)}</span>
                     {isCompleted && (
                       <span className="ts__block-check">
                         <Icon icon="solar:check-circle-bold" width={18} />
