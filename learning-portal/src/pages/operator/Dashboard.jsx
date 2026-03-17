@@ -200,7 +200,7 @@ export default function Dashboard() {
           {inProgressTraining && (
             <button
               className="btn btn-primary btn-sm hub-hero__goal-btn"
-              onClick={() => navigate(`/training/${inProgressTraining.id}`)}
+              onClick={() => navigate(`/training/${inProgressTraining.id}/practice`)}
             >
               <Icon icon="solar:play-bold" width={16} />
               {t('start_practice')}
@@ -236,7 +236,7 @@ export default function Dashboard() {
             </button>
             <button
               className="btn btn-primary btn-sm"
-              onClick={() => navigate(`/training/${inProgressTraining.id}`)}
+              onClick={() => navigate(`/training/${inProgressTraining.id}/practice`)}
             >
               <Icon icon="solar:play-bold" width={14} />
               {t('practice')}
@@ -280,7 +280,7 @@ export default function Dashboard() {
                   <div className="scenario-card__top">
                     <span className={`tag ${getTagColor(idx)}`}>
                       <Icon icon="solar:document-text-bold" width={12} />
-                      {tr.content_type || t('scenario')}
+                      {t(tr.content_type || 'scenario')}
                     </span>
                     <div className="scenario-card__meta-right">
                       {tr.duration_minutes && (
@@ -309,7 +309,7 @@ export default function Dashboard() {
                     </button>
                     <button
                       className="btn btn-primary btn-sm"
-                      onClick={() => navigate(`/training/${tr.id}`)}
+                      onClick={() => navigate(`/training/${tr.id}/practice`)}
                     >
                       <Icon icon="solar:play-bold" width={14} />
                       {tr.my_status === 'completed' ? t('try_again') : t('practice_with_ai')}
