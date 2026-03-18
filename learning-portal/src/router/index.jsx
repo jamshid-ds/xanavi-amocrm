@@ -2,6 +2,7 @@ import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 import PortalLayout from '../layouts/PortalLayout';
+import TeamLayout from '../layouts/TeamLayout';
 import Login from '../pages/Login';
 import Dashboard from '../pages/operator/Dashboard';
 import TrainingSession from '../pages/operator/TrainingSession';
@@ -59,12 +60,18 @@ export const router = createBrowserRouter([
       { path: 'my-trainings', element: <Navigate to="/hub" replace /> },
       { path: 'my-calls', element: <Navigate to="/analytics" replace /> },
       { path: 'my-scores', element: <Navigate to="/analytics" replace /> },
-      // ROP pages
-      { path: 'team', element: <RopRoute><TeamDashboard /></RopRoute> },
-      { path: 'team/operators', element: <RopRoute><OperatorsManagement /></RopRoute> },
-      { path: 'team/assign-training', element: <RopRoute><TrainingAssignment /></RopRoute> },
-      { path: 'team/progress', element: <RopRoute><TeamProgress /></RopRoute> },
-      { path: 'team/recommendations', element: <RopRoute><Recommendations /></RopRoute> },
+      // ROP pages — wrapped in TeamLayout with sub-tabs
+      {
+        path: 'team',
+        element: <RopRoute><TeamLayout /></RopRoute>,
+        children: [
+          { index: true, element: <TeamDashboard /> },
+          { path: 'operators', element: <OperatorsManagement /> },
+          { path: 'assign-training', element: <TrainingAssignment /> },
+          { path: 'progress', element: <TeamProgress /> },
+          { path: 'recommendations', element: <Recommendations /> },
+        ],
+      },
     ],
   },
 ]);

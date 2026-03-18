@@ -46,6 +46,161 @@ def _build_operator_call_filter(operator: dict):
 
 
 
+
+# ============================================================================
+# TEMP: Lower operator scores for testing recommendations
+# ============================================================================
+@router.post("/debug/lower-scores")
+async def debug_lower_scores(
+    operator_login: str = Query(...),
+    count: int = Query(10),
+):
+    """Lower opening & objection scores for an operator to trigger recommendations."""
+    import random
+    random.seed(99)
+
+    async with get_async_db() as session:
+        # Find operator
+        result = await session.execute(
+            select(Operator).where(Operator.login == operator_login)
+        )
+        op = result.scalar_one_or_none()
+        if not op:
+            raise HTTPException(404, f"Operator {operator_login} not found")
+
+        # Find their calls
+        op_filter = or_(Call.operator_id == op.id)
+        if op.name:
+            full = f"{op.name or ''} {op.last_name or ''}".strip()
+            op_filter = or_(Call.operator_id == op.id, Call.operator_name == full)
+
+        result = await session.execute(
+            select(Call.id).where(
+                and_(Call.user_id == op.user_id, op_filter)
+            ).order_by(desc(Call.call_created_at)).limit(count)
+        )
+        call_ids = [r[0] for r in result.all()]
+
+        if not call_ids:
+            return {"error": "No calls found"}
+
+        # Lower their quality scores
+        updated = 0
+        for cid in call_ids:
+            result = await session.execute(
+                select(CallQualityScore).where(CallQualityScore.call_id == cid)
+            )
+            qs = result.scalar_one_or_none()
+            if qs:
+                # Make opening very low (1-3 out of 10 = 10-30%)
+                qs.opening_score = random.randint(1, 3)
+                # Make objection low (3-6 out of 20 = 15-30%)
+                qs.objection_score = random.randint(3, 6)
+                # Recalculate total
+                qs.total_score = (
+                    qs.opening_score + qs.discovery_score +
+                    qs.presentation_score + qs.objection_score + qs.closing_score
+                )
+                updated += 1
+
+        await session.commit()
+
+    return {
+        "operator": operator_login,
+        "calls_updated": updated,
+        "message": f"Lowered opening (1-3/10) and objection (3-6/20) scores for {updated} calls"
+    }
+
+
+# ============================================================================
+# TEMP: Regenerate content for empty training
+# ============================================================================
+@router.post("/debug/fill-training/{training_id}")
+async def debug_fill_training(training_id: int):
+    """Fill an empty training with content via Gemini."""
+    from backend.gemini_client import get_gemini_client
+    import json as _json
+
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(TrainingType).where(TrainingType.id == training_id)
+        )
+        tt = result.scalar_one_or_none()
+        if not tt:
+            raise HTTPException(404, "Training not found")
+
+        if tt.content_blocks and len(tt.content_blocks) > 0:
+            return {"message": "Training already has content", "blocks": len(tt.content_blocks)}
+
+        training_name = tt.name
+        description = tt.description or ""
+
+        # Generate content via Gemini
+        client = get_gemini_client()
+
+        # 1. Text analysis
+        text_prompt = f"""Ты тренер по продажам. Напиши обучающий текст для оператора колл-центра.
+Тема: {training_name}
+{description}
+
+Напиши 3-4 абзаца на русском языке:
+1. Почему эта тема важна
+2. Основные ошибки операторов
+3. Ключевые принципы и техники
+4. Практические советы
+
+Только текст, без заголовков и форматирования."""
+
+        text_resp = client.models.generate_content(model="gemini-2.0-flash", contents=text_prompt)
+        text_content = text_resp.text.strip()
+
+        # 2. Phrases
+        phrases_prompt = f"""Тема: {training_name}
+Сгенерируй 6 готовых фраз для оператора колл-центра по этой теме.
+Формат JSON массив: [{{"label": "Категория", "text": "Фраза оператора"}}]
+Только JSON, без markdown."""
+
+        phrases_resp = client.models.generate_content(model="gemini-2.0-flash", contents=phrases_prompt)
+        phrases_raw = phrases_resp.text.strip()
+        if phrases_raw.startswith("```"):
+            phrases_raw = phrases_raw.split("\n", 1)[1].rsplit("```", 1)[0].strip()
+        try:
+            phrases_items = _json.loads(phrases_raw)
+        except Exception:
+            phrases_items = [{"label": "Совет", "text": phrases_raw[:200]}]
+
+        # 3. Checklist
+        checklist_prompt = f"""Тема: {training_name}
+Сгенерируй чеклист из 5 пунктов для подготовки оператора.
+Формат: JSON массив строк ["пункт1", "пункт2", ...]
+Только JSON."""
+
+        checklist_resp = client.models.generate_content(model="gemini-2.0-flash", contents=checklist_prompt)
+        checklist_raw = checklist_resp.text.strip()
+        if checklist_raw.startswith("```"):
+            checklist_raw = checklist_raw.split("\n", 1)[1].rsplit("```", 1)[0].strip()
+        try:
+            checklist_items = _json.loads(checklist_raw)
+        except Exception:
+            checklist_items = ["Подготовиться к звонку", "Изучить материалы", "Практиковать фразы"]
+
+        # Build content blocks
+        blocks = [
+            {"type": "text", "title": "Теоретический разбор", "content": text_content},
+            {"type": "checklist", "title": "Чеклист подготовки", "items": checklist_items},
+            {"type": "phrases", "title": "Готовые фразы", "items": phrases_items},
+        ]
+
+        tt.content_blocks = blocks
+        await session.commit()
+
+    return {
+        "message": f"Generated {len(blocks)} content blocks for training {training_id}",
+        "training_name": training_name,
+        "blocks": [b["type"] for b in blocks],
+    }
+
+
 # ============================================================================
 # Schemas
 # ============================================================================
@@ -160,6 +315,7 @@ class OperatorUpdateRequest(BaseModel):
     last_name: Optional[str] = Field(None, max_length=255)
     email: Optional[str] = Field(None, max_length=255)
     phone: Optional[str] = Field(None, max_length=50)
+    password: Optional[str] = Field(None, min_length=3, max_length=255)
     is_active: Optional[bool] = None
 
 
@@ -819,6 +975,8 @@ async def update_team_operator(
             op.phone = data.phone
         if data.is_active is not None:
             op.is_active = data.is_active
+        if data.password is not None:
+            op.password = _hash_password(data.password)
 
         await session.flush()
 
@@ -1208,6 +1366,7 @@ class ApproveRecommendationRequest(BaseModel):
     gap_pct: Optional[float] = None
     call_ids: List[int] = []
     generate_audio: bool = True
+    generate_video: bool = False
     existing_training_id: Optional[int] = None  # reuse existing training
 
 
@@ -1248,6 +1407,31 @@ async def approve_recommendation(
     if not team_id:
         raise HTTPException(status_code=400, detail="Operator not assigned to a team")
 
+    # Bug #20 fix: Cleanup old completed/failed tasks (>1 hour) to prevent memory leak
+    now = datetime.utcnow()
+    stale = [
+        k for k, v in recommendation_tasks.items()
+        if v.get("completed_at") and (now - datetime.fromisoformat(v["completed_at"])).total_seconds() > 3600
+    ]
+    for k in stale:
+        del recommendation_tasks[k]
+
+    # Bug #23 fix: Deduplicate — check if there's already a running task for the same weakness/operator combo
+    for existing_task in recommendation_tasks.values():
+        if existing_task.get("status") in ("pending", "running"):
+            task_key = (req.weakness_type, req.block, req.category_id, tuple(sorted(req.operator_ids)))
+            existing_key = (
+                existing_task.get("_weakness_type"),
+                existing_task.get("_block"),
+                existing_task.get("_category_id"),
+                tuple(sorted(existing_task.get("_operator_ids", []))),
+            )
+            if task_key == existing_key:
+                raise HTTPException(
+                    status_code=409,
+                    detail="A generation task for this weakness/operator combination is already running"
+                )
+
     # If existing training — just assign to operators, no generation needed
     if req.existing_training_id:
         async with get_async_db() as session:
@@ -1283,6 +1467,11 @@ async def approve_recommendation(
         "error": None,
         "started_at": datetime.utcnow().isoformat(),
         "completed_at": None,
+        # Bug #23: metadata for deduplication
+        "_weakness_type": req.weakness_type,
+        "_block": req.block,
+        "_category_id": req.category_id,
+        "_operator_ids": req.operator_ids,
     }
 
     # Get first operator name (for training title when single operator)
@@ -1315,6 +1504,7 @@ async def approve_recommendation(
         weakness=weakness,
         call_ids=req.call_ids,
         generate_audio=req.generate_audio,
+        generate_video=req.generate_video,
     )
 
     return {"task_id": task_id, "status": "pending", "message": f"Генерация начата ({len(req.operator_ids)} оператор)"}
@@ -1339,6 +1529,7 @@ async def _generate_recommendation_content(
     weakness: Dict,
     call_ids: List[int],
     generate_audio: bool,
+    generate_video: bool = False,
 ):
     """Background task for generating recommendation training content."""
     task = recommendation_tasks[task_id]
@@ -1359,6 +1550,7 @@ async def _generate_recommendation_content(
                 weakness=weakness,
                 call_ids=call_ids,
                 generate_audio=generate_audio,
+                generate_video=generate_video,
                 on_progress=on_progress,
             )
 

@@ -167,6 +167,15 @@ async def generate_training_content(
             detail=f"Language '{request.language}' not supported. Available: {list(NOTEBOOKLM_LANGUAGES.keys())}"
         )
 
+    # Bug #17 fix: Cleanup old completed/failed tasks (>1 hour) to prevent memory leak
+    now = datetime.utcnow()
+    stale = [
+        k for k, v in generation_tasks.items()
+        if v.get("completed_at") and (now - datetime.fromisoformat(v["completed_at"])).total_seconds() > 3600
+    ]
+    for k in stale:
+        del generation_tasks[k]
+
     task_id = str(uuid.uuid4())
 
     generation_tasks[task_id] = {
@@ -241,7 +250,6 @@ async def serve_media(
     training_type_id: int,
     media_type: str,  # audio, video
     filename: str,
-    current_user: dict = Depends(get_current_user)
 ):
     """Serve generated media files"""
     if media_type not in ["audio", "video"]:

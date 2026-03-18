@@ -86,6 +86,7 @@ export default function Recommendations() {
         gap_pct: weakness.gap_pct,
         call_ids: callIds,
         generate_audio: includeAudio,
+        generate_video: confirmModal.includeVideo || false,
         existing_training_id: weakness.existing_training_id || null,
       });
 
@@ -148,6 +149,7 @@ export default function Recommendations() {
       weakness,
       callIds,
       includeAudio: data?.audio_available || false,
+      includeVideo: false,
       assignAll: weakness.affected_count > 1,
     });
   };
@@ -386,15 +388,19 @@ export default function Recommendations() {
           <div className="modal-content" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
               <h2>
-                <Icon icon="solar:magic-stick-3-bold-duotone" width={22} />
-                {t('create_training')}
+                <Icon icon={confirmModal.weakness.existing_training_id ? 'solar:link-bold' : 'solar:magic-stick-3-bold-duotone'} width={22} />
+                {confirmModal.weakness.existing_training_id ? t('assign_training') : t('create_training')}
               </h2>
               <button className="close-btn" onClick={() => setConfirmModal(null)}>
                 <Icon icon="solar:close-circle-linear" width={20} />
               </button>
             </div>
             <div className="modal-body">
-              <p className="rec-modal__desc">{t('approve_confirm')}</p>
+              <p className="rec-modal__desc">
+                {confirmModal.weakness.existing_training_id
+                  ? t('assign_confirm') || 'Mavjud darslikni tayinlaysizmi?'
+                  : t('approve_confirm')}
+              </p>
               <div className="rec-modal__details">
                 <div className="rec-modal__detail">
                   <span className="rec-modal__label">{t('operator')}:</span>
@@ -429,17 +435,30 @@ export default function Recommendations() {
               )}
 
               {data?.audio_available && !confirmModal.weakness.existing_training_id && (
-                <label className="rec-modal__audio-toggle">
-                  <input
-                    type="checkbox"
-                    checked={confirmModal.includeAudio}
-                    onChange={e => setConfirmModal(prev => ({ ...prev, includeAudio: e.target.checked }))}
-                  />
-                  <span>{t('include_audio')}</span>
-                  <span className="rec-modal__audio-hint">
-                    (~3-5 {t('min')})
-                  </span>
-                </label>
+                <>
+                  <label className="rec-modal__audio-toggle">
+                    <input
+                      type="checkbox"
+                      checked={confirmModal.includeAudio}
+                      onChange={e => setConfirmModal(prev => ({ ...prev, includeAudio: e.target.checked }))}
+                    />
+                    <span>{t('include_audio')}</span>
+                    <span className="rec-modal__audio-hint">
+                      (~5-10 {t('min')})
+                    </span>
+                  </label>
+                  <label className="rec-modal__audio-toggle">
+                    <input
+                      type="checkbox"
+                      checked={confirmModal.includeVideo}
+                      onChange={e => setConfirmModal(prev => ({ ...prev, includeVideo: e.target.checked }))}
+                    />
+                    <span>{t('include_video') || 'Video qo\'shish'}</span>
+                    <span className="rec-modal__audio-hint">
+                      (~5-10 {t('min')})
+                    </span>
+                  </label>
+                </>
               )}
             </div>
             <div className="modal-footer">
@@ -447,8 +466,8 @@ export default function Recommendations() {
                 {t('cancel')}
               </button>
               <button className="btn btn-primary" onClick={handleApprove}>
-                <Icon icon="solar:check-circle-bold" width={16} />
-                {t('create_training')}
+                <Icon icon={confirmModal.weakness.existing_training_id ? 'solar:link-bold' : 'solar:check-circle-bold'} width={16} />
+                {confirmModal.weakness.existing_training_id ? t('assign') : t('create_training')}
               </button>
             </div>
           </div>

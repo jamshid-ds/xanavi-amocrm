@@ -1,0 +1,51 @@
+@import '../styles/variables';
+
+.team-layout {
+  // Wraps team sub-pages with tabs
+}
+
+.team-tabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  padding-bottom: 20px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid $border-color;
+
+  // Hide scrollbar
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+
+.team-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: $radius-sm;
+  font-size: 13px;
+  font-weight: 500;
+  color: $text-muted;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: all 0.15s;
+  border: 1px solid transparent;
+
+  &:hover {
+    color: $text-primary;
+    background: $bg-elevated;
+  }
+
+  &.active {
+    color: var(--accent);
+    background: var(--accent-dim);
+    border-color: var(--accent-dim);
+  }
+
+  // On mobile, hide text — icon only
+  @media (max-width: 640px) {
+    span { display: none; }
+    padding: 8px 10px;
+  }
+}

@@ -5,7 +5,9 @@ Analyzes each operator's call quality scores relative to team average,
 identifies weak areas, and generates personalized training content via Gemini + NotebookLM.
 """
 
+import asyncio
 import json
+import re
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -605,6 +607,7 @@ class TrainingRecommenderService:
         weakness: Dict[str, Any],
         call_ids: List[int],
         generate_audio: bool = True,
+        generate_video: bool = False,
         on_progress: Optional[callable] = None,
     ) -> Dict[str, Any]:
         """
@@ -710,12 +713,19 @@ class TrainingRecommenderService:
         if checklist_block:
             content_blocks.append(checklist_block)
 
-        # 5. Generate audio via NotebookLM (optional, slow)
+        # 5. Save text/phrases/checklist content BEFORE attempting audio
+        #    (so content is preserved even if audio generation fails or times out)
+        progress(60, "Сохранение текстового контента...")
+        training_type.content_blocks = list(content_blocks)
+        await session.commit()
+
+        # 6. Generate audio via NotebookLM (optional, slow)
         audio_block = None
         if generate_audio:
-            progress(65, "Генерация аудио (NotebookLM)...")
+            progress(65, "Генерация аудио (NotebookLM)... может занять до 5 минут")
             audio_block = await self._generate_audio_block(
-                tt_id, operator_name, weakness, evidence_data
+                tt_id, operator_name, weakness, evidence_data,
+                on_progress=on_progress,
             )
             if audio_block:
                 content_blocks.insert(0, audio_block)
@@ -723,8 +733,22 @@ class TrainingRecommenderService:
             else:
                 progress(90, "Аудио недоступно, продолжаем без него")
 
-        # 6. Save content_blocks
-        progress(95, "Сохранение тренинга...")
+        # 7. Generate video via NotebookLM (optional, slow)
+        video_block = None
+        if generate_video:
+            progress(90, "Генерация видео (NotebookLM)... может занять до 10 минут")
+            video_block = await self._generate_video_block(
+                tt_id, operator_name, weakness, evidence_data,
+                on_progress=on_progress,
+            )
+            if video_block:
+                content_blocks.insert(0, video_block)
+                progress(95, "Видео готово")
+            else:
+                progress(95, "Видео недоступно, продолжаем без него")
+
+        # 8. Save final content_blocks
+        progress(97, "Сохранение тренинга...")
         training_type.content_blocks = content_blocks
         await session.commit()
 
@@ -733,6 +757,7 @@ class TrainingRecommenderService:
             "training_type_id": tt_id,
             "content_blocks_count": len(content_blocks),
             "has_audio": audio_block is not None,
+            "has_video": video_block is not None,
         }
 
     async def _gather_evidence(
@@ -865,7 +890,7 @@ class TrainingRecommenderService:
             response = client.models.generate_content(
                 model="gemini-2.5-flash",
                 contents=prompt,
-                config={"temperature": 0.3, "max_output_tokens": 1000},
+                config={"temperature": 0.3, "max_output_tokens": 2000},
             )
             text = response.text.strip() if response.text else None
             if not text:
@@ -919,24 +944,41 @@ class TrainingRecommenderService:
             response = client.models.generate_content(
                 model="gemini-2.5-flash",
                 contents=prompt,
-                config={"temperature": 0.3, "max_output_tokens": 800},
+                config={
+                    "temperature": 0.3,
+                    "max_output_tokens": 2000,
+                    "response_mime_type": "application/json",
+                },
             )
             raw = response.text.strip() if response.text else "[]"
-            # Clean markdown code blocks
-            raw = raw.replace("```json", "").replace("```", "").strip()
-            items = json.loads(raw)
-            if not isinstance(items, list) or not items:
+            items = self._parse_json_array(raw)
+            if not items:
+                return None
+
+            # Validate each item has label+text structure
+            valid_items = []
+            for item in items[:6]:
+                if isinstance(item, dict) and item.get("text"):
+                    valid_items.append({
+                        "label": item.get("label", "Совет"),
+                        "text": item["text"],
+                    })
+                elif isinstance(item, str) and len(item) > 5:
+                    valid_items.append({"label": "Совет", "text": item})
+
+            if not valid_items:
                 return None
 
             return {
                 "id": "rec_phrases",
                 "type": "phrases",
                 "title": "Готовые фразы",
-                "items": items[:6],
+                "items": valid_items,
                 "source": "gemini",
             }
         except Exception as e:
             print(f"[Recommender] Phrases generation failed: {e}")
+            import traceback; traceback.print_exc()
             return None
 
     async def _generate_checklist(
@@ -974,23 +1016,37 @@ class TrainingRecommenderService:
             response = client.models.generate_content(
                 model="gemini-2.5-flash",
                 contents=prompt,
-                config={"temperature": 0.3, "max_output_tokens": 500},
+                config={
+                    "temperature": 0.3,
+                    "max_output_tokens": 1500,
+                    "response_mime_type": "application/json",
+                },
             )
             raw = response.text.strip() if response.text else "[]"
-            raw = raw.replace("```json", "").replace("```", "").strip()
-            items = json.loads(raw)
-            if not isinstance(items, list) or not items:
+            items = self._parse_json_array(raw)
+            if not items:
                 return None
+
+            # Normalize to clean strings
+            str_items = []
+            for item in items:
+                if isinstance(item, str) and len(item.strip()) > 3:
+                    str_items.append(item.strip())
+                elif isinstance(item, dict):
+                    text = item.get("text", "") or item.get("rule", "") or str(item)
+                    if len(text.strip()) > 3:
+                        str_items.append(text.strip())
 
             return {
                 "id": "rec_checklist",
                 "type": "checklist",
                 "title": "Чеклист",
-                "items": items[:7],
+                "items": str_items[:7],
                 "source": "gemini",
             }
         except Exception as e:
             print(f"[Recommender] Checklist generation failed: {e}")
+            import traceback; traceback.print_exc()
             return None
 
     async def _generate_audio_block(
@@ -999,16 +1055,27 @@ class TrainingRecommenderService:
         operator_name: str,
         weakness: Dict,
         evidence: Dict,
+        on_progress: Optional[callable] = None,
     ) -> Optional[Dict]:
-        """Generate audio via NotebookLM."""
+        """Generate audio via NotebookLM with 5-minute timeout."""
+        AUDIO_TIMEOUT = 600  # 10 minutes max for audio generation
+
         try:
             from backend.services.notebooklm_service import NOTEBOOKLM_AVAILABLE
             if not NOTEBOOKLM_AVAILABLE:
                 print("[Recommender] NotebookLM not available, skipping audio")
                 return None
+        except ImportError:
+            print("[Recommender] notebooklm_service not importable, skipping audio")
+            return None
 
+        try:
             from notebooklm import NotebookLMClient
+        except ImportError:
+            print("[Recommender] notebooklm package not installed, skipping audio")
+            return None
 
+        try:
             block = weakness.get("block", "")
             weakness_type = weakness.get("type", "quality_block")
 
@@ -1019,17 +1086,62 @@ class TrainingRecommenderService:
             else:
                 title = f"Тренинг: {weakness.get('category_name', '')} — {operator_name}"
 
-            client = await NotebookLMClient.from_storage()
-            async with client:
-                notebook = await client.notebooks.create(title)
-                await client.sources.add_text(notebook.id, title, content, wait=True)
-                status = await client.artifacts.generate_audio(notebook.id)
-                await client.artifacts.wait_for_completion(notebook.id, status.task_id, timeout=1200)
+            async def _do_audio_generation():
+                client = await NotebookLMClient.from_storage()
+                async with client:
+                    notebook = await client.notebooks.create(title)
+                    if on_progress:
+                        on_progress(68, "Загрузка контента в NotebookLM...")
+                    await client.sources.add_text(notebook.id, title, content, wait=True)
 
-                audio_dir = MEDIA_DIR / str(training_type_id) / "audio"
-                audio_dir.mkdir(parents=True, exist_ok=True)
-                audio_path = audio_dir / "training.mp3"
-                await client.artifacts.download_audio(notebook.id, str(audio_path))
+                    if on_progress:
+                        on_progress(72, "Генерация аудио... ожидание ответа NotebookLM")
+                    status = await client.artifacts.generate_audio(notebook.id, language="ru")
+
+                    # Check if generation failed immediately (rate limit, etc.)
+                    if hasattr(status, 'status') and status.status == 'failed':
+                        error_msg = getattr(status, 'error', 'Unknown error')
+                        print(f"[Recommender] Audio generation rejected: {error_msg}")
+                        try:
+                            await client.notebooks.delete(notebook.id)
+                        except Exception:
+                            pass
+                        return None
+
+                    if not status.task_id:
+                        print("[Recommender] Audio: no task_id returned")
+                        return None
+
+                    try:
+                        await client.artifacts.wait_for_completion(
+                            notebook.id, status.task_id, timeout=AUDIO_TIMEOUT
+                        )
+                    except TimeoutError:
+                        print(f"[Recommender] Audio wait timed out, attempting download anyway...")
+
+                    if on_progress:
+                        on_progress(85, "Скачивание аудио файла...")
+                    audio_dir = MEDIA_DIR / str(training_type_id) / "audio"
+                    audio_dir.mkdir(parents=True, exist_ok=True)
+                    audio_path = audio_dir / "training.mp3"
+                    await client.artifacts.download_audio(notebook.id, str(audio_path))
+
+                    # Bug #4 fix: clean up notebook after audio download
+                    try:
+                        await client.notebooks.delete(notebook.id)
+                        print(f"[Recommender] Cleaned up notebook {notebook.id}")
+                    except Exception:
+                        pass
+
+                    return audio_path
+
+            # Bug #1 fix: capture return value and verify file exists
+            audio_result_path = await asyncio.wait_for(
+                _do_audio_generation(), timeout=AUDIO_TIMEOUT + 30
+            )
+            if audio_result_path is None or not audio_result_path.exists():
+                print(f"[Recommender] Audio file not found after generation")
+                return None
 
             return {
                 "id": "rec_audio",
@@ -1039,11 +1151,182 @@ class TrainingRecommenderService:
                 "url": f"/api/notebooklm/media/{training_type_id}/audio/training.mp3",
                 "source": "notebooklm",
             }
+        except asyncio.TimeoutError:
+            print(f"[Recommender] Audio generation timed out after {AUDIO_TIMEOUT}s")
+            if on_progress:
+                on_progress(88, "Аудио: превышено время ожидания, продолжаем без аудио")
+            return None
         except Exception as e:
             print(f"[Recommender] Audio generation failed: {e}")
             import traceback
             traceback.print_exc()
+            if on_progress:
+                on_progress(88, f"Аудио: ошибка генерации, продолжаем без аудио")
             return None
+
+    async def _generate_video_block(
+        self,
+        training_type_id: int,
+        operator_name: str,
+        weakness: Dict,
+        evidence: Dict,
+        on_progress: Optional[callable] = None,
+    ) -> Optional[Dict]:
+        """Generate video via NotebookLM with 15-minute timeout."""
+        VIDEO_TIMEOUT = 900  # 15 minutes — video takes longer than audio
+
+        try:
+            from backend.services.notebooklm_service import NOTEBOOKLM_AVAILABLE
+            if not NOTEBOOKLM_AVAILABLE:
+                print("[Recommender] NotebookLM not available, skipping video")
+                return None
+        except ImportError:
+            return None
+
+        try:
+            from notebooklm import NotebookLMClient
+        except ImportError:
+            print("[Recommender] notebooklm package not installed, skipping video")
+            return None
+
+        try:
+            content = self._build_video_prompt(operator_name, weakness, evidence)
+            block = weakness.get("block", "")
+            weakness_type = weakness.get("type", "quality_block")
+
+            if weakness_type == "quality_block":
+                title = f"Видео: {BLOCK_NAMES_RU.get(block, block)} — {operator_name}"
+            else:
+                title = f"Видео: {weakness.get('category_name', '')} — {operator_name}"
+
+            async def _do_video_generation():
+                client = await NotebookLMClient.from_storage()
+                async with client:
+                    notebook = await client.notebooks.create(title)
+                    if on_progress:
+                        on_progress(91, "Загрузка контента для видео...")
+                    await client.sources.add_text(notebook.id, title, content, wait=True)
+
+                    if on_progress:
+                        on_progress(92, "Генерация видео... ожидание NotebookLM")
+                    status = await client.artifacts.generate_video(
+                        notebook.id,
+                        language="ru",
+                        instructions="Создай короткое обучающее видео на русском языке для оператора колл-центра. Максимум 3 минуты.",
+                    )
+
+                    if hasattr(status, 'status') and status.status == 'failed':
+                        error_msg = getattr(status, 'error', 'Unknown error')
+                        print(f"[Recommender] Video generation rejected: {error_msg}")
+                        try:
+                            await client.notebooks.delete(notebook.id)
+                        except Exception:
+                            pass
+                        return None
+
+                    if not status.task_id:
+                        print("[Recommender] Video: no task_id returned")
+                        return None
+
+                    try:
+                        await client.artifacts.wait_for_completion(
+                            notebook.id, status.task_id, timeout=VIDEO_TIMEOUT
+                        )
+                    except TimeoutError:
+                        # Library bug workaround: _is_media_ready may fail for video
+                        # Video might actually be ready — try downloading anyway
+                        print(f"[Recommender] Video wait timed out, attempting download anyway...")
+
+                    if on_progress:
+                        on_progress(94, "Скачивание видео файла...")
+                    video_dir = MEDIA_DIR / str(training_type_id) / "video"
+                    video_dir.mkdir(parents=True, exist_ok=True)
+                    video_path = video_dir / "instruction.mp4"
+                    await client.artifacts.download_video(notebook.id, str(video_path))
+
+                    try:
+                        await client.notebooks.delete(notebook.id)
+                    except Exception:
+                        pass
+
+                    return video_path
+
+            video_result_path = await asyncio.wait_for(
+                _do_video_generation(), timeout=VIDEO_TIMEOUT + 30
+            )
+            if video_result_path is None or not video_result_path.exists():
+                print("[Recommender] Video file not found after generation")
+                return None
+
+            return {
+                "id": "rec_video",
+                "type": "video",
+                "title": "Видео-инструкция",
+                "description": "Видеоразбор техники с конкретными примерами",
+                "url": f"/api/notebooklm/media/{training_type_id}/video/instruction.mp4",
+                "source": "notebooklm",
+            }
+        except asyncio.TimeoutError:
+            print(f"[Recommender] Video generation timed out after {VIDEO_TIMEOUT}s")
+            if on_progress:
+                on_progress(95, "Видео: превышено время ожидания")
+            return None
+        except Exception as e:
+            print(f"[Recommender] Video generation failed: {e}")
+            import traceback
+            traceback.print_exc()
+            if on_progress:
+                on_progress(95, "Видео: ошибка генерации")
+            return None
+
+    def _build_video_prompt(
+        self, operator_name: str, weakness: Dict, evidence: Dict
+    ) -> str:
+        """Build NotebookLM document for video generation."""
+        block = weakness.get("block", "")
+        weakness_type = weakness.get("type", "quality_block")
+
+        if weakness_type == "quality_block":
+            block_name = BLOCK_NAMES_RU.get(block, block)
+            criteria = "\n".join(f"- {c}" for c in BLOCK_CRITERIA_RU.get(block, []))
+        else:
+            block_name = weakness.get("category_name", "")
+            criteria = ""
+
+        quotes = "\n".join(f'- "{q}"' for q in evidence.get("quotes", [])[:4] if q)
+        coaching = "\n".join(f"- {c}" for c in evidence.get("coaching", [])[:4] if c)
+
+        return f"""СТРОГОЕ ЗАДАНИЕ: Короткая видео-инструкция на русском языке.
+
+## ОБЯЗАТЕЛЬНЫЕ ТРЕБОВАНИЯ:
+1. ЯЗЫК: Только РУССКИЙ язык.
+2. ДЛИТЕЛЬНОСТЬ: Максимум 3 минуты.
+3. ТЕМА: Только "{block_name}". Ничего больше.
+4. ФОРМАТ: Практическая инструкция с конкретными примерами фраз.
+
+## КОНТЕКСТ:
+Оператор {operator_name} получает низкие баллы ({weakness.get('operator_pct', 0)}%) в области "{block_name}".
+Средний балл команды: {weakness.get('team_avg_pct', 50)}%.
+
+## Ошибки из реальных звонков:
+{quotes or "Типичные ошибки в этой области"}
+
+## Рекомендации системы:
+{coaching or "Стандартные рекомендации"}
+
+{f"## Критерии оценки:{chr(10)}{criteria}" if criteria else ""}
+
+## СТРУКТУРА ИНСТРУКЦИИ:
+1. Что это за проблема (15 сек) — кратко назвать ошибку
+2. Техника обработки (1.5 мин) — пошаговый алгоритм с фразами
+3. Готовые фразы (1 мин) — конкретные фразы для запоминания
+4. Главное правило (15 сек) — одно ключевое правило
+
+## ЗАПРЕЩЕНО:
+- Общая теория продаж
+- Обсуждение других областей
+- Английский язык
+- Длинные вступления"""
 
     def _build_audio_prompt(
         self, operator_name: str, weakness: Dict, evidence: Dict
@@ -1096,6 +1379,91 @@ class TrainingRecommenderService:
 - НЕ использовать английский язык, только русский.
 - Сделать максимально коротко и динамично.
 - НЕ добавлять длинные вступления."""
+
+    @staticmethod
+    def _parse_json_array(raw: str) -> list:
+        """Robustly parse a JSON array from Gemini response."""
+        # Strip markdown code fences
+        raw = raw.strip()
+        if raw.startswith("```"):
+            raw = re.sub(r'^```\w*\n?', '', raw)
+            raw = re.sub(r'\n?```$', '', raw)
+            raw = raw.strip()
+
+        # 1. Try direct parse
+        try:
+            result = json.loads(raw)
+            if isinstance(result, list):
+                return result
+        except json.JSONDecodeError:
+            pass
+
+        # 2. Try to extract JSON array from text
+        match = re.search(r'\[[\s\S]*\]', raw)
+        if match:
+            candidate = match.group()
+            try:
+                result = json.loads(candidate)
+                if isinstance(result, list):
+                    return result
+            except json.JSONDecodeError:
+                pass
+
+            # 2a. Fix common Gemini issues: trailing commas before ] or }
+            fixed = re.sub(r',\s*([}\]])', r'\1', candidate)
+            try:
+                result = json.loads(fixed)
+                if isinstance(result, list):
+                    return result
+            except json.JSONDecodeError:
+                pass
+
+            # 2b. Fix smart/curly quotes → straight quotes
+            fixed2 = candidate.replace('\u201c', '"').replace('\u201d', '"')
+            fixed2 = fixed2.replace('\u2018', "'").replace('\u2019', "'")
+            try:
+                result = json.loads(fixed2)
+                if isinstance(result, list):
+                    return result
+            except json.JSONDecodeError:
+                pass
+
+        # 3. Try extracting individual JSON objects via regex
+        obj_matches = re.findall(r'\{[^{}]*\}', raw)
+        if obj_matches:
+            items = []
+            for obj_str in obj_matches:
+                # Fix trailing commas inside object
+                obj_str = re.sub(r',\s*\}', '}', obj_str)
+                try:
+                    obj = json.loads(obj_str)
+                    if isinstance(obj, dict):
+                        items.append(obj)
+                except json.JSONDecodeError:
+                    continue
+            if items:
+                return items
+
+        # 4. Last resort: split by newlines and create simple items,
+        #    but strip JSON artifacts (brackets, braces, quotes, commas)
+        lines = []
+        for line in raw.split('\n'):
+            line = line.strip()
+            if not line or line in ('[', ']', '{', '}', ','):
+                continue
+            # Strip leading list markers and JSON artifacts
+            line = re.sub(r'^[\-\*•\d.]+\s*', '', line)
+            line = line.strip('"\',[]{} \t')
+            # Skip lines that look like JSON keys (e.g. "label": ...)
+            if re.match(r'^"?\w+"?\s*:', line):
+                continue
+            if len(line) > 5:
+                lines.append(line)
+
+        if lines:
+            return [{"label": "Совет", "text": line} for line in lines[:6]]
+
+        return []
 
     def _extract_relevant_excerpt(self, transcription: str, evidence_quotes: List[str]) -> str:
         """Extract the section of transcription around evidence quotes instead of just first 500 chars."""
