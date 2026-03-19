@@ -7,6 +7,7 @@ identifies weak areas, and generates personalized training content via Gemini + 
 
 import asyncio
 import json
+import logging
 import re
 import time
 from dataclasses import dataclass, field
@@ -19,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.gemini_client import get_gemini_client
 
+logger = logging.getLogger(__name__)
 
 # ── Constants ────────────────────────────────────────────────────────────────
 
@@ -333,6 +335,15 @@ class TrainingRecommenderService:
                     evidence=evidence,
                 ))
 
+            # 4e. Also check objection category weaknesses
+            try:
+                obj_weaknesses = await self._get_objection_category_weaknesses(
+                    session, user_id, op_id, op_name, team_id, cutoff, operators
+                )
+                weaknesses.extend(obj_weaknesses)
+            except Exception as e:
+                logger.warning(f"Objection category analysis failed for {op_name}: {e}")
+
             if weaknesses:
                 recommendations.append(OperatorRecommendation(
                     operator_id=op_id,
@@ -594,6 +605,22 @@ class TrainingRecommenderService:
                 if block_name_ru.lower() in name_lower:
                     existing[f"block:{block_key}"] = tt_id
                     break
+
+        # Also check for objection category trainings via TrainingTypeCategory junction
+        from backend.db.models.training_type_category import TrainingTypeCategory
+        cat_result = await session.execute(
+            select(TrainingTypeCategory.category_id, TrainingType.id)
+            .join(TrainingType, TrainingType.id == TrainingTypeCategory.training_type_id)
+            .join(OperatorTeamTraining, OperatorTeamTraining.training_type_id == TrainingType.id)
+            .where(
+                TrainingType.user_id == user_id,
+                TrainingType.is_active == True,
+                OperatorTeamTraining.team_id == team_id,
+            )
+        )
+        for cat_id, tt_id in cat_result.all():
+            existing[f"cat:{cat_id}"] = tt_id
+
         return existing
 
     # ── Content generation (Gemini) ──────────────────────────────────────────

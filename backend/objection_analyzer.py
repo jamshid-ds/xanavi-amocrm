@@ -4,17 +4,21 @@ Objection Analyzer Service
 Detects and analyzes customer objections in call transcriptions using AI
 """
 
-import os
 import json
-import sqlite3
+import logging
 from typing import List, Dict, Any, Optional
 from datetime import datetime
 from google.genai import types as genai_types
 from dotenv import load_dotenv
 
+from sqlalchemy import select, func, update
+
 from backend.gemini_client import get_gemini_client
+from backend.db import get_async_db
+from backend.db.models import ObjectionCategory, ObjectionInstance, Call
 
 load_dotenv()
+logger = logging.getLogger(__name__)
 GEMINI_MODEL = "gemini-2.5-flash"
 
 # Objection categories
@@ -87,9 +91,9 @@ class ObjectionAnalyzer:
         self.client = None
         try:
             self.client = get_gemini_client()
-            print("✅ ObjectionAnalyzer initialized")
+            logger.info("ObjectionAnalyzer initialized")
         except Exception as e:
-            print(f"⚠️ ObjectionAnalyzer init failed: {e}")
+            logger.warning(f"ObjectionAnalyzer init failed: {e}")
 
     def is_available(self) -> bool:
         return self.client is not None
@@ -141,97 +145,111 @@ class ObjectionAnalyzer:
             return validated
 
         except json.JSONDecodeError as e:
-            print(f"⚠️ JSON parse error: {e}")
+            logger.warning(f"JSON parse error: {e}")
             return []
         except Exception as e:
-            print(f"⚠️ Objection analysis error: {e}")
+            logger.warning(f"Objection analysis error: {e}")
             return []
 
-    def save_objections(
+    async def save_objections(
         self,
-        db_path: str,
         user_id: int,
         call_id: int,
         operator_name: Optional[str],
         objections: List[Dict[str, Any]]
     ) -> int:
         """
-        Save analyzed objections to database
+        Save analyzed objections to database using SQLAlchemy async.
 
         Returns number of saved objections
         """
         if not objections:
             return 0
 
-        conn = sqlite3.connect(db_path)
-        cursor = conn.cursor()
-
-        # Get operator_id (responsible_user_id) from calls table
-        operator_id = None
-        cursor.execute("SELECT responsible_user_id FROM calls WHERE id = ?", (call_id,))
-        row = cursor.fetchone()
-        if row:
-            operator_id = row[0]
-
         saved = 0
-        for obj in objections:
-            try:
-                # Get category_id
-                cursor.execute(
-                    "SELECT id FROM objection_categories WHERE user_id = ? AND name = ?",
-                    (user_id, obj["objection_group"])
+        async with get_async_db() as session:
+            # Get operator_id from calls table
+            call_result = await session.execute(
+                select(Call.responsible_user_id, Call.operator_id).where(Call.id == call_id)
+            )
+            call_row = call_result.one_or_none()
+            operator_id = None
+            if call_row:
+                operator_id = call_row[1] or call_row[0]
+
+            # Check for existing objections to prevent duplicates
+            existing = await session.execute(
+                select(func.count(ObjectionInstance.id)).where(
+                    ObjectionInstance.call_id == call_id,
+                    ObjectionInstance.user_id == user_id
                 )
-                row = cursor.fetchone()
-                category_id = row[0] if row else None
+            )
+            if (existing.scalar() or 0) > 0:
+                logger.info(f"Objections already exist for call {call_id}, skipping")
+                return 0
 
-                # Insert objection instance
-                cursor.execute("""
-                    INSERT INTO objection_instances
-                    (user_id, call_id, category_id, operator_id, operator_name, objection_text, objection_group,
-                     handling_score, was_resolved, clarifying_questions)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, (
-                    user_id,
-                    call_id,
-                    category_id,
-                    operator_id,
-                    operator_name,
-                    obj["objection_text"],
-                    obj["objection_group"],
-                    obj["handling_score"],
-                    1 if obj["was_resolved"] else 0,
-                    obj["clarifying_questions"]
-                ))
-                saved += 1
+            # Pre-fetch category mapping for this user
+            cat_result = await session.execute(
+                select(ObjectionCategory.id, ObjectionCategory.name).where(
+                    ObjectionCategory.user_id == user_id
+                )
+            )
+            category_map = {row[1]: row[0] for row in cat_result.all()}
 
-            except Exception as e:
-                print(f"⚠️ Error saving objection: {e}")
+            for obj in objections:
+                try:
+                    category_id = category_map.get(obj["objection_group"])
 
-        # Update category stats
-        if saved > 0:
-            cursor.execute("""
-                UPDATE objection_categories
-                SET
-                    total_count = (
-                        SELECT COUNT(*) FROM objection_instances
-                        WHERE objection_instances.category_id = objection_categories.id
-                    ),
-                    avg_score = (
-                        SELECT AVG(handling_score) FROM objection_instances
-                        WHERE objection_instances.category_id = objection_categories.id
-                    ),
-                    updated_at = CURRENT_TIMESTAMP
-                WHERE user_id = ?
-            """, (user_id,))
+                    instance = ObjectionInstance(
+                        user_id=user_id,
+                        call_id=call_id,
+                        category_id=category_id,
+                        operator_id=operator_id,
+                        operator_name=operator_name,
+                        objection_text=obj["objection_text"],
+                        objection_group=obj["objection_group"],
+                        handling_score=obj["handling_score"],
+                        was_resolved=obj["was_resolved"],
+                        clarifying_questions=obj["clarifying_questions"],
+                        was_handled=obj["handling_score"] > 0,
+                    )
+                    session.add(instance)
+                    saved += 1
 
-        conn.commit()
-        conn.close()
+                except Exception as e:
+                    logger.warning(f"Error saving objection: {e}")
+
+            if saved > 0:
+                await session.flush()
+
+                # Update category stats only for affected categories
+                affected_groups = {obj["objection_group"] for obj in objections}
+                affected_ids = [category_map[g] for g in affected_groups if g in category_map]
+
+                for cat_id in affected_ids:
+                    stats = await session.execute(
+                        select(
+                            func.count(ObjectionInstance.id),
+                            func.avg(ObjectionInstance.handling_score)
+                        ).where(ObjectionInstance.category_id == cat_id)
+                    )
+                    count, avg_score = stats.one()
+                    await session.execute(
+                        update(ObjectionCategory)
+                        .where(ObjectionCategory.id == cat_id)
+                        .values(
+                            total_count=count or 0,
+                            avg_score=float(avg_score or 0),
+                            updated_at=datetime.utcnow()
+                        )
+                    )
+
+                await session.commit()
 
         return saved
 
-    def analyze_call(
+    async def analyze_call(
         self,
-        db_path: str,
         user_id: int,
         call_id: int,
         transcription: str,
@@ -242,17 +260,68 @@ class ObjectionAnalyzer:
 
         Returns number of objections found and saved
         """
-        print(f"🔍 Analyzing call {call_id} for objections...")
+        logger.info(f"Analyzing call {call_id} for objections...")
 
         objections = self.analyze_transcription(transcription)
 
         if objections:
-            saved = self.save_objections(db_path, user_id, call_id, operator_name, objections)
-            print(f"✅ Found and saved {saved} objections for call {call_id}")
+            saved = await self.save_objections(user_id, call_id, operator_name, objections)
+            logger.info(f"Found and saved {saved} objections for call {call_id}")
             return saved
         else:
-            print(f"ℹ️ No objections found in call {call_id}")
+            logger.info(f"No objections found in call {call_id}")
             return 0
+
+    # Backward-compatible sync wrappers for callers that still pass db_path
+    def save_objections_sync(
+        self,
+        db_path: str,
+        user_id: int,
+        call_id: int,
+        operator_name: Optional[str],
+        objections: List[Dict[str, Any]]
+    ) -> int:
+        """Sync wrapper — runs async save_objections in event loop"""
+        import asyncio
+        try:
+            loop = asyncio.get_running_loop()
+            # Already in async context, create task
+            import concurrent.futures
+            with concurrent.futures.ThreadPoolExecutor() as pool:
+                future = pool.submit(
+                    asyncio.run,
+                    self.save_objections(user_id, call_id, operator_name, objections)
+                )
+                return future.result()
+        except RuntimeError:
+            # No running event loop, safe to use asyncio.run
+            return asyncio.run(
+                self.save_objections(user_id, call_id, operator_name, objections)
+            )
+
+    def analyze_call_sync(
+        self,
+        db_path: str,
+        user_id: int,
+        call_id: int,
+        transcription: str,
+        operator_name: Optional[str] = None
+    ) -> int:
+        """Sync wrapper — runs async analyze_call in event loop"""
+        import asyncio
+        try:
+            loop = asyncio.get_running_loop()
+            import concurrent.futures
+            with concurrent.futures.ThreadPoolExecutor() as pool:
+                future = pool.submit(
+                    asyncio.run,
+                    self.analyze_call(user_id, call_id, transcription, operator_name)
+                )
+                return future.result()
+        except RuntimeError:
+            return asyncio.run(
+                self.analyze_call(user_id, call_id, transcription, operator_name)
+            )
 
 
 # Singleton instance

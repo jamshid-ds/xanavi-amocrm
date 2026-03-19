@@ -113,10 +113,10 @@ export default function Chat() {
   // Translated constants (must be inside component where t() is available)
   // ---------------------------------------------------------------------------
   const CRITERIA = useMemo(() => [
-    { id: 'listening', name: t('chat_active_listening'), maxScore: 25, icon: 'solar:headphones-round-sound-bold', color: '#2563eb' },
-    { id: 'questions', name: t('chat_clarifying_questions'), maxScore: 25, icon: 'solar:chat-round-dots-bold', color: '#8b5cf6' },
-    { id: 'value', name: t('chat_value_demonstration'), maxScore: 30, icon: 'solar:star-bold', color: '#22c55e' },
-    { id: 'closing', name: t('chat_next_step'), maxScore: 20, icon: 'solar:flag-bold', color: '#f59e0b' },
+    { id: 'listening', name: t('chat_active_listening'), maxScore: 100, icon: 'solar:headphones-round-sound-bold', color: '#2563eb' },
+    { id: 'questions', name: t('chat_clarifying_questions'), maxScore: 100, icon: 'solar:chat-round-dots-bold', color: '#8b5cf6' },
+    { id: 'value', name: t('chat_value_demonstration'), maxScore: 100, icon: 'solar:star-bold', color: '#22c55e' },
+    { id: 'closing', name: t('chat_next_step'), maxScore: 100, icon: 'solar:flag-bold', color: '#f59e0b' },
   ], [t]);
 
   const PRACTICE_GOALS = useMemo(() => [

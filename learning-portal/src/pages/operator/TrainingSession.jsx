@@ -54,7 +54,7 @@ export default function TrainingSession() {
   const load = useCallback(() => {
     getTrainingDetail(id)
       .then(setTraining)
-      .catch(() => navigate('/my-trainings'))
+      .catch(() => navigate('/hub'))
       .finally(() => setLoading(false));
   }, [id, navigate]);
 
@@ -155,12 +155,12 @@ export default function TrainingSession() {
     <div className="ts">
       {/* ── Breadcrumbs ── */}
       <nav className="ts__breadcrumbs">
-        <button className="ts__crumb" onClick={() => navigate('/dashboard')}>
+        <button className="ts__crumb" onClick={() => navigate('/hub')}>
           <Icon icon="solar:home-2-bold" width={14} />
           {t('dashboard')}
         </button>
         <Icon icon="solar:alt-arrow-right-linear" width={14} className="ts__crumb-sep" />
-        <button className="ts__crumb" onClick={() => navigate('/my-trainings')}>
+        <button className="ts__crumb" onClick={() => navigate('/hub')}>
           {t('my_trainings')}
         </button>
         <Icon icon="solar:alt-arrow-right-linear" width={14} className="ts__crumb-sep" />
@@ -206,6 +206,13 @@ export default function TrainingSession() {
       <div className="ts__layout">
         {/* LEFT — Content blocks */}
         <main className="ts__content">
+          {blocks.length === 0 && (
+            <div className="ts__empty-state" style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-secondary, #666)' }}>
+              <Icon icon="solar:document-text-outline" width={48} style={{ opacity: 0.4, marginBottom: '1rem', display: 'block', margin: '0 auto 1rem' }} />
+              <h3 style={{ marginBottom: '0.5rem' }}>{t('no_content_title') || 'Kontent hali tayyor emas'}</h3>
+              <p>{t('no_content_desc') || 'Trening materiallari tayyorlanmoqda. Iltimos, keyinroq qaytib keling.'}</p>
+            </div>
+          )}
           {blocks.map((block, i) => {
             const meta = BLOCK_META[block.type] || BLOCK_META.text;
             const isActive = activeBlock === i;

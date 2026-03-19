@@ -37,8 +37,6 @@ export default function PortalLayout() {
     localStorage.setItem('_LEARN_PORTAL_LANG_', next);
   }, [i18n]);
 
-  const isRop = user?.role === 'rop' || user?.role === 'admin';
-
   const handleLogout = () => {
     logout();
     navigate('/login');
@@ -49,14 +47,11 @@ export default function PortalLayout() {
   const userInitial = user?.name ? user.name.charAt(0).toUpperCase() : '?';
   const userName = user?.name || 'User';
 
-  // Navigation — exactly 3 tabs like prototype
+  // Navigation — operator only (ROP team management moved to main system)
   const navItems = [
     { to: '/hub', label: t('program') },
     { to: '/analytics', label: t('analytics') },
   ];
-  if (isRop) {
-    navItems.push({ to: '/team', label: t('team') });
-  }
 
   return (
     <div className="portal-layout">
@@ -65,7 +60,7 @@ export default function PortalLayout() {
         <div className="top-header__inner">
           {/* Left: Logo */}
           <div className="top-header__left">
-            <NavLink to={isRop ? '/team' : '/hub'} className="top-header__logo" onClick={handleNavClick}>
+            <NavLink to="/hub" className="top-header__logo" onClick={handleNavClick}>
               <div className="top-header__logo-icon">
                 <Icon icon="solar:graduation-cap-bold" width={20} />
               </div>

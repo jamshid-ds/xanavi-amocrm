@@ -10,5 +10,5 @@ export const getApiBaseUrl = () => {
     return 'http://localhost:8000/api';
   }
 
-  return 'http://api.xanavi-ai.uz:8000/api';
+  return 'https://api.xanavi-ai.uz/api';
 };

@@ -1084,8 +1084,7 @@ JSON format:
                         from backend.objection_analyzer import get_objection_analyzer
                         analyzer = get_objection_analyzer()
                         if analyzer.is_available():
-                            objection_count = analyzer.analyze_call(
-                                db_path="main.db",
+                            objection_count = await analyzer.analyze_call(
                                 user_id=self.user_id,
                                 call_id=call_id,
                                 transcription=transcription_str,
@@ -1499,8 +1498,7 @@ JSON format:
                                     op_row = cursor.fetchone()
                                     op_name = op_row[0] if op_row else None
 
-                                    obj_count = analyzer.analyze_call(
-                                        db_path="main.db",
+                                    obj_count = await analyzer.analyze_call(
                                         user_id=self.user_id,
                                         call_id=call_id,
                                         transcription=transcription,

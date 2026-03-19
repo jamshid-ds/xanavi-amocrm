@@ -321,8 +321,7 @@ export const getOperatorDashboard = async () => {
 export const completeOperatorTraining = async (assignmentId, score) => {
   return await httpClient.post(
     `/training/operator/training/${assignmentId}/complete`,
-    null,
-    { params: { score } }
+    { score }
   );
 };
 
@@ -363,6 +362,60 @@ export const getGenerationTaskStatus = async (taskId) => {
 
 export const deleteGenerationTask = async (taskId) => {
   return await httpClient.delete(`/notebooklm/tasks/${taskId}`);
+};
+
+// ============================================================================
+// Training ROP (Team Management)
+// ============================================================================
+
+export const getRopTeamDashboard = async (teamId) => {
+  return await httpClient.get(`/training/rop/dashboard/${teamId}`);
+};
+
+export const getRopTeamOperators = async (teamId) => {
+  return await httpClient.get(`/training/rop/operators/${teamId}`);
+};
+
+export const createRopOperator = async (teamId, data) => {
+  return await httpClient.post(`/training/rop/operators/${teamId}`, data);
+};
+
+export const updateRopOperator = async (teamId, opId, data) => {
+  return await httpClient.patch(`/training/rop/operators/${teamId}/${opId}`, data);
+};
+
+export const exportRopTeamCSV = async (teamId) => {
+  return await httpClient.get(`/training/rop/export-csv/${teamId}`, { responseType: 'blob' });
+};
+
+export const getRopTrainingTypes = async () => {
+  return await httpClient.get('/training/rop/training-types');
+};
+
+export const getRopTeamTrainings = async (teamId) => {
+  return await httpClient.get(`/training/rop/trainings/${teamId}`);
+};
+
+export const assignRopTraining = async (teamId, data) => {
+  return await httpClient.post(`/training/rop/trainings/${teamId}/assign`, data);
+};
+
+export const getRopTeamProgress = async (teamId) => {
+  return await httpClient.get(`/training/rop/progress/${teamId}`);
+};
+
+export const getRopRecommendations = async (teamId, days = 90, minCalls = 3) => {
+  return await httpClient.get(`/training/rop/recommendations/${teamId}`, {
+    params: { days, min_calls: minCalls }
+  });
+};
+
+export const approveRopRecommendation = async (teamId, data) => {
+  return await httpClient.post(`/training/rop/recommendations/${teamId}/approve`, data);
+};
+
+export const getRopRecommendationTaskStatus = async (taskId) => {
+  return await httpClient.get(`/training/rop/recommendations/tasks/${taskId}`);
 };
 
 export default httpClient;

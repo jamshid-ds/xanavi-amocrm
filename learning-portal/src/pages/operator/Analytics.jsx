@@ -99,7 +99,7 @@ export default function Analytics() {
     : null;
 
   const maxTrendScore = scores?.trend?.length
-    ? Math.max(...scores.trend.map(p => p.score), 1)
+    ? Math.max(...scores.trend.map(p => p.avg_score), 1)
     : 100;
 
   const isInitialLoad = scoresLoading && !scores;
@@ -170,18 +170,18 @@ export default function Analytics() {
               {scores.trend?.length > 0 ? (
                 <div className="bar-chart">
                   {scores.trend.map((point, idx) => {
-                    const heightPct = maxTrendScore > 0 ? (point.score / maxTrendScore) * 100 : 0;
-                    const color = scoreColor(point.score);
+                    const heightPct = maxTrendScore > 0 ? (point.avg_score / maxTrendScore) * 100 : 0;
+                    const color = scoreColor(point.avg_score);
                     return (
                       <div className="bar-chart__col" key={idx}>
-                        <div className="bar-chart__value">{Math.round(point.score)}</div>
+                        <div className="bar-chart__value">{Math.round(point.avg_score)}</div>
                         <div className="bar-chart__track">
                           <div
                             className={`bar-chart__bar bar-chart__bar--${color}`}
                             style={{ height: `${Math.max(heightPct, 4)}%` }}
                           />
                         </div>
-                        <span className="bar-chart__label">{formatShortDate(point.date)}</span>
+                        <span className="bar-chart__label">{formatShortDate(point.week ? new Date(point.week * 1000).toISOString() : null)}</span>
                       </div>
                     );
                   })}

@@ -162,7 +162,7 @@ def get_date_filter(time_range: str) -> Optional[int]:
     now = datetime.now()
 
     if time_range == "today":
-        start = now - timedelta(days=1)
+        start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     elif time_range == "week":
         start = now - timedelta(days=7)
     elif time_range == "month":
@@ -476,7 +476,14 @@ async def get_objections_by_operator(
             .join(Call, Call.id == ObjectionInstance.call_id)
             .outerjoin(ObjectionCategory, ObjectionCategory.id == ObjectionInstance.category_id)
             .where(*conditions)
-            .group_by(ObjectionInstance.operator_name, ObjectionInstance.objection_group)
+            .group_by(
+                ObjectionInstance.operator_name,
+                ObjectionInstance.operator_id,
+                ObjectionCategory.id,
+                ObjectionCategory.name,
+                ObjectionCategory.color,
+                lang_field
+            )
             .order_by(ObjectionInstance.operator_name, func.count(ObjectionInstance.id).desc())
         )
         rows = result.all()

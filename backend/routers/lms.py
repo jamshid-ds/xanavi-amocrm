@@ -240,7 +240,8 @@ async def generate_course(
             language=request.language,
             course_type=course_type,
             length=request.length,
-            generate_audio=request.generate_audio
+            generate_audio=request.generate_audio,
+            user_id=current_user["id"]
         )
 
         return CourseResponse(
@@ -344,7 +345,8 @@ async def _generate_course_background(
             language=request.language,
             course_type=CourseType(request.course_type),
             length=request.length,
-            generate_audio=request.generate_audio
+            generate_audio=request.generate_audio,
+            user_id=user_id
         )
 
         generation_tasks[task_id]["status"] = "completed"
@@ -371,7 +373,8 @@ async def list_courses(
     service = get_course_generator()
     courses = await service.list_courses(
         objection_id=objection_id,
-        language=language
+        language=language,
+        user_id=current_user["id"]
     )
 
     return [
@@ -380,15 +383,15 @@ async def list_courses(
             objection_category_id=c["objection_category_id"],
             objection_name=c["objection_name"],
             title=c["title"],
-            description="",
+            description=c.get("description", ""),
             language=c["language"],
             course_type=c["course_type"],
-            length="medium",
+            length=c.get("length", "medium"),
             duration_minutes=c["duration_minutes"],
             has_audio=c["has_audio"],
             audio_url=f"/api/lms/courses/{c['id']}/audio" if c["has_audio"] else None,
-            slides_count=0,
-            scenarios_count=0,
+            slides_count=c.get("slides_count", 0),
+            scenarios_count=c.get("scenarios_count", 0),
             created_at=c.get("created_at", "")
         )
         for c in courses
@@ -529,7 +532,17 @@ async def delete_course(
     from backend.services.course_generator import COURSES_DIR
     import shutil
 
+    # Validate course_id to prevent path traversal
+    if ".." in course_id or "/" in course_id or "\\" in course_id:
+        raise HTTPException(status_code=400, detail="Invalid course ID")
+
     course_dir = COURSES_DIR / course_id
+    # Ensure resolved path is within COURSES_DIR
+    try:
+        course_dir.resolve().relative_to(COURSES_DIR.resolve())
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid course ID")
+
     if not course_dir.exists():
         raise HTTPException(status_code=404, detail="Course not found")
 
@@ -567,8 +580,10 @@ async def list_objections_for_courses(
                 avg_score,
                 success_rate
             )
-            .outerjoin(ObjectionInstance, ObjectionInstance.category_id == ObjectionCategory.id)
-            .outerjoin(Call, (Call.id == ObjectionInstance.call_id) & (Call.user_id == user_id))
+            .outerjoin(
+                ObjectionInstance,
+                (ObjectionInstance.category_id == ObjectionCategory.id) & (ObjectionInstance.user_id == user_id)
+            )
             .where((ObjectionCategory.user_id == user_id) | (ObjectionCategory.is_system == True))
             .group_by(ObjectionCategory.id)
             .order_by(total_count.desc())
@@ -616,8 +631,10 @@ async def _get_objection_data(category_id: int, user_id: int) -> Optional[Object
                 avg_score,
                 success_rate
             )
-            .outerjoin(ObjectionInstance, ObjectionInstance.category_id == ObjectionCategory.id)
-            .outerjoin(Call, (Call.id == ObjectionInstance.call_id) & (Call.user_id == user_id))
+            .outerjoin(
+                ObjectionInstance,
+                (ObjectionInstance.category_id == ObjectionCategory.id) & (ObjectionInstance.user_id == user_id)
+            )
             .where(
                 ObjectionCategory.id == category_id,
                 (ObjectionCategory.user_id == user_id) | (ObjectionCategory.is_system == True)
@@ -640,8 +657,14 @@ async def _get_objection_data(category_id: int, user_id: int) -> Optional[Object
             name_ru=oc.name_ru,
             name_en=oc.name_en,
             description=oc.description,
+            description_uz=oc.description_uz,
+            description_ru=oc.description_ru,
+            description_en=oc.description_en,
             example_phrases=oc.example_phrases or [],
             recommendation=oc.recommendation,
+            recommendation_uz=oc.recommendation_uz,
+            recommendation_ru=oc.recommendation_ru,
+            recommendation_en=oc.recommendation_en,
             total_count=total,
             avg_score=avg,
             success_rate=sr

@@ -203,6 +203,7 @@ async def get_current_operator(authorization: Optional[str] = Header(None)) -> D
         return {
             'id': op.id,
             'name': op.name,
+            'last_name': op.last_name,
             'login': op.login,
             'user_id': op.user_id,
             'is_active': op.is_active,
@@ -481,6 +482,7 @@ async def operator_login(data: OperatorLoginRequest):
         operator={
             'id': op.id,
             'name': op.name,
+            'last_name': op.last_name,
             'login': op.login,
             'user_id': op.user_id,
             'role': op.role,

@@ -201,7 +201,7 @@ const TrainingDashboard = () => {
             dashboardData.categories.length
         )
       : 0,
-    operatorsCount: selectedTeam?.operator_count || dashboardData?.operators_count || 0
+    operatorsCount: selectedTeam?.operator_count || dashboardData?.operator_count || 0
   };
 
   return (

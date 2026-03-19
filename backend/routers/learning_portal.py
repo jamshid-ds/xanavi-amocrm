@@ -39,9 +39,15 @@ def _build_operator_call_filter(operator: dict):
     Match by EITHER operator_id OR operator_name (full name).
     """
     conditions = [Call.operator_id == operator['id']]
-    op_name = operator.get('name')
-    if op_name:
-        conditions.append(Call.operator_name == op_name)
+    # Build full name for matching AmoCRM calls
+    first = operator.get('name') or ''
+    last = operator.get('last_name') or ''
+    full_name = f"{first} {last}".strip()
+    if full_name:
+        conditions.append(Call.operator_name == full_name)
+    # Also match by first name only as fallback
+    if first and first != full_name:
+        conditions.append(Call.operator_name == first)
     return or_(*conditions)
 
 
@@ -54,6 +60,7 @@ def _build_operator_call_filter(operator: dict):
 async def debug_lower_scores(
     operator_login: str = Query(...),
     count: int = Query(10),
+    _current_operator: dict = Depends(get_current_operator),
 ):
     """Lower opening & objection scores for an operator to trigger recommendations."""
     import random
@@ -116,7 +123,7 @@ async def debug_lower_scores(
 # TEMP: Regenerate content for empty training
 # ============================================================================
 @router.post("/debug/fill-training/{training_id}")
-async def debug_fill_training(training_id: int):
+async def debug_fill_training(training_id: int, _current_operator: dict = Depends(get_current_operator)):
     """Fill an empty training with content via Gemini."""
     from backend.gemini_client import get_gemini_client
     import json as _json
@@ -575,17 +582,18 @@ async def get_team_dashboard(
 
         # Avg score across team calls (last 30 days)
         cutoff = int((datetime.now() - timedelta(days=30)).timestamp())
+        user_filter = Call.user_id == operator['user_id']
         avg_result = await session.execute(
             select(func.avg(CallQualityScore.total_score))
             .join(Call, Call.id == CallQualityScore.call_id)
-            .where(team_call_filter, Call.call_created_at >= cutoff)
+            .where(team_call_filter, user_filter, Call.call_created_at >= cutoff)
         )
         avg_score = avg_result.scalar() or 0
 
         # Total calls
         calls_result = await session.execute(
             select(func.count(Call.id))
-            .where(team_call_filter, Call.call_created_at >= cutoff)
+            .where(team_call_filter, user_filter, Call.call_created_at >= cutoff)
         )
         total_calls = calls_result.scalar() or 0
 
@@ -718,13 +726,14 @@ async def get_team_operators(
         # Compute trend per operator: this week avg vs last week avg
         op_list = [r[0] for r in rows]
         trend_map = {}
+        user_filter = Call.user_id == operator['user_id']
         for op in op_list:
             call_match = or_(Call.operator_id == op.id, Call.operator_name == op.name) if op.name else (Call.operator_id == op.id)
             # This week avg
             tw_result = await session.execute(
                 select(func.avg(CallQualityScore.total_score))
                 .join(Call, Call.id == CallQualityScore.call_id)
-                .where(call_match, Call.call_created_at >= week_ago)
+                .where(call_match, user_filter, Call.call_created_at >= week_ago)
             )
             tw_avg = tw_result.scalar()
 
@@ -732,7 +741,7 @@ async def get_team_operators(
             lw_result = await session.execute(
                 select(func.avg(CallQualityScore.total_score))
                 .join(Call, Call.id == CallQualityScore.call_id)
-                .where(call_match, Call.call_created_at >= two_weeks_ago, Call.call_created_at < week_ago)
+                .where(call_match, user_filter, Call.call_created_at >= two_weeks_ago, Call.call_created_at < week_ago)
             )
             lw_avg = lw_result.scalar()
 
@@ -750,8 +759,15 @@ async def get_team_operators(
         training_rows = trainings_result.all()
 
         # Build per-operator course data
-        assigned_courses_names = [tt.name for _, tt in training_rows]
-        total_assigned = len(training_rows)
+        # Each operator may have different assigned courses based on operator_status
+        def _get_operator_courses(op_id: int):
+            """Get courses actually assigned to this operator (present in operator_status)"""
+            names = []
+            for ott, tt in training_rows:
+                op_status = ott.operator_status or {}
+                if str(op_id) in op_status:
+                    names.append(tt.name)
+            return names
 
         op_completed = {}  # op_id -> count of completed
         op_last_training = {}  # op_id -> latest completed_at ISO string
@@ -813,9 +829,9 @@ async def get_team_operators(
             trend=trend_map.get(op.id),
             status=_derive_status(float(avg) if avg else None),
             salary_impact=_derive_salary_impact(float(avg) if avg else None),
-            assigned_courses=assigned_courses_names,
+            assigned_courses=_get_operator_courses(op.id),
             completed_courses=op_completed.get(op.id, 0),
-            total_assigned_courses=total_assigned,
+            total_assigned_courses=len(_get_operator_courses(op.id)),
             last_training_date=op_last_training.get(op.id),
             responsible_user_id=resp_map.get(op.name),
         )
@@ -1196,7 +1212,11 @@ async def get_my_trainings(
     trainings = []
     op_id_str = str(operator['id'])
     for ott, tt in rows:
-        op_status = (ott.operator_status or {}).get(op_id_str, {"status": "pending"})
+        op_status_dict = ott.operator_status or {}
+        # Only show trainings where this operator is actually assigned
+        if op_id_str not in op_status_dict:
+            continue
+        op_status = op_status_dict[op_id_str]
         trainings.append({
             "id": ott.id,
             "training_type_id": tt.id,
@@ -1756,7 +1776,18 @@ async def chat_with_ai(
         )
         training = result.scalar_one_or_none()
 
-    training_name = training.training_name if training else "Продажи"
+    # training_id here is actually OperatorTeamTraining.id (assignment ID)
+    # We need to resolve it to the actual TrainingType
+    training = None
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(TrainingType)
+            .join(OperatorTeamTraining, OperatorTeamTraining.training_type_id == TrainingType.id)
+            .where(OperatorTeamTraining.id == training_id)
+        )
+        training = result.scalar_one_or_none()
+
+    training_name = training.name if training else "Продажи"
     training_desc = training.description if training else ""
 
     persona = PERSONA_BY_LANG.get(lang, DEFAULT_PERSONA)
@@ -1842,14 +1873,16 @@ async def evaluate_chat_session(
 
     chat_session = _chat_sessions[sid]
 
-    # Load training name
+    # Load training name (training_id is OperatorTeamTraining.id)
     async with get_async_db() as session:
         result = await session.execute(
-            select(TrainingType).where(TrainingType.id == training_id)
+            select(TrainingType)
+            .join(OperatorTeamTraining, OperatorTeamTraining.training_type_id == TrainingType.id)
+            .where(OperatorTeamTraining.id == training_id)
         )
         training = result.scalar_one_or_none()
 
-    training_name = training.training_name if training else "Training"
+    training_name = training.name if training else "Training"
 
     lang = req.language or chat_session.get("language", "ru")
     if lang not in EVALUATE_PROMPTS:
