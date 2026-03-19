@@ -824,8 +824,9 @@ export default function RopOperators({ selectedTeam }) {
     setError(null);
     try {
       const res = await getRopTeamOperators(selectedTeam.id);
-      setOperators(res.data || res || []);
+      setOperators(res.operators || []);
     } catch (err) {
+      console.error('[RopOperators] Failed to load operators:', err);
       setError(err?.message || t('rop.errors.loadFailed', 'Failed to load operators'));
       setOperators([]);
     } finally {
@@ -836,8 +837,9 @@ export default function RopOperators({ selectedTeam }) {
   const loadTrainingTypes = useCallback(async () => {
     try {
       const res = await getRopTrainingTypes();
-      setTrainingTypes(res.data || res || []);
-    } catch {
+      setTrainingTypes(res.training_types || []);
+    } catch (err) {
+      console.error('[RopOperators] Failed to load training types:', err);
       setTrainingTypes([]);
     }
   }, []);
@@ -972,6 +974,7 @@ export default function RopOperators({ selectedTeam }) {
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     } catch (err) {
+      console.error('[RopOperators] Failed to export CSV:', err);
       setError(err?.message || t('rop.errors.exportFailed', 'Failed to export CSV'));
     } finally {
       setExporting(false);
@@ -1011,6 +1014,7 @@ export default function RopOperators({ selectedTeam }) {
       setCreateModalOpen(false);
       await loadOperators();
     } catch (err) {
+      console.error('[RopOperators] Failed to create operator:', err);
       alert(err?.message || t('rop.errors.createFailed', 'Failed to create operator'));
     } finally {
       setCreating(false);
@@ -1044,13 +1048,14 @@ export default function RopOperators({ selectedTeam }) {
     try {
       await assignRopTraining(selectedTeam.id, {
         operator_id: assignTarget.id,
-        training_type_ids: selectedTrainings,
+        training_type_ids: selectedTrainings.map(id => Number(id)),
         deadline: assignDeadline || null,
         priority: assignPriority
       });
       setAssignModalOpen(false);
       await loadOperators();
     } catch (err) {
+      console.error('[RopOperators] Failed to assign training:', err);
       alert(err?.message || t('rop.errors.assignFailed', 'Failed to assign training'));
     } finally {
       setAssigning(false);
@@ -1064,6 +1069,7 @@ export default function RopOperators({ selectedTeam }) {
       await updateRopOperator(selectedTeam.id, operator.id, { is_active: !operator.is_active });
       await loadOperators();
     } catch (err) {
+      console.error('[RopOperators] Failed to toggle operator status:', err);
       setError(err?.message || t('rop.errors.updateFailed', 'Failed to update operator'));
     }
   };
@@ -1269,7 +1275,7 @@ export default function RopOperators({ selectedTeam }) {
                           </div>
                           <div className="rop-operator-info">
                             <div className="rop-operator-fullname">
-                              {op.name} {op.last_name}
+                              {op.name}{op.last_name ? ` ${op.last_name}` : ''}
                             </div>
                             <div className="rop-operator-role">
                               {op.role || t('rop.role.operator', 'Operator')}
@@ -1569,7 +1575,7 @@ export default function RopOperators({ selectedTeam }) {
               </div>
               <div>
                 <div className="rop-assign-name">
-                  {assignTarget.name} {assignTarget.last_name}
+                  {assignTarget.name}{assignTarget.last_name ? ` ${assignTarget.last_name}` : ''}
                 </div>
                 <div className="rop-assign-meta">
                   {assignTarget.role || t('rop.role.operator', 'Operator')}

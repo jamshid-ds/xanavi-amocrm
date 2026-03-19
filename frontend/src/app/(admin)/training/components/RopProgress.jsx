@@ -355,6 +355,19 @@ const RopProgress = ({ selectedTeam }) => {
   const [error, setError] = useState(null);
   const [tooltip, setTooltip] = useState(null);
   const tooltipTimeout = useRef(null);
+  const isMountedRef = useRef(true);
+
+  // Cleanup timeout on unmount to prevent setState on unmounted component
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (tooltipTimeout.current) {
+        clearTimeout(tooltipTimeout.current);
+        tooltipTimeout.current = null;
+      }
+    };
+  }, []);
 
   const fetchProgress = useCallback(async () => {
     if (!selectedTeam?.id) {
@@ -368,12 +381,20 @@ const RopProgress = ({ selectedTeam }) => {
 
     try {
       const result = await getRopTeamProgress(selectedTeam.id);
-      setData(result);
+      // Normalize response: ensure operators, trainings, matrix are always arrays
+      const normalized = {
+        operators: Array.isArray(result?.operators) ? result.operators : [],
+        trainings: Array.isArray(result?.trainings) ? result.trainings : [],
+        matrix: Array.isArray(result?.matrix) ? result.matrix : [],
+      };
+      if (isMountedRef.current) setData(normalized);
     } catch (err) {
       console.error('Error fetching ROP progress:', err);
-      setError(t('training.progressLoadError', 'Failed to load team progress'));
+      if (isMountedRef.current) {
+        setError(t('training.progressLoadError', 'Failed to load team progress'));
+      }
     } finally {
-      setLoading(false);
+      if (isMountedRef.current) setLoading(false);
     }
   }, [selectedTeam?.id, t]);
 
@@ -385,7 +406,9 @@ const RopProgress = ({ selectedTeam }) => {
   const matrixLookup = {};
   if (data?.matrix) {
     data.matrix.forEach((entry) => {
-      matrixLookup[`${entry.operator_id}-${entry.training_id}`] = entry;
+      if (entry?.operator_id != null && entry?.training_id != null) {
+        matrixLookup[`${entry.operator_id}-${entry.training_id}`] = entry;
+      }
     });
   }
 
@@ -401,11 +424,33 @@ const RopProgress = ({ selectedTeam }) => {
   };
 
   const handleDotMouseEnter = (e, operator, training, entry) => {
-    clearTimeout(tooltipTimeout.current);
+    if (tooltipTimeout.current) {
+      clearTimeout(tooltipTimeout.current);
+      tooltipTimeout.current = null;
+    }
     const rect = e.target.getBoundingClientRect();
+    const tooltipHeight = 140; // approximate tooltip height
+    const tooltipWidth = 200;  // approximate tooltip width
+
+    let x = rect.left + rect.width / 2;
+    let y = rect.top - 8;
+    let flipBelow = false;
+
+    // If tooltip would overflow above the viewport, show it below the dot
+    if (y - tooltipHeight < 0) {
+      y = rect.bottom + 8;
+      flipBelow = true;
+    }
+
+    // Clamp horizontally so tooltip stays within viewport
+    const halfWidth = tooltipWidth / 2;
+    if (x - halfWidth < 8) x = halfWidth + 8;
+    if (x + halfWidth > window.innerWidth - 8) x = window.innerWidth - halfWidth - 8;
+
     setTooltip({
-      x: rect.left + rect.width / 2,
-      y: rect.top - 8,
+      x,
+      y,
+      flipBelow,
       operator,
       training,
       entry,
@@ -413,7 +458,9 @@ const RopProgress = ({ selectedTeam }) => {
   };
 
   const handleDotMouseLeave = () => {
-    tooltipTimeout.current = setTimeout(() => setTooltip(null), 100);
+    tooltipTimeout.current = setTimeout(() => {
+      if (isMountedRef.current) setTooltip(null);
+    }, 100);
   };
 
   const formatDate = (dateStr) => {
@@ -518,7 +565,7 @@ const RopProgress = ({ selectedTeam }) => {
                     {trainings.map((tr) => {
                       const entry = matrixLookup[`${op.id}-${tr.id}`];
                       const status = entry?.status || 'not_assigned';
-                      const color = STATUS_COLORS[status];
+                      const color = STATUS_COLORS[status] || STATUS_COLORS.not_assigned;
                       const score = entry?.score;
 
                       return (
@@ -564,15 +611,15 @@ const RopProgress = ({ selectedTeam }) => {
           style={{
             left: tooltip.x,
             top: tooltip.y,
-            transform: 'translate(-50%, -100%)',
+            transform: tooltip.flipBelow ? 'translate(-50%, 0)' : 'translate(-50%, -100%)',
           }}
         >
           <div className="rop-tooltip-title">
-            {tooltip.operator.name} {tooltip.operator.last_name || ''}
+            {tooltip.operator?.name || ''} {tooltip.operator?.last_name || ''}
           </div>
           <div className="rop-tooltip-row">
             <span>{t('training.training', 'Training')}</span>
-            <span className="rop-tooltip-value">{tooltip.training.name}</span>
+            <span className="rop-tooltip-value">{tooltip.training?.name || ''}</span>
           </div>
           <div className="rop-tooltip-row">
             <span>{t('training.status', 'Status')}</span>

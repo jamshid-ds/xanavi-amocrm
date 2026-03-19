@@ -912,7 +912,6 @@ async def approve_recommendation(
         _generate_recommendation_content,
         task_id=task_id,
         user_id=user['id'],
-        team_id=team_id,
         operator_ids=req.operator_ids,
         operator_name=operator_name,
         weakness=weakness,
@@ -938,7 +937,6 @@ async def get_recommendation_task_status(
 async def _generate_recommendation_content(
     task_id: str,
     user_id: int,
-    team_id: int,
     operator_ids: List[int],
     operator_name: str,
     weakness: Dict,

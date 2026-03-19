@@ -435,7 +435,7 @@ const RopTrainings = ({ selectedTeam }) => {
       const data = await getRopTeamTrainings(selectedTeam.id);
       setTrainings(data?.trainings || data || []);
     } catch (err) {
-      console.error('Error fetching ROP trainings:', err);
+      console.error('Error fetching ROP trainings:', err?.response?.data || err?.message || err);
       setTrainings([]);
     } finally {
       setLoading(false);
@@ -454,9 +454,9 @@ const RopTrainings = ({ selectedTeam }) => {
     setTypesLoading(true);
     try {
       const data = await getRopTrainingTypes();
-      setTrainingTypes(data?.types || data || []);
+      setTrainingTypes(data?.training_types || data || []);
     } catch (err) {
-      console.error('Error fetching training types:', err);
+      console.error('Error fetching training types:', err?.response?.data || err?.message || err);
       setTrainingTypes([]);
     } finally {
       setTypesLoading(false);
@@ -468,13 +468,13 @@ const RopTrainings = ({ selectedTeam }) => {
     setAssigning(true);
     try {
       await assignRopTraining(selectedTeam.id, {
-        training_type_id: selectedTypeId,
+        training_type_id: parseInt(selectedTypeId, 10),
         due_date: dueDate || undefined,
       });
       setShowModal(false);
       fetchTrainings();
     } catch (err) {
-      console.error('Error assigning training:', err);
+      console.error('Error assigning training:', err?.response?.data || err?.message || err);
     } finally {
       setAssigning(false);
     }
@@ -497,7 +497,7 @@ const RopTrainings = ({ selectedTeam }) => {
       case 'in_progress': return t('ropTrainings.statusInProgress', 'In Progress');
       case 'completed': return t('ropTrainings.statusCompleted', 'Completed');
       case 'overdue': return t('ropTrainings.statusOverdue', 'Overdue');
-      default: return status;
+      default: return status || 'Unknown';
     }
   };
 
@@ -580,7 +580,7 @@ const RopTrainings = ({ selectedTeam }) => {
                     {/* Top row: name + status */}
                     <div className="rop-card-top">
                       <div style={{ flex: 1, marginRight: 12 }}>
-                        <div className="rop-card-name">{training.name}</div>
+                        <div className="rop-card-name">{training.name || t('ropTrainings.unnamed', 'Untitled Training')}</div>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                         <span className={`rop-status-badge ${displayStatus}`}>
@@ -611,6 +611,12 @@ const RopTrainings = ({ selectedTeam }) => {
                         <div className="rop-meta-item">
                           <IconifyIcon icon="solar:calendar-linear" width={14} />
                           {formatDate(training.assigned_at)}
+                        </div>
+                      )}
+                      {training.due_date && (
+                        <div className="rop-meta-item" style={isOverdue(training) ? { color: '#ef4444' } : undefined}>
+                          <IconifyIcon icon="solar:calendar-mark-linear" width={14} />
+                          {t('ropTrainings.due', 'Due')}: {formatDate(training.due_date)}
                         </div>
                       )}
                       {training.content_type && (
@@ -657,7 +663,7 @@ const RopTrainings = ({ selectedTeam }) => {
 
                             return (
                               <tr key={op.id || op.name}>
-                                <td>{op.name}</td>
+                                <td>{op.name || t('ropTrainings.unknownOperator', 'Unknown')}</td>
                                 <td>
                                   <span className={`rop-status-badge ${opStatus || 'pending'}`}>
                                     {getStatusLabel(opStatus || 'pending')}

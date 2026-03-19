@@ -443,31 +443,41 @@ const RopTeamOverview = ({ selectedTeam }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
+  const teamId = selectedTeam?.id ?? null;
+
   const fetchData = useCallback(async () => {
-    if (!selectedTeam?.id) return;
+    if (!teamId) return;
 
     setLoading(true);
     setError(null);
 
     try {
       const [dashRes, opsRes] = await Promise.all([
-        getRopTeamDashboard(selectedTeam.id),
-        getRopTeamOperators(selectedTeam.id),
+        getRopTeamDashboard(teamId),
+        getRopTeamOperators(teamId),
       ]);
 
-      setDashboardData(dashRes);
-      setOperators(opsRes?.operators || []);
+      // dashRes is a flat object (httpClient strips response.data)
+      setDashboardData(dashRes ?? null);
+      // opsRes is { operators: [...] }
+      setOperators(Array.isArray(opsRes?.operators) ? opsRes.operators : []);
     } catch (err) {
       console.error('Error fetching team overview:', err);
-      setError(t('ropOverview.fetchError', 'Failed to load team data'));
+      setError(err?.response?.data?.detail || err?.message || t('ropOverview.fetchError', 'Failed to load team data'));
     } finally {
       setLoading(false);
     }
-  }, [selectedTeam, t]);
+  }, [teamId, t]);
 
   useEffect(() => {
+    if (!teamId) {
+      setDashboardData(null);
+      setOperators([]);
+      setError(null);
+      return;
+    }
     fetchData();
-  }, [fetchData]);
+  }, [teamId, fetchData]);
 
   // Sorted operators by avg_score descending for ranking
   const rankedOperators = useMemo(() => {
@@ -521,6 +531,24 @@ const RopTeamOverview = ({ selectedTeam }) => {
     },
   ];
 
+  // No team selected — check first before loading/error
+  if (!selectedTeam) {
+    return (
+      <>
+        <style>{styles}</style>
+        <div className="rop-empty-state">
+          <div className="rop-empty-icon">
+            <IconifyIcon icon="solar:users-group-rounded-linear" width={40} style={{ color: '#BEFF1D' }} />
+          </div>
+          <div className="rop-empty-title">{t('ropOverview.noTeam', 'No Team Selected')}</div>
+          <div className="rop-empty-text">
+            {t('ropOverview.noTeamDesc', 'Select a team to view the overview and member statistics.')}
+          </div>
+        </div>
+      </>
+    );
+  }
+
   // Loading state
   if (loading) {
     return (
@@ -547,24 +575,6 @@ const RopTeamOverview = ({ selectedTeam }) => {
           </div>
           <div className="rop-empty-title">{t('common.error', 'Error')}</div>
           <div className="rop-empty-text">{error}</div>
-        </div>
-      </>
-    );
-  }
-
-  // No team selected
-  if (!selectedTeam) {
-    return (
-      <>
-        <style>{styles}</style>
-        <div className="rop-empty-state">
-          <div className="rop-empty-icon">
-            <IconifyIcon icon="solar:users-group-rounded-linear" width={40} style={{ color: '#BEFF1D' }} />
-          </div>
-          <div className="rop-empty-title">{t('ropOverview.noTeam', 'No Team Selected')}</div>
-          <div className="rop-empty-text">
-            {t('ropOverview.noTeamDesc', 'Select a team to view the overview and member statistics.')}
-          </div>
         </div>
       </>
     );
@@ -659,7 +669,7 @@ const RopTeamOverview = ({ selectedTeam }) => {
                           </div>
                           <div>
                             <div className="rop-member-name">
-                              {op.name} {op.last_name || ''}
+                              {[op.name, op.last_name].filter(Boolean).join(' ') || '?'}
                             </div>
                             {op.role && (
                               <div className="rop-member-role">{op.role}</div>
@@ -684,7 +694,7 @@ const RopTeamOverview = ({ selectedTeam }) => {
                             icon={op.is_active ? 'solar:record-circle-bold' : 'solar:record-circle-linear'}
                             width={10}
                           />
-                          {op.total_calls || 0}
+                          {op.calls_count || 0}
                         </span>
                       </td>
                       <td>
@@ -738,10 +748,10 @@ const RopTeamOverview = ({ selectedTeam }) => {
                   </div>
                   <div className="rop-leader-info">
                     <div className="rop-leader-name">
-                      {leader.name} {leader.last_name || ''}
+                      {[leader.name, leader.last_name].filter(Boolean).join(' ') || '?'}
                     </div>
                     <div className="rop-leader-stat">
-                      {leader.total_calls || 0} {t('ropOverview.sessionsLower', 'sessions')}
+                      {leader.calls_count || 0} {t('ropOverview.sessionsLower', 'sessions')}
                     </div>
                   </div>
                   <div className="rop-leader-score">

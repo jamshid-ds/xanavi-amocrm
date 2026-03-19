@@ -748,7 +748,7 @@ const RopRecommendations = ({ selectedTeam }) => {
       setData(result);
     } catch (err) {
       console.error('Error fetching ROP recommendations:', err);
-      setError(err.message || 'Failed to load recommendations');
+      setError(err?.response?.data?.detail || err?.message || 'Failed to load recommendations');
     } finally {
       setLoading(false);
     }
@@ -896,7 +896,7 @@ const RopRecommendations = ({ selectedTeam }) => {
         [weaknessKey]: {
           taskId: null,
           progress: 0,
-          message: err.message || 'Failed',
+          message: err?.response?.data?.detail || err?.message || 'Failed',
           status: 'failed',
         },
       }));
@@ -1104,6 +1104,8 @@ const RopRecommendations = ({ selectedTeam }) => {
               {operator.responsible_user_id ? (
                 <a
                   href={`/calls?responsible_user_id=${operator.responsible_user_id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   onClick={(e) => e.stopPropagation()}
                 >
                   {operator.operator_name}

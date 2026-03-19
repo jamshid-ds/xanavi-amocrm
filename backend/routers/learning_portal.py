@@ -298,6 +298,7 @@ class TrainingResponse(BaseModel):
     duration_minutes: int = 30
     status: str = 'pending'
     assigned_at: Optional[str] = None
+    due_date: Optional[str] = None
     operator_status: Optional[dict] = None
     content_blocks: Optional[list] = None
     pass_threshold: int = 80
@@ -783,6 +784,17 @@ async def get_team_operators(
                         if existing is None or completed_at_str > existing:
                             op_last_training[oid] = completed_at_str
 
+        # Get responsible_user_id mapping (inside same session)
+        resp_result = await session.execute(
+            select(
+                Call.operator_name,
+                func.max(Call.responsible_user_id),
+            )
+            .where(Call.user_id == operator["user_id"])
+            .group_by(Call.operator_name)
+        )
+        resp_map = {r[0]: r[1] for r in resp_result.all() if r[1]}
+
     def _derive_status(avg):
         if avg is None:
             return "no_data"
@@ -802,17 +814,6 @@ async def get_team_operators(
         if avg >= 40:
             return -5
         return -12
-
-    async with get_async_db() as session2:
-        resp_result = await session2.execute(
-            select(
-                Call.operator_name,
-                func.max(Call.responsible_user_id),
-            )
-            .where(Call.user_id == operator["user_id"])
-            .group_by(Call.operator_name)
-        )
-        resp_map = {r[0]: r[1] for r in resp_result.all() if r[1]}
 
     operators = [
         TeamOperatorResponse(
@@ -1052,6 +1053,7 @@ async def get_team_trainings(
             duration_minutes=tt.duration_minutes,
             status=ott.status,
             assigned_at=ott.assigned_at.isoformat() if ott.assigned_at else None,
+            due_date=ott.due_date.isoformat() if ott.due_date else None,
             operator_status=enriched_status,
             content_blocks=tt.content_blocks,
             pass_threshold=tt.pass_threshold,
