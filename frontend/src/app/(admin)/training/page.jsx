@@ -10,130 +10,107 @@ import RopTrainings from './components/RopTrainings';
 import RopProgress from './components/RopProgress';
 import RopRecommendations from './components/RopRecommendations';
 
-const tabStyles = `
-  .training-page-header {
+const styles = `
+  .tp-tabs {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    padding: 20px 20px 0;
-    flex-wrap: wrap;
-    gap: 12px;
-  }
-
-  .training-tabs-wrap {
-    display: flex;
-    align-items: center;
-    gap: 0;
-    padding: 0 20px;
-    margin-top: 16px;
-    margin-bottom: -20px;
+    gap: 4px;
+    padding: 8px 20px 0;
     overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
     position: relative;
-    z-index: 50;
+    z-index: 100;
   }
+  .tp-tabs::-webkit-scrollbar { display: none; }
 
-  .training-tabs-wrap::-webkit-scrollbar {
-    display: none;
-  }
-
-  .training-tab-group {
-    display: flex;
-    gap: 4px;
-    align-items: center;
-  }
-
-  .training-tab-divider {
-    width: 1px;
-    height: 28px;
-    background: rgba(255, 255, 255, 0.1);
-    margin: 0 8px;
-    flex-shrink: 0;
-  }
-
-  .training-tab {
-    display: flex;
+  .tp-tab {
+    display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 10px 16px;
-    background: transparent;
-    border: none;
-    border-radius: 12px 12px 0 0;
+    padding: 10px 18px;
+    background: none;
+    border: 1px solid transparent;
+    border-bottom: none;
+    border-radius: 10px 10px 0 0;
     color: #787B84;
     font-size: 13px;
     font-weight: 500;
     cursor: pointer;
-    transition: all 0.2s ease;
     white-space: nowrap;
+    transition: color 0.15s, background 0.15s;
+    outline: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .tp-tab:hover { color: #ccc; background: rgba(255,255,255,0.04); }
+  .tp-tab--active {
+    color: #BEFF1D;
+    background: linear-gradient(180deg, rgba(26,31,44,0.65), rgba(26,31,44,0.53));
+    border-color: rgba(255,255,255,0.08);
+  }
+
+  .tp-sep {
+    width: 1px;
+    height: 24px;
+    background: rgba(255,255,255,0.1);
+    margin: 0 6px;
     flex-shrink: 0;
   }
 
-  .training-tab:hover {
-    color: #fff;
-    background: rgba(255, 255, 255, 0.05);
-  }
-
-  .training-tab.active {
-    background: linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%);
-    color: #BEFF1D;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-bottom: none;
-  }
-
-  .training-tab-icon {
-    width: 18px;
-    height: 18px;
-  }
-
-  .team-selector-inline {
-    display: flex;
+  .tp-team-sel {
+    display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
+    margin-left: 8px;
+    flex-shrink: 0;
   }
-
-  .team-selector-inline select {
-    background: linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 10px;
+  .tp-team-sel label {
+    color: #787B84;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .tp-team-sel select {
+    background: rgba(26,31,44,0.65);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 8px;
     color: #fff;
-    padding: 8px 14px;
-    font-size: 13px;
+    padding: 6px 12px;
+    font-size: 12px;
     cursor: pointer;
     outline: none;
-    min-width: 160px;
   }
-
-  .team-selector-inline select option {
+  .tp-team-sel select option {
     background: #1a1f2c;
     color: #fff;
   }
 
-  .team-selector-inline label {
-    color: #787B84;
-    font-size: 13px;
-    white-space: nowrap;
+  .tp-content {
+    padding: 20px;
   }
 
-  @media (max-width: 768px) {
-    .training-tab {
-      padding: 8px 12px;
-      font-size: 12px;
-    }
+  .tp-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 60px 20px;
+    text-align: center;
+    background: linear-gradient(180deg, rgba(26,31,44,0.65), rgba(26,31,44,0.53));
+    border-radius: 16px;
+    border: 1px solid rgba(255,255,255,0.08);
+    margin: 20px;
   }
 `;
 
-const ANALYTICS_TABS = [
-  { key: 'dashboard', icon: 'solar:diploma-bold-duotone', label: 'training.dashboardTab', fallback: 'Dashboard' },
-  { key: 'generator', icon: 'solar:magic-stick-3-bold-duotone', label: 'training.generatorTab', fallback: 'AI Generator' },
-];
-
-const MANAGEMENT_TABS = [
-  { key: 'team-overview', icon: 'solar:users-group-rounded-bold-duotone', label: 'training.teamOverview', fallback: 'Team Overview' },
-  { key: 'operators', icon: 'solar:user-id-bold-duotone', label: 'training.operatorsTab', fallback: 'Operators' },
-  { key: 'trainings', icon: 'solar:clipboard-check-bold-duotone', label: 'training.trainingsTab', fallback: 'Trainings' },
-  { key: 'progress', icon: 'solar:graph-up-bold-duotone', label: 'training.progressTab', fallback: 'Progress' },
-  { key: 'recommendations', icon: 'solar:lightbulb-bolt-bold-duotone', label: 'training.recommendationsTab', fallback: 'Recommendations' },
+const ALL_TABS = [
+  // Analytics group
+  { key: 'dashboard', icon: 'solar:diploma-bold-duotone', label: 'Dashboard', group: 'analytics' },
+  { key: 'generator', icon: 'solar:magic-stick-3-bold-duotone', label: 'AI Generator', group: 'analytics' },
+  // Management group
+  { key: 'team-overview', icon: 'solar:users-group-rounded-bold-duotone', label: 'Team Overview', group: 'management' },
+  { key: 'operators', icon: 'solar:user-id-bold-duotone', label: 'Operators', group: 'management' },
+  { key: 'trainings', icon: 'solar:clipboard-check-bold-duotone', label: 'Trainings', group: 'management' },
+  { key: 'progress', icon: 'solar:graph-up-bold-duotone', label: 'Progress', group: 'management' },
+  { key: 'recommendations', icon: 'solar:lightbulb-bolt-bold-duotone', label: 'Recommendations', group: 'management' },
 ];
 
 const TrainingPage = () => {
@@ -141,141 +118,116 @@ const TrainingPage = () => {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [teams, setTeams] = useState([]);
   const [selectedTeam, setSelectedTeam] = useState(null);
+  const [teamsLoading, setTeamsLoading] = useState(true);
 
-  // Fetch teams for the team selector
   useEffect(() => {
-    const fetchTeams = async () => {
+    let cancelled = false;
+    (async () => {
       try {
         const response = await getTeams();
-        const teamsData = response?.teams || [];
-        setTeams(teamsData);
-        if (teamsData.length > 0 && !selectedTeam) {
-          setSelectedTeam(teamsData[0]);
-        }
+        if (cancelled) return;
+        const list = response?.teams || [];
+        setTeams(list);
+        if (list.length > 0) setSelectedTeam(list[0]);
       } catch (err) {
-        console.error('Error fetching teams:', err);
+        console.error('Failed to load teams:', err);
+      } finally {
+        if (!cancelled) setTeamsLoading(false);
       }
-    };
-    fetchTeams();
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  const isManagementTab = ALL_TABS.find(t => t.key === activeTab)?.group === 'management';
+
+  const handleTabClick = useCallback((key) => {
+    setActiveTab(key);
   }, []);
 
   const handleTeamChange = useCallback((e) => {
-    const teamId = parseInt(e.target.value);
-    const team = teams.find(t => t.id === teamId);
+    const id = parseInt(e.target.value);
+    const team = teams.find(t => t.id === id);
     if (team) setSelectedTeam(team);
   }, [teams]);
 
-  // Check if current tab needs team selector
-  const needsTeamSelector = MANAGEMENT_TABS.some(tab => tab.key === activeTab);
-
-  const renderTabContent = () => {
+  const renderContent = () => {
     switch (activeTab) {
-      case 'dashboard':
-        return <TrainingDashboard />;
-      case 'generator':
-        return <ContentGenerator />;
-      case 'team-overview':
-        return selectedTeam ? <RopTeamOverview selectedTeam={selectedTeam} /> : null;
-      case 'operators':
-        return selectedTeam ? <RopOperators selectedTeam={selectedTeam} /> : null;
-      case 'trainings':
-        return selectedTeam ? <RopTrainings selectedTeam={selectedTeam} /> : null;
-      case 'progress':
-        return selectedTeam ? <RopProgress selectedTeam={selectedTeam} /> : null;
-      case 'recommendations':
-        return selectedTeam ? <RopRecommendations selectedTeam={selectedTeam} /> : null;
-      default:
-        return <TrainingDashboard />;
+      case 'dashboard': return <TrainingDashboard />;
+      case 'generator': return <ContentGenerator />;
+      case 'team-overview': return selectedTeam ? <RopTeamOverview selectedTeam={selectedTeam} /> : null;
+      case 'operators': return selectedTeam ? <RopOperators selectedTeam={selectedTeam} /> : null;
+      case 'trainings': return selectedTeam ? <RopTrainings selectedTeam={selectedTeam} /> : null;
+      case 'progress': return selectedTeam ? <RopProgress selectedTeam={selectedTeam} /> : null;
+      case 'recommendations': return selectedTeam ? <RopRecommendations selectedTeam={selectedTeam} /> : null;
+      default: return null;
     }
   };
 
+  // Build tabs with separator between groups
+  const tabElements = [];
+  let lastGroup = null;
+  ALL_TABS.forEach((tab) => {
+    if (lastGroup && lastGroup !== tab.group) {
+      tabElements.push(<div key="sep" className="tp-sep" />);
+    }
+    lastGroup = tab.group;
+    tabElements.push(
+      <button
+        key={tab.key}
+        type="button"
+        className={`tp-tab ${activeTab === tab.key ? 'tp-tab--active' : ''}`}
+        onClick={() => handleTabClick(tab.key)}
+      >
+        <IconifyIcon icon={tab.icon} width={16} />
+        {tab.label}
+      </button>
+    );
+  });
+
   return (
-    <>
-      <style>{tabStyles}</style>
+    <div>
+      <style>{styles}</style>
 
-      {/* Tabs */}
-      <div className="training-tabs-wrap">
-        {/* Analytics group */}
-        <div className="training-tab-group">
-          {ANALYTICS_TABS.map(tab => (
-            <button
-              key={tab.key}
-              className={`training-tab ${activeTab === tab.key ? 'active' : ''}`}
-              onClick={() => setActiveTab(tab.key)}
-            >
-              <IconifyIcon icon={tab.icon} width={18} className="training-tab-icon" />
-              {t(tab.label, tab.fallback)}
-            </button>
-          ))}
-        </div>
+      {/* Tab bar */}
+      <div className="tp-tabs">
+        {tabElements}
 
-        <div className="training-tab-divider" />
-
-        {/* Management group */}
-        <div className="training-tab-group">
-          {MANAGEMENT_TABS.map(tab => (
-            <button
-              key={tab.key}
-              className={`training-tab ${activeTab === tab.key ? 'active' : ''}`}
-              onClick={() => setActiveTab(tab.key)}
-            >
-              <IconifyIcon icon={tab.icon} width={18} className="training-tab-icon" />
-              {t(tab.label, tab.fallback)}
-            </button>
-          ))}
-        </div>
-
-        {/* Team selector (shown for management tabs) */}
-        {needsTeamSelector && teams.length > 0 && (
-          <>
-            <div className="training-tab-divider" />
-            <div className="team-selector-inline">
-              <label>{t('training.team', 'Team')}:</label>
-              <select
-                value={selectedTeam?.id || ''}
-                onChange={handleTeamChange}
-              >
-                {teams.map(team => (
-                  <option key={team.id} value={team.id}>
-                    {team.name} ({team.operator_count || 0})
-                  </option>
-                ))}
-              </select>
-            </div>
-          </>
+        {isManagementTab && teams.length > 0 && (
+          <div className="tp-team-sel">
+            <div className="tp-sep" />
+            <label>{t('training.team', 'Team')}:</label>
+            <select value={selectedTeam?.id || ''} onChange={handleTeamChange}>
+              {teams.map(tm => (
+                <option key={tm.id} value={tm.id}>
+                  {tm.name} ({tm.operator_count || 0})
+                </option>
+              ))}
+            </select>
+          </div>
         )}
       </div>
 
-      {/* No team warning */}
-      {needsTeamSelector && teams.length === 0 && (
-        <div style={{
-          margin: '40px 20px',
-          padding: '40px',
-          background: 'linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)',
-          borderRadius: '16px',
-          border: '1px solid rgba(255, 255, 255, 0.08)',
-          textAlign: 'center',
-        }}>
-          <div style={{
-            width: 64, height: 64, borderRadius: '50%',
-            background: 'rgba(190, 255, 29, 0.1)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            margin: '0 auto 16px',
-          }}>
-            <IconifyIcon icon="solar:users-group-rounded-linear" width={32} style={{ color: '#BEFF1D' }} />
-          </div>
+      {/* Content */}
+      {isManagementTab && !teamsLoading && teams.length === 0 ? (
+        <div className="tp-empty">
+          <IconifyIcon icon="solar:users-group-rounded-linear" width={48} style={{ color: '#BEFF1D', marginBottom: 16 }} />
           <div style={{ fontSize: 18, fontWeight: 600, color: '#fff', marginBottom: 8 }}>
             {t('training.noTeams', 'No Teams Found')}
           </div>
           <div style={{ fontSize: 14, color: '#787B84' }}>
-            {t('training.noTeamsDesc', 'Create a team first to start managing training for your operators.')}
+            {t('training.noTeamsDesc', 'Create a team first to manage training.')}
           </div>
         </div>
+      ) : isManagementTab && !selectedTeam ? (
+        <div className="tp-empty">
+          <div className="spinner-border text-primary" role="status" />
+        </div>
+      ) : (
+        <div className="tp-content">
+          {renderContent()}
+        </div>
       )}
-
-      {/* Tab Content */}
-      {renderTabContent()}
-    </>
+    </div>
   );
 };
 
