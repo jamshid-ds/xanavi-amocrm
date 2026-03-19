@@ -135,6 +135,28 @@ const TrainingPage = () => {
 
   return (
     <div style={{ position: 'relative', zIndex: 1 }}>
+      {/* DEBUG: temporary test button — remove after confirming clicks work */}
+      <div style={{ padding: '10px 20px' }}>
+        <button
+          type="button"
+          onClick={() => alert('Click works! v2')}
+          style={{
+            padding: '12px 24px',
+            background: '#BEFF1D',
+            color: '#000',
+            border: 'none',
+            borderRadius: '8px',
+            fontSize: '16px',
+            fontWeight: 700,
+            cursor: 'pointer',
+            zIndex: 99999,
+            position: 'relative',
+          }}
+        >
+          TEST CLICK (tap me)
+        </button>
+      </div>
+
       {/* Tab bar */}
       <div
         ref={tabsRef}
