@@ -100,7 +100,6 @@ class CourseContent:
     id: str
     objection_category_id: int
     objection_name: str
-    user_id: Optional[int] = None  # Owner user for isolation
 
     # Metadata
     title: str
@@ -118,6 +117,9 @@ class CourseContent:
     # Generated files
     audio_path: Optional[str] = None
     audio_url: Optional[str] = None
+
+    # Owner user for isolation
+    user_id: Optional[int] = None
 
     # Timestamps
     created_at: str = ""
