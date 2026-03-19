@@ -30,6 +30,8 @@ const tabStyles = `
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
+    position: relative;
+    z-index: 50;
   }
 
   .training-tabs-wrap::-webkit-scrollbar {
