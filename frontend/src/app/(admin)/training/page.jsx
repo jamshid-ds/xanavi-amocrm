@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
 import { getTeams } from '@/services/api';
@@ -10,102 +10,9 @@ import RopTrainings from './components/RopTrainings';
 import RopProgress from './components/RopProgress';
 import RopRecommendations from './components/RopRecommendations';
 
-const styles = `
-  .tp-tabs {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    padding: 8px 20px 0;
-    overflow-x: auto;
-    scrollbar-width: none;
-    position: relative;
-    z-index: 100;
-  }
-  .tp-tabs::-webkit-scrollbar { display: none; }
-
-  .tp-tab {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 10px 18px;
-    background: none;
-    border: 1px solid transparent;
-    border-bottom: none;
-    border-radius: 10px 10px 0 0;
-    color: #787B84;
-    font-size: 13px;
-    font-weight: 500;
-    cursor: pointer;
-    white-space: nowrap;
-    transition: color 0.15s, background 0.15s;
-    outline: none;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .tp-tab:hover { color: #ccc; background: rgba(255,255,255,0.04); }
-  .tp-tab--active {
-    color: #BEFF1D;
-    background: linear-gradient(180deg, rgba(26,31,44,0.65), rgba(26,31,44,0.53));
-    border-color: rgba(255,255,255,0.08);
-  }
-
-  .tp-sep {
-    width: 1px;
-    height: 24px;
-    background: rgba(255,255,255,0.1);
-    margin: 0 6px;
-    flex-shrink: 0;
-  }
-
-  .tp-team-sel {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    margin-left: 8px;
-    flex-shrink: 0;
-  }
-  .tp-team-sel label {
-    color: #787B84;
-    font-size: 12px;
-    white-space: nowrap;
-  }
-  .tp-team-sel select {
-    background: rgba(26,31,44,0.65);
-    border: 1px solid rgba(255,255,255,0.08);
-    border-radius: 8px;
-    color: #fff;
-    padding: 6px 12px;
-    font-size: 12px;
-    cursor: pointer;
-    outline: none;
-  }
-  .tp-team-sel select option {
-    background: #1a1f2c;
-    color: #fff;
-  }
-
-  .tp-content {
-    padding: 20px;
-  }
-
-  .tp-empty {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 60px 20px;
-    text-align: center;
-    background: linear-gradient(180deg, rgba(26,31,44,0.65), rgba(26,31,44,0.53));
-    border-radius: 16px;
-    border: 1px solid rgba(255,255,255,0.08);
-    margin: 20px;
-  }
-`;
-
 const ALL_TABS = [
-  // Analytics group
   { key: 'dashboard', icon: 'solar:diploma-bold-duotone', label: 'Dashboard', group: 'analytics' },
   { key: 'generator', icon: 'solar:magic-stick-3-bold-duotone', label: 'AI Generator', group: 'analytics' },
-  // Management group
   { key: 'team-overview', icon: 'solar:users-group-rounded-bold-duotone', label: 'Team Overview', group: 'management' },
   { key: 'operators', icon: 'solar:user-id-bold-duotone', label: 'Operators', group: 'management' },
   { key: 'trainings', icon: 'solar:clipboard-check-bold-duotone', label: 'Trainings', group: 'management' },
@@ -119,6 +26,8 @@ const TrainingPage = () => {
   const [teams, setTeams] = useState([]);
   const [selectedTeam, setSelectedTeam] = useState(null);
   const [teamsLoading, setTeamsLoading] = useState(true);
+  const [hoveredTab, setHoveredTab] = useState(null);
+  const tabsRef = useRef(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -163,20 +72,60 @@ const TrainingPage = () => {
     }
   };
 
-  // Build tabs with separator between groups
-  const tabElements = [];
+  const getTabStyle = (tab) => {
+    const isActive = activeTab === tab.key;
+    const isHovered = hoveredTab === tab.key;
+    return {
+      display: 'inline-flex',
+      alignItems: 'center',
+      gap: '6px',
+      padding: '10px 18px',
+      background: isActive
+        ? 'linear-gradient(180deg, rgba(26,31,44,0.65), rgba(26,31,44,0.53))'
+        : isHovered ? 'rgba(255,255,255,0.04)' : 'none',
+      border: isActive ? '1px solid rgba(255,255,255,0.08)' : '1px solid transparent',
+      borderBottom: 'none',
+      borderRadius: '10px 10px 0 0',
+      color: isActive ? '#BEFF1D' : isHovered ? '#ccc' : '#787B84',
+      fontSize: '13px',
+      fontWeight: 500,
+      cursor: 'pointer',
+      whiteSpace: 'nowrap',
+      transition: 'color 0.15s, background 0.15s',
+      outline: 'none',
+      WebkitTapHighlightColor: 'transparent',
+      position: 'relative',
+      zIndex: 2,
+    };
+  };
+
+  const sepStyle = {
+    width: '1px',
+    height: '24px',
+    background: 'rgba(255,255,255,0.1)',
+    margin: '0 6px',
+    flexShrink: 0,
+  };
+
   let lastGroup = null;
+  const tabElements = [];
   ALL_TABS.forEach((tab) => {
     if (lastGroup && lastGroup !== tab.group) {
-      tabElements.push(<div key="sep" className="tp-sep" />);
+      tabElements.push(<div key="sep" style={sepStyle} />);
     }
     lastGroup = tab.group;
     tabElements.push(
       <button
         key={tab.key}
         type="button"
-        className={`tp-tab ${activeTab === tab.key ? 'tp-tab--active' : ''}`}
-        onClick={() => handleTabClick(tab.key)}
+        style={getTabStyle(tab)}
+        onMouseEnter={() => setHoveredTab(tab.key)}
+        onMouseLeave={() => setHoveredTab(null)}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          handleTabClick(tab.key);
+        }}
       >
         <IconifyIcon icon={tab.icon} width={16} />
         {tab.label}
@@ -185,20 +134,46 @@ const TrainingPage = () => {
   });
 
   return (
-    <div>
-      <style>{styles}</style>
-
+    <div style={{ position: 'relative', zIndex: 1 }}>
       {/* Tab bar */}
-      <div className="tp-tabs">
+      <div
+        ref={tabsRef}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '4px',
+          padding: '8px 20px 0',
+          overflowX: 'auto',
+          scrollbarWidth: 'none',
+          msOverflowStyle: 'none',
+          position: 'relative',
+          zIndex: 2,
+        }}
+      >
         {tabElements}
 
         {isManagementTab && teams.length > 0 && (
-          <div className="tp-team-sel">
-            <div className="tp-sep" />
-            <label>{t('training.team', 'Team')}:</label>
-            <select value={selectedTeam?.id || ''} onChange={handleTeamChange}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', marginLeft: '8px', flexShrink: 0 }}>
+            <div style={sepStyle} />
+            <label style={{ color: '#787B84', fontSize: '12px', whiteSpace: 'nowrap' }}>
+              {t('training.team', 'Team')}:
+            </label>
+            <select
+              value={selectedTeam?.id || ''}
+              onChange={handleTeamChange}
+              style={{
+                background: 'rgba(26,31,44,0.65)',
+                border: '1px solid rgba(255,255,255,0.08)',
+                borderRadius: '8px',
+                color: '#fff',
+                padding: '6px 12px',
+                fontSize: '12px',
+                cursor: 'pointer',
+                outline: 'none',
+              }}
+            >
               {teams.map(tm => (
-                <option key={tm.id} value={tm.id}>
+                <option key={tm.id} value={tm.id} style={{ background: '#1a1f2c', color: '#fff' }}>
                   {tm.name} ({tm.operator_count || 0})
                 </option>
               ))}
@@ -209,7 +184,18 @@ const TrainingPage = () => {
 
       {/* Content */}
       {isManagementTab && !teamsLoading && teams.length === 0 ? (
-        <div className="tp-empty">
+        <div style={{
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '60px 20px',
+          textAlign: 'center',
+          background: 'linear-gradient(180deg, rgba(26,31,44,0.65), rgba(26,31,44,0.53))',
+          borderRadius: '16px',
+          border: '1px solid rgba(255,255,255,0.08)',
+          margin: '20px',
+        }}>
           <IconifyIcon icon="solar:users-group-rounded-linear" width={48} style={{ color: '#BEFF1D', marginBottom: 16 }} />
           <div style={{ fontSize: 18, fontWeight: 600, color: '#fff', marginBottom: 8 }}>
             {t('training.noTeams', 'No Teams Found')}
@@ -219,11 +205,22 @@ const TrainingPage = () => {
           </div>
         </div>
       ) : isManagementTab && !selectedTeam ? (
-        <div className="tp-empty">
+        <div style={{
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '60px 20px',
+          textAlign: 'center',
+          background: 'linear-gradient(180deg, rgba(26,31,44,0.65), rgba(26,31,44,0.53))',
+          borderRadius: '16px',
+          border: '1px solid rgba(255,255,255,0.08)',
+          margin: '20px',
+        }}>
           <div className="spinner-border text-primary" role="status" />
         </div>
       ) : (
-        <div className="tp-content">
+        <div style={{ padding: '20px' }}>
           {renderContent()}
         </div>
       )}
