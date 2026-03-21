@@ -143,25 +143,29 @@ const styles = `
   }
 
   .rop-table th.rop-training-col {
-    max-width: 160px;
+    min-width: 70px;
+    max-width: 90px;
     vertical-align: bottom;
-    padding-bottom: 14px;
-    height: 100px;
-    position: relative;
+    padding: 12px 6px;
+    height: 180px;
   }
 
   .rop-training-col-inner {
-    display: block;
-    max-width: 140px;
+    writing-mode: vertical-rl;
+    text-orientation: mixed;
+    transform: rotate(180deg);
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    -webkit-box-orient: vertical;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    transform: rotate(-40deg);
-    transform-origin: left bottom;
-    margin-left: 10px;
-    position: absolute;
-    bottom: 10px;
-    left: 0;
+    max-height: 155px;
+    font-size: 11px;
+    letter-spacing: 0.3px;
+    text-transform: none;
+    color: #9CA0A8;
+    font-weight: 500;
   }
 
   .rop-operator-cell {
