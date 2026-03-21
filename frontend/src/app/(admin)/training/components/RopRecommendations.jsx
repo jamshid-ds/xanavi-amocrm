@@ -748,7 +748,7 @@ const RopRecommendations = ({ selectedTeam }) => {
       setData(result);
     } catch (err) {
       console.error('Error fetching ROP recommendations:', err);
-      setError(err?.response?.data?.detail || err?.message || 'Failed to load recommendations');
+      setError(typeof err?.response?.data?.detail === 'string' ? err.response.data.detail : err?.message || 'Failed to load recommendations');
     } finally {
       setLoading(false);
     }
@@ -852,15 +852,26 @@ const RopRecommendations = ({ selectedTeam }) => {
     }));
 
     try {
+      // Build operator_ids list
+      let operatorIds = [operator.operator_id];
+      if (modalAssignAll && weakness.affected_operators?.length > 1) {
+        operatorIds = weakness.affected_operators.map(op => op.operator_id);
+      }
+
       const payload = {
-        operator_id: operator.operator_id,
-        type: weakness.type,
-        block: weakness.block,
-        category_id: weakness.category_id,
-        assign_to_all: modalAssignAll && weakness.affected_count > 1,
-        include_audio: modalIncludeAudio,
-        include_video: modalIncludeVideo,
-        action,
+        operator_ids: operatorIds,
+        weakness_type: weakness.type,
+        block: weakness.block || null,
+        category_id: weakness.category_id || null,
+        category_name: weakness.category_name || null,
+        operator_score: weakness.operator_score || null,
+        operator_pct: weakness.operator_pct || null,
+        team_avg_pct: weakness.team_avg_pct || null,
+        max_possible: weakness.max_possible || null,
+        gap_pct: weakness.gap_pct || null,
+        call_ids: weakness.call_ids || [],
+        generate_audio: modalIncludeAudio,
+        generate_video: modalIncludeVideo,
       };
 
       if (action === 'assign' && weakness.existing_training_id) {
@@ -896,7 +907,7 @@ const RopRecommendations = ({ selectedTeam }) => {
         [weaknessKey]: {
           taskId: null,
           progress: 0,
-          message: err?.response?.data?.detail || err?.message || 'Failed',
+          message: typeof err?.response?.data?.detail === 'string' ? err.response.data.detail : err?.message || 'Failed',
           status: 'failed',
         },
       }));
