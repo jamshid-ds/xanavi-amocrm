@@ -386,7 +386,8 @@
     "copied": "Copied!",
     "shareLink": "Share link",
     "linkCopied": "Link copied!",
-    "showMore": "Show more"
+    "showMore": "Show more",
+    "refresh": "Refresh"
   },
   "documents": {
     "title": "Documents",
@@ -880,7 +881,9 @@
     "assignToAll": "Assign to All",
     "allGood": "All operators performing well",
     "allGoodDesc": "No significant weaknesses detected in the selected period.",
-    "role": { "operator": "Operator" },
+    "role": {
+      "operator": "Operator"
+    },
     "col": {
       "name": "Name",
       "status": "Status",

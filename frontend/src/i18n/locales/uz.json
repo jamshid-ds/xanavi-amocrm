@@ -386,7 +386,8 @@
     "copied": "Nusxalandi!",
     "shareLink": "Havolani ulashish",
     "linkCopied": "Havola nusxalandi!",
-    "showMore": "Ko'proq ko'rsatish"
+    "showMore": "Ko'proq ko'rsatish",
+    "refresh": "Yangilash"
   },
   "documents": {
     "title": "Hujjatlar",
@@ -880,7 +881,9 @@
     "assignToAll": "Hammaga tayinlash",
     "allGood": "Barcha operatorlar yaxshi ishlayapti",
     "allGoodDesc": "Tanlangan davrda sezilarli zaif tomonlar aniqlanmadi.",
-    "role": { "operator": "Operator" },
+    "role": {
+      "operator": "Operator"
+    },
     "col": {
       "name": "Ism",
       "status": "Holat",
