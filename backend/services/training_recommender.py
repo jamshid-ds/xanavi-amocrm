@@ -1143,15 +1143,30 @@ class TrainingRecommenderService:
                         await client.artifacts.wait_for_completion(
                             notebook.id, status.task_id, timeout=AUDIO_TIMEOUT
                         )
-                    except TimeoutError:
-                        print(f"[Recommender] Audio wait timed out, attempting download anyway...")
+                    except (TimeoutError, asyncio.TimeoutError):
+                        print(f"[Recommender] Audio wait timed out, will retry download...")
 
                     if on_progress:
                         on_progress(85, "Скачивание аудио файла...")
                     audio_dir = MEDIA_DIR / str(training_type_id) / "audio"
                     audio_dir.mkdir(parents=True, exist_ok=True)
                     audio_path = audio_dir / "training.mp3"
-                    await client.artifacts.download_audio(notebook.id, str(audio_path))
+
+                    # Retry download with delays — audio may still be processing
+                    for attempt in range(6):
+                        try:
+                            await client.artifacts.download_audio(notebook.id, str(audio_path))
+                            print(f"[Recommender] Audio downloaded on attempt {attempt + 1}")
+                            break
+                        except Exception as dl_err:
+                            if attempt < 5:
+                                wait_secs = 15 * (attempt + 1)
+                                print(f"[Recommender] Audio not ready (attempt {attempt + 1}/6), waiting {wait_secs}s... ({dl_err})")
+                                if on_progress:
+                                    on_progress(85 + attempt, f"Аудио ещё генерируется... попытка {attempt + 2}/6")
+                                await asyncio.sleep(wait_secs)
+                            else:
+                                raise
 
                     # Bug #4 fix: clean up notebook after audio download
                     try:
