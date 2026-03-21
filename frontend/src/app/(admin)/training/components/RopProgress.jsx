@@ -143,20 +143,25 @@ const styles = `
   }
 
   .rop-table th.rop-training-col {
-    max-width: 120px;
+    max-width: 160px;
     vertical-align: bottom;
     padding-bottom: 14px;
+    height: 100px;
+    position: relative;
   }
 
   .rop-training-col-inner {
-    display: inline-block;
-    max-width: 100px;
+    display: block;
+    max-width: 140px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    transform: rotate(-35deg);
+    transform: rotate(-40deg);
     transform-origin: left bottom;
     margin-left: 10px;
+    position: absolute;
+    bottom: 10px;
+    left: 0;
   }
 
   .rop-operator-cell {

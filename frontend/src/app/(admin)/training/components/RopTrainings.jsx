@@ -433,7 +433,22 @@ const RopTrainings = ({ selectedTeam }) => {
     setLoading(true);
     try {
       const data = await getRopTeamTrainings(selectedTeam.id);
-      setTrainings(data?.trainings || data || []);
+      const raw = data?.trainings || data || [];
+      // Map backend fields to what the component expects
+      const mapped = raw.map(t => ({
+        ...t,
+        name: t.training_name || t.name || 'Untitled',
+        operators: t.operator_status
+          ? Object.entries(t.operator_status).map(([id, info]) => ({
+              id: parseInt(id),
+              name: info?.name || `#${id}`,
+              status: info?.status || 'pending',
+              score: info?.score,
+              completed_at: info?.completed_at,
+            }))
+          : [],
+      }));
+      setTrainings(mapped);
     } catch (err) {
       console.error('Error fetching ROP trainings:', err?.response?.data || err?.message || err);
       setTrainings([]);
