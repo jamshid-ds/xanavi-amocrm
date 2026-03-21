@@ -11,13 +11,13 @@ import RopProgress from './components/RopProgress';
 import RopRecommendations from './components/RopRecommendations';
 
 const ALL_TABS = [
-  { key: 'dashboard', icon: 'solar:diploma-bold-duotone', label: 'Dashboard', group: 'analytics' },
-  { key: 'generator', icon: 'solar:magic-stick-3-bold-duotone', label: 'AI Generator', group: 'analytics' },
-  { key: 'team-overview', icon: 'solar:users-group-rounded-bold-duotone', label: 'Team Overview', group: 'management' },
-  { key: 'operators', icon: 'solar:user-id-bold-duotone', label: 'Operators', group: 'management' },
-  { key: 'trainings', icon: 'solar:clipboard-check-bold-duotone', label: 'Trainings', group: 'management' },
-  { key: 'progress', icon: 'solar:graph-up-bold-duotone', label: 'Progress', group: 'management' },
-  { key: 'recommendations', icon: 'solar:lightbulb-bolt-bold-duotone', label: 'Recommendations', group: 'management' },
+  { key: 'dashboard', icon: 'solar:diploma-bold-duotone', labelKey: 'training.tabs.dashboard', group: 'analytics' },
+  { key: 'generator', icon: 'solar:magic-stick-3-bold-duotone', labelKey: 'training.tabs.generator', group: 'analytics' },
+  { key: 'team-overview', icon: 'solar:users-group-rounded-bold-duotone', labelKey: 'training.tabs.teamOverview', group: 'management' },
+  { key: 'operators', icon: 'solar:user-id-bold-duotone', labelKey: 'training.tabs.operators', group: 'management' },
+  { key: 'trainings', icon: 'solar:clipboard-check-bold-duotone', labelKey: 'training.tabs.trainings', group: 'management' },
+  { key: 'progress', icon: 'solar:graph-up-bold-duotone', labelKey: 'training.tabs.progress', group: 'management' },
+  { key: 'recommendations', icon: 'solar:lightbulb-bolt-bold-duotone', labelKey: 'training.tabs.recommendations', group: 'management' },
 ];
 
 const TrainingPage = () => {
@@ -128,7 +128,7 @@ const TrainingPage = () => {
         }}
       >
         <IconifyIcon icon={tab.icon} width={16} />
-        {tab.label}
+        {t(tab.labelKey)}
       </button>
     );
   });
