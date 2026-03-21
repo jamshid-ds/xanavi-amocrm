@@ -853,9 +853,10 @@ const RopRecommendations = ({ selectedTeam }) => {
 
     try {
       // Build operator_ids list
+      // operator has operator_id, affected_operators have id
       let operatorIds = [operator.operator_id];
       if (modalAssignAll && weakness.affected_operators?.length > 1) {
-        operatorIds = weakness.affected_operators.map(op => op.operator_id);
+        operatorIds = [operator.operator_id, ...weakness.affected_operators.map(op => op.id)].filter(Boolean);
       }
 
       const payload = {
