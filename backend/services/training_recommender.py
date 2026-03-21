@@ -1274,17 +1274,30 @@ class TrainingRecommenderService:
                         await client.artifacts.wait_for_completion(
                             notebook.id, status.task_id, timeout=VIDEO_TIMEOUT
                         )
-                    except TimeoutError:
-                        # Library bug workaround: _is_media_ready may fail for video
-                        # Video might actually be ready — try downloading anyway
-                        print(f"[Recommender] Video wait timed out, attempting download anyway...")
+                    except (TimeoutError, asyncio.TimeoutError):
+                        print(f"[Recommender] Video wait timed out, will retry download...")
 
                     if on_progress:
                         on_progress(94, "Скачивание видео файла...")
                     video_dir = MEDIA_DIR / str(training_type_id) / "video"
                     video_dir.mkdir(parents=True, exist_ok=True)
                     video_path = video_dir / "instruction.mp4"
-                    await client.artifacts.download_video(notebook.id, str(video_path))
+
+                    # Retry download — video may still be processing
+                    for attempt in range(8):
+                        try:
+                            await client.artifacts.download_video(notebook.id, str(video_path))
+                            print(f"[Recommender] Video downloaded on attempt {attempt + 1}")
+                            break
+                        except Exception as dl_err:
+                            if attempt < 7:
+                                wait_secs = 20 * (attempt + 1)
+                                print(f"[Recommender] Video not ready (attempt {attempt + 1}/8), waiting {wait_secs}s... ({dl_err})")
+                                if on_progress:
+                                    on_progress(94 + attempt, f"Видео генерируется... попытка {attempt + 2}/8")
+                                await asyncio.sleep(wait_secs)
+                            else:
+                                raise
 
                     try:
                         await client.notebooks.delete(notebook.id)
