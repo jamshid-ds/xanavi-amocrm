@@ -27,6 +27,7 @@ const TrainingPage = () => {
   const [selectedTeam, setSelectedTeam] = useState(null);
   const [teamsLoading, setTeamsLoading] = useState(true);
   const [hoveredTab, setHoveredTab] = useState(null);
+  const [refreshKey, setRefreshKey] = useState(0);
   const tabsRef = useRef(null);
 
   useEffect(() => {
@@ -61,13 +62,13 @@ const TrainingPage = () => {
 
   const renderContent = () => {
     switch (activeTab) {
-      case 'dashboard': return <TrainingDashboard />;
-      case 'generator': return <ContentGenerator />;
-      case 'team-overview': return selectedTeam ? <RopTeamOverview selectedTeam={selectedTeam} /> : null;
-      case 'operators': return selectedTeam ? <RopOperators selectedTeam={selectedTeam} /> : null;
-      case 'trainings': return selectedTeam ? <RopTrainings selectedTeam={selectedTeam} /> : null;
-      case 'progress': return selectedTeam ? <RopProgress selectedTeam={selectedTeam} /> : null;
-      case 'recommendations': return selectedTeam ? <RopRecommendations selectedTeam={selectedTeam} /> : null;
+      case 'dashboard': return <TrainingDashboard key={refreshKey} />;
+      case 'generator': return <ContentGenerator key={refreshKey} />;
+      case 'team-overview': return selectedTeam ? <RopTeamOverview key={refreshKey} selectedTeam={selectedTeam} /> : null;
+      case 'operators': return selectedTeam ? <RopOperators key={refreshKey} selectedTeam={selectedTeam} /> : null;
+      case 'trainings': return selectedTeam ? <RopTrainings key={refreshKey} selectedTeam={selectedTeam} /> : null;
+      case 'progress': return selectedTeam ? <RopProgress key={refreshKey} selectedTeam={selectedTeam} /> : null;
+      case 'recommendations': return selectedTeam ? <RopRecommendations key={refreshKey} selectedTeam={selectedTeam} /> : null;
       default: return null;
     }
   };
@@ -180,6 +181,37 @@ const TrainingPage = () => {
             </select>
           </div>
         )}
+
+        {/* Refresh button */}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setRefreshKey(k => k + 1);
+          }}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: '34px',
+            height: '34px',
+            marginLeft: 'auto',
+            flexShrink: 0,
+            background: 'rgba(255,255,255,0.04)',
+            border: '1px solid rgba(255,255,255,0.08)',
+            borderRadius: '8px',
+            color: '#787B84',
+            cursor: 'pointer',
+            transition: 'all 0.15s',
+            outline: 'none',
+          }}
+          onMouseEnter={(e) => { e.currentTarget.style.color = '#BEFF1D'; e.currentTarget.style.borderColor = 'rgba(190,255,29,0.3)'; }}
+          onMouseLeave={(e) => { e.currentTarget.style.color = '#787B84'; e.currentTarget.style.borderColor = 'rgba(255,255,255,0.08)'; }}
+          title={t('common.refresh', 'Refresh')}
+        >
+          <IconifyIcon icon="solar:refresh-bold" width={16} />
+        </button>
       </div>
 
       {/* Content */}
