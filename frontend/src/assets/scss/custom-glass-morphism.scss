@@ -49,6 +49,13 @@ body {
   background-color: transparent !important;
 }
 
+// Offset page content below the fixed topbar (desktop)
+@media (min-width: 577px) {
+  .page-content {
+    padding-top: 100px !important;
+  }
+}
+
 // Remove white background from all Cards
 .card,
 .card-header,
