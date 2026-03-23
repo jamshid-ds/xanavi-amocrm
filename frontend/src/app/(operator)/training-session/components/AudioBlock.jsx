@@ -80,6 +80,15 @@ const styles = `
   }
 `;
 
+const getMediaUrl = (url) => {
+  if (!url) return url;
+  if (url.startsWith('/api/')) {
+    const base = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
+    return base.replace(/\/api$/, '') + url;
+  }
+  return url;
+};
+
 const AudioBlock = ({ block, isCompleted, onComplete }) => {
   const { t } = useTranslation();
 
@@ -113,11 +122,11 @@ const AudioBlock = ({ block, isCompleted, onComplete }) => {
           <p className="audio-description">{block.description}</p>
         )}
 
-        {block.audio_url ? (
+        {(block.audio_url || block.url) ? (
           <audio
             className="audio-player"
             controls
-            src={block.audio_url}
+            src={getMediaUrl(block.audio_url || block.url)}
             onEnded={onComplete}
           />
         ) : (

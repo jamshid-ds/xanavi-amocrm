@@ -130,6 +130,7 @@ class ApproveRecommendationRequest(BaseModel):
     generate_audio: bool = True
     generate_video: bool = False
     existing_training_id: Optional[int] = None
+    previous_training_id: Optional[int] = None
 
 
 # =============================================================================
@@ -918,9 +919,31 @@ async def approve_recommendation(
         call_ids=req.call_ids,
         generate_audio=req.generate_audio,
         generate_video=req.generate_video,
+        previous_training_id=req.previous_training_id,
     )
 
     return {"task_id": task_id, "status": "pending", "message": f"Генерация начата ({len(req.operator_ids)} оператор)"}
+
+
+@router.get("/recommendations/tasks/active")
+async def get_active_recommendation_tasks(
+    user: dict = Depends(get_current_user),
+):
+    """List all active (pending/running) recommendation tasks. Used to restore state after page refresh."""
+    active = []
+    for task_id, task in recommendation_tasks.items():
+        if task.get("status") in ("pending", "running"):
+            active.append({
+                "task_id": task_id,
+                "status": task["status"],
+                "progress": task.get("progress", 0),
+                "progress_message": task.get("progress_message", ""),
+                "weakness_type": task.get("_weakness_type"),
+                "block": task.get("_block"),
+                "category_id": task.get("_category_id"),
+                "operator_ids": task.get("_operator_ids", []),
+            })
+    return {"tasks": active}
 
 
 @router.get("/recommendations/tasks/{task_id}")
@@ -943,6 +966,7 @@ async def _generate_recommendation_content(
     call_ids: List[int],
     generate_audio: bool,
     generate_video: bool = False,
+    previous_training_id: int = None,
 ):
     """Background task for generating recommendation training content."""
     task = recommendation_tasks[task_id]
@@ -965,6 +989,7 @@ async def _generate_recommendation_content(
                 generate_audio=generate_audio,
                 generate_video=generate_video,
                 on_progress=on_progress,
+                previous_training_id=previous_training_id,
             )
 
         task["status"] = "completed"

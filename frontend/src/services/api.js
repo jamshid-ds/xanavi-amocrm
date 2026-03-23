@@ -418,4 +418,8 @@ export const getRopRecommendationTaskStatus = async (taskId) => {
   return await httpClient.get(`/training/rop/recommendations/tasks/${taskId}`);
 };
 
+export const getActiveRecommendationTasks = async () => {
+  return await httpClient.get('/training/rop/recommendations/tasks/active');
+};
+
 export default httpClient;

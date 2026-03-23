@@ -397,6 +397,51 @@ const styles = `
     transform: none;
   }
 
+  .rop-content-blocks {
+    padding: 16px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  }
+
+  .rop-content-block {
+    margin-bottom: 16px;
+    padding: 16px;
+    background: rgba(0, 0, 0, 0.15);
+    border-radius: 10px;
+  }
+
+  .rop-content-block-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: #fff;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .rop-media-player {
+    width: 100%;
+    border-radius: 8px;
+    margin-bottom: 8px;
+  }
+
+  .rop-download-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: #BEFF1D;
+    text-decoration: none;
+    padding: 6px 12px;
+    background: rgba(190, 255, 29, 0.1);
+    border-radius: 6px;
+    transition: background 0.2s ease;
+  }
+
+  .rop-download-link:hover {
+    background: rgba(190, 255, 29, 0.2);
+  }
+
   @media (max-width: 768px) {
     .rop-header {
       flex-direction: column;
@@ -533,6 +578,141 @@ const RopTrainings = ({ selectedTeam }) => {
 
   const selectedType = trainingTypes.find(t => String(t.id) === String(selectedTypeId));
 
+  const getMediaUrl = (url) => {
+    if (!url) return '';
+    // Prefix with API base if relative
+    if (url.startsWith('/api/')) {
+      const base = typeof window !== 'undefined' ? (window.__API_BASE || '') : '';
+      return base ? `${base}${url}` : url;
+    }
+    return url;
+  };
+
+  const renderContentBlock = (block, idx) => {
+    if (!block) return null;
+
+    if (block.type === 'video') {
+      return (
+        <div key={idx} className="rop-content-block">
+          <div className="rop-content-block-title">
+            <IconifyIcon icon="solar:video-frame-play-vertical-bold" width={18} style={{ color: '#6366f1' }} />
+            {block.title || t('ropTrainings.video', 'Video')}
+          </div>
+          {block.description && (
+            <div style={{ fontSize: 12, color: '#787B84', marginBottom: 10 }}>{block.description}</div>
+          )}
+          <video
+            controls
+            className="rop-media-player"
+            src={getMediaUrl(block.url)}
+            style={{ maxHeight: 360 }}
+          />
+          <a
+            href={getMediaUrl(block.url)}
+            download
+            className="rop-download-link"
+          >
+            <IconifyIcon icon="solar:download-minimalistic-bold" width={14} />
+            {t('ropTrainings.download', 'Download')}
+          </a>
+        </div>
+      );
+    }
+
+    if (block.type === 'audio') {
+      return (
+        <div key={idx} className="rop-content-block">
+          <div className="rop-content-block-title">
+            <IconifyIcon icon="solar:music-note-2-bold" width={18} style={{ color: '#f59e0b' }} />
+            {block.title || t('ropTrainings.audio', 'Audio')}
+          </div>
+          {block.description && (
+            <div style={{ fontSize: 12, color: '#787B84', marginBottom: 10 }}>{block.description}</div>
+          )}
+          <audio
+            controls
+            className="rop-media-player"
+            src={getMediaUrl(block.url)}
+          />
+          <a
+            href={getMediaUrl(block.url)}
+            download
+            className="rop-download-link"
+            style={{ marginTop: 8, display: 'inline-flex' }}
+          >
+            <IconifyIcon icon="solar:download-minimalistic-bold" width={14} />
+            {t('ropTrainings.download', 'Download')}
+          </a>
+        </div>
+      );
+    }
+
+    // Text, phrases, checklist — render as-is
+    if (block.type === 'text') {
+      return (
+        <div key={idx} className="rop-content-block">
+          <div className="rop-content-block-title">
+            <IconifyIcon icon="solar:document-text-bold" width={18} style={{ color: '#22c55e' }} />
+            {block.title || t('ropTrainings.analysis', 'Analysis')}
+          </div>
+          <div style={{ fontSize: 13, color: '#9ca3af', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
+            {block.content}
+          </div>
+        </div>
+      );
+    }
+
+    if (block.type === 'phrases') {
+      return (
+        <div key={idx} className="rop-content-block">
+          <div className="rop-content-block-title">
+            <IconifyIcon icon="solar:chat-round-dots-bold" width={18} style={{ color: '#3b82f6' }} />
+            {block.title || t('ropTrainings.phrases', 'Ready Phrases')}
+          </div>
+          {(block.items || []).map((item, pi) => (
+            <div key={pi} style={{
+              padding: '10px 14px',
+              background: 'rgba(0,0,0,0.15)',
+              borderRadius: 8,
+              marginBottom: 6,
+            }}>
+              {item.label && (
+                <div style={{ fontSize: 11, fontWeight: 600, color: '#787B84', marginBottom: 4 }}>{item.label}</div>
+              )}
+              <div style={{ fontSize: 13, color: '#fff' }}>{item.text || item}</div>
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    if (block.type === 'checklist') {
+      return (
+        <div key={idx} className="rop-content-block">
+          <div className="rop-content-block-title">
+            <IconifyIcon icon="solar:checklist-bold" width={18} style={{ color: '#BEFF1D' }} />
+            {block.title || t('ropTrainings.checklist', 'Checklist')}
+          </div>
+          {(block.items || []).map((item, ci) => (
+            <div key={ci} style={{
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: 8,
+              padding: '6px 0',
+              fontSize: 13,
+              color: '#9ca3af',
+            }}>
+              <span style={{ color: '#BEFF1D', fontWeight: 600 }}>{ci + 1}.</span>
+              <span>{typeof item === 'string' ? item : item.text || JSON.stringify(item)}</span>
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    return null;
+  };
+
   const toggleExpand = (id) => {
     setExpandedId(prev => prev === id ? null : id);
   };
@@ -656,9 +836,17 @@ const RopTrainings = ({ selectedTeam }) => {
                     </div>
                   </div>
 
-                  {/* Expanded section: per-operator table */}
-                  {isExpanded && training.operators?.length > 0 && (
+                  {/* Expanded section: content blocks + per-operator table */}
+                  {isExpanded && (
                     <div className="rop-expanded-section">
+                      {/* Content blocks (video, audio, text, etc.) */}
+                      {training.content_blocks?.length > 0 && (
+                        <div className="rop-content-blocks">
+                          {training.content_blocks.map((block, idx) => renderContentBlock(block, idx))}
+                        </div>
+                      )}
+
+                      {training.operators?.length > 0 && (
                       <table className="rop-operators-table">
                         <thead>
                           <tr>
@@ -695,6 +883,7 @@ const RopTrainings = ({ selectedTeam }) => {
                           })}
                         </tbody>
                       </table>
+                      )}
                     </div>
                   )}
                 </div>

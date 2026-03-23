@@ -123,6 +123,8 @@ class Weakness:
     affected_operators: List[AffectedOperator] = field(default_factory=list)
     affected_count: int = 0
     existing_training_id: Optional[int] = None
+    is_repeat: bool = False
+    previous_training_id: Optional[int] = None
 
 
 @dataclass
@@ -167,12 +169,22 @@ class TrainingRecommenderService:
 
         # 2. Get AGGREGATED scores per operator via SQL (not raw rows)
         op_ids = [o[0] for o in operators]
-        op_names = [o[1] for o in operators]
+        # Build name variants: both "name" and "name last_name" for matching
+        op_names = set()
+        op_full_names = {}  # full_name -> op_id
+        for o in operators:
+            op_names.add(o[1])  # first name
+            full = f"{o[1]} {o[2] or ''}".strip()
+            op_names.add(full)  # full name
+            op_full_names[full.lower()] = o[0]
+            op_full_names[o[1].lower()] = o[0]
 
-        # 2a. Aggregated averages + counts per operator_name
+        # 2a. Aggregated averages + counts — match by operator_id (FK) OR operator_name
+        from sqlalchemy import or_, case
         agg_result = await session.execute(
             select(
                 Call.operator_name,
+                Call.operator_id,
                 func.avg(CallQualityScore.opening_score).label("avg_opening"),
                 func.avg(CallQualityScore.discovery_score).label("avg_discovery"),
                 func.avg(CallQualityScore.presentation_score).label("avg_presentation"),
@@ -185,32 +197,63 @@ class TrainingRecommenderService:
             .join(Call, Call.id == CallQualityScore.call_id)
             .where(
                 Call.user_id == user_id,
-                Call.operator_name.in_(op_names),
+                or_(
+                    Call.operator_id.in_(op_ids),
+                    Call.operator_name.in_(list(op_names)),
+                ),
                 Call.call_created_at >= cutoff,
             )
-            .group_by(Call.operator_name)
+            .group_by(Call.operator_name, Call.operator_id)
         )
         agg_rows_list = agg_result.all()
 
-        # Map operator_name -> {avg_opening, ..., cnt, resp_uid}
-        op_name_to_id = {o[1]: o[0] for o in operators}
+        # Map results to op_id using both FK and name matching
+        op_name_to_id = {}
+        for o in operators:
+            op_name_to_id[o[1].lower()] = o[0]
+            full = f"{o[1]} {o[2] or ''}".strip().lower()
+            op_name_to_id[full] = o[0]
         op_agg = {}  # op_id -> {avgs + count + resp_uid}
         for row in agg_rows_list:
             op_name_val = row[0]
-            op_id = op_name_to_id.get(op_name_val)
+            fk_op_id = row[1]
+            # Resolve op_id: prefer FK, fallback to name match
+            op_id = None
+            if fk_op_id and fk_op_id in op_ids:
+                op_id = fk_op_id
+            elif op_name_val:
+                op_id = op_name_to_id.get(op_name_val.lower())
             if op_id:
-                # Use named access to avoid index confusion
                 resp_uid_val = None
                 try:
-                    resp_uid_val = row._mapping.get("resp_uid") or row[8]
+                    resp_uid_val = row._mapping.get("resp_uid") or row[9]
                 except (AttributeError, IndexError):
-                    resp_uid_val = row[8] if len(row) > 8 else None
-                op_agg[op_id] = {
-                    "opening": float(row[1] or 0), "discovery": float(row[2] or 0),
-                    "presentation": float(row[3] or 0), "objection": float(row[4] or 0),
-                    "closing": float(row[5] or 0), "total": float(row[6] or 0),
-                    "cnt": int(row[7]), "resp_uid": resp_uid_val,
+                    resp_uid_val = row[9] if len(row) > 9 else None
+                data = {
+                    "opening": float(row[2] or 0), "discovery": float(row[3] or 0),
+                    "presentation": float(row[4] or 0), "objection": float(row[5] or 0),
+                    "closing": float(row[6] or 0), "total": float(row[7] or 0),
+                    "cnt": int(row[8]), "resp_uid": resp_uid_val,
                 }
+                # Merge if same op_id from multiple name variants
+                if op_id in op_agg:
+                    existing = op_agg[op_id]
+                    total_cnt = existing["cnt"] + data["cnt"]
+                    for b in BLOCK_MAX:
+                        existing[b] = (existing[b] * existing["cnt"] + data[b] * data["cnt"]) / total_cnt
+                    existing["total"] = (existing["total"] * existing["cnt"] + data["total"] * data["cnt"]) / total_cnt
+                    existing["cnt"] = total_cnt
+                    existing["resp_uid"] = data["resp_uid"] or existing["resp_uid"]
+                else:
+                    op_agg[op_id] = data
+
+        # Debug: log aggregation results
+        logger.info(f"[Recommendations] Team {team_id}: {len(operators)} operators, {len(agg_rows_list)} agg rows, {len(op_agg)} matched operators")
+        for oid, a in op_agg.items():
+            logger.info(f"  op_id={oid}: cnt={a['cnt']}, total={a['total']:.1f}")
+        unmatched_ops = [o[0] for o in operators if o[0] not in op_agg]
+        if unmatched_ops:
+            logger.warning(f"  UNMATCHED operators (no calls found): {unmatched_ops}")
 
         # 2b. Get worst 3 call IDs per operator per block (for evidence)
         # Only fetch raw rows for operators that pass min_calls and have weaknesses
@@ -234,6 +277,7 @@ class TrainingRecommenderService:
                 team_avg[b] = 50.0
 
         # 4. Detect weaknesses using aggregates (NO DB queries — just math)
+        # Always pick top-2 weakest blocks per operator (mandatory)
         weak_operators = []  # operators that need evidence
         for op in operators:
             op_id, op_name, op_last = op
@@ -242,21 +286,96 @@ class TrainingRecommenderService:
                 continue
 
             full_name = f"{op_name} {op_last or ''}".strip()
-            weaknesses = []
+            all_blocks = []
             for b, mx in BLOCK_MAX.items():
                 op_pct = round(agg[b] / mx * 100, 1)
                 t_pct = team_avg.get(b, 50)
+                all_blocks.append({
+                    "block": b, "op_avg": round(agg[b], 1), "op_pct": op_pct,
+                    "t_pct": t_pct, "mx": mx,
+                })
 
-                if op_pct < ABSOLUTE_THRESHOLD or op_pct < t_pct - GAP_THRESHOLD:
-                    weaknesses.append({
-                        "block": b, "op_avg": round(agg[b], 1), "op_pct": op_pct,
-                        "t_pct": t_pct, "mx": mx,
-                    })
-
-            weaknesses.sort(key=lambda w: w["t_pct"] - w["op_pct"], reverse=True)
-            weaknesses = weaknesses[:5]
+            # Sort by gap (worst first) — take top 4 candidates (cooldown may remove some)
+            all_blocks.sort(key=lambda w: w["op_pct"] - w["t_pct"])
+            weaknesses = all_blocks[:4]
             if weaknesses:
                 weak_operators.append((op_id, op_name, full_name, agg["cnt"], round(agg["total"], 1), agg.get("resp_uid"), weaknesses))
+
+        # 4a-bis. 2-week cooldown check — load recent trainings for these operators
+        from backend.db.models.operator_team_training import OperatorTeamTraining
+        from backend.db.models.training_type import TrainingType as TT_Model
+
+        cooldown_cutoff = datetime.utcnow() - timedelta(days=14)
+        # Load all recommendation trainings for this team assigned in last 14 days
+        cooldown_result = await session.execute(
+            select(
+                OperatorTeamTraining.id,
+                OperatorTeamTraining.training_type_id,
+                OperatorTeamTraining.assigned_at,
+                OperatorTeamTraining.operator_status,
+                TT_Model.name,
+                TT_Model.is_active,
+            )
+            .join(TT_Model, TT_Model.id == OperatorTeamTraining.training_type_id)
+            .where(
+                OperatorTeamTraining.team_id == team_id,
+                TT_Model.content_type == "recommendation",
+            )
+        )
+        cooldown_rows = cooldown_result.all()
+
+        # Build map: (op_id, weakness_key) -> (assigned_at, training_id, is_active)
+        cooldown_map = {}  # (op_id, weakness_key) -> {assigned_at, training_id, is_active}
+        for cd_row in cooldown_rows:
+            ott_id, tt_id, assigned_at, op_status, tt_name, tt_is_active = cd_row
+            if not op_status:
+                continue
+            # Determine weakness_key from training name
+            tt_name_lower = (tt_name or "").lower()
+            weakness_key = None
+            for bk, bn_ru in BLOCK_NAMES_RU.items():
+                if bn_ru.lower() in tt_name_lower:
+                    weakness_key = f"block:{bk}"
+                    break
+            # Also check category trainings
+            # (category trainings store category_name in name)
+            if not weakness_key:
+                weakness_key = f"name:{tt_name_lower}"
+
+            for op_id_str in op_status.keys():
+                try:
+                    oid = int(op_id_str)
+                except (ValueError, TypeError):
+                    continue
+                existing = cooldown_map.get((oid, weakness_key))
+                if not existing or (assigned_at and assigned_at > existing["assigned_at"]):
+                    cooldown_map[(oid, weakness_key)] = {
+                        "assigned_at": assigned_at,
+                        "training_id": tt_id,
+                        "is_active": tt_is_active,
+                    }
+
+        # Filter weaknesses based on cooldown, then limit to top 2
+        for i, (op_id, op_name, full_name, cnt, avg_total, resp_uid, weak_list) in enumerate(weak_operators):
+            filtered = []
+            for w in weak_list:
+                wk = f"block:{w['block']}"
+                cd = cooldown_map.get((op_id, wk))
+                if cd and cd["assigned_at"]:
+                    if cd["assigned_at"] > cooldown_cutoff:
+                        # Within 14-day cooldown — skip this weakness
+                        continue
+                    else:
+                        # Past cooldown + still weak → repeat recommendation
+                        w["is_repeat"] = True
+                        w["previous_training_id"] = cd["training_id"]
+                filtered.append(w)
+            # Limit to top 2 after cooldown filtering
+            filtered = filtered[:2]
+            weak_operators[i] = (op_id, op_name, full_name, cnt, avg_total, resp_uid, filtered)
+
+        # Remove operators with no remaining weaknesses after cooldown
+        weak_operators = [wo for wo in weak_operators if wo[6]]
 
         # 4b. For weak operators, get worst 3 call IDs per block — ONE query
         BLOCK_SCORE_COL = {
@@ -266,10 +385,15 @@ class TrainingRecommenderService:
             "objection": CallQualityScore.objection_score,
             "closing": CallQualityScore.closing_score,
         }
-        weak_op_names = [wo[1] for wo in weak_operators]
+        weak_op_ids = [wo[0] for wo in weak_operators]
+        # Build name set for weak operators (for name-based matching)
+        weak_op_name_set = set()
+        for wo in weak_operators:
+            weak_op_name_set.add(wo[1])  # first name
+            weak_op_name_set.add(wo[2])  # full name
         worst_calls_result = await session.execute(
             select(
-                Call.operator_name, Call.id, Call.call_created_at,
+                Call.operator_name, Call.operator_id, Call.id, Call.call_created_at,
                 CallQualityScore.opening_score, CallQualityScore.discovery_score,
                 CallQualityScore.presentation_score, CallQualityScore.objection_score,
                 CallQualityScore.closing_score,
@@ -277,23 +401,34 @@ class TrainingRecommenderService:
             .join(Call, Call.id == CallQualityScore.call_id)
             .where(
                 Call.user_id == user_id,
-                Call.operator_name.in_(weak_op_names),
+                or_(
+                    Call.operator_id.in_(weak_op_ids),
+                    Call.operator_name.in_(list(weak_op_name_set)),
+                ),
                 Call.call_created_at >= cutoff,
             )
-        ) if weak_op_names else None
+        ) if weak_op_ids else None
 
         # Group raw rows by operator for worst-call selection
         op_raw_rows = {}  # op_id -> [rows]
         if worst_calls_result:
             for row in worst_calls_result.all():
-                oid = op_name_to_id.get(row[0])
+                # Resolve op_id: prefer FK, fallback to name match
+                fk_id = row[1]
+                name_val = row[0]
+                oid = None
+                if fk_id and fk_id in weak_op_ids:
+                    oid = fk_id
+                elif name_val:
+                    oid = op_name_to_id.get(name_val.lower())
                 if oid:
                     if oid not in op_raw_rows:
                         op_raw_rows[oid] = []
                     op_raw_rows[oid].append(row)
 
         # Find worst call IDs per operator per block
-        BLOCK_RAW_COL = {"opening": 3, "discovery": 4, "presentation": 5, "objection": 6, "closing": 7}
+        # Indices: 0=operator_name, 1=operator_id, 2=call_id, 3=call_created_at, 4-8=scores
+        BLOCK_RAW_COL = {"opening": 4, "discovery": 5, "presentation": 6, "objection": 7, "closing": 8}
         all_evidence_call_ids = set()
         op_worst_map = {}  # (op_id, block) -> [(call_id, score, date)]
         for op_id, op_name, full_name, cnt, avg_total, resp_uid, weak_list in weak_operators:
@@ -302,7 +437,7 @@ class TrainingRecommenderService:
                 ci = BLOCK_RAW_COL[w["block"]]
                 sorted_rows = sorted(raw_rows, key=lambda r: r[ci] or 0)
                 worst = sorted_rows[:3]
-                calls_info = [(r[1], r[ci] or 0, r[2]) for r in worst]
+                calls_info = [(r[2], r[ci] or 0, r[3]) for r in worst]
                 op_worst_map[(op_id, w["block"])] = calls_info
                 all_evidence_call_ids.update(r[1] for r in worst)
 
@@ -333,6 +468,8 @@ class TrainingRecommenderService:
                     max_possible=w["mx"],
                     gap_pct=round(w["t_pct"] - w["op_pct"], 1),
                     evidence=evidence,
+                    is_repeat=w.get("is_repeat", False),
+                    previous_training_id=w.get("previous_training_id"),
                 ))
 
             # 4e. Also check objection category weaknesses
@@ -636,6 +773,7 @@ class TrainingRecommenderService:
         generate_audio: bool = True,
         generate_video: bool = False,
         on_progress: Optional[callable] = None,
+        previous_training_id: Optional[int] = None,
     ) -> Dict[str, Any]:
         """
         Generate training for a specific weakness, assign to multiple operators.
@@ -649,6 +787,13 @@ class TrainingRecommenderService:
             if on_progress:
                 on_progress(pct, msg)
             print(f"[Recommender][{pct}%] {msg}")
+
+        # Deactivate previous training if this is a repeat
+        if previous_training_id:
+            old_tt = await session.get(TrainingType, previous_training_id)
+            if old_tt:
+                old_tt.is_active = False
+                logger.info(f"Deactivated previous training {previous_training_id} (repeat)")
 
         weakness_type = weakness.get("type", "quality_block")
         block = weakness.get("block", "")
@@ -845,6 +990,8 @@ class TrainingRecommenderService:
                     ObjectionInstance.handling_score,
                     ObjectionCategory.recommendation,
                     Call.transcription,
+                    ObjectionInstance.was_handled,
+                    ObjectionInstance.was_resolved,
                 )
                 .join(Call, Call.id == ObjectionInstance.call_id)
                 .join(ObjectionCategory, ObjectionCategory.id == ObjectionInstance.category_id)
@@ -854,10 +1001,18 @@ class TrainingRecommenderService:
                 )
             )
             for row in result.all():
-                evidence["quotes"].append(row[0] or "")
+                obj_text = row[0] or ""
+                score = row[1] or 0
+                handled = row[4]
+                resolved = row[5]
+                # Rich quote with handling context
+                status = "обработано" if handled else "НЕ обработано"
+                evidence["quotes"].append(
+                    f'Возражение: "{obj_text}" (оценка: {score}/100, {status})'
+                )
                 evidence["coaching"].append(row[2] or "")
                 if row[3]:
-                    excerpt = self._extract_relevant_excerpt(row[3], [row[0]] if row[0] else [])
+                    excerpt = self._extract_relevant_excerpt(row[3], [obj_text] if obj_text else [])
                     evidence["transcription_excerpts"].append(excerpt)
 
         return evidence
@@ -1084,8 +1239,8 @@ class TrainingRecommenderService:
         evidence: Dict,
         on_progress: Optional[callable] = None,
     ) -> Optional[Dict]:
-        """Generate audio via NotebookLM with 5-minute timeout."""
-        AUDIO_TIMEOUT = 600  # 10 minutes max for audio generation
+        """Generate audio via NotebookLM with extended timeout."""
+        AUDIO_TIMEOUT = 1800  # 30 minutes max for audio generation
 
         try:
             from backend.services.notebooklm_service import NOTEBOOKLM_AVAILABLE
@@ -1153,17 +1308,18 @@ class TrainingRecommenderService:
                     audio_path = audio_dir / "training.mp3"
 
                     # Retry download with delays — audio may still be processing
-                    for attempt in range(6):
+                    for attempt in range(20):
                         try:
                             await client.artifacts.download_audio(notebook.id, str(audio_path))
                             print(f"[Recommender] Audio downloaded on attempt {attempt + 1}")
                             break
                         except Exception as dl_err:
-                            if attempt < 5:
-                                wait_secs = 15 * (attempt + 1)
-                                print(f"[Recommender] Audio not ready (attempt {attempt + 1}/6), waiting {wait_secs}s... ({dl_err})")
+                            if attempt < 19:
+                                wait_secs = 30  # 30s between retries, up to 10 min total
+                                print(f"[Recommender] Audio not ready (attempt {attempt + 1}/20), waiting {wait_secs}s... ({dl_err})")
                                 if on_progress:
-                                    on_progress(85 + attempt, f"Аудио ещё генерируется... попытка {attempt + 2}/6")
+                                    pct = min(85 + (attempt * 0.5), 89)
+                                    on_progress(int(pct), f"Аудио генерируется... попытка {attempt + 2}/20 (~{(attempt+1)*30}с)")
                                 await asyncio.sleep(wait_secs)
                             else:
                                 raise
@@ -1179,7 +1335,7 @@ class TrainingRecommenderService:
 
             # Bug #1 fix: capture return value and verify file exists
             audio_result_path = await asyncio.wait_for(
-                _do_audio_generation(), timeout=AUDIO_TIMEOUT + 30
+                _do_audio_generation(), timeout=AUDIO_TIMEOUT + 120
             )
             if audio_result_path is None or not audio_result_path.exists():
                 print(f"[Recommender] Audio file not found after generation")
@@ -1214,8 +1370,8 @@ class TrainingRecommenderService:
         evidence: Dict,
         on_progress: Optional[callable] = None,
     ) -> Optional[Dict]:
-        """Generate video via NotebookLM with 30-minute timeout."""
-        VIDEO_TIMEOUT = 1800  # 30 minutes — video takes 15-25 min typically
+        """Generate video via NotebookLM with extended timeout."""
+        VIDEO_TIMEOUT = 3600  # 60 minutes — video takes 15-25 min typically
 
         try:
             from backend.services.notebooklm_service import NOTEBOOKLM_AVAILABLE
@@ -1249,74 +1405,75 @@ class TrainingRecommenderService:
                 client = await NotebookLMClient.from_storage()
                 async with client:
                     notebook = await client.notebooks.create(title)
-                    print(f"[Recommender] Created notebook {notebook.id} for video")
-                    if on_progress:
-                        on_progress(91, "Загрузка контента для видео...")
-                    await client.sources.add_text(notebook.id, title, content, wait=True)
-                    print(f"[Recommender] Source added, starting video generation...")
+                    notebook_id = notebook.id
+                    print(f"[Recommender] Created notebook {notebook_id} for video")
+                    try:
+                        if on_progress:
+                            on_progress(91, "Загрузка контента для видео...")
+                        await client.sources.add_text(notebook_id, title, content, wait=True)
+                        print(f"[Recommender] Source added, starting video generation...")
 
-                    if on_progress:
-                        on_progress(92, "Генерация видео... ожидание NotebookLM (до 25 мин)")
-                    status = await client.artifacts.generate_video(
-                        notebook.id,
-                        language="ru",
-                        video_format=VideoFormat.EXPLAINER,
-                        video_style=VideoStyle.CLASSIC,
-                        instructions="Создай обучающее видео на русском языке для оператора колл-центра. Используй данные из предоставленного материала.",
-                    )
-                    print(f"[Recommender] generate_video returned: task_id={getattr(status, 'task_id', None)}, status={getattr(status, 'status', None)}")
+                        if on_progress:
+                            on_progress(92, "Генерация видео... ожидание NotebookLM (до 25 мин)")
+                        status = await client.artifacts.generate_video(
+                            notebook_id,
+                            language="ru",
+                            video_format=VideoFormat.EXPLAINER,
+                            video_style=VideoStyle.CLASSIC,
+                            instructions="Создай обучающее видео на русском языке для оператора колл-центра. Используй данные из предоставленного материала.",
+                        )
+                        print(f"[Recommender] generate_video returned: task_id={getattr(status, 'task_id', None)}, status={getattr(status, 'status', None)}")
 
-                    if hasattr(status, 'status') and status.status == 'failed':
-                        error_msg = getattr(status, 'error', 'Unknown error')
-                        print(f"[Recommender] Video generation rejected: {error_msg}")
+                        if hasattr(status, 'status') and status.status == 'failed':
+                            error_msg = getattr(status, 'error', 'Unknown error')
+                            print(f"[Recommender] Video generation rejected: {error_msg}")
+                            return None
+
+                        if not status.task_id:
+                            print("[Recommender] Video: no task_id returned")
+                            return None
+
                         try:
-                            await client.notebooks.delete(notebook.id)
+                            await client.artifacts.wait_for_completion(
+                                notebook_id, status.task_id, timeout=VIDEO_TIMEOUT
+                            )
+                        except (TimeoutError, asyncio.TimeoutError):
+                            print(f"[Recommender] Video wait timed out, will retry download...")
+
+                        if on_progress:
+                            on_progress(94, "Скачивание видео файла...")
+                        video_dir = MEDIA_DIR / str(training_type_id) / "video"
+                        video_dir.mkdir(parents=True, exist_ok=True)
+                        video_path = video_dir / "instruction.mp4"
+
+                        # Retry download — video may still be processing (up to 30 min)
+                        for attempt in range(40):
+                            try:
+                                await client.artifacts.download_video(notebook_id, str(video_path))
+                                print(f"[Recommender] Video downloaded on attempt {attempt + 1}")
+                                break
+                            except Exception as dl_err:
+                                if attempt < 39:
+                                    wait_secs = 30  # 30s between retries, up to 20 min total
+                                    print(f"[Recommender] Video not ready (attempt {attempt + 1}/40), waiting {wait_secs}s... ({dl_err})")
+                                    if on_progress:
+                                        pct = min(94 + (attempt * 0.15), 99)
+                                        on_progress(int(pct), f"Видео генерируется... попытка {attempt + 2}/40 (~{(attempt+1)*30//60}мин)")
+                                    await asyncio.sleep(wait_secs)
+                                else:
+                                    raise
+
+                        return video_path
+                    finally:
+                        # Always clean up notebook, even on error
+                        try:
+                            await client.notebooks.delete(notebook_id)
+                            print(f"[Recommender] Cleaned up video notebook {notebook_id}")
                         except Exception:
                             pass
-                        return None
-
-                    if not status.task_id:
-                        print("[Recommender] Video: no task_id returned")
-                        return None
-
-                    try:
-                        await client.artifacts.wait_for_completion(
-                            notebook.id, status.task_id, timeout=VIDEO_TIMEOUT
-                        )
-                    except (TimeoutError, asyncio.TimeoutError):
-                        print(f"[Recommender] Video wait timed out, will retry download...")
-
-                    if on_progress:
-                        on_progress(94, "Скачивание видео файла...")
-                    video_dir = MEDIA_DIR / str(training_type_id) / "video"
-                    video_dir.mkdir(parents=True, exist_ok=True)
-                    video_path = video_dir / "instruction.mp4"
-
-                    # Retry download — video may still be processing
-                    for attempt in range(8):
-                        try:
-                            await client.artifacts.download_video(notebook.id, str(video_path))
-                            print(f"[Recommender] Video downloaded on attempt {attempt + 1}")
-                            break
-                        except Exception as dl_err:
-                            if attempt < 7:
-                                wait_secs = 20 * (attempt + 1)
-                                print(f"[Recommender] Video not ready (attempt {attempt + 1}/8), waiting {wait_secs}s... ({dl_err})")
-                                if on_progress:
-                                    on_progress(94 + attempt, f"Видео генерируется... попытка {attempt + 2}/8")
-                                await asyncio.sleep(wait_secs)
-                            else:
-                                raise
-
-                    try:
-                        await client.notebooks.delete(notebook.id)
-                    except Exception:
-                        pass
-
-                    return video_path
 
             video_result_path = await asyncio.wait_for(
-                _do_video_generation(), timeout=VIDEO_TIMEOUT + 60
+                _do_video_generation(), timeout=VIDEO_TIMEOUT + 120
             )
             if video_result_path is None or not video_result_path.exists():
                 print("[Recommender] Video file not found after generation")
@@ -1360,9 +1517,88 @@ class TrainingRecommenderService:
             block_name = weakness.get("category_name", "")
             criteria = ""
 
-        quotes = "\n".join(f'- "{q}"' for q in evidence.get("quotes", [])[:6] if q)
-        coaching = "\n".join(f"- {c}" for c in evidence.get("coaching", [])[:6] if c)
-        excerpts = "\n---\n".join(evidence.get("transcription_excerpts", [])[:3])
+        quotes = "\n".join(f"- {q}" for q in evidence.get("quotes", [])[:8] if q)
+        # Deduplicate coaching (objection recommendations are often identical)
+        unique_coaching = list(dict.fromkeys(c for c in evidence.get("coaching", []) if c))
+        coaching = "\n".join(f"- {c}" for c in unique_coaching[:4])
+        excerpts = "\n---\n".join(evidence.get("transcription_excerpts", [])[:4])
+
+        # Fallback: if evidence is too sparse, enrich with generic block criteria
+        has_content = bool(quotes.strip()) or bool(coaching.strip()) or bool(excerpts.strip())
+
+        if weakness_type != "quality_block":
+            # Objection-specific prompt — richer context
+            return f"""# Обучающий материал: Работа с возражениями — "{block_name}"
+
+## Язык: РУССКИЙ (весь контент строго на русском языке)
+
+## Введение
+Данный материал предназначен для обучения оператора колл-центра {operator_name},
+который получает низкие баллы при обработке возражений типа "{block_name}".
+
+- Средняя оценка обработки: **{weakness.get('operator_pct', 0)}%** (из 100%)
+- Средний балл команды: **{weakness.get('team_avg_pct', 50)}%**
+- Разрыв: **-{weakness.get('gap_pct', 0)}%**
+
+Цель тренинга: научить оператора правильно реагировать на возражения клиентов данного типа.
+
+## Конкретные возражения клиентов, которые оператор не смог обработать
+{quotes or "- Данные отсутствуют"}
+
+## Рекомендации экспертов по обработке таких возражений
+{coaching or "- Следовать стандартным рекомендациям"}
+
+## Фрагменты реальных разговоров — примеры неправильной обработки
+
+{excerpts[:4000] if excerpts else "Примеры разговоров отсутствуют."}
+
+## Правильная техника обработки подобных возражений
+1. **Принятие** — выслушать клиента, показать понимание: "Я вас прекрасно понимаю..."
+2. **Уточнение** — задать вопрос, чтобы понять истинную причину: "А что именно вас смущает?"
+3. **Аргументация** — привести ценность, выгоды, примеры других клиентов
+4. **Конкретное предложение** — предложить следующий шаг: встречу, информацию, альтернативу
+
+## Типичные ошибки оператора при работе с этим типом возражений
+- Сразу соглашается с клиентом и прощается, не пытаясь работать с возражением
+- Игнорирует возражение и продолжает продажу
+- Не задаёт уточняющих вопросов о причине отказа
+- Не предлагает альтернативных решений (рассрочка, другой срок, онлайн)
+- Спорит с клиентом вместо того, чтобы показать ценность
+
+## Структура обучения
+1. **Проблема** — оператор теряет клиентов, не умея обрабатывать возражения "{block_name}"
+2. **Техника** — 4 шага обработки: принятие → уточнение → аргументация → предложение
+3. **Примеры** — реальные фразы из звонков с правильной и неправильной реакцией
+4. **Ключевое правило** — возражение клиента — это запрос на дополнительную информацию, а не отказ
+
+## Важно
+- Контент должен быть максимально практическим
+- Использовать данные из реальных звонков оператора
+- Показать разницу между правильной и неправильной обработкой возражения
+- Фокус только на типе возражений "{block_name}" """
+
+        # Enrich with detailed criteria info if evidence is sparse (fallback for quality blocks)
+        extra_section = ""
+        if not has_content and criteria:
+            # Build detailed criteria explanation to reach minimum prompt length
+            criteria_list = BLOCK_CRITERIA_RU.get(block, [])
+            detailed_criteria = []
+            for i, c in enumerate(criteria_list, 1):
+                detailed_criteria.append(f"""{i}. **{c}**
+   - Почему важно: этот навык напрямую влияет на конверсию и удовлетворённость клиента
+   - Типичная ошибка: оператор пропускает этот шаг или выполняет его формально
+   - Правильный подход: чётко, уверенно, с конкретными примерами из практики""")
+            extra_section = f"""
+## Подробный разбор критериев оценки области "{block_name}"
+{chr(10).join(detailed_criteria)}
+
+## Типичные ошибки операторов в области "{block_name}"
+- Пропуск ключевых шагов (оператор переходит к следующему этапу, не завершив текущий)
+- Формальное выполнение без вовлечения клиента
+- Отсутствие персонализации под конкретного клиента
+- Неумение адаптировать подход в зависимости от реакции клиента
+- Монотонная речь без энтузиазма и уверенности
+"""
 
         return f"""# Обучающий материал: "{block_name}" — тренинг для оператора
 
@@ -1385,9 +1621,9 @@ class TrainingRecommenderService:
 {coaching or "- Следовать стандартным рекомендациям по данной области"}
 
 {f"## Критерии оценки качества:{chr(10)}{criteria}" if criteria else ""}
-
+{extra_section}
 ## Фрагменты реальных разговоров для анализа
-{excerpts[:3000] if excerpts else "Примеры типичных диалогов в данной области отсутствуют."}
+{excerpts[:4000] if excerpts else "Примеры типичных диалогов в данной области отсутствуют."}
 
 ## Структура обучения
 1. **Проблема** — что именно делает оператор неправильно в области "{block_name}"
@@ -1613,6 +1849,8 @@ class TrainingRecommenderService:
                 for a in w.affected_operators
             ],
             "existing_training_id": w.existing_training_id,
+            "is_repeat": w.is_repeat,
+            "previous_training_id": w.previous_training_id,
         }
         if w.type == "quality_block":
             result["block"] = w.block

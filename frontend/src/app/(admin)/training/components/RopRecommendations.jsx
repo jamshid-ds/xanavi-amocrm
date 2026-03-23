@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import IconifyIcon from '@/components/wrapper/IconifyIcon';
-import { getRopRecommendations, approveRopRecommendation, getRopRecommendationTaskStatus } from '@/services/api';
+import { getRopRecommendations, approveRopRecommendation, getRopRecommendationTaskStatus, getActiveRecommendationTasks } from '@/services/api';
 
 const BLOCK_ICONS = {
   opening: 'solar:hand-shake-bold',
@@ -274,6 +274,11 @@ const styles = `
   .rop-badge.training-exists {
     background: rgba(34, 197, 94, 0.15);
     color: #22c55e;
+  }
+
+  .rop-badge.repeat {
+    background: rgba(245, 158, 11, 0.15);
+    color: #f59e0b;
   }
 
   .rop-weakness-actions {
@@ -758,6 +763,43 @@ const RopRecommendations = ({ selectedTeam }) => {
     fetchRecommendations();
   }, [fetchRecommendations]);
 
+  // Restore active tasks after page load/refresh
+  useEffect(() => {
+    const restoreActiveTasks = async () => {
+      try {
+        const result = await getActiveRecommendationTasks();
+        const tasks = result?.tasks || [];
+        if (tasks.length === 0) return;
+
+        const restoredMap = {};
+        for (const task of tasks) {
+          // Build weakness key from task metadata
+          const suffix = task.category_id
+            ? `cat_${task.category_id}`
+            : `block_${task.block}`;
+          // Try each operator_id to find matching key
+          for (const opId of (task.operator_ids || [])) {
+            const weaknessKey = `${opId}_${suffix}`;
+            restoredMap[weaknessKey] = {
+              taskId: task.task_id,
+              progress: task.progress || 0,
+              message: task.progress_message || '',
+              status: task.status,
+            };
+            startPolling(weaknessKey, task.task_id);
+          }
+        }
+        if (Object.keys(restoredMap).length > 0) {
+          setGeneratingMap((prev) => ({ ...prev, ...restoredMap }));
+        }
+      } catch (err) {
+        // Silent fail — not critical
+        console.warn('Could not restore active tasks:', err);
+      }
+    };
+    restoreActiveTasks();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Cleanup poll intervals on unmount
   useEffect(() => {
     const intervals = pollIntervalsRef.current;
@@ -873,6 +915,7 @@ const RopRecommendations = ({ selectedTeam }) => {
         call_ids: weakness.call_ids || [],
         generate_audio: modalIncludeAudio,
         generate_video: modalIncludeVideo,
+        previous_training_id: weakness.previous_training_id || null,
       };
 
       if (action === 'assign' && weakness.existing_training_id) {
@@ -1004,6 +1047,12 @@ const RopRecommendations = ({ selectedTeam }) => {
 
             {/* Badges */}
             <div className="rop-weakness-badges">
+              {weakness.is_repeat && (
+                <span className="rop-badge repeat">
+                  <IconifyIcon icon="solar:restart-bold" width={12} />
+                  {t('rop.repeatRecommendation', 'Repeat')}
+                </span>
+              )}
               {weakness.affected_count > 1 && (
                 <span className="rop-badge affected">
                   <IconifyIcon icon="solar:users-group-rounded-bold" width={12} />
@@ -1268,6 +1317,40 @@ const RopRecommendations = ({ selectedTeam }) => {
                 </span>
               </div>
             </div>
+
+            {confirmModal.weakness.is_repeat && (
+              <div style={{
+                padding: '12px 16px',
+                background: 'rgba(245, 158, 11, 0.1)',
+                border: '1px solid rgba(245, 158, 11, 0.2)',
+                borderRadius: 10,
+                marginBottom: 20,
+                fontSize: 13,
+                color: '#f59e0b',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+              }}>
+                <IconifyIcon icon="solar:restart-bold" width={16} />
+                {t('rop.repeatNote', 'A new course will be created based on recent calls (old course will be archived)')}
+              </div>
+            )}
+
+            {(modalIncludeVideo || modalIncludeAudio) && (
+              <div style={{
+                padding: '10px 16px',
+                background: 'rgba(99, 102, 241, 0.1)',
+                borderRadius: 10,
+                marginBottom: 20,
+                fontSize: 12,
+                color: '#818cf8',
+              }}>
+                {modalIncludeVideo
+                  ? t('rop.videoEstimate', 'Video generation takes ~15-20 minutes')
+                  : t('rop.audioEstimate', 'Audio generation takes ~5-10 minutes')
+                }
+              </div>
+            )}
 
             <div className="rop-modal-options">
               {/* Assign to all affected */}

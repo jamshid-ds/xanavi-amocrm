@@ -910,19 +910,29 @@ const ContentGenerator = () => {
 
                   {currentTask.status === 'completed' && (
                     <div className="progress-result">
-                      {currentTask.audio_url && (
-                        <div className="result-item">
-                          <IconifyIcon icon="solar:music-note-2-bold" width={18} style={{ color: '#22c55e' }} />
-                          <a href={currentTask.audio_url} target="_blank" rel="noopener noreferrer">
-                            {t('training.downloadAudio', 'Download Audio')}
+                      {currentTask.video_url && (
+                        <div className="result-item" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+                            <IconifyIcon icon="solar:video-frame-play-vertical-bold" width={18} style={{ color: '#22c55e' }} />
+                            <span style={{ color: '#fff', fontSize: 14, fontWeight: 600 }}>{t('training.videoReady', 'Video Ready')}</span>
+                          </div>
+                          <video controls style={{ width: '100%', borderRadius: 8, marginBottom: 8 }} src={currentTask.video_url} />
+                          <a href={currentTask.video_url} download style={{ color: '#22c55e', fontSize: 13, textDecoration: 'none' }}>
+                            <IconifyIcon icon="solar:download-minimalistic-bold" width={14} style={{ marginRight: 4 }} />
+                            {t('training.downloadVideo', 'Download Video')}
                           </a>
                         </div>
                       )}
-                      {currentTask.video_url && (
-                        <div className="result-item">
-                          <IconifyIcon icon="solar:video-frame-play-vertical-bold" width={18} style={{ color: '#22c55e' }} />
-                          <a href={currentTask.video_url} target="_blank" rel="noopener noreferrer">
-                            {t('training.downloadVideo', 'Download Video')}
+                      {currentTask.audio_url && (
+                        <div className="result-item" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+                            <IconifyIcon icon="solar:music-note-2-bold" width={18} style={{ color: '#22c55e' }} />
+                            <span style={{ color: '#fff', fontSize: 14, fontWeight: 600 }}>{t('training.audioReady', 'Audio Ready')}</span>
+                          </div>
+                          <audio controls style={{ width: '100%', marginBottom: 8 }} src={currentTask.audio_url} />
+                          <a href={currentTask.audio_url} download style={{ color: '#22c55e', fontSize: 13, textDecoration: 'none' }}>
+                            <IconifyIcon icon="solar:download-minimalistic-bold" width={14} style={{ marginRight: 4 }} />
+                            {t('training.downloadAudio', 'Download Audio')}
                           </a>
                         </div>
                       )}

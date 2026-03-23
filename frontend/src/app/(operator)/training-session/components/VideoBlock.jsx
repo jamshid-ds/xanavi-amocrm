@@ -81,6 +81,15 @@ const styles = `
   }
 `;
 
+const getMediaUrl = (url) => {
+  if (!url) return url;
+  if (url.startsWith('/api/')) {
+    const base = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
+    return base.replace(/\/api$/, '') + url;
+  }
+  return url;
+};
+
 const VideoBlock = ({ block, isCompleted, onComplete }) => {
   const { t } = useTranslation();
 
@@ -114,11 +123,11 @@ const VideoBlock = ({ block, isCompleted, onComplete }) => {
           <p className="video-description">{block.description}</p>
         )}
 
-        {block.video_url ? (
+        {(block.video_url || block.url) ? (
           <video
             className="video-player"
             controls
-            src={block.video_url}
+            src={getMediaUrl(block.video_url || block.url)}
             onEnded={onComplete}
           />
         ) : (
