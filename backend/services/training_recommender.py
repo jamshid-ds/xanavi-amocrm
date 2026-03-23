@@ -1214,8 +1214,8 @@ class TrainingRecommenderService:
         evidence: Dict,
         on_progress: Optional[callable] = None,
     ) -> Optional[Dict]:
-        """Generate video via NotebookLM with 15-minute timeout."""
-        VIDEO_TIMEOUT = 900  # 15 minutes — video takes longer than audio
+        """Generate video via NotebookLM with 30-minute timeout."""
+        VIDEO_TIMEOUT = 1800  # 30 minutes — video takes 15-25 min typically
 
         try:
             from backend.services.notebooklm_service import NOTEBOOKLM_AVAILABLE
@@ -1227,6 +1227,7 @@ class TrainingRecommenderService:
 
         try:
             from notebooklm import NotebookLMClient
+            from notebooklm.rpc.types import VideoFormat, VideoStyle
         except ImportError:
             print("[Recommender] notebooklm package not installed, skipping video")
             return None
@@ -1241,21 +1242,29 @@ class TrainingRecommenderService:
             else:
                 title = f"Видео: {weakness.get('category_name', '')} — {operator_name}"
 
+            print(f"[Recommender] Video prompt length: {len(content)} chars, title: {title}")
+
             async def _do_video_generation():
+                print("[Recommender] Initializing NotebookLM client for video...")
                 client = await NotebookLMClient.from_storage()
                 async with client:
                     notebook = await client.notebooks.create(title)
+                    print(f"[Recommender] Created notebook {notebook.id} for video")
                     if on_progress:
                         on_progress(91, "Загрузка контента для видео...")
                     await client.sources.add_text(notebook.id, title, content, wait=True)
+                    print(f"[Recommender] Source added, starting video generation...")
 
                     if on_progress:
-                        on_progress(92, "Генерация видео... ожидание NotebookLM")
+                        on_progress(92, "Генерация видео... ожидание NotebookLM (до 25 мин)")
                     status = await client.artifacts.generate_video(
                         notebook.id,
                         language="ru",
-                        instructions="Создай короткое обучающее видео на русском языке для оператора колл-центра. Максимум 3 минуты.",
+                        video_format=VideoFormat.EXPLAINER,
+                        video_style=VideoStyle.CLASSIC,
+                        instructions="Создай обучающее видео на русском языке для оператора колл-центра. Используй данные из предоставленного материала.",
                     )
+                    print(f"[Recommender] generate_video returned: task_id={getattr(status, 'task_id', None)}, status={getattr(status, 'status', None)}")
 
                     if hasattr(status, 'status') and status.status == 'failed':
                         error_msg = getattr(status, 'error', 'Unknown error')
@@ -1307,11 +1316,14 @@ class TrainingRecommenderService:
                     return video_path
 
             video_result_path = await asyncio.wait_for(
-                _do_video_generation(), timeout=VIDEO_TIMEOUT + 30
+                _do_video_generation(), timeout=VIDEO_TIMEOUT + 60
             )
             if video_result_path is None or not video_result_path.exists():
                 print("[Recommender] Video file not found after generation")
                 return None
+
+            file_size = video_result_path.stat().st_size
+            print(f"[Recommender] Video file saved: {video_result_path} ({file_size} bytes)")
 
             return {
                 "id": "rec_video",
@@ -1337,7 +1349,7 @@ class TrainingRecommenderService:
     def _build_video_prompt(
         self, operator_name: str, weakness: Dict, evidence: Dict
     ) -> str:
-        """Build NotebookLM document for video generation."""
+        """Build NotebookLM document for video generation — rich content for quality video."""
         block = weakness.get("block", "")
         weakness_type = weakness.get("type", "quality_block")
 
@@ -1348,40 +1360,45 @@ class TrainingRecommenderService:
             block_name = weakness.get("category_name", "")
             criteria = ""
 
-        quotes = "\n".join(f'- "{q}"' for q in evidence.get("quotes", [])[:4] if q)
-        coaching = "\n".join(f"- {c}" for c in evidence.get("coaching", [])[:4] if c)
+        quotes = "\n".join(f'- "{q}"' for q in evidence.get("quotes", [])[:6] if q)
+        coaching = "\n".join(f"- {c}" for c in evidence.get("coaching", [])[:6] if c)
+        excerpts = "\n---\n".join(evidence.get("transcription_excerpts", [])[:3])
 
-        return f"""СТРОГОЕ ЗАДАНИЕ: Короткая видео-инструкция на русском языке.
+        return f"""# Обучающий материал: "{block_name}" — тренинг для оператора
 
-## ОБЯЗАТЕЛЬНЫЕ ТРЕБОВАНИЯ:
-1. ЯЗЫК: Только РУССКИЙ язык.
-2. ДЛИТЕЛЬНОСТЬ: Максимум 3 минуты.
-3. ТЕМА: Только "{block_name}". Ничего больше.
-4. ФОРМАТ: Практическая инструкция с конкретными примерами фраз.
+## Язык: РУССКИЙ (весь контент строго на русском языке)
 
-## КОНТЕКСТ:
-Оператор {operator_name} получает низкие баллы ({weakness.get('operator_pct', 0)}%) в области "{block_name}".
-Средний балл команды: {weakness.get('team_avg_pct', 50)}%.
+## Введение
+Данный материал предназначен для обучения оператора колл-центра {operator_name},
+который получает низкие баллы в области "{block_name}".
 
-## Ошибки из реальных звонков:
-{quotes or "Типичные ошибки в этой области"}
+- Текущий балл оператора: **{weakness.get('operator_pct', 0)}%**
+- Средний балл команды: **{weakness.get('team_avg_pct', 50)}%**
+- Разрыв: **-{weakness.get('gap_pct', 0)}%**
 
-## Рекомендации системы:
-{coaching or "Стандартные рекомендации"}
+Цель тренинга: повысить навыки оператора в области "{block_name}" до уровня команды и выше.
 
-{f"## Критерии оценки:{chr(10)}{criteria}" if criteria else ""}
+## Типичные ошибки оператора из реальных звонков
+{quotes or "- Оператор не использует правильные техники в данной области"}
 
-## СТРУКТУРА ИНСТРУКЦИИ:
-1. Что это за проблема (15 сек) — кратко назвать ошибку
-2. Техника обработки (1.5 мин) — пошаговый алгоритм с фразами
-3. Готовые фразы (1 мин) — конкретные фразы для запоминания
-4. Главное правило (15 сек) — одно ключевое правило
+## Рекомендации по улучшению
+{coaching or "- Следовать стандартным рекомендациям по данной области"}
 
-## ЗАПРЕЩЕНО:
-- Общая теория продаж
-- Обсуждение других областей
-- Английский язык
-- Длинные вступления"""
+{f"## Критерии оценки качества:{chr(10)}{criteria}" if criteria else ""}
+
+## Фрагменты реальных разговоров для анализа
+{excerpts[:3000] if excerpts else "Примеры типичных диалогов в данной области отсутствуют."}
+
+## Структура обучения
+1. **Проблема** — что именно делает оператор неправильно в области "{block_name}"
+2. **Техника** — пошаговый алгоритм правильного поведения (3-4 шага)
+3. **Примеры фраз** — конкретные фразы, которые оператор должен использовать
+4. **Ключевое правило** — одно главное правило для запоминания
+
+## Важно
+- Контент должен быть практическим, с конкретными примерами
+- Использовать данные из реальных звонков оператора
+- Фокус только на области "{block_name}", не отвлекаться на другие темы"""
 
     def _build_audio_prompt(
         self, operator_name: str, weakness: Dict, evidence: Dict
