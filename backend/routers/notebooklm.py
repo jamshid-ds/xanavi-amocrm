@@ -12,7 +12,7 @@ Author: AI Team
 Created: 2026-03-09
 """
 
-from fastapi import APIRouter, HTTPException, Depends, BackgroundTasks, Query
+from fastapi import APIRouter, HTTPException, Depends, BackgroundTasks, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from typing import Optional, List, Dict, Any
@@ -250,8 +250,12 @@ async def serve_media(
     training_type_id: int,
     media_type: str,  # audio, video
     filename: str,
+    request: Request,
 ):
-    """Serve generated media files"""
+    """Serve generated media files with Range request support for video/audio streaming."""
+    from starlette.responses import StreamingResponse
+    import os
+
     if media_type not in ["audio", "video"]:
         raise HTTPException(status_code=400, detail="Invalid media type. Use 'audio' or 'video'.")
 
@@ -273,14 +277,49 @@ async def serve_media(
         ".mp4": "video/mp4",
         ".webm": "video/webm"
     }
-
     suffix = file_path.suffix.lower()
-    media_type_header = content_types.get(suffix, "application/octet-stream")
+    content_type = content_types.get(suffix, "application/octet-stream")
+    file_size = os.path.getsize(file_path)
 
+    # Handle Range request (required for video/audio seeking in browsers)
+    range_header = request.headers.get("range")
+    if range_header:
+        # Parse "bytes=start-end"
+        range_spec = range_header.replace("bytes=", "")
+        parts = range_spec.split("-")
+        start = int(parts[0]) if parts[0] else 0
+        end = int(parts[1]) if parts[1] else file_size - 1
+        end = min(end, file_size - 1)
+        length = end - start + 1
+
+        def iter_file():
+            with open(file_path, "rb") as f:
+                f.seek(start)
+                remaining = length
+                while remaining > 0:
+                    chunk = f.read(min(8192, remaining))
+                    if not chunk:
+                        break
+                    remaining -= len(chunk)
+                    yield chunk
+
+        return StreamingResponse(
+            iter_file(),
+            status_code=206,
+            headers={
+                "Content-Range": f"bytes {start}-{end}/{file_size}",
+                "Accept-Ranges": "bytes",
+                "Content-Length": str(length),
+                "Content-Type": content_type,
+            },
+        )
+
+    # No Range header — return full file
     return FileResponse(
         file_path,
-        media_type=media_type_header,
-        filename=filename
+        media_type=content_type,
+        filename=filename,
+        headers={"Accept-Ranges": "bytes"},
     )
 
 
