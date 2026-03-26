@@ -157,7 +157,7 @@ const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreat
 
   if (loading) {
     return (
-      <div className="text-center py-4" style={{ marginTop: '140px' }}>
+      <div className="text-center py-4" style={{ marginTop: '105px' }}>
         <div className="spinner-border text-primary" role="status">
           <span className="visually-hidden">Loading...</span>
         </div>
@@ -177,11 +177,11 @@ const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreat
           title={t('columns.create')}
           style={{
             position: 'fixed',
-            top: '15px',
-            right: '280px',
-            zIndex: 1045,
-            width: '65px',
-            height: '65px',
+            top: '11px',
+            right: '210px',
+            zIndex: 1051,
+            width: '49px',
+            height: '49px',
             borderRadius: '50%',
             background: 'linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)',
             border: '1px solid rgba(255, 255, 255, 0.08)',
@@ -199,7 +199,7 @@ const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreat
       )}
 
       {/* Card - transparent, matching other pages */}
-      <Card style={{ marginTop: '60px', marginBottom: '0', background: 'transparent', border: 'none', boxShadow: 'none' }}>
+      <Card style={{ marginTop: '45px', marginBottom: '0', background: 'transparent', border: 'none', boxShadow: 'none' }}>
         <CardHeader style={{ background: 'transparent', border: 'none', padding: '0', marginBottom: '0', marginTop: '1px' }}>
           <p className="text-muted mb-0">
             {t('columns.total')}: {columns.length} ({columns.filter((c) => c.is_active).length} {t('columns.active')})
@@ -215,14 +215,14 @@ const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreat
               <table className="table mb-0">
                 <thead>
                   <tr>
-                    <th style={{ width: '60px' }}>{t('columns.icon')}</th>
+                    <th style={{ width: '45px' }}>{t('columns.icon')}</th>
                     <th>{t('columns.columnTitle')}</th>
                     <th>{t('columns.columnName')}</th>
                     <th>{t('columns.dataType')}</th>
                     <th>{t('columns.analyzedCalls')}</th>
                     <th>{t('columns.createdAt')}</th>
                     <th>{t('columns.status')}</th>
-                    <th style={{ width: '100px' }}>AmoCRM Sync</th>
+                    <th style={{ width: '75px' }}>AmoCRM Sync</th>
                     <th>{t('columns.actions')}</th>
                   </tr>
                 </thead>
@@ -233,9 +233,9 @@ const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreat
                         {column.icon && (
                           <div
                             style={{
-                              width: '40px',
-                              height: '40px',
-                              borderRadius: '8px',
+                              width: '30px',
+                              height: '30px',
+                              borderRadius: '6px',
                               backgroundColor: column.color || '#3b82f6',
                               display: 'flex',
                               alignItems: 'center',
@@ -256,7 +256,7 @@ const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreat
                         </small>
                       </td>
                       <td>
-                        <code style={{ color: '#a78bfa', background: 'rgba(167, 139, 250, 0.1)', padding: '2px 6px', borderRadius: '4px', fontSize: '12px' }}>
+                        <code style={{ color: '#a78bfa', background: 'rgba(167, 139, 250, 0.1)', padding: '2px 6px', borderRadius: '3px', fontSize: '9px' }}>
                           {column.column_name}
                         </code>
                       </td>
@@ -375,7 +375,7 @@ const ColumnsList = ({ onEdit, onTest, onAnalyze, onRefresh, onCreate, showCreat
                                   <img
                                     src={deleteIcon}
                                     alt="Delete"
-                                    style={{ width: '16px', height: '16px' }}
+                                    style={{ width: '12px', height: '12px' }}
                                   />
                                 </button>
                               </OverlayTrigger>

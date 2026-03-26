@@ -208,7 +208,7 @@ const TrainingDashboard = () => {
     <>
       <style>{styles}</style>
 
-      <div style={{ marginTop: '20px', padding: '0 20px' }}>
+      <div style={{ marginTop: '15px', padding: '0 20px' }}>
         {/* Header */}
         <div className="training-header">
           <div className="training-title">
@@ -216,7 +216,7 @@ const TrainingDashboard = () => {
             {t('training.title', 'Team Training')}
           </div>
 
-          <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: '9px', alignItems: 'center' }}>
             <TeamSelector
               teams={teams}
               selectedTeam={selectedTeam}

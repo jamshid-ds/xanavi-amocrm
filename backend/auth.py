@@ -184,31 +184,31 @@ async def create_quality_columns_for_user(user_id: int, username: str):
     print(f"✅ Quality columns created successfully!")
 
 
-def fetch_amocrm_account_info(access_token: str, subdomain: str) -> Dict:
+def fetch_amocrm_account_info(access_token: str, subdomain: str = None) -> Dict:
     """
-    Fetch account info from AmoCRM API
-    Tries both kommo.com and amocrm.ru domains
+    Fetch account info from AmoCRM API.
+    If subdomain is not provided, extracts it from the JWT token.
 
     Returns:
         {
             'subdomain': 'xanavi',
             'account_id': 123456,
             'account_name': 'Xanavi',
-            'user_id': 789,  # current user ID from API
-            'user_name': 'Admin User',
-            'user_email': 'admin@xanavi.com'
+            'user_id': 789,
+            'base_url': 'https://xanavi.amocrm.ru',
+            'base_domain': 'amocrm.ru'
         }
 
     Raises:
         ValueError: If API call fails
     """
-    # Headers for API requests
     headers = {"Authorization": f"Bearer {access_token}"}
     import base64
     import json
 
-    # Extract base_domain from JWT
-    base_domain = 'amocrm.ru'  # Default
+    # Extract base_domain and subdomain from JWT
+    base_domain = 'amocrm.ru'
+    jwt_subdomain = None
     try:
         parts = access_token.split('.')
         if len(parts) == 3:
@@ -220,12 +220,18 @@ def fetch_amocrm_account_info(access_token: str, subdomain: str) -> Dict:
             extracted_domain = payload.get('base_domain')
             if extracted_domain and extracted_domain != 'null' and extracted_domain != 'None':
                 base_domain = extracted_domain
-            print(f"🔍 JWT base_domain: {base_domain}")
+            # Extract subdomain from JWT (account_subdomain or subdomain field)
+            jwt_subdomain = payload.get('account_subdomain') or payload.get('subdomain')
+            print(f"🔍 JWT: base_domain={base_domain}, subdomain={jwt_subdomain}")
     except Exception as e:
         print(f"⚠️  JWT parse warning: {e}, using default: {base_domain}")
 
-    # Build API URL using subdomain parameter
-    # Format: https://{subdomain}.{base_domain}/api/v4/account
+    # Use provided subdomain or extracted from JWT
+    if not subdomain:
+        subdomain = jwt_subdomain
+    if not subdomain:
+        raise ValueError("Could not determine AmoCRM subdomain. Please provide username (your AmoCRM subdomain).")
+
     api_url = f"https://{subdomain}.{base_domain}/api/v4/account"
     print(f"🔄 Fetching account from: {api_url}")
 
@@ -261,36 +267,35 @@ def fetch_amocrm_account_info(access_token: str, subdomain: str) -> Dict:
     }
 
 
-async def register_user(username: str, password: str, amocrm_token: str) -> Tuple[int, str]:
+async def register_user(password: str, amocrm_token: str, username: str = None) -> Tuple[int, str, str]:
     """
-    Register new user with plain text storage
-    Validates AmoCRM token and fetches account info
+    Register new user. Username is auto-extracted from AmoCRM token (subdomain).
 
     Args:
-        username: Username (min 3 chars)
         password: Password (min 6 chars)
         amocrm_token: AmoCRM access token
+        username: Optional override (if not provided, extracted from token)
 
     Returns:
-        (user_id, jwt_token)
+        (user_id, jwt_token, username)
 
     Raises:
         ValueError: If validation fails or username exists
     """
-    # Validate
-    if not username or len(username) < 3:
-        raise ValueError("Username must be at least 3 characters")
-
     if not password or len(password) < 6:
         raise ValueError("Password must be at least 6 characters")
 
     if not amocrm_token:
         raise ValueError("AmoCRM access token is required")
 
-    # Fetch and validate AmoCRM account info (username = subdomain)
-    print(f"🔍 Validating AmoCRM token for subdomain: {username}")
+    # Fetch and validate AmoCRM account info — subdomain extracted from token if username not provided
+    print(f"🔍 Validating AmoCRM token...")
     account_info = fetch_amocrm_account_info(amocrm_token, subdomain=username)
-    print(f"✅ AmoCRM validated: {account_info['subdomain']} (Account: {account_info['account_name']})")
+    username = account_info['subdomain']  # Use extracted subdomain as username
+    print(f"✅ AmoCRM validated: {username} (Account: {account_info['account_name']})")
+
+    if not username or len(username) < 3:
+        raise ValueError("Could not determine username from AmoCRM token")
 
     async with get_async_db() as session:
         # Check if username exists
@@ -323,9 +328,17 @@ async def register_user(username: str, password: str, amocrm_token: str) -> Tupl
     # Create default quality columns for the new user
     await create_quality_columns_for_user(user_id, username)
 
+    # Create default objection categories for the new user
+    try:
+        from backend.migrations.add_objection_tables import seed_default_categories
+        seed_default_categories(user_id)
+        print(f"✅ Objection categories seeded for user {user_id}")
+    except Exception as e:
+        print(f"⚠️ Failed to seed objection categories: {e}")
+
     # Generate JWT AFTER database commit
     jwt_token = generate_jwt(user_id, username)
-    return user_id, jwt_token
+    return user_id, jwt_token, username
 
 
 async def register_demo_user(username: str, password: str, folder_path: str) -> Tuple[int, str, int]:
@@ -405,7 +418,7 @@ async def register_demo_user(username: str, password: str, folder_path: str) -> 
     # Create default objection categories for the new user
     try:
         from backend.migrations.add_objection_tables import seed_default_categories
-        await seed_default_categories(user_id)
+        seed_default_categories(user_id)
         print(f"✅ Objection categories seeded for demo user {user_id}")
     except Exception as e:
         print(f"⚠️ Failed to seed objection categories: {e}")

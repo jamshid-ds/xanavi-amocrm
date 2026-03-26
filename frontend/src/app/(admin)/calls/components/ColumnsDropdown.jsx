@@ -364,7 +364,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
         style={{
           display: 'flex',
           alignItems: 'center',
-          gap: '12px',
+          gap: '9px',
           padding: '8px 16px',
           backgroundColor: 'transparent',
           borderLeft: '3px solid transparent',
@@ -376,9 +376,9 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
           className={`custom-checkbox ${isVisible ? 'checked' : ''}`}
           onClick={() => toggleColumn(columnName)}
           style={{
-            width: '36px',
-            height: '36px',
-            borderRadius: '8px',
+            width: '27px',
+            height: '27px',
+            borderRadius: '6px',
             border: isVisible ? 'none' : '2px solid rgba(255,255,255,0.2)',
             background: isVisible ? '#BEFF1D' : 'transparent',
             display: 'flex',
@@ -397,7 +397,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
         {/* Column Label */}
         <label
           style={{
-            minWidth: '150px',
+            minWidth: '112px',
             fontSize: 'var(--font-size-md)',
             color: 'var(--bs-body-color)',
             fontWeight: '500',
@@ -417,7 +417,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
               flex: 1,
               padding: '10px 14px',
               background: hasFilter ? '#BEFF1D' : 'rgba(255,255,255,0.05)',
-              borderRadius: '8px',
+              borderRadius: '6px',
               fontSize: 'var(--font-size-base)',
               color: hasFilter ? '#000' : 'rgba(255,255,255,0.3)',
               fontWeight: hasFilter ? '700' : 'normal',
@@ -426,7 +426,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
               whiteSpace: 'nowrap',
               display: 'flex',
               alignItems: 'center',
-              gap: '10px',
+              gap: '8px',
               cursor: 'pointer',
               border: hasFilter ? 'none' : '1px solid rgba(255,255,255,0.08)',
               transition: 'all 0.2s'
@@ -503,8 +503,8 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
           top: `${position.top}px`,
           left: `${position.left}px`,
           zIndex: 1052,
-          minWidth: '320px',
-          maxWidth: '380px',
+          minWidth: '240px',
+          maxWidth: '285px',
           maxHeight: `${Math.min(600, window.innerHeight - position.top - 20)}px`,
           overflowY: 'auto',
           boxShadow: '0 8px 24px rgba(0,0,0,0.4)',
@@ -514,11 +514,11 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div style={{ padding: '20px', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
-          <div style={{ fontSize: 'var(--font-size-lg)', fontWeight: '600', color: 'var(--bs-body-color)', marginBottom: '6px' }}>
+        <div style={{ padding: '15px', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+          <div style={{ fontSize: 'var(--font-size-lg)', fontWeight: '600', color: 'var(--bs-body-color)', marginBottom: '4px' }}>
             {column ? getColumnTitle(column, t) : t(`filters.${columnName}`) || columnName}
           </div>
-          <div style={{ fontSize: 'var(--font-size-sm)', color: 'rgba(255,255,255,0.5)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <div style={{ fontSize: 'var(--font-size-sm)', color: 'rgba(255,255,255,0.5)', display: 'flex', alignItems: 'center', gap: '4px' }}>
             {type === 'text' && <><IconifyIcon icon="mdi:text" width={14} /> {t('filters.textFilter')}</>}
             {type === 'number' && <><IconifyIcon icon="mdi:numeric" width={14} /> {t('filters.numberFilter')}</>}
             {type === 'boolean' && <><IconifyIcon icon="mdi:checkbox-marked-circle-outline" width={14} /> {t('filters.booleanFilter')}</>}
@@ -527,7 +527,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
         </div>
 
         {/* Filter Input */}
-        <div style={{ padding: '20px', flex: 1, overflowY: 'auto' }}>
+        <div style={{ padding: '15px', flex: 1, overflowY: 'auto' }}>
           {type === 'text' && (
             <div style={{ position: 'relative' }}>
               <input
@@ -541,7 +541,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
                   background: '#1e2330',
                   border: '2px solid rgba(255,255,255,0.1)',
                   color: 'var(--bs-body-color)',
-                  borderRadius: '10px',
+                  borderRadius: '8px',
                   padding: '12px 16px',
                   fontSize: 'var(--font-size-base)',
                   width: '100%',
@@ -555,14 +555,14 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
           )}
 
           {type === 'number' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div>
                 <label style={{
                   display: 'block',
                   fontSize: 'var(--font-size-sm)',
                   fontWeight: '500',
                   color: 'rgba(255,255,255,0.6)',
-                  marginBottom: '8px'
+                  marginBottom: '6px'
                 }}>
                   {t('filters.minimum')}
                 </label>
@@ -577,7 +577,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
                     background: '#1e2330',
                     border: '2px solid rgba(255,255,255,0.1)',
                     color: 'var(--bs-body-color)',
-                    borderRadius: '10px',
+                    borderRadius: '8px',
                     padding: '12px 16px',
                     fontSize: 'var(--font-size-base)',
                     width: '100%',
@@ -594,7 +594,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
                   fontSize: 'var(--font-size-sm)',
                   fontWeight: '500',
                   color: 'rgba(255,255,255,0.6)',
-                  marginBottom: '8px'
+                  marginBottom: '6px'
                 }}>
                   {t('filters.maximum')}
                 </label>
@@ -608,7 +608,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
                     background: '#1e2330',
                     border: '2px solid rgba(255,255,255,0.1)',
                     color: 'var(--bs-body-color)',
-                    borderRadius: '10px',
+                    borderRadius: '8px',
                     padding: '12px 16px',
                     fontSize: 'var(--font-size-base)',
                     width: '100%',
@@ -623,7 +623,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
           )}
 
           {type === 'boolean' && column && column.actual_values && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               {/* Display boolean options from dynamic_column_values unique values */}
               {column.actual_values.map((option, index) => {
                 const isSelected = submenuFilter === option;
@@ -635,17 +635,17 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
                       padding: '14px 16px',
                       background: isSelected ? 'rgba(16, 185, 129, 0.15)' : '#1e2330',
                       border: isSelected ? '2px solid #BEFF1D' : '2px solid transparent',
-                      borderRadius: '10px',
+                      borderRadius: '8px',
                       cursor: 'pointer',
                       transition: 'all 0.2s',
                       display: 'flex',
                       alignItems: 'center',
-                      gap: '12px'
+                      gap: '9px'
                     }}
                   >
                     <div style={{
-                      width: '22px',
-                      height: '22px',
+                      width: '16px',
+                      height: '16px',
                       borderRadius: '50%',
                       border: isSelected ? 'none' : '2px solid rgba(255,255,255,0.3)',
                       background: isSelected ? '#BEFF1D' : 'transparent',
@@ -655,7 +655,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
                       flexShrink: 0
                     }}>
                       {isSelected && (
-                        <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: '#000' }} />
+                        <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#000' }} />
                       )}
                     </div>
                     <span style={{ fontSize: 'var(--font-size-base)', fontWeight: isSelected ? '600' : '400' }}>
@@ -668,7 +668,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
           )}
 
           {type === 'list' && column && (column.actual_values || column.list_options) && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               {(column.actual_values || column.list_options).map((option, index) => {
                 const isSelected = submenuListSelection.includes(option);
                 return (
@@ -679,20 +679,20 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
                       padding: '14px 16px',
                       background: isSelected ? 'rgba(16, 185, 129, 0.15)' : '#1e2330',
                       border: isSelected ? '2px solid #BEFF1D' : '2px solid transparent',
-                      borderRadius: '10px',
+                      borderRadius: '8px',
                       cursor: 'pointer',
                       transition: 'all 0.2s',
                       display: 'flex',
                       alignItems: 'center',
-                      gap: '12px'
+                      gap: '9px'
                     }}
                   >
                     {/* Checkbox */}
                     <div
                       style={{
-                        width: '24px',
-                        height: '24px',
-                        borderRadius: '6px',
+                        width: '18px',
+                        height: '18px',
+                        borderRadius: '4px',
                         border: isSelected ? 'none' : '2px solid rgba(255,255,255,0.3)',
                         background: isSelected ? '#BEFF1D' : 'transparent',
                         display: 'flex',
@@ -726,7 +726,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
           )}
 
           {type === 'date' && (
-            <div style={{ background: '#14191f', borderRadius: '8px', overflow: 'hidden' }}>
+            <div style={{ background: '#14191f', borderRadius: '6px', overflow: 'hidden' }}>
               <input
                 type="date"
                 className="form-control"
@@ -736,7 +736,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
                   background: '#1e2330',
                   border: '1px solid rgba(255,255,255,0.1)',
                   color: 'var(--bs-body-color)',
-                  borderRadius: '8px',
+                  borderRadius: '6px',
                   padding: '10px 12px',
                   width: '100%'
                 }}
@@ -763,7 +763,7 @@ const ColumnsDropdown = ({ show, onClose, anchorEl, columns, operators = [], onA
           left: `${position.left}px`,
           maxHeight: `${window.innerHeight - position.top - 60}px`,
           zIndex: 1051,
-          minWidth: '420px'
+          minWidth: '315px'
         }}
         onClick={(e) => e.stopPropagation()}
       >

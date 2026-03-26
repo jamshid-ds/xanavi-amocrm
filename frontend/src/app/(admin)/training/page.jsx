@@ -78,7 +78,7 @@ const TrainingPage = () => {
     return {
       display: 'inline-flex',
       alignItems: 'center',
-      gap: '6px',
+      gap: '4px',
       padding: '10px 18px',
       background: isActive
         ? 'linear-gradient(180deg, rgba(26,31,44,0.65), rgba(26,31,44,0.53))'
@@ -87,7 +87,7 @@ const TrainingPage = () => {
       borderBottom: 'none',
       borderRadius: '10px 10px 0 0',
       color: isActive ? '#BEFF1D' : isHovered ? '#ccc' : '#787B84',
-      fontSize: '13px',
+      fontSize: '10px',
       fontWeight: 500,
       cursor: 'pointer',
       whiteSpace: 'nowrap',
@@ -101,7 +101,7 @@ const TrainingPage = () => {
 
   const sepStyle = {
     width: '1px',
-    height: '24px',
+    height: '18px',
     background: 'rgba(255,255,255,0.1)',
     margin: '0 6px',
     flexShrink: 0,
@@ -141,7 +141,7 @@ const TrainingPage = () => {
         style={{
           display: 'flex',
           alignItems: 'center',
-          gap: '4px',
+          gap: '3px',
           padding: '8px 20px 0',
           overflowX: 'auto',
           scrollbarWidth: 'none',
@@ -153,9 +153,9 @@ const TrainingPage = () => {
         {tabElements}
 
         {isManagementTab && teams.length > 0 && (
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', marginLeft: '8px', flexShrink: 0 }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', marginLeft: '6px', flexShrink: 0 }}>
             <div style={sepStyle} />
-            <label style={{ color: '#787B84', fontSize: '12px', whiteSpace: 'nowrap' }}>
+            <label style={{ color: '#787B84', fontSize: '9px', whiteSpace: 'nowrap' }}>
               {t('training.team', 'Team')}:
             </label>
             <select
@@ -164,10 +164,10 @@ const TrainingPage = () => {
               style={{
                 background: 'rgba(26,31,44,0.65)',
                 border: '1px solid rgba(255,255,255,0.08)',
-                borderRadius: '8px',
+                borderRadius: '6px',
                 color: '#fff',
                 padding: '6px 12px',
-                fontSize: '12px',
+                fontSize: '9px',
                 cursor: 'pointer',
                 outline: 'none',
               }}
@@ -193,9 +193,9 @@ const TrainingPage = () => {
           padding: '60px 20px',
           textAlign: 'center',
           background: 'linear-gradient(180deg, rgba(26,31,44,0.65), rgba(26,31,44,0.53))',
-          borderRadius: '16px',
+          borderRadius: '12px',
           border: '1px solid rgba(255,255,255,0.08)',
-          margin: '20px',
+          margin: '15px',
         }}>
           <IconifyIcon icon="solar:users-group-rounded-linear" width={48} style={{ color: '#BEFF1D', marginBottom: 16 }} />
           <div style={{ fontSize: 18, fontWeight: 600, color: '#fff', marginBottom: 8 }}>
@@ -214,14 +214,14 @@ const TrainingPage = () => {
           padding: '60px 20px',
           textAlign: 'center',
           background: 'linear-gradient(180deg, rgba(26,31,44,0.65), rgba(26,31,44,0.53))',
-          borderRadius: '16px',
+          borderRadius: '12px',
           border: '1px solid rgba(255,255,255,0.08)',
-          margin: '20px',
+          margin: '15px',
         }}>
           <div className="spinner-border text-primary" role="status" />
         </div>
       ) : (
-        <div style={{ padding: '20px' }}>
+        <div style={{ padding: '15px' }}>
           {renderContent()}
         </div>
       )}

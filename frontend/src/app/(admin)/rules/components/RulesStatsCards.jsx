@@ -9,14 +9,14 @@ const StatCard = ({ icon, iconColor, title, value, subtext, trend }) => {
     <Card className="card-body" style={{
       background: 'linear-gradient(135deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.02) 100%)',
       border: '1px solid rgba(255,255,255,0.1)',
-      borderRadius: '12px'
+      borderRadius: '9px'
     }}>
       <div className="d-flex align-items-center">
         <div className="flex-shrink-0 me-3">
           <div style={{
             width: 48,
             height: 48,
-            borderRadius: '10px',
+            borderRadius: '8px',
             background: iconColor,
             display: 'flex',
             alignItems: 'center',

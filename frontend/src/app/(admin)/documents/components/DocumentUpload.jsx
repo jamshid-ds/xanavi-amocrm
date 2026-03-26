@@ -71,7 +71,7 @@ const DocumentUpload = ({ onSuccess }) => {
         className={`border-2 border-dashed rounded-lg p-5 text-center cursor-pointer transition-all ${
           isDragActive ? 'border-primary bg-primary bg-opacity-10' : 'border-gray-300'
         } ${uploading ? 'opacity-50 cursor-not-allowed' : 'hover:border-primary'}`}
-        style={{ minHeight: '200px', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center' }}
+        style={{ minHeight: '150px', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center' }}
       >
         <input {...getInputProps()} />
 
@@ -79,7 +79,7 @@ const DocumentUpload = ({ onSuccess }) => {
           <div className="w-100">
             <Icon icon="solar:upload-minimalistic-bold-duotone" className="fs-1 text-primary mb-3" />
             <p className="mb-2">{t('documents.uploading')} {uploadProgress}%</p>
-            <div className="progress" style={{ height: '8px' }}>
+            <div className="progress" style={{ height: '6px' }}>
               <div
                 className="progress-bar progress-bar-striped progress-bar-animated"
                 role="progressbar"

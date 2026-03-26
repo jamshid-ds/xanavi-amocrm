@@ -84,11 +84,11 @@ const PageHeader = ({
     <div className="page-header-controls" style={{
       display: 'flex',
       alignItems: 'center',
-      gap: '12px',
+      gap: '9px',
       padding: '16px 0',
     }}>
       {/* Search Input */}
-      <div style={{ flex: '1', minWidth: '280px', maxWidth: '500px' }}>
+      <div style={{ flex: '1', minWidth: '210px', maxWidth: '375px' }}>
         <InputGroup>
           <InputGroup.Text style={{
             backgroundColor: 'var(--bs-body-bg)',
@@ -122,7 +122,7 @@ const PageHeader = ({
             color: 'var(--bs-body-color)',
             display: 'flex',
             alignItems: 'center',
-            gap: '8px',
+            gap: '6px',
             padding: '6px 16px',
             fontSize: 'var(--font-size-base)',
             fontWeight: '500'
@@ -134,7 +134,7 @@ const PageHeader = ({
       )}
 
       {/* Right side controls */}
-      <div style={{ display: 'flex', gap: '8px', marginLeft: 'auto' }}>
+      <div style={{ display: 'flex', gap: '6px', marginLeft: 'auto' }}>
         {/* View Switcher Dropdown */}
         {showViewSwitcher && (
           <Dropdown>
@@ -147,9 +147,9 @@ const PageHeader = ({
                 color: 'var(--bs-body-color)',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '8px',
+                gap: '6px',
                 padding: '6px 12px',
-                minWidth: '140px'
+                minWidth: '105px'
               }}
             >
               <IconifyIcon icon={selectedView?.icon || 'solar:phone-calling-rounded-outline'} width={16} height={16} />
@@ -165,7 +165,7 @@ const PageHeader = ({
                   style={{
                     display: 'flex',
                     alignItems: 'center',
-                    gap: '8px'
+                    gap: '6px'
                   }}
                 >
                   <IconifyIcon icon={view.icon} width={16} height={16} />
@@ -188,16 +188,16 @@ const PageHeader = ({
                 color: 'var(--bs-body-color)',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '8px',
+                gap: '6px',
                 padding: '6px 12px',
-                minWidth: '160px'
+                minWidth: '120px'
               }}
             >
               <IconifyIcon icon="solar:user-id-outline" width={16} height={16} />
               {selectedOperator?.name || t('operators.allOperators')}
               <IconifyIcon icon="mingcute:down-line" width={14} height={14} />
             </Dropdown.Toggle>
-            <Dropdown.Menu style={{ maxHeight: '300px', overflowY: 'auto' }}>
+            <Dropdown.Menu style={{ maxHeight: '225px', overflowY: 'auto' }}>
               <Dropdown.Item
                 active={selectedOperatorId === null}
                 onClick={() => handleOperatorSelect(null)}
@@ -230,9 +230,9 @@ const PageHeader = ({
                 color: 'var(--bs-body-color)',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '8px',
+                gap: '6px',
                 padding: '6px 12px',
-                minWidth: '140px'
+                minWidth: '105px'
               }}
             >
               {t('filters.allManagers')}
@@ -258,9 +258,9 @@ const PageHeader = ({
                 color: 'var(--bs-body-color)',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '8px',
+                gap: '6px',
                 padding: '6px 12px',
-                minWidth: '140px'
+                minWidth: '105px'
               }}
             >
               <IconifyIcon icon="mingcute:calendar-line" width={16} height={16} />
@@ -293,7 +293,7 @@ const PageHeader = ({
               color: 'var(--bs-body-color)',
               display: 'flex',
               alignItems: 'center',
-              gap: '8px',
+              gap: '6px',
               padding: '6px 12px'
             }}
           >

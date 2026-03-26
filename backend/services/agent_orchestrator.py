@@ -137,49 +137,51 @@ class AgentOrchestrator:
             List of agent dicts with all configuration
         """
         try:
-            from backend.database import get_db
+            from backend.db import get_async_db
+            from backend.db.models.agent import UserAgent
+            from sqlalchemy import select
+            import asyncio
 
-            with get_db() as conn:
-                cursor = conn.cursor()
+            async def _load():
+                async with get_async_db() as session:
+                    result = await session.execute(
+                        select(UserAgent)
+                        .where(
+                            UserAgent.id.in_(agent_ids),
+                            UserAgent.user_id == self.user_id,
+                            UserAgent.is_active == True
+                        )
+                    )
+                    rows = result.scalars().all()
 
-                # Build placeholders for IN clause
-                placeholders = ','.join(['?' for _ in agent_ids])
-                cursor.execute(f"""
-                    SELECT
-                        id, name, description, icon,
-                        system_prompt, temperature, max_tokens,
-                        variables, memory_variables,
-                        use_rag, rag_top_k,
-                        intent_keywords, intent_description,
-                        is_default
-                    FROM user_agents
-                    WHERE id IN ({placeholders})
-                    AND user_id = ?
-                    AND is_active = 1
-                """, (*agent_ids, self.user_id))
+                    agents = []
+                    for row in rows:
+                        agent = {
+                            'id': row.id,
+                            'name': row.name,
+                            'description': row.description,
+                            'icon': row.icon,
+                            'system_prompt': row.system_prompt,
+                            'temperature': row.temperature,
+                            'max_tokens': row.max_tokens,
+                            'variables': row.variables or [],
+                            'memory_variables': row.memory_variables or [],
+                            'use_rag': bool(row.use_rag),
+                            'rag_top_k': row.rag_top_k,
+                            'intent_keywords': row.intent_keywords or [],
+                            'intent_description': row.intent_description,
+                            'is_default': bool(row.is_default),
+                        }
+                        agents.append(agent)
+                    return agents
 
-                columns = [desc[0] for desc in cursor.description]
-                rows = cursor.fetchall()
-
-                agents = []
-                for row in rows:
-                    agent = dict(zip(columns, row))
-
-                    # Parse JSON fields
-                    for json_field in ['variables', 'memory_variables', 'intent_keywords']:
-                        if agent.get(json_field):
-                            if isinstance(agent[json_field], str):
-                                agent[json_field] = json.loads(agent[json_field])
-                        else:
-                            agent[json_field] = []
-
-                    # Convert boolean
-                    agent['use_rag'] = bool(agent.get('use_rag', 0))
-                    agent['is_default'] = bool(agent.get('is_default', 0))
-
-                    agents.append(agent)
-
-                return agents
+            try:
+                loop = asyncio.get_running_loop()
+                import concurrent.futures
+                with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                    return pool.submit(lambda: asyncio.run(_load())).result(timeout=10)
+            except RuntimeError:
+                return asyncio.run(_load())
 
         except Exception as e:
             print(f"  ⚠️ Error loading agents from DB: {e}")
@@ -557,17 +559,30 @@ CONVERSATION SUMMARY:
         """
         vdb_async = None  # Track async connection for cleanup
         try:
-            from backend.database import get_db
+            from backend.db import get_async_db
+            from backend.db.models.document import Document
+            from sqlalchemy import select, func
             from backend.gemini_client import get_gemini_client
+            import asyncio
 
-            # Check if bot has documents
-            with get_db() as conn:
-                cursor = conn.cursor()
-                cursor.execute("""
-                    SELECT COUNT(*) FROM documents
-                    WHERE bot_id = ? AND processing_status = 'completed'
-                """, (self.bot_id,))
-                doc_count = cursor.fetchone()[0]
+            # Check if bot has documents via async ORM
+            async def _check_docs():
+                async with get_async_db() as session:
+                    result = await session.execute(
+                        select(func.count(Document.id)).where(
+                            Document.bot_id == self.bot_id,
+                            Document.processing_status == 'completed'
+                        )
+                    )
+                    return result.scalar() or 0
+
+            try:
+                loop = asyncio.get_running_loop()
+                import concurrent.futures
+                with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                    doc_count = pool.submit(lambda: asyncio.run(_check_docs())).result(timeout=10)
+            except RuntimeError:
+                doc_count = asyncio.run(_check_docs())
 
             if doc_count == 0:
                 return ""

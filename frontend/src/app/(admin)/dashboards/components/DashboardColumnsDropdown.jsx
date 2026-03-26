@@ -108,7 +108,7 @@ const DashboardColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFil
         style={{
           display: 'flex',
           alignItems: 'center',
-          gap: '12px',
+          gap: '9px',
           padding: '12px 16px',
           backgroundColor: 'transparent',
           borderLeft: '3px solid transparent',
@@ -120,8 +120,8 @@ const DashboardColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFil
         <div
           className={`custom-checkbox ${isSelected ? 'checked' : ''}`}
           style={{
-            width: '36px',
-            height: '36px',
+            width: '27px',
+            height: '27px',
             borderRadius: '50%',
             border: isSelected ? 'none' : '2px solid rgba(255,255,255,0.2)',
             background: isSelected ? '#BEFF1D' : 'transparent',
@@ -152,7 +152,7 @@ const DashboardColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFil
             color: 'rgba(255,255,255,0.4)',
             display: 'flex',
             alignItems: 'center',
-            gap: '6px'
+            gap: '4px'
           }}>
             {column.data_type === 'text' && <><IconifyIcon icon="mdi:text" width={12} /> Text</>}
             {column.data_type === 'number' && <><IconifyIcon icon="mdi:numeric" width={12} /> Number</>}
@@ -179,19 +179,19 @@ const DashboardColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFil
         left: `${position.left}px`,
         maxHeight: `${window.innerHeight - position.top - 60}px`,
         zIndex: 1051,
-        minWidth: '420px'
+        minWidth: '315px'
       }}
       onClick={(e) => e.stopPropagation()}
     >
       {/* Header */}
       <div className="columns-header">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <IconifyIcon icon="mdi:menu" width={20} height={20} style={{ color: 'rgba(255,255,255,0.6)' }} />
           <span style={{ fontSize: 'var(--font-size-md)', fontWeight: '500', color: 'var(--bs-body-color)' }}>
             {t('filters.filter') || 'Фильтр'}
           </span>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
           <IconifyIcon icon="mdi:delete-outline" width={16} height={16} style={{ color: '#ef4444' }} />
           <span className="columns-clear-btn" onClick={clearAll}>
             {t('filters.clear') || 'Очистить'}

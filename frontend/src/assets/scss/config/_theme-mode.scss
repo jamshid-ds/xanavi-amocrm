@@ -6,19 +6,19 @@
 
 /* Root Prefix Variable */
 :root {
-    --#{$prefix}logo-lg-height:                26px;
-    --#{$prefix}logo-sm-height:                24px;
+    --#{$prefix}logo-lg-height:                20px;
+    --#{$prefix}logo-sm-height:                18px;
 
-    --#{$prefix}sidebar-width:               300px;
-    --#{$prefix}sidebar-width-sm:             100px; 
-    --#{$prefix}sidebar-item-icon-size:       18px;
-    --#{$prefix}sidebar-item-font-size:       15px;
-    --#{$prefix}sidebar-item-padding-x:       15px;
-    --#{$prefix}sidebar-item-padding-y:       10px;
+    --#{$prefix}sidebar-width:               225px;
+    --#{$prefix}sidebar-width-sm:             75px;
+    --#{$prefix}sidebar-item-icon-size:       14px;
+    --#{$prefix}sidebar-item-font-size:       11px;
+    --#{$prefix}sidebar-item-padding-x:       11px;
+    --#{$prefix}sidebar-item-padding-y:       8px;
     --#{$prefix}sidebar-item-margin-y:       2px;
 
-    --#{$prefix}topbar-height:                 70px;
-    --#{$prefix}footer-height:                 60px;
+    --#{$prefix}topbar-height:                 53px;
+    --#{$prefix}footer-height:                 45px;
     
     --#{$prefix}input-border-color:             #d8dfe7;
     --#{$prefix}input-focus-border-color:       #b0b0bb;

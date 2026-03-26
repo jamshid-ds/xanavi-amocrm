@@ -22,13 +22,13 @@ const page = () => {
         <div style={{
           display: 'flex',
           flexDirection: 'column',
-          gap: '20px',
+          gap: '15px',
           height: '100%',
-          padding: '0 16px 20px 16px'
+          padding: '0 12px 15px 12px'
         }}>
           {/* Logo Pill - Separate */}
           <div className="logo-pill-container">
-            <img src="/images/logo-icon.svg" alt="Logo" style={{ width: '30px', height: '33px' }} />
+            <img src="/images/logo-icon.svg" alt="Logo" style={{ width: '23px', height: '25px' }} />
           </div>
 
           {/* Main Menu Section - Separate Pill */}

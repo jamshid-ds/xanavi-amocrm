@@ -55,15 +55,15 @@ async def initial_sync_for_new_user(user_id: int, username: str):
 async def register(request: RegisterRequest):
     """Register new user with username, password, and AmoCRM token"""
     try:
-        user_id, jwt_token = register_user(
-            username=request.username,
+        user_id, jwt_token, username = await register_user(
             password=request.password,
-            amocrm_token=request.amocrm_token
+            amocrm_token=request.amocrm_token,
+            username=getattr(request, 'username', None) or None
         )
 
         # Start initial sync in SEPARATE THREAD - TRUE NON-BLOCKING!
         def run_sync():
-            asyncio.run(initial_sync_for_new_user(user_id, request.username))
+            asyncio.run(initial_sync_for_new_user(user_id, username))
 
         sync_thread = threading.Thread(target=run_sync, daemon=True)
         sync_thread.start()
@@ -71,7 +71,7 @@ async def register(request: RegisterRequest):
         # Return response IMMEDIATELY
         return RegisterResponse(
             user_id=user_id,
-            username=request.username,
+            username=username,
             token=jwt_token
         )
 
@@ -114,7 +114,7 @@ async def demo_import_for_new_user(user_id: int, username: str, folder_path: str
 async def demo_register(request: DemoRegisterRequest):
     """Register demo user with local folder instead of AmoCRM"""
     try:
-        user_id, jwt_token, total_files = register_demo_user(
+        user_id, jwt_token, total_files = await register_demo_user(
             username=request.username,
             password=request.password,
             folder_path=request.folder_path

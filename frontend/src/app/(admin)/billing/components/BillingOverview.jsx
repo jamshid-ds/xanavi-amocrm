@@ -10,7 +10,7 @@ const StatCard = ({ icon, iconBg, title, value, subValue, trend, trendLabel }) =
     <Card className="h-100" style={{
       background: 'linear-gradient(135deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.02) 100%)',
       border: '1px solid rgba(255,255,255,0.1)',
-      borderRadius: '12px'
+      borderRadius: '9px'
     }}>
       <Card.Body>
         <div className="d-flex align-items-start justify-content-between">
@@ -22,7 +22,7 @@ const StatCard = ({ icon, iconBg, title, value, subValue, trend, trendLabel }) =
           <div style={{
             width: 48,
             height: 48,
-            borderRadius: '10px',
+            borderRadius: '8px',
             background: iconBg,
             display: 'flex',
             alignItems: 'center',
@@ -259,7 +259,7 @@ const BillingOverview = ({ year, month }) => {
           <Card style={{
             background: 'linear-gradient(135deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.02) 100%)',
             border: '1px solid rgba(255,255,255,0.1)',
-            borderRadius: '12px'
+            borderRadius: '9px'
           }}>
             <Card.Header className="d-flex justify-content-between align-items-center" style={{
               background: 'transparent',
@@ -291,7 +291,7 @@ const BillingOverview = ({ year, month }) => {
           <Card style={{
             background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.1) 0%, rgba(139, 92, 246, 0.1) 100%)',
             border: '1px solid rgba(99, 102, 241, 0.3)',
-            borderRadius: '12px'
+            borderRadius: '9px'
           }}>
             <Card.Header style={{
               background: 'transparent',
@@ -325,7 +325,7 @@ const BillingOverview = ({ year, month }) => {
 
               <div className="text-center py-3" style={{
                 background: 'rgba(255,255,255,0.05)',
-                borderRadius: '8px'
+                borderRadius: '6px'
               }}>
                 <p className="text-muted small mb-1">{t('billing.estimatedCost', 'Estimated Cost')}</p>
                 <h2 className="mb-0 text-primary">${totalForecastCost.toFixed(2)}</h2>

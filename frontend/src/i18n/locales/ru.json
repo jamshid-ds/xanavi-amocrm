@@ -348,7 +348,11 @@
     "validationPassword": "Минимум 8 символов",
     "validationPasswordMatch": "Пароли не совпадают",
     "validationPhone": "Некорректный телефон",
-    "validationUsername": "Минимум 3 символа"
+    "validationUsername": "Минимум 3 символа",
+    "registerRedirectText": "Для создания аккаунта вам понадобится токен доступа AmoCRM.",
+    "usernameAutoNote": "Логин = ваш субдомен AmoCRM (например, xanavi из xanavi.amocrm.ru)",
+    "subdomainLabel": "ДОМЕН AMOCRM",
+    "subdomainPlaceholder": "ваш-домен"
   },
   "common": {
     "save": "Сохранить",

@@ -10,7 +10,7 @@ const SaleChart = () => {
 
   const SaleChartOptions = useMemo(() => ({
     chart: {
-      height: 180,
+      height: 135,
       type: 'donut'
     },
     legend: {
@@ -42,7 +42,7 @@ const SaleChart = () => {
       breakpoint: 480,
       options: {
         chart: {
-          width: 200
+          width: 150
         }
       }
     }],

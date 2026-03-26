@@ -76,7 +76,7 @@ const RuleCard = ({ rule, onEdit, onDelete, onToggle }) => {
         ? 'linear-gradient(135deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.02) 100%)'
         : 'rgba(255,255,255,0.02)',
       border: rule.is_active ? '1px solid rgba(99, 102, 241, 0.3)' : '1px solid rgba(255,255,255,0.05)',
-      borderRadius: '12px',
+      borderRadius: '9px',
       opacity: rule.is_active ? 1 : 0.6
     }}>
       <Card.Body>
@@ -231,7 +231,7 @@ const RulesList = ({ onEdit, onRefresh, onCreate }) => {
     <Card style={{
       background: 'linear-gradient(135deg, rgba(255,255,255,0.03) 0%, rgba(255,255,255,0.01) 100%)',
       border: '1px solid rgba(255,255,255,0.1)',
-      borderRadius: '16px'
+      borderRadius: '12px'
     }}>
       <Card.Header className="d-flex justify-content-between align-items-center py-3" style={{
         background: 'transparent',

@@ -10,19 +10,19 @@ const FeatureCard = ({ feature, featureName, callsCount, minutes, costUsd, costP
     <Card className="mb-3" style={{
       background: 'linear-gradient(135deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.02) 100%)',
       border: '1px solid rgba(255,255,255,0.1)',
-      borderRadius: '12px'
+      borderRadius: '9px'
     }}>
       <Card.Body>
         <div className="d-flex align-items-center mb-3">
           <div style={{
             width: 40,
             height: 40,
-            borderRadius: '8px',
+            borderRadius: '6px',
             background: color,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            marginRight: '12px'
+            marginRight: '9px'
           }}>
             <IconifyIcon icon={icon} className="text-white" height={20} />
           </div>
@@ -37,7 +37,7 @@ const FeatureCard = ({ feature, featureName, callsCount, minutes, costUsd, costP
         </div>
         <ProgressBar
           now={costPercent}
-          style={{ height: '6px', background: 'rgba(255,255,255,0.1)' }}
+          style={{ height: '4px', background: 'rgba(255,255,255,0.1)' }}
           variant={feature === 'transcription' ? 'primary' : feature === 'quality_assessment' ? 'success' : 'warning'}
         />
       </Card.Body>
@@ -200,7 +200,7 @@ const BillingByFeature = ({ year, month }) => {
         <Card style={{
           background: 'linear-gradient(135deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.02) 100%)',
           border: '1px solid rgba(255,255,255,0.1)',
-          borderRadius: '12px'
+          borderRadius: '9px'
         }}>
           <Card.Header style={{
             background: 'transparent',

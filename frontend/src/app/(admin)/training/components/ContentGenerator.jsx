@@ -666,26 +666,26 @@ const ContentGenerator = () => {
         </div>
 
         {loading ? (
-          <div className="panel" style={{ textAlign: 'center', padding: '60px' }}>
+          <div className="panel" style={{ textAlign: 'center', padding: '45px' }}>
             <IconifyIcon icon="solar:refresh-linear" width={32} className="loading-spinner" style={{ color: '#BEFF1D' }} />
-            <p style={{ color: '#787B84', marginTop: '16px' }}>{t('common.loading', 'Loading...')}</p>
+            <p style={{ color: '#787B84', marginTop: '12px' }}>{t('common.loading', 'Loading...')}</p>
           </div>
         ) : error ? (
-          <div className="panel" style={{ textAlign: 'center', padding: '60px' }}>
-            <IconifyIcon icon="solar:danger-triangle-linear" width={48} style={{ color: '#ef4444', marginBottom: '16px' }} />
-            <h3 style={{ color: '#fff', marginBottom: '8px' }}>{t('common.error', 'Error')}</h3>
-            <p style={{ color: '#787B84', fontSize: '14px' }}>{error}</p>
+          <div className="panel" style={{ textAlign: 'center', padding: '45px' }}>
+            <IconifyIcon icon="solar:danger-triangle-linear" width={48} style={{ color: '#ef4444', marginBottom: '12px' }} />
+            <h3 style={{ color: '#fff', marginBottom: '6px' }}>{t('common.error', 'Error')}</h3>
+            <p style={{ color: '#787B84', fontSize: '10px' }}>{error}</p>
           </div>
         ) : !isAvailable ? (
           <div className="panel">
-            <div style={{ textAlign: 'center', padding: '40px' }}>
-              <IconifyIcon icon="solar:danger-triangle-linear" width={48} style={{ color: '#f59e0b', marginBottom: '16px' }} />
-              <h3 style={{ color: '#fff', marginBottom: '8px' }}>{t('training.notebookLMNotConfigured', 'NotebookLM Not Configured')}</h3>
-              <p style={{ color: '#787B84', fontSize: '14px', maxWidth: '400px', margin: '0 auto' }}>
+            <div style={{ textAlign: 'center', padding: '30px' }}>
+              <IconifyIcon icon="solar:danger-triangle-linear" width={48} style={{ color: '#f59e0b', marginBottom: '12px' }} />
+              <h3 style={{ color: '#fff', marginBottom: '6px' }}>{t('training.notebookLMNotConfigured', 'NotebookLM Not Configured')}</h3>
+              <p style={{ color: '#787B84', fontSize: '10px', maxWidth: '300px', margin: '0 auto' }}>
                 {t('training.notebookLMSetupInstructions', 'Run "pip install notebooklm-py[browser]" and "notebooklm login" to configure.')}
               </p>
               {notebookLMStatus?.note && (
-                <p style={{ color: '#6366f1', fontSize: '13px', marginTop: '12px' }}>
+                <p style={{ color: '#6366f1', fontSize: '10px', marginTop: '9px' }}>
                   {notebookLMStatus.note}
                 </p>
               )}
@@ -749,7 +749,7 @@ const ContentGenerator = () => {
                   </div>
                 ) : calls.length === 0 ? (
                   <div className="empty-calls">
-                    <IconifyIcon icon="solar:inbox-linear" width={40} style={{ marginBottom: '12px', opacity: 0.5 }} />
+                    <IconifyIcon icon="solar:inbox-linear" width={40} style={{ marginBottom: '9px', opacity: 0.5 }} />
                     <p>{t('training.noLowScoreCalls', 'No calls with scores below {{threshold}}%', { threshold })}</p>
                   </div>
                 ) : (
@@ -830,7 +830,7 @@ const ContentGenerator = () => {
                     </div>
                     <div className="option-info">
                       <div className="option-title">
-                        <IconifyIcon icon="solar:microphone-2-bold" width={16} style={{ marginRight: '6px' }} />
+                        <IconifyIcon icon="solar:microphone-2-bold" width={16} style={{ marginRight: '4px' }} />
                         {t('training.audioDialogue', 'Audio Dialogue')}
                       </div>
                       <div className="option-desc">
@@ -850,7 +850,7 @@ const ContentGenerator = () => {
                     </div>
                     <div className="option-info">
                       <div className="option-title">
-                        <IconifyIcon icon="solar:video-frame-play-vertical-bold" width={16} style={{ marginRight: '6px' }} />
+                        <IconifyIcon icon="solar:video-frame-play-vertical-bold" width={16} style={{ marginRight: '4px' }} />
                         {t('training.videoInstruction', 'Video Instruction')}
                       </div>
                       <div className="option-desc">
@@ -941,7 +941,7 @@ const ContentGenerator = () => {
 
                   {currentTask.status === 'failed' && currentTask.error && (
                     <div className="error-message">
-                      <IconifyIcon icon="solar:danger-triangle-bold" width={16} style={{ marginRight: '8px' }} />
+                      <IconifyIcon icon="solar:danger-triangle-bold" width={16} style={{ marginRight: '6px' }} />
                       {currentTask.error}
                     </div>
                   )}

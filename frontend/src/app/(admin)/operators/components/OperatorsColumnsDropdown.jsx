@@ -110,19 +110,19 @@ const OperatorsColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFil
         left: `${position.left}px`,
         maxHeight: `${window.innerHeight - position.top - 60}px`,
         zIndex: 1051,
-        minWidth: '420px'
+        minWidth: '315px'
       }}
       onClick={(e) => e.stopPropagation()}
     >
       {/* Header with Clear button */}
       <div className="columns-header">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <IconifyIcon icon="mdi:menu" width={20} height={20} style={{ color: 'rgba(255,255,255,0.6)' }} />
           <span style={{ fontSize: 'var(--font-size-md)', fontWeight: '500', color: 'var(--bs-body-color)' }}>
             {t('filters.filter') || 'Фильтр'}
           </span>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
           <IconifyIcon icon="mdi:delete-outline" width={16} height={16} style={{ color: '#ef4444' }} />
           <span className="columns-clear-btn" onClick={clearColumns}>
             {t('filters.clear') || 'Очистить'}
@@ -158,7 +158,7 @@ const OperatorsColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFil
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: '12px',
+            gap: '9px',
             padding: '8px 16px',
             backgroundColor: 'transparent',
             transition: 'all 0.2s'
@@ -168,8 +168,8 @@ const OperatorsColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFil
             className={`custom-checkbox ${tempColumnVisibility['operator_name'] !== false ? 'checked' : ''}`}
             onClick={() => toggleColumn('operator_name')}
             style={{
-              width: '36px',
-              height: '36px',
+              width: '27px',
+              height: '27px',
               borderRadius: '50%',
               border: tempColumnVisibility['operator_name'] !== false ? 'none' : '2px solid rgba(255,255,255,0.2)',
               background: tempColumnVisibility['operator_name'] !== false ? '#BEFF1D' : 'transparent',
@@ -196,7 +196,7 @@ const OperatorsColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFil
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: '12px',
+            gap: '9px',
             padding: '8px 16px',
             backgroundColor: 'transparent',
             transition: 'all 0.2s'
@@ -206,8 +206,8 @@ const OperatorsColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFil
             className={`custom-checkbox ${tempColumnVisibility['total_calls'] !== false ? 'checked' : ''}`}
             onClick={() => toggleColumn('total_calls')}
             style={{
-              width: '36px',
-              height: '36px',
+              width: '27px',
+              height: '27px',
               borderRadius: '50%',
               border: tempColumnVisibility['total_calls'] !== false ? 'none' : '2px solid rgba(255,255,255,0.2)',
               background: tempColumnVisibility['total_calls'] !== false ? '#BEFF1D' : 'transparent',
@@ -239,7 +239,7 @@ const OperatorsColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFil
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: '12px',
+                gap: '9px',
                 padding: '8px 16px',
                 backgroundColor: 'transparent',
                 transition: 'all 0.2s'
@@ -249,8 +249,8 @@ const OperatorsColumnsDropdown = ({ show, onClose, anchorEl, columns, onApplyFil
                 className={`custom-checkbox ${isVisible ? 'checked' : ''}`}
                 onClick={() => toggleColumn(column.column_name)}
                 style={{
-                  width: '36px',
-                  height: '36px',
+                  width: '27px',
+                  height: '27px',
                   borderRadius: '50%',
                   border: isVisible ? 'none' : '2px solid rgba(255,255,255,0.2)',
                   background: isVisible ? '#BEFF1D' : 'transparent',

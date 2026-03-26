@@ -71,7 +71,7 @@ const InvoicesList = () => {
     <Card style={{
       background: 'linear-gradient(135deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.02) 100%)',
       border: '1px solid rgba(255,255,255,0.1)',
-      borderRadius: '12px'
+      borderRadius: '9px'
     }}>
       <Card.Header style={{
         background: 'transparent',
@@ -102,12 +102,12 @@ const InvoicesList = () => {
                       <div style={{
                         width: 36,
                         height: 36,
-                        borderRadius: '8px',
+                        borderRadius: '6px',
                         background: 'rgba(99, 102, 241, 0.1)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        marginRight: '10px'
+                        marginRight: '8px'
                       }}>
                         <IconifyIcon icon="solar:document-text-linear" height={18} className="text-primary" />
                       </div>

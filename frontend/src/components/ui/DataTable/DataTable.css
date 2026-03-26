@@ -6,7 +6,7 @@
 
 .data-table-container {
   overflow-x: auto;
-  border-radius: 32.5px;
+  border-radius: 24px;
 }
 
 .data-table {
@@ -23,28 +23,28 @@
 .data-table thead th {
   background: linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%);
   backdrop-filter: blur(2.5px);
-  padding: 14px 16px;
+  padding: 10px 12px;
   text-align: left;
-  font-size: 12px;
+  font-size: 9px;
   font-weight: 600;
   color: #787B84;
   text-transform: uppercase;
   letter-spacing: 0.5px;
   white-space: nowrap;
   border: none;
-  border-bottom: 16px solid transparent;
+  border-bottom: 12px solid transparent;
 }
 
 .data-table thead th.first-col {
   border-top-left-radius: 32.5px;
   border-bottom-left-radius: 32.5px;
-  padding-left: 24px;
+  padding-left: 18px;
 }
 
 .data-table thead th.last-col {
   border-top-right-radius: 32.5px;
   border-bottom-right-radius: 32.5px;
-  padding-right: 24px;
+  padding-right: 18px;
 }
 
 .data-table thead th.sortable {
@@ -70,7 +70,7 @@
 .th-content {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 
 .sort-indicator {
@@ -91,18 +91,18 @@
 .data-table tbody td {
   background: rgba(26, 31, 44, 0.6);
   border: 1px solid rgba(255, 255, 255, 0.05);
-  padding: 14px 16px;
-  font-size: 14px;
+  padding: 10px 12px;
+  font-size: 10px;
   color: #fff;
   vertical-align: middle;
 }
 
 .data-table tbody td.first-col {
-  padding-left: 24px;
+  padding-left: 18px;
 }
 
 .data-table tbody td.last-col {
-  padding-right: 24px;
+  padding-right: 18px;
 }
 
 /* First row - top corners rounded */
@@ -130,21 +130,21 @@
 /* Empty state */
 .data-table-empty {
   text-align: center;
-  padding: 48px 24px;
+  padding: 36px 18px;
   color: #787B84;
-  font-size: 14px;
+  font-size: 10px;
 }
 
 /* Summary footer */
 .data-table-summary {
-  margin-top: 20px;
-  padding: 16px 24px;
+  margin-top: 15px;
+  padding: 12px 18px;
   background: linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%);
-  border-radius: 12px;
+  border-radius: 9px;
   display: flex;
-  gap: 24px;
+  gap: 18px;
   flex-wrap: wrap;
-  font-size: 14px;
+  font-size: 10px;
   color: #787B84;
 }
 
@@ -167,12 +167,12 @@
 
 .data-table tbody tr.sub-row td {
   background: rgba(26, 31, 44, 0.4);
-  padding-top: 10px;
-  padding-bottom: 10px;
+  padding-top: 8px;
+  padding-bottom: 8px;
 }
 
 .data-table tbody tr.sub-row:last-child td {
-  padding-bottom: 14px;
+  padding-bottom: 10px;
 }
 
 /* Expand/collapse icon */
@@ -180,11 +180,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
   background: rgba(255, 255, 255, 0.05);
-  margin-right: 12px;
+  margin-right: 9px;
   transition: all 0.2s ease;
 }
 
@@ -273,10 +273,10 @@
 .cell-badge {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 6px 12px;
+  gap: 3px;
+  padding: 4px 9px;
   background: rgba(255, 255, 255, 0.05);
-  border-radius: 8px;
+  border-radius: 6px;
   font-weight: 600;
 }
 
@@ -284,21 +284,21 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 4px 10px;
-  border-radius: 20px;
-  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: 15px;
+  font-size: 9px;
   font-weight: 600;
 }
 
 .cell-progress {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .progress-bar {
-  width: 60px;
-  height: 6px;
+  width: 45px;
+  height: 4px;
   background: rgba(255, 255, 255, 0.1);
   border-radius: 3px;
   overflow: hidden;
@@ -313,13 +313,13 @@
 .cell-icon-text {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 9px;
 }
 
 .cell-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -338,9 +338,9 @@
 }
 
 .cell-text-secondary {
-  font-size: 12px;
+  font-size: 9px;
   color: #787B84;
-  max-width: 200px;
+  max-width: 150px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

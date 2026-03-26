@@ -35,24 +35,24 @@ const SyncProgress = () => {
     <div
       style={{
         position: 'fixed',
-        bottom: '20px',
-        right: '20px',
+        bottom: '15px',
+        right: '15px',
         backgroundColor: '#1e293b',
         color: 'white',
         padding: '12px 20px',
-        borderRadius: '8px',
+        borderRadius: '6px',
         boxShadow: '0 4px 6px rgba(0, 0, 0, 0.1)',
         zIndex: 9999,
-        fontSize: '14px',
-        minWidth: '200px'
+        fontSize: '10px',
+        minWidth: '150px'
       }}
     >
-      <div style={{ fontWeight: '600', marginBottom: '4px' }}>
+      <div style={{ fontWeight: '600', marginBottom: '3px' }}>
         {progress.status === 'processing' && '⏳ Processing...'}
         {progress.status === 'completed' && '✅ Completed'}
         {progress.status === 'error' && '❌ Error'}
       </div>
-      <div style={{ fontSize: '12px', opacity: 0.9 }}>
+      <div style={{ fontSize: '9px', opacity: 0.9 }}>
         {progress.message || `${progress.processed}/${progress.total}`}
       </div>
     </div>

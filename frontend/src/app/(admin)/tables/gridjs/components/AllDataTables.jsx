@@ -133,7 +133,7 @@ const Fixed = ({
           </p>
         </CardHeader>
         <CardBody>
-          <Grid data={dataTableRecords} columns={['Id', 'Name', 'Email', 'Position', 'Company', 'Country']} height="320px" fixedHeader={true} pagination={{
+          <Grid data={dataTableRecords} columns={['Id', 'Name', 'Email', 'Position', 'Company', 'Country']} height="240px" fixedHeader={true} pagination={{
           limit: 10
         }} />
         </CardBody>

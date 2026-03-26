@@ -128,7 +128,7 @@ const AllLineCharts = () => {
       text: 'Average High & Low Temperature',
       align: 'left',
       style: {
-        fontSize: '14px',
+        fontSize: '10px',
         color: '#313b5e'
       }
     },
@@ -223,7 +223,7 @@ const GradientLineChart = () => {
       text: 'Social Media',
       align: 'left',
       style: {
-        fontSize: '14px',
+        fontSize: '10px',
         color: '#666'
       }
     },
@@ -474,7 +474,7 @@ const ColumnChartWithDataLabels = () => {
       },
       offsetY: -30,
       style: {
-        fontSize: '12px',
+        fontSize: '9px',
         colors: ['#304758']
       }
     },
@@ -1102,7 +1102,7 @@ const SimplePieChart = () => {
       position: 'bottom',
       horizontalAlign: 'center',
       floating: false,
-      fontSize: '14px',
+      fontSize: '10px',
       offsetX: 0,
       offsetY: 7
     },
@@ -1147,7 +1147,7 @@ const GradientDonutChart = () => {
       position: 'bottom',
       horizontalAlign: 'center',
       floating: false,
-      fontSize: '14px',
+      fontSize: '10px',
       offsetX: 0,
       offsetY: 7
     },
@@ -1227,7 +1227,7 @@ const PatternedDonutChart = () => {
       position: 'bottom',
       horizontalAlign: 'center',
       floating: false,
-      fontSize: '14px',
+      fontSize: '10px',
       offsetX: 0,
       offsetY: 7
     },
@@ -1308,10 +1308,10 @@ const MultipleRadialBarsChart = () => {
       radialBar: {
         dataLabels: {
           name: {
-            fontSize: '22px'
+            fontSize: '16px'
           },
           value: {
-            fontSize: '16px'
+            fontSize: '12px'
           },
           total: {
             show: true,
@@ -1355,13 +1355,13 @@ const StrokedCircularGaugeChart = () => {
         endAngle: 135,
         dataLabels: {
           name: {
-            fontSize: '16px',
+            fontSize: '12px',
             color: undefined,
             offsetY: 120
           },
           value: {
             offsetY: 76,
-            fontSize: '22px',
+            fontSize: '16px',
             color: undefined,
             formatter: function (val) {
               return val + '%';
@@ -1442,7 +1442,7 @@ const SparklineCharts = () => {
       text: '$424,652',
       offsetX: 10,
       style: {
-        fontSize: '22px'
+        fontSize: '16px'
       }
     },
     subtitle: {
@@ -1450,7 +1450,7 @@ const SparklineCharts = () => {
       offsetX: 10,
       offsetY: 35,
       style: {
-        fontSize: '13px'
+        fontSize: '10px'
       }
     }
   };
@@ -1481,7 +1481,7 @@ const SparklineCharts = () => {
       text: '$235,312',
       offsetX: 10,
       style: {
-        fontSize: '22px'
+        fontSize: '16px'
       }
     },
     subtitle: {
@@ -1489,7 +1489,7 @@ const SparklineCharts = () => {
       offsetX: 10,
       offsetY: 35,
       style: {
-        fontSize: '13px'
+        fontSize: '10px'
       }
     }
   };
@@ -1525,7 +1525,7 @@ const SparklineCharts = () => {
       text: '$135,965',
       offsetX: 10,
       style: {
-        fontSize: '22px'
+        fontSize: '16px'
       }
     },
     subtitle: {
@@ -1533,7 +1533,7 @@ const SparklineCharts = () => {
       offsetX: 10,
       offsetY: 35,
       style: {
-        fontSize: '13px'
+        fontSize: '10px'
       }
     }
   };

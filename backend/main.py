@@ -42,8 +42,8 @@ from backend.schemas import (
     ChatRequest, ChatResponse, ChatFilters,
     TranscriptionChatRequest, TranscriptionChatResponse, TranscriptionChatMessage
 )
-from backend.database import get_db
 from backend.db.session import get_db_session
+from backend.db import get_async_db
 from backend.db.models import DynamicColumn, DynamicColumnValue, AnalysisTask, Call
 from backend.db.models.objection import ObjectionInstance
 from backend.db.models.user import User
@@ -3385,23 +3385,27 @@ def fetch_dataframes_for_chat(user_id: int, data_requirements: dict) -> dict:
     """
     dataframes = {}
 
-    with get_db() as conn:
+    conn = get_sync_postgres_connection()
+    if conn is None:
+        print("❌ PostgreSQL connection failed for data export")
+        return dataframes
+
+    try:
         # Fetch calls DataFrame
         if "calls" in data_requirements:
             req = data_requirements["calls"]
             filters = req.get("filters", {})
 
-            query = "SELECT * FROM calls WHERE user_id = ? AND (is_conversational IS NULL OR is_conversational = 1)"
+            query = "SELECT * FROM calls WHERE user_id = %s AND (is_conversational IS NULL OR is_conversational = true)"
             params = [user_id]
 
-            # Add filters
             if "time_range" in filters:
                 days_map = {"today": 1, "this_week": 7, "this_month": 30}
                 days = days_map.get(filters["time_range"], 7)
-                query += f" AND created_at >= datetime('now', '-{days} days')"
+                query += f" AND created_at >= EXTRACT(EPOCH FROM NOW() - INTERVAL '{days} days')"
 
             if "operator_id" in filters:
-                query += " AND responsible_user_id = ?"
+                query += " AND responsible_user_id = %s"
                 params.append(filters["operator_id"])
 
             dataframes["calls"] = pd.read_sql_query(query, conn, params=params)
@@ -3417,20 +3421,22 @@ def fetch_dataframes_for_chat(user_id: int, data_requirements: dict) -> dict:
                 FROM dynamic_column_values cv
                 JOIN calls c ON cv.call_id = c.id
                 JOIN dynamic_columns dc ON cv.column_id = dc.id
-                WHERE c.user_id = ? AND (c.is_conversational IS NULL OR c.is_conversational = 1)
+                WHERE c.user_id = %s AND (c.is_conversational IS NULL OR c.is_conversational = true)
             """
             params = [user_id]
 
             if "column_name" in filters:
-                query += " AND dc.column_name = ?"
+                query += " AND dc.column_name = %s"
                 params.append(filters["column_name"])
 
             if "time_range" in filters:
                 days_map = {"today": 1, "this_week": 7, "this_month": 30}
                 days = days_map.get(filters["time_range"], 7)
-                query += f" AND c.created_at >= datetime('now', '-{days} days')"
+                query += f" AND c.created_at >= EXTRACT(EPOCH FROM NOW() - INTERVAL '{days} days')"
 
             dataframes["column_values"] = pd.read_sql_query(query, conn, params=params)
+    finally:
+        conn.close()
 
         # Fetch columns metadata
         if "columns_meta" in data_requirements:
@@ -3954,23 +3960,14 @@ def execute_dynamic_sql_queries(sql_queries: List[dict], user_id: int) -> dict:
     Execute AI-generated SQL queries and return DataFrames.
     Supports both PostgreSQL (production) and SQLite (development).
     """
-    from backend.db.base import USE_POSTGRES
-
     dataframes = {}
 
-    # Use PostgreSQL sync connection if available, otherwise SQLite
-    if USE_POSTGRES:
-        conn = get_sync_postgres_connection()
-        if conn is None:
-            print("⚠️ PostgreSQL connection failed, falling back to SQLite")
-            conn = get_db().__enter__()
-            use_context = True
-        else:
-            use_context = False
-            print("✅ Using sync PostgreSQL connection for pandas")
-    else:
-        conn = get_db().__enter__()
-        use_context = True
+    conn = get_sync_postgres_connection()
+    if conn is None:
+        print("❌ PostgreSQL connection failed")
+        return dataframes
+
+    print("✅ Using sync PostgreSQL connection for pandas")
 
     try:
         for query_info in sql_queries:
@@ -3980,20 +3977,14 @@ def execute_dynamic_sql_queries(sql_queries: List[dict], user_id: int) -> dict:
             print(f"📊 Executing SQL query '{name}': {sql[:100]}...")
 
             try:
-                # Execute SQL and convert to DataFrame
                 df = pd.read_sql_query(sql, conn)
                 dataframes[name] = df
                 print(f"✅ Fetched {len(df)} rows for '{name}'")
             except Exception as e:
                 print(f"❌ SQL query '{name}' failed: {e}")
-                # Return empty DataFrame
                 dataframes[name] = pd.DataFrame()
     finally:
-        # Close connection
-        if USE_POSTGRES and not use_context:
-            conn.close()
-        elif use_context:
-            conn.close()
+        conn.close()
 
     return dataframes
 
@@ -5763,7 +5754,7 @@ async def run_full_analysis(task_id: str, column_id: int, time_range: str):
 # STARTUP
 # ============================================================================
 
-def sync_columns_to_amocrm():
+async def sync_columns_to_amocrm():
     """
     Auto-sync all columns without amocrm_field_id to AmoCRM
     Runs on startup to ensure DB and AmoCRM are in sync
@@ -5771,87 +5762,66 @@ def sync_columns_to_amocrm():
     """
     import json
     from backend.amocrm_sync import get_amocrm_sync
+    from sqlalchemy import update as sa_update
 
-    with get_db() as conn:
-        cursor = conn.cursor()
-
-        # Get distinct users who have columns without amocrm_field_id
-        cursor.execute("""
-            SELECT DISTINCT user_id
-            FROM dynamic_columns
-            WHERE amocrm_field_id IS NULL
-        """)
-
-        user_ids = [row[0] for row in cursor.fetchall()]
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(DynamicColumn.user_id).distinct()
+            .where(DynamicColumn.amocrm_field_id.is_(None))
+        )
+        user_ids = [row[0] for row in result.all()]
 
         if not user_ids:
             print("✅ All columns already synced with AmoCRM")
             return
 
         print(f"🔄 Syncing columns for {len(user_ids)} users...")
-
         total_synced = 0
 
-        for user_id in user_ids:
-            # Get columns for this user
-            cursor.execute("""
-                SELECT * FROM dynamic_columns
-                WHERE amocrm_field_id IS NULL AND user_id = ?
-            """, (user_id,))
-
-            columns_to_sync = cursor.fetchall()
+        for uid in user_ids:
+            result = await session.execute(
+                select(DynamicColumn)
+                .where(DynamicColumn.amocrm_field_id.is_(None), DynamicColumn.user_id == uid)
+            )
+            columns_to_sync = result.scalars().all()
 
             if not columns_to_sync:
                 continue
 
-            print(f"  User {user_id}: {len(columns_to_sync)} columns to sync")
+            print(f"  User {uid}: {len(columns_to_sync)} columns to sync")
 
             try:
-                # Get user-specific AmoCRM sync service
-                amocrm_sync = get_amocrm_sync(user_id=user_id)
+                amocrm_sync = get_amocrm_sync(user_id=uid)
             except Exception as e:
-                print(f"  ❌ Failed to get AmoCRM sync for user {user_id}: {e}")
+                print(f"  ❌ Failed to get AmoCRM sync for user {uid}: {e}")
                 continue
 
             synced_count = 0
+            for col in columns_to_sync:
+                list_options = col.list_options
 
-            for column in columns_to_sync:
-                col_dict = dict(column)
-
-                # Parse list_options
-                list_options = None
-                if col_dict.get('list_options'):
-                    try:
-                        list_options = json.loads(col_dict['list_options'])
-                    except:
-                        pass
-
-                # Create in AmoCRM
                 amocrm_field_id = amocrm_sync.create_custom_field(
-                    column_name=col_dict['column_name'],
-                    title=col_dict['title'],
-                    data_type=col_dict['data_type'],
+                    column_name=col.column_name,
+                    title=col.title,
+                    data_type=col.data_type,
                     list_options=list_options
                 )
 
                 if amocrm_field_id:
-                    # Update database
-                    cursor.execute("""
-                        UPDATE dynamic_columns
-                        SET amocrm_field_id = ?
-                        WHERE id = ?
-                    """, (amocrm_field_id, col_dict['id']))
-
+                    await session.execute(
+                        sa_update(DynamicColumn)
+                        .where(DynamicColumn.id == col.id)
+                        .values(amocrm_field_id=amocrm_field_id)
+                    )
                     synced_count += 1
-                    print(f"    ✅ {col_dict['title']} → AmoCRM field #{amocrm_field_id}")
+                    print(f"    ✅ {col.title} → AmoCRM field #{amocrm_field_id}")
                 else:
-                    print(f"    ❌ Failed to sync: {col_dict['title']}")
+                    print(f"    ❌ Failed to sync: {col.title}")
 
-            print(f"  User {user_id}: Synced {synced_count}/{len(columns_to_sync)} columns")
+            print(f"  User {uid}: Synced {synced_count}/{len(columns_to_sync)} columns")
             total_synced += synced_count
 
-        conn.commit()
-        print(f"✅ Synced {synced_count}/{len(columns_to_sync)} columns to AmoCRM")
+        print(f"✅ Synced {total_synced} columns to AmoCRM")
 
 
 async def sync_calls_to_vector_db_startup():
@@ -5926,7 +5896,6 @@ async def sync_calls_to_vector_db_startup():
 @app.on_event("startup")
 async def startup_event():
     """Initialize database and start multi-user call updater"""
-    from backend.database import init_database, migrate_old_data
     from backend.call_updater import run_multi_user_updater
     import asyncio
 
@@ -5934,10 +5903,7 @@ async def startup_event():
     print("🚀 Starting Call Analysis API - Multi-User")
     print("=" * 60)
 
-    init_database()
-    # migrate_old_data()  # Disabled: using new main.db
-
-    # Initialize ORM tables in cloud PostgreSQL (operators, mobile_recordings, etc.)
+    # Initialize ORM tables in PostgreSQL
     try:
         from backend.db.base import init_db
         await init_db()

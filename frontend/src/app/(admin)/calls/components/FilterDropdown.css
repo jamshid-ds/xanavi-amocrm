@@ -2,17 +2,17 @@
 .filter-dropdown {
   background: #14191f;
   border: 1px solid rgba(255, 255, 255, 0.05);
-  border-radius: 8px;
+  border-radius: 6px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
-  min-width: 180px;
+  min-width: 135px;
   overflow: hidden;
 }
 
 .filter-dropdown-item {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
+  gap: 9px;
+  padding: 9px 12px;
   cursor: pointer;
   transition: background-color 0.2s ease;
   color: var(--bs-body-color);
@@ -38,15 +38,15 @@
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 16px;
+  border-radius: 12px;
   box-shadow: -1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.4);
   overflow: hidden;
 }
 
 .date-range-submenu {
-  min-width: 320px;
-  max-width: 360px;
-  padding: 16px;
+  min-width: 240px;
+  max-width: 270px;
+  padding: 12px;
 }
 
 /* Current Filter Display - Glassmorphism */
@@ -57,17 +57,17 @@
   -webkit-backdrop-filter: blur(7.5px);
   border: 1px solid rgba(255, 255, 255, 0.08);
   color: #787B84;
-  padding: 12px 20px;
-  border-radius: 50px;
+  padding: 9px 15px;
+  border-radius: 38px;
   font-size: var(--font-size-base);
   font-weight: 500;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
   cursor: pointer;
   transition: all 0.3s ease;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 9px;
 }
 
 .current-filter-display:hover {
@@ -89,8 +89,8 @@
 .date-pickers-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin-bottom: 12px;
+  gap: 9px;
+  margin-bottom: 9px;
 }
 
 .date-picker-item {
@@ -100,12 +100,12 @@
   border: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow: -1px 1px 2px 0 #283044 inset, 0 4px 20px 0 rgba(0, 0, 0, 0.25);
   color: #787B84;
-  padding: 12px 14px;
-  border-radius: 12px;
+  padding: 9px 10px;
+  border-radius: 9px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
+  gap: 4px;
   font-size: var(--font-size-sm);
   font-weight: 500;
 }
@@ -127,7 +127,7 @@
 
 /* Calendar Section */
 .calendar-section {
-  margin-top: 8px;
+  margin-top: 6px;
 }
 
 /* MINIMAL DARK THEME - react-date-range */
@@ -159,13 +159,13 @@
   border: 1px solid rgba(255, 255, 255, 0.05) !important;
   font-family: var(--font-family-base) !important;
   font-weight: 500 !important;
-  border-radius: 6px;
-  padding: 3px 6px;
+  border-radius: 4px;
+  padding: 3px 4px;
 }
 
 .date-range-submenu .rdrNextPrevButton {
   background: #1e2330 !important;
-  border-radius: 6px;
+  border-radius: 4px;
 }
 .date-range-submenu .rdrNextPrevButton:hover {
   background: #2c3444 !important;
@@ -205,9 +205,9 @@
 .date-range-submenu .rdrDayStartPreview,
 .date-range-submenu .rdrDayEndPreview {
   background: #BEFF1D !important; /* Салатовый */
-  width: 33px !important;
-  height: 33px !important;
-  border-radius: 50px !important; /* Круг */
+  width: 25px !important;
+  height: 25px !important;
+  border-radius: 38px !important; /* Круг */
   
   /* Центрируем круг абсолютно в ячейке */
   position: absolute !important;
@@ -227,7 +227,7 @@
   font-family: var(--font-family-base);
   font-size: var(--font-size-lg) !important;
   font-weight: 400 !important;
-  line-height: 30px;
+  line-height: 22px;
   position: relative;
   z-index: 1; /* Цифра НАД кругом */
 }
@@ -283,17 +283,17 @@
 
 /* Quick Filters Submenu - Glassmorphism */
 .quick-filters-submenu {
-  min-width: 180px;
-  padding: 8px;
+  min-width: 135px;
+  padding: 6px;
 }
 
 /* .filter-submenu-item {
-  padding: 12px 16px;
+  padding: 9px 12px;
   cursor: pointer;
   transition: all 0.2s ease;
   color: #787B84;
   font-size: var(--font-size-base);
-  border-radius: 8px;
+  border-radius: 6px;
   margin: 2px 0;
 }
 
@@ -313,7 +313,7 @@
 
 /* Columns Submenu */
 .columns-submenu {
-  min-width: 220px;
+  min-width: 165px;
   display: flex;
   flex-direction: column;
   overflow: hidden; /* Must be hidden for flex to work properly */
@@ -323,7 +323,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 12px 16px 8px 16px;
+  padding: 9px 12px 6px 12px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
   flex-shrink: 0;
 }
@@ -345,14 +345,14 @@
   overflow-y: auto;
   flex: 1;
   min-height: 0;
-  padding: 8px 0;
+  padding: 6px 0;
 }
 
 .column-checkbox-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 16px;
+  gap: 8px;
+  padding: 6px 12px;
   cursor: pointer;
   transition: background-color 0.15s ease;
 }
@@ -362,8 +362,8 @@
 }
 
 .column-checkbox-item input[type="checkbox"] {
-  width: 18px;
-  height: 18px;
+  width: 14px;
+  height: 14px;
   cursor: pointer;
   accent-color: #BEFF1D;
 }
@@ -380,8 +380,8 @@
 /* Columns Actions (Apply/Cancel) */
 .columns-actions {
   display: flex;
-  gap: 8px;
-  padding: 12px;
+  gap: 6px;
+  padding: 9px;
   border-top: 1px solid rgba(255, 255, 255, 0.05);
   background: #14191f;
   flex-shrink: 0;
@@ -390,9 +390,9 @@
 
 .columns-actions button {
   flex: 1;
-  padding: 8px 16px;
+  padding: 6px 12px;
   border: none;
-  border-radius: 20px;
+  border-radius: 15px;
   font-size: var(--font-size-base);
   font-weight: 600;
   cursor: pointer;
@@ -420,7 +420,7 @@
 
 /* Scrollbar */
 .columns-list::-webkit-scrollbar {
-  width: 6px;
+  width: 4px;
 }
 
 .columns-list::-webkit-scrollbar-thumb {
@@ -438,8 +438,8 @@
 .source-type-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 8px 0;
+  gap: 3px;
+  padding: 6px 0;
 }
 
 .source-type-item {
@@ -450,8 +450,8 @@
 .source-type-checkbox {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 16px;
+  gap: 8px;
+  padding: 6px 12px;
   cursor: pointer;
   transition: background-color 0.15s ease;
   width: 100%;
@@ -463,8 +463,8 @@
 }
 
 .source-type-checkbox input[type="checkbox"] {
-  width: 18px;
-  height: 18px;
+  width: 14px;
+  height: 14px;
   cursor: pointer;
   accent-color: #BEFF1D;
   flex-shrink: 0;
@@ -474,7 +474,7 @@
   flex: 1;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   user-select: none;
   font-size: var(--font-size-base);
   color: var(--bs-body-color);
@@ -592,14 +592,14 @@
 /* --- 1. Main Layout --- */
 
 .glass-filter-card {
-  width: 376px;
-  height: 461px;
+  width: 282px;
+  height: 346px;
   flex-shrink: 0;
-  border-radius: 50px;
+  border-radius: 38px;
   background: var(--fd-bg-gradient);
   box-shadow: var(--fd-border-shadow), var(--fd-drop-shadow);
   backdrop-filter: blur(7.5px);
-  padding: 20px 19px;
+  padding: 15px 14px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -610,9 +610,9 @@
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 15px;
-  padding-left: 10px;
+  gap: 6px;
+  margin-bottom: 11px;
+  padding-left: 8px;
 }
 
 .card-header span {
@@ -620,7 +620,7 @@
   font-family: var(--fd-font-family);
   font-size: var(--font-size-base);
   font-weight: 400;
-  line-height: 24px;
+  line-height: 18px;
 }
 
 /* Buttons */
@@ -630,86 +630,86 @@
   align-items: center;
   border: none;
   cursor: pointer;
-  border-radius: 50px;
+  border-radius: 38px;
   font-family: var(--fd-font-family);
   transition: all 0.2s ease;
   background: var(--fd-inactive-dark);
   color: var(--fd-text-white);
 }
 
-.capsule-btn span { font-size: 15px; }
+.capsule-btn span { font-size: 11px; }
 .capsule-btn .arrow-icon { fill: var(--fd-text-white); flex-shrink: 0; }
-.capsule-btn .calendar-icon { width: 20px; height: 20px; }
+.capsule-btn .calendar-icon { width: 15px; height: 15px; }
 .capsule-btn.active { background: var(--fd-primary-green); color: var(--fd-text-black); }
 .capsule-btn.active .arrow-icon { fill: var(--fd-text-black); }
 
 .all-time-btn {
-  width: 338px;
-  height: 33px;
-  padding: 0 15px;
-  margin-bottom: 10px;
-  font-size: 15px;
-  line-height: 30px;
+  width: 254px;
+  height: 25px;
+  padding: 0 11px;
+  margin-bottom: 8px;
+  font-size: 11px;
+  line-height: 22px;
   flex-shrink: 0;
 }
 
 .all-time-btn span {
-  font-size: 15px;
+  font-size: 11px;
 }
 
 .date-inputs-row {
   display: flex;
-  width: 338px;
-  height: 33px;
+  width: 254px;
+  height: 25px;
   justify-content: space-between;
-  gap: 18px;
-  margin-bottom: 15px;
+  gap: 14px;
+  margin-bottom: 11px;
   flex-shrink: 0;
 }
 
 .date-btn {
   flex: 1;
-  height: 33px;
-  padding: 1px 11px;
-  font-size: 15px;
+  height: 25px;
+  padding: 1px 8px;
+  font-size: 11px;
 }
 
 .date-btn span {
-  font-size: 15px;
+  font-size: 11px;
 }
 
 .date-btn-content {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   white-space: nowrap;
   overflow: hidden;
 }
 
 .calendar-container {
-  width: 338px;
-  height: 286px;
-  border-radius: 28px;
+  width: 254px;
+  height: 214px;
+  border-radius: 21px;
   background: var(--fd-calendar-bg);
   overflow: hidden;
 }
 
 /* Quick Filters Submenu */
 .quick-filters-submenu-glass {
-  width: 160px;
+  width: 120px;
   background: #1A1F2C;
-  border-radius: 20px;
-  padding: 10px;
+  border-radius: 15px;
+  padding: 8px;
   box-shadow: 0 4px 20px rgba(0,0,0,0.4);
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   border: 1px solid rgba(255,255,255,0.1);
 }
 
 .filter-submenu-item {
-  padding: 8px 12px;
-  border-radius: 12px;
+  padding: 6px 9px;
+  border-radius: 9px;
   color: var(--fd-text-grey);
   font-family: var(--fd-font-family);
   font-size: var(--font-size-base);
@@ -728,7 +728,7 @@
   font-family: var(--fd-font-family) !important;
 }
 .rdrDateDisplayWrapper, .rdrDefinedRangesWrapper { display: none !important; }
-.rdrMonthAndYearWrapper { padding-top: 10px !important; height: 40px !important; }
+.rdrMonthAndYearWrapper { padding-top: 8px !important; height: 30px !important; }
 .rdrMonthName { display: none !important; }
 
 /* Nav & Header */
@@ -800,8 +800,8 @@
 .rdrEndEdge .rdrDayNumber, 
 .rdrSelected .rdrDayNumber {
   background: var(--fd-primary-green) !important;
-  width: 33px !important;
-  height: 33px !important;
+  width: 25px !important;
+  height: 25px !important;
   border-radius: 50% !important;
   
   /* 1. ЖЕСТКОЕ ПОЗИЦИОНИРОВАНИЕ КРУГА */
@@ -862,4 +862,4 @@
 }
 
 /* Layout */
-.rdrMonth { width: 100% !important; padding: 0 10px !important; }
+.rdrMonth { width: 100% !important; padding: 0 8px !important; }

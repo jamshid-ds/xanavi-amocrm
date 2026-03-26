@@ -496,25 +496,42 @@ def get_amocrm_sync(user_id: int = None) -> AmoCRMSyncService:
         AmoCRMSyncService instance
     """
     if user_id is not None:
-        # Fetch user's AmoCRM token from database
-        from backend.database import get_db
+        # Fetch user's AmoCRM token from database via async ORM
+        import asyncio
+        from backend.db import get_async_db
+        from backend.db.models.user import User
+        from sqlalchemy import select
 
-        with get_db() as conn:
-            cursor = conn.cursor()
-            cursor.execute("SELECT amocrm_token, amocrm_domain FROM users WHERE id = ?", (user_id,))
-            user_data = cursor.fetchone()
+        async def _fetch_user():
+            async with get_async_db() as session:
+                result = await session.execute(
+                    select(User.amocrm_token, User.amocrm_domain)
+                    .where(User.id == user_id)
+                )
+                return result.first()
 
-            if not user_data:
-                raise ValueError(f"User {user_id} not found")
+        # This function is called from sync context (e.g. call_updater thread)
+        # Use new event loop in thread if needed
+        try:
+            asyncio.get_running_loop()
+            # Already in async loop — run in new thread
+            import concurrent.futures
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                user_data = pool.submit(lambda: asyncio.run(_fetch_user())).result(timeout=10)
+        except RuntimeError:
+            user_data = asyncio.run(_fetch_user())
 
-            token = user_data[0]
-            domain = user_data[1]
+        if not user_data:
+            raise ValueError(f"User {user_id} not found")
 
-            if not token:
-                raise ValueError(f"User {user_id} does not have AmoCRM token")
+        token = user_data[0]
+        domain = user_data[1]
 
-            print(f"🔑 Using user {user_id}'s AmoCRM token (domain: {domain})")
-            return AmoCRMSyncService(token=token, domain=domain)
+        if not token:
+            raise ValueError(f"User {user_id} does not have AmoCRM token")
+
+        print(f"🔑 Using user {user_id}'s AmoCRM token (domain: {domain})")
+        return AmoCRMSyncService(token=token, domain=domain)
     else:
         # Fallback to env variable token (for backward compatibility)
         print("⚠️  Using global AmoCRM token from env variable")

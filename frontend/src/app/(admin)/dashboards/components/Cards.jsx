@@ -23,7 +23,7 @@ const StatCard = ({
   const salesChart = useMemo(() => ({
     chart: {
       type: 'area',
-      height: 50,
+      height: 38,
       sparkline: {
         enabled: true
       }
@@ -77,7 +77,7 @@ const StatCard = ({
           <Col xs={6}>
             <div className="ms-auto avatar-md bg-soft-primary rounded">
               <IconifyIcon style={{
-              padding: '12px'
+              padding: '9px'
             }} icon={icon} className="fs-32 avatar-title text-primary" />
             </div>
           </Col>

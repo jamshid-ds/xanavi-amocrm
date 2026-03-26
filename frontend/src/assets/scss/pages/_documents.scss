@@ -2,34 +2,34 @@
 // Override glassmorphism transparency to give cards visible containers
 
 .documents-page {
-  padding-top: 16px;
+  padding-top: 12px;
   .card {
     background: rgba(26, 31, 44, 0.6) !important;
     border: 1px solid rgba(255, 255, 255, 0.05) !important;
-    border-radius: 16px !important;
+    border-radius: 12px !important;
     box-shadow: none !important;
   }
 
   .card-header {
     background: transparent !important;
     border-bottom: 1px solid rgba(255, 255, 255, 0.05) !important;
-    padding: 16px 20px !important;
+    padding: 12px 15px !important;
   }
 
   .card-body {
     background: transparent !important;
-    padding: 20px !important;
+    padding: 15px !important;
   }
 
   .card-title {
     color: #f1f1f1 !important;
-    font-size: 16px;
+    font-size: 12px;
     font-weight: 600;
   }
 
   .page-title {
     color: #f1f1f1;
-    font-size: 20px;
+    font-size: 15px;
     font-weight: 600;
   }
 }

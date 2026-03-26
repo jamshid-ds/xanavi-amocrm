@@ -44,7 +44,7 @@ const SnowEditor = () => {
   };
   return <>
       <Card style={{
-      height: '481px'
+      height: '361px'
     }}>
         <CardHeader>
           <CardTitle as={'h5'}>Snow Editor</CardTitle>

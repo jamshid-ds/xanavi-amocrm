@@ -108,7 +108,9 @@ class ObjectionAnalyzer:
             return []
 
         try:
-            prompt = ANALYSIS_PROMPT.format(transcription=transcription[:8000])  # Limit length
+            if len(transcription) > 8000:
+                print(f"⚠️ Objection analyzer: transcription truncated from {len(transcription)} to 8000 chars")
+            prompt = ANALYSIS_PROMPT.format(transcription=transcription[:8000])
 
             response = self.client.models.generate_content(
                 model=GEMINI_MODEL,

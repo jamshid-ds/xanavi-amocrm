@@ -2,11 +2,11 @@
 // Override glassmorphism transparency for cards
 
 .rules-page {
-  padding-top: 16px;
+  padding-top: 12px;
   .card {
     background: rgba(26, 31, 44, 0.6) !important;
     border: none !important;
-    border-radius: 16px !important;
+    border-radius: 12px !important;
     box-shadow: none !important;
   }
 
@@ -19,7 +19,7 @@
   .card-header {
     background: transparent !important;
     border-bottom: 1px solid rgba(255, 255, 255, 0.05) !important;
-    padding: 16px 20px !important;
+    padding: 12px 15px !important;
   }
 
   .card-body {

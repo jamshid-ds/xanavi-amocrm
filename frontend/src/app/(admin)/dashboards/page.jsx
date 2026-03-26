@@ -494,7 +494,7 @@ const DashboardPage = () => {
     return (
       <span
         style={{
-          borderRadius: "25px",
+          borderRadius: "19px",
           opacity: 0.8,
           background: bgColor,
           padding: "4px 10px",
@@ -503,7 +503,7 @@ const DashboardPage = () => {
           color: "white",
           display: "flex",
           alignItems: "center",
-          gap: "4px",
+          gap: "3px",
         }}
       >
         <IconifyIcon icon={icon} width={12} />{" "}
@@ -753,7 +753,7 @@ const DashboardPage = () => {
   //         lg={3}
   //         md={6}
   //         key={col.column_name}
-  //         style={{ marginBottom: "16px" }}
+  //         style={{ marginBottom: "12px" }}
   //       >
   //         <Card>
   //           <CardBody>
@@ -763,7 +763,7 @@ const DashboardPage = () => {
   //                 display: "flex",
   //                 justifyContent: "space-between",
   //                 alignItems: "flex-start",
-  //                 marginBottom: "16px",
+  //                 marginBottom: "12px",
   //               }}
   //             >
   //               <OverlayTrigger
@@ -800,10 +800,10 @@ const DashboardPage = () => {
   //                 style={{
   //                   display: "flex",
   //                   alignItems: "center",
-  //                   gap: "4px",
+  //                   gap: "3px",
   //                   fontSize: "var(--font-size-xs)",
   //                   padding: "4px 8px",
-  //                   marginLeft: "8px",
+  //                   marginLeft: "6px",
   //                 }}
   //               >
   //                 <IconifyIcon
@@ -821,7 +821,7 @@ const DashboardPage = () => {
   //               style={{
   //                 fontSize: "var(--font-size-xs)",
   //                 fontWeight: "600",
-  //                 marginBottom: "8px",
+  //                 marginBottom: "6px",
   //                 opacity: 0.6,
   //               }}
   //             >
@@ -838,7 +838,7 @@ const DashboardPage = () => {
   //             >
   //               <div
   //                 style={{
-  //                   fontSize: "48px",
+  //                   fontSize: "36px",
   //                   fontWeight: "700",
   //                   color: "var(--bs-body-color)",
   //                 }}
@@ -881,7 +881,7 @@ const DashboardPage = () => {
   //   }
 
   //   return (
-  //     <Col lg={3} md={6} key={col.column_name} style={{ marginBottom: "16px" }}>
+  //     <Col lg={3} md={6} key={col.column_name} style={{ marginBottom: "12px" }}>
   //       <Card>
   //         <CardBody>
   //           {/* Header with title and metric selector */}
@@ -890,7 +890,7 @@ const DashboardPage = () => {
   //               display: "flex",
   //               justifyContent: "space-between",
   //               alignItems: "flex-start",
-  //               marginBottom: "16px",
+  //               marginBottom: "12px",
   //             }}
   //           >
   //             <OverlayTrigger
@@ -923,10 +923,10 @@ const DashboardPage = () => {
   //               style={{
   //                 display: "flex",
   //                 alignItems: "center",
-  //                 gap: "4px",
+  //                 gap: "3px",
   //                 fontSize: "var(--font-size-xs)",
   //                 padding: "4px 8px",
-  //                 marginLeft: "8px",
+  //                 marginLeft: "6px",
   //               }}
   //             >
   //               <IconifyIcon
@@ -942,7 +942,7 @@ const DashboardPage = () => {
   //             style={{
   //               fontSize: "var(--font-size-xs)",
   //               fontWeight: "600",
-  //               marginBottom: "8px",
+  //               marginBottom: "6px",
   //               opacity: 0.6,
   //             }}
   //           >
@@ -959,14 +959,14 @@ const DashboardPage = () => {
   //           >
   //             <div
   //               style={{
-  //                 fontSize: "48px",
+  //                 fontSize: "36px",
   //                 fontWeight: "700",
   //                 color: "var(--bs-body-color)",
   //               }}
   //             >
   //               {formattedValue}
   //             </div>
-  //             <div style={{ marginBottom: "8px" }}>
+  //             <div style={{ marginBottom: "6px" }}>
   //               {renderTrendBadge(metricData.trend)}
   //             </div>
   //           </div>
@@ -991,7 +991,7 @@ const DashboardPage = () => {
   //   };
 
   //   return (
-  //     <Col lg={4} md={6} key={col.column_name} style={{ marginBottom: "16px" }}>
+  //     <Col lg={4} md={6} key={col.column_name} style={{ marginBottom: "12px" }}>
   //       <Card>
   //         <CardBody>
   //           <OverlayTrigger
@@ -1004,7 +1004,7 @@ const DashboardPage = () => {
   //               style={{
   //                 fontSize: "var(--font-size-base)",
   //                 fontWeight: "var(--font-weight-medium)",
-  //                 marginBottom: "12px",
+  //                 marginBottom: "9px",
   //                 cursor: "help",
   //                 borderBottom: "1px dotted #999",
   //                 display: "inline-block",
@@ -1018,10 +1018,10 @@ const DashboardPage = () => {
   //           <div
   //             style={{
   //               display: "flex",
-  //               height: "40px",
-  //               borderRadius: "8px",
+  //               height: "30px",
+  //               borderRadius: "6px",
   //               overflow: "hidden",
-  //               marginBottom: "12px",
+  //               marginBottom: "9px",
   //             }}
   //           >
   //             <div
@@ -1077,14 +1077,14 @@ const DashboardPage = () => {
   //               style={{
   //                 display: "flex",
   //                 alignItems: "center",
-  //                 gap: "4px",
+  //                 gap: "3px",
   //                 cursor: "pointer",
   //               }}
   //             >
   //               <div
   //                 style={{
-  //                   width: "12px",
-  //                   height: "12px",
+  //                   width: "9px",
+  //                   height: "9px",
   //                   background: "#28a745",
   //                   borderRadius: "2px",
   //                 }}
@@ -1097,14 +1097,14 @@ const DashboardPage = () => {
   //               style={{
   //                 display: "flex",
   //                 alignItems: "center",
-  //                 gap: "4px",
+  //                 gap: "3px",
   //                 cursor: "pointer",
   //               }}
   //             >
   //               <div
   //                 style={{
-  //                   width: "12px",
-  //                   height: "12px",
+  //                   width: "9px",
+  //                   height: "9px",
   //                   background: "#fd7e14",
   //                   borderRadius: "2px",
   //                 }}
@@ -2579,7 +2579,7 @@ const DashboardPage = () => {
   //   ];
 
   //   return (
-  //     <Col lg={4} md={6} key={col.column_name} style={{ marginBottom: "16px" }}>
+  //     <Col lg={4} md={6} key={col.column_name} style={{ marginBottom: "12px" }}>
   //       <Card>
   //         <CardBody>
   //           <OverlayTrigger
@@ -2594,7 +2594,7 @@ const DashboardPage = () => {
   //               style={{
   //                 fontSize: "var(--font-size-base)",
   //                 fontWeight: "var(--font-weight-medium)",
-  //                 marginBottom: "12px",
+  //                 marginBottom: "9px",
   //                 cursor: "help",
   //                 borderBottom: "1px dotted #999",
   //                 display: "inline-block",
@@ -2605,15 +2605,15 @@ const DashboardPage = () => {
   //           </OverlayTrigger>
 
   //           {col.options.map((opt, idx) => (
-  //             <div key={idx} style={{ marginBottom: "12px" }}>
+  //             <div key={idx} style={{ marginBottom: "9px" }}>
   //               {/* Progress bar */}
   //               <div
   //                 style={{
-  //                   height: "22px",
+  //                   height: "16px",
   //                   background: "#e9ecef",
-  //                   borderRadius: "8px",
+  //                   borderRadius: "6px",
   //                   overflow: "hidden",
-  //                   marginBottom: "8px",
+  //                   marginBottom: "6px",
   //                 }}
   //               >
   //                 <div
@@ -2639,7 +2639,7 @@ const DashboardPage = () => {
   //                   style={{
   //                     display: "flex",
   //                     alignItems: "center",
-  //                     gap: "4px",
+  //                     gap: "3px",
   //                   }}
   //                 >
   //                   <span>{opt.percentage}%</span>
@@ -2673,11 +2673,11 @@ const DashboardPage = () => {
         title={t("common.refresh") || "Refresh"}
         style={{
           position: "fixed",
-          top: "85px",
-          left: "170px",
-          zIndex: 1040,
-          width: "65px",
-          height: "65px",
+          top: "64px",
+          left: "128px",
+          zIndex: 1051,
+          width: "49px",
+          height: "49px",
           borderRadius: "50%",
           background:
             "linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)",
@@ -2718,13 +2718,13 @@ const DashboardPage = () => {
         title={t("common.filter") || "Filter"}
         style={{
           position: "fixed",
-          top: "85px",
-          left: "250px",
-          zIndex: 1040,
-          height: "65px",
-          minWidth: "160px",
+          top: "64px",
+          left: "188px",
+          zIndex: 1051,
+          height: "49px",
+          minWidth: "120px",
           padding: "0 24px",
-          borderRadius: "50px",
+          borderRadius: "38px",
           background:
             "linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)",
           border: "1px solid rgba(255, 255, 255, 0.08)",
@@ -2732,13 +2732,13 @@ const DashboardPage = () => {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          gap: "12px",
+          gap: "9px",
           cursor: "pointer",
           backdropFilter: "blur(7.5px)",
           WebkitBackdropFilter: "blur(7.5px)",
           boxShadow:
             "-1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25)",
-          fontSize: "15px",
+          fontSize: "11px",
           fontWeight: "600",
         }}
       >
@@ -2786,11 +2786,11 @@ const DashboardPage = () => {
             title={t("filters.clearFilters") || "Clear filters"}
             style={{
               position: "fixed",
-              top: "85px",
-              right: "200px",
-              zIndex: 1040,
-              width: "65px",
-              height: "65px",
+              top: "64px",
+              right: "150px",
+              zIndex: 1051,
+              width: "49px",
+              height: "49px",
               borderRadius: "50%",
               background:
                 "linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)",
@@ -2828,11 +2828,11 @@ const DashboardPage = () => {
         title={t("common.export") || "Export"}
         style={{
           position: "fixed",
-          top: "85px",
-          right: "120px",
-          zIndex: 1040,
-          width: "65px",
-          height: "65px",
+          top: "64px",
+          right: "90px",
+          zIndex: 1051,
+          width: "49px",
+          height: "49px",
           borderRadius: "50%",
           background:
             "linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)",
@@ -2868,7 +2868,7 @@ const DashboardPage = () => {
 
       <Card
         style={{
-          marginTop: "60px",
+          marginTop: "45px",
           background: "transparent",
           border: "none",
           boxShadow: "none",
@@ -2878,10 +2878,10 @@ const DashboardPage = () => {
           style={{
             background: "transparent",
             border: "none",
-            marginTop: "80px",
+            marginTop: "60px",
           }}
         >
-          <p className="text-muted mb-0" style={{ fontSize: '14px' }}>
+          <p className="text-muted mb-0" style={{ fontSize: '10px' }}>
             {t("dashboard.dashboardTotal")}:{" "}
             {formatNumberAbbreviated(stats?.total_calls || 0)}{" "}
             {t("dashboard.calls")} / 9 {t("dashboard.activeSpeakers")}
@@ -2908,8 +2908,8 @@ const DashboardPage = () => {
                   style={{
                     display: "flex",
                     flexWrap: "wrap",
-                    gap: "16px",
-                    paddingBottom: "20px",
+                    gap: "12px",
+                    paddingBottom: "15px",
                   }}
                 >
                   {filteredStats.number_columns.map((col, index) => {
@@ -2940,8 +2940,8 @@ const DashboardPage = () => {
                   style={{
                     display: "flex",
                     flexDirection: "column",
-                    gap: "16px",
-                    paddingBottom: "20px",
+                    gap: "12px",
+                    paddingBottom: "15px",
                   }}
                 >
                   {filteredStats.boolean_columns.map(renderBooleanColumn)}
@@ -2954,8 +2954,8 @@ const DashboardPage = () => {
                   style={{
                     display: "flex",
                     flexDirection: "column",
-                    gap: "16px",
-                    paddingBottom: "20px",
+                    gap: "12px",
+                    paddingBottom: "15px",
                   }}
                 >
                   {filteredStats.list_columns.map(renderListColumn)}
@@ -2968,7 +2968,7 @@ const DashboardPage = () => {
                   style={{
                     display: "flex",
                     flexDirection: "column",
-                    gap: "16px",
+                    gap: "12px",
                   }}
                 >
                   {filteredStats.text_columns.map(renderTextColumn)}

@@ -99,7 +99,7 @@ const ObjectionsFilterDropdown = ({
         style={{
           display: 'flex',
           alignItems: 'center',
-          gap: '12px',
+          gap: '9px',
           padding: '8px 16px',
           backgroundColor: 'transparent',
           borderLeft: '3px solid transparent',
@@ -111,9 +111,9 @@ const ObjectionsFilterDropdown = ({
         <div
           className={`custom-checkbox ${isSelected ? 'checked' : ''}`}
           style={{
-            width: '36px',
-            height: '36px',
-            borderRadius: '8px',
+            width: '27px',
+            height: '27px',
+            borderRadius: '6px',
             border: isSelected ? 'none' : '2px solid rgba(255,255,255,0.2)',
             background: isSelected ? '#BEFF1D' : 'transparent',
             display: 'flex',
@@ -131,7 +131,7 @@ const ObjectionsFilterDropdown = ({
         {/* Option Label */}
         <label
           style={{
-            minWidth: '150px',
+            minWidth: '112px',
             fontSize: 'var(--font-size-md)',
             color: 'var(--bs-body-color)',
             fontWeight: '500',
@@ -163,7 +163,7 @@ const ObjectionsFilterDropdown = ({
         left: `${position.left}px`,
         maxHeight: `${window.innerHeight - position.top - 60}px`,
         zIndex: 1051,
-        minWidth: '420px'
+        minWidth: '315px'
       }}
       onClick={(e) => e.stopPropagation()}
     >
@@ -173,11 +173,11 @@ const ObjectionsFilterDropdown = ({
           {filterTitle}
           {activeFilterCount > 0 && (
             <span style={{
-              marginLeft: '8px',
+              marginLeft: '6px',
               background: '#BEFF1D',
               color: '#000',
               padding: '2px 8px',
-              borderRadius: '10px',
+              borderRadius: '8px',
               fontSize: 'var(--font-size-sm)',
               fontWeight: '600'
             }}>
@@ -197,19 +197,19 @@ const ObjectionsFilterDropdown = ({
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: '12px',
+            gap: '9px',
             padding: '8px 16px',
             backgroundColor: 'transparent',
-            borderRadius: '8px',
+            borderRadius: '6px',
             cursor: 'pointer',
             transition: 'all 0.2s'
           }}
         >
           <div
             style={{
-              width: '36px',
-              height: '36px',
-              borderRadius: '8px',
+              width: '27px',
+              height: '27px',
+              borderRadius: '6px',
               border: tempSelected.length === options.length ? 'none' : '2px solid rgba(255,255,255,0.2)',
               background: tempSelected.length === options.length ? '#BEFF1D' : 'transparent',
               display: 'flex',

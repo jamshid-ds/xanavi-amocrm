@@ -139,7 +139,7 @@ export const authRoutes = [{
 }, {
   name: 'Sign Up',
   path: '/auth/sign-up',
-  element: <Navigate to="/auth/sign-in" replace />
+  element: <AuthSignUp />
 }, {
   name: 'Demo Sign Up',
   path: '/auth/demo-sign-up',

@@ -77,10 +77,10 @@ const BillingPeriodDropdown = ({
         top: `${position.top}px`,
         left: `${position.left}px`,
         zIndex: 1051,
-        minWidth: '160px',
-        maxHeight: type === 'month' ? '400px' : '150px',
+        minWidth: '120px',
+        maxHeight: type === 'month' ? '300px' : '112px',
         overflowY: 'auto',
-        padding: '8px'
+        padding: '6px'
       }}
       onClick={(e) => e.stopPropagation()}
     >

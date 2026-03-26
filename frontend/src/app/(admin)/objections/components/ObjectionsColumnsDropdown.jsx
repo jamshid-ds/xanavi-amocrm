@@ -310,7 +310,7 @@ const ObjectionsColumnsDropdown = ({
         style={{
           display: 'flex',
           alignItems: 'center',
-          gap: '12px',
+          gap: '9px',
           padding: '8px 16px',
           backgroundColor: 'transparent',
           borderLeft: '3px solid transparent',
@@ -322,9 +322,9 @@ const ObjectionsColumnsDropdown = ({
           className={`custom-checkbox ${isVisible ? 'checked' : ''}`}
           onClick={() => toggleColumn(column.key)}
           style={{
-            width: '36px',
-            height: '36px',
-            borderRadius: '8px',
+            width: '27px',
+            height: '27px',
+            borderRadius: '6px',
             border: isVisible ? 'none' : '2px solid rgba(255,255,255,0.2)',
             background: isVisible ? '#BEFF1D' : 'transparent',
             display: 'flex',
@@ -343,7 +343,7 @@ const ObjectionsColumnsDropdown = ({
         {/* Column Label */}
         <label
           style={{
-            minWidth: '150px',
+            minWidth: '112px',
             fontSize: 'var(--font-size-md)',
             color: 'var(--bs-body-color)',
             fontWeight: '500',
@@ -363,7 +363,7 @@ const ObjectionsColumnsDropdown = ({
               flex: 1,
               padding: '10px 14px',
               background: hasFilter ? '#BEFF1D' : 'rgba(255,255,255,0.05)',
-              borderRadius: '8px',
+              borderRadius: '6px',
               fontSize: 'var(--font-size-base)',
               color: hasFilter ? '#000' : 'rgba(255,255,255,0.3)',
               fontWeight: hasFilter ? '700' : 'normal',
@@ -372,7 +372,7 @@ const ObjectionsColumnsDropdown = ({
               whiteSpace: 'nowrap',
               display: 'flex',
               alignItems: 'center',
-              gap: '10px',
+              gap: '8px',
               cursor: 'pointer',
               border: hasFilter ? 'none' : '1px solid rgba(255,255,255,0.08)',
               transition: 'all 0.2s'
@@ -411,12 +411,12 @@ const ObjectionsColumnsDropdown = ({
         className="filter-submenu"
         style={{
           position: 'fixed',
-          top: isMobile ? '260px' : `${position.top}px`,
-          left: isMobile ? '16px' : `${position.left}px`,
-          right: isMobile ? '16px' : undefined,
+          top: isMobile ? '195px' : `${position.top}px`,
+          left: isMobile ? '12px' : `${position.left}px`,
+          right: isMobile ? '12px' : undefined,
           zIndex: 1052,
-          minWidth: isMobile ? undefined : '320px',
-          maxWidth: isMobile ? undefined : '380px',
+          minWidth: isMobile ? undefined : '240px',
+          maxWidth: isMobile ? undefined : '285px',
           maxHeight: submenuMaxHeight,
           overflow: 'hidden',
           boxShadow: '0 8px 24px rgba(0,0,0,0.4)',
@@ -426,12 +426,12 @@ const ObjectionsColumnsDropdown = ({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div style={{ padding: '16px', borderBottom: '1px solid rgba(255,255,255,0.08)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
+        <div style={{ padding: '12px', borderBottom: '1px solid rgba(255,255,255,0.08)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
           <div>
-            <div style={{ fontSize: 'var(--font-size-lg)', fontWeight: '600', color: 'var(--bs-body-color)', marginBottom: '4px' }}>
+            <div style={{ fontSize: 'var(--font-size-lg)', fontWeight: '600', color: 'var(--bs-body-color)', marginBottom: '3px' }}>
               {column.label}
             </div>
-            <div style={{ fontSize: 'var(--font-size-sm)', color: 'rgba(255,255,255,0.5)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <div style={{ fontSize: 'var(--font-size-sm)', color: 'rgba(255,255,255,0.5)', display: 'flex', alignItems: 'center', gap: '4px' }}>
               {column.type === 'number' && <><IconifyIcon icon="mdi:numeric" width={14} /> {t('filters.numberFilter', 'Raqam filtri')}</>}
               {column.type === 'list' && <><IconifyIcon icon="mdi:format-list-bulleted" width={14} /> {t('filters.selectOption', 'Tanlang')}</>}
             </div>
@@ -443,8 +443,8 @@ const ObjectionsColumnsDropdown = ({
               background: 'rgba(255,255,255,0.1)',
               border: 'none',
               borderRadius: '50%',
-              width: '32px',
-              height: '32px',
+              width: '24px',
+              height: '24px',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -457,17 +457,17 @@ const ObjectionsColumnsDropdown = ({
         </div>
 
         {/* Filter Content */}
-        <div style={{ padding: '16px', flex: 1, minHeight: 0, overflowY: 'auto' }}>
+        <div style={{ padding: '12px', flex: 1, minHeight: 0, overflowY: 'auto' }}>
           {/* Number Filter */}
           {column.type === 'number' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div>
                 <label style={{
                   display: 'block',
                   fontSize: 'var(--font-size-sm)',
                   fontWeight: '500',
                   color: 'rgba(255,255,255,0.6)',
-                  marginBottom: '8px'
+                  marginBottom: '6px'
                 }}>
                   {t('filters.minimum', 'Minimum')}
                 </label>
@@ -481,7 +481,7 @@ const ObjectionsColumnsDropdown = ({
                     background: '#1e2330',
                     border: '2px solid rgba(255,255,255,0.1)',
                     color: 'var(--bs-body-color)',
-                    borderRadius: '10px',
+                    borderRadius: '8px',
                     padding: '12px 16px',
                     fontSize: 'var(--font-size-base)',
                     width: '100%',
@@ -495,7 +495,7 @@ const ObjectionsColumnsDropdown = ({
                   fontSize: 'var(--font-size-sm)',
                   fontWeight: '500',
                   color: 'rgba(255,255,255,0.6)',
-                  marginBottom: '8px'
+                  marginBottom: '6px'
                 }}>
                   {t('filters.maximum', 'Maximum')}
                 </label>
@@ -508,7 +508,7 @@ const ObjectionsColumnsDropdown = ({
                     background: '#1e2330',
                     border: '2px solid rgba(255,255,255,0.1)',
                     color: 'var(--bs-body-color)',
-                    borderRadius: '10px',
+                    borderRadius: '8px',
                     padding: '12px 16px',
                     fontSize: 'var(--font-size-base)',
                     width: '100%',
@@ -521,9 +521,9 @@ const ObjectionsColumnsDropdown = ({
 
           {/* List Filter */}
           {column.type === 'list' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
               {(!column.options || column.options.length === 0) && (
-                <div style={{ color: 'rgba(255,255,255,0.5)', padding: '12px', textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
+                <div style={{ color: 'rgba(255,255,255,0.5)', padding: '9px', textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
                   <IconifyIcon icon="solar:refresh-outline" width={16} className="spin" />
                   {t('common.loading', 'Yuklanmoqda...')}
                 </div>
@@ -541,19 +541,19 @@ const ObjectionsColumnsDropdown = ({
                       padding: '12px 16px',
                       background: isSelected ? 'rgba(190, 255, 29, 0.15)' : '#1e2330',
                       border: isSelected ? '2px solid #BEFF1D' : '2px solid transparent',
-                      borderRadius: '10px',
+                      borderRadius: '8px',
                       cursor: 'pointer',
                       transition: 'all 0.2s',
                       display: 'flex',
                       alignItems: 'center',
-                      gap: '12px'
+                      gap: '9px'
                     }}
                   >
                     <div
                       style={{
-                        width: '24px',
-                        height: '24px',
-                        borderRadius: '6px',
+                        width: '18px',
+                        height: '18px',
+                        borderRadius: '4px',
                         border: isSelected ? 'none' : '2px solid rgba(255,255,255,0.3)',
                         background: isSelected ? '#BEFF1D' : 'transparent',
                         display: 'flex',
@@ -596,7 +596,7 @@ const ObjectionsColumnsDropdown = ({
     left: `${position.left}px`,
     maxHeight: `${window.innerHeight - position.top - 60}px`,
     zIndex: 1051,
-    minWidth: '420px'
+    minWidth: '315px'
   };
 
   return (
@@ -613,11 +613,11 @@ const ObjectionsColumnsDropdown = ({
             {t('filters.filterByColumns', 'Ustunlar bo\'yicha filter')}
             {activeFilterCount > 0 && (
               <span style={{
-                marginLeft: '8px',
+                marginLeft: '6px',
                 background: '#BEFF1D',
                 color: '#000',
                 padding: '2px 8px',
-                borderRadius: '10px',
+                borderRadius: '8px',
                 fontSize: 'var(--font-size-sm)',
                 fontWeight: '600'
               }}>

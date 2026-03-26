@@ -24,7 +24,6 @@ import time
 import sys
 import os
 import re
-import sqlite3
 import uuid
 import xml.etree.ElementTree as ET
 from datetime import datetime
@@ -820,13 +819,16 @@ class InstagramAutomation:
         try:
             from backend.routers.execute import FlowExecutor
 
-            conn = sqlite3.connect(self.config.db_path)
-            conn.row_factory = sqlite3.Row
-            cursor = conn.cursor()
+            from backend.db import get_async_db
+            from backend.db.models.bot import BotFlow, BotConversation, BotMessage
+            from sqlalchemy import select
 
-            try:
-                cursor.execute("SELECT * FROM bot_flows WHERE bot_id = ?", (self.config.bot_id,))
-                flow = cursor.fetchone()
+            async with get_async_db() as session:
+                # Get bot flow
+                result = await session.execute(
+                    select(BotFlow).where(BotFlow.bot_id == self.config.bot_id)
+                )
+                flow = result.scalar_one_or_none()
 
                 if not flow:
                     print("   Bot flow not found")
@@ -838,34 +840,46 @@ class InstagramAutomation:
                 else:
                     conversation_id = str(uuid.uuid4())
                     self._conversations[username] = conversation_id
-                    cursor.execute("""
-                        INSERT INTO bot_conversations (id, bot_id, user_id, external_user, created_at, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?)
-                    """, (conversation_id, self.config.bot_id, self.config.user_id, username,
-                          datetime.now().isoformat(), datetime.now().isoformat()))
+                    conv = BotConversation(
+                        id=conversation_id,
+                        bot_id=self.config.bot_id,
+                        user_id=self.config.user_id,
+                    )
+                    session.add(conv)
+                    await session.flush()
 
-                cursor.execute("""
-                    INSERT INTO bot_messages (conversation_id, role, content, created_at)
-                    VALUES (?, 'user', ?, ?)
-                """, (conversation_id, combined_message, datetime.now().isoformat()))
+                # Save user message
+                user_msg = BotMessage(
+                    conversation_id=conversation_id,
+                    role='user',
+                    content=combined_message,
+                )
+                session.add(user_msg)
+                await session.flush()
 
-                # Load chat history from previous messages (parity with /api/bots/{id}/chat)
-                cursor.execute("""
-                    SELECT role, content FROM bot_messages
-                    WHERE conversation_id = ?
-                    ORDER BY created_at ASC
-                """, (conversation_id,))
-                history_msgs = cursor.fetchall()
+                # Load chat history
+                result = await session.execute(
+                    select(BotMessage.role, BotMessage.content)
+                    .where(BotMessage.conversation_id == conversation_id)
+                    .order_by(BotMessage.created_at.asc())
+                )
+                history_msgs = result.all()
 
                 chat_history_lines = []
                 for msg in history_msgs:
-                    role = "User" if msg["role"] == "user" else "Assistant"
-                    chat_history_lines.append(f"{role}: {msg['content']}")
+                    role_label = "User" if msg[0] == "user" else "Assistant"
+                    chat_history_lines.append(f"{role_label}: {msg[1]}")
                 chat_history = "\n".join(chat_history_lines)
 
-                nodes = json.loads(flow["nodes"] or "[]")
-                edges = json.loads(flow["edges"] or "[]")
-                variables = json.loads(flow["variables"]) if flow["variables"] else {}
+                nodes = flow.nodes or []
+                edges = flow.edges or []
+                variables = flow.variables or {}
+                if isinstance(nodes, str):
+                    nodes = json.loads(nodes)
+                if isinstance(edges, str):
+                    edges = json.loads(edges)
+                if isinstance(variables, str):
+                    variables = json.loads(variables)
                 variables["username"] = username
                 variables["chat_history"] = chat_history
                 variables["chat_id"] = conversation_id
@@ -873,22 +887,16 @@ class InstagramAutomation:
                 executor = FlowExecutor(nodes, edges, variables, bot_id=self.config.bot_id)
                 response = await executor.execute(combined_message, self.config.user_id)
 
-                cursor.execute("""
-                    INSERT INTO bot_messages (conversation_id, role, content, created_at)
-                    VALUES (?, 'assistant', ?, ?)
-                """, (conversation_id, response, datetime.now().isoformat()))
+                # Save assistant response
+                asst_msg = BotMessage(
+                    conversation_id=conversation_id,
+                    role='assistant',
+                    content=response,
+                )
+                session.add(asst_msg)
 
-                # Update conversation timestamp
-                cursor.execute("""
-                    UPDATE bot_conversations SET updated_at = ? WHERE id = ?
-                """, (datetime.now().isoformat(), conversation_id))
-
-                conn.commit()
                 print(f"   AI response: {response[:80]}...")
                 return response
-
-            finally:
-                conn.close()
 
         except Exception as e:
             print(f"   Generate response error: {e}")

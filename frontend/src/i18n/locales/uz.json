@@ -348,7 +348,11 @@
     "validationPassword": "Kamida 8 belgi",
     "validationPasswordMatch": "Parollar mos emas",
     "validationPhone": "Telefon noto'g'ri",
-    "validationUsername": "Kamida 3 belgi"
+    "validationUsername": "Kamida 3 belgi",
+    "registerRedirectText": "Akkaunt yaratish uchun AmoCRM kirish tokeni kerak bo'ladi.",
+    "usernameAutoNote": "Login = AmoCRM subdomeningiz (masalan, xanavi.amocrm.ru dan xanavi)",
+    "subdomainLabel": "AMOCRM DOMEN",
+    "subdomainPlaceholder": "domeiningiz"
   },
   "common": {
     "save": "Saqlash",

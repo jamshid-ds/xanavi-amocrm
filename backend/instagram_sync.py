@@ -17,7 +17,11 @@ from dotenv import load_dotenv
 
 from backend.gemini_client import get_gemini_client
 
-from backend.database import get_db
+from backend.db import get_async_db
+from backend.db.models.instagram import InstagramChat
+from backend.db.models.dynamic_column import DynamicColumn, DynamicColumnValue
+from backend.db.models.call import Call
+from sqlalchemy import select, func, update as sa_update
 from backend.ai_service import get_ai_service
 from backend.quality_assessment import get_quality_service
 
@@ -167,52 +171,45 @@ class InstagramSyncService:
         print(f"✅ Found {len(all_chats)} Instagram direct message chats (comments filtered out)")
         return all_chats
 
-    def sync_chats_to_db(self, chats: List[Dict]):
+    async def sync_chats_to_db(self, chats: List[Dict]):
         """Save/update chats in database with user_id"""
         print(f"\n💾 Syncing {len(chats)} chats to database...")
 
-        with get_db() as conn:
-            cursor = conn.cursor()
-
+        async with get_async_db() as session:
             for chat in chats:
-                # Check if exists for this user
-                cursor.execute(
-                    "SELECT id, last_message_at FROM instagram_chats WHERE lead_id = ? AND user_id = ?",
-                    (chat["lead_id"], self.user_id)
+                result = await session.execute(
+                    select(InstagramChat.id, InstagramChat.last_message_at)
+                    .where(
+                        InstagramChat.lead_id == chat["lead_id"],
+                        InstagramChat.user_id == self.user_id
+                    )
                 )
-                existing = cursor.fetchone()
+                existing = result.first()
 
                 if existing:
-                    # Always update (to refresh last_message_at and contact name)
-                    # Store last_message_timestamp (actual message timestamp) for comparison
-                    cursor.execute("""
-                        UPDATE instagram_chats
-                        SET chat_id = ?, contact_name = ?, last_message_at = ?, updated_at = CURRENT_TIMESTAMP
-                        WHERE lead_id = ? AND user_id = ?
-                    """, (
-                        chat["chat_id"],
-                        chat["contact_name"],
-                        chat.get("last_message_timestamp"),  # Use message timestamp, not updated_at
-                        chat["lead_id"],
-                        self.user_id
-                    ))
+                    await session.execute(
+                        sa_update(InstagramChat)
+                        .where(
+                            InstagramChat.lead_id == chat["lead_id"],
+                            InstagramChat.user_id == self.user_id
+                        )
+                        .values(
+                            chat_id=chat["chat_id"],
+                            contact_name=chat["contact_name"],
+                            last_message_at=chat.get("last_message_timestamp"),
+                        )
+                    )
                 else:
-                    # Insert new with user_id (OR REPLACE if exists)
-                    # Store last_message_timestamp (actual message timestamp) for comparison
-                    cursor.execute("""
-                        INSERT OR REPLACE INTO instagram_chats
-                        (lead_id, chat_id, contact_id, contact_name, last_message_at, user_id)
-                        VALUES (?, ?, ?, ?, ?, ?)
-                    """, (
-                        chat["lead_id"],
-                        chat["chat_id"],
-                        chat.get("contact_id"),
-                        chat["contact_name"],
-                        chat.get("last_message_timestamp"),  # Use message timestamp, not updated_at
-                        self.user_id
-                    ))
+                    new_chat = InstagramChat(
+                        lead_id=chat["lead_id"],
+                        chat_id=chat["chat_id"],
+                        contact_id=chat.get("contact_id"),
+                        contact_name=chat["contact_name"],
+                        last_message_at=chat.get("last_message_timestamp"),
+                        user_id=self.user_id,
+                    )
+                    session.add(new_chat)
 
-            conn.commit()
             print(f"✅ Database synced")
 
     def get_lead_timeline(self, lead_id: int) -> Optional[Dict]:
@@ -632,26 +629,29 @@ Reply with ONLY one character:
 
         transcript = "\n".join(transcript_lines)
 
-        # Get active columns
-        with get_db() as conn:
-            cursor = conn.cursor()
+        # Get active columns via async ORM
+        async with get_async_db() as session:
+            result = await session.execute(
+                select(
+                    DynamicColumn.column_name, DynamicColumn.description,
+                    DynamicColumn.data_type, DynamicColumn.list_options,
+                    DynamicColumn.summary_en, DynamicColumn.summary_ru, DynamicColumn.summary_uz
+                ).where(DynamicColumn.is_active == True, DynamicColumn.user_id == self.user_id)
+            )
+            columns_data = result.all()
 
-            # Get ALL active columns (for parsing later)
-            cursor.execute("""
-                SELECT column_name, description, data_type, list_options, summary_en, summary_ru, summary_uz
-                FROM dynamic_columns
-                WHERE is_active = 1 AND user_id = ?
-            """, (self.user_id,))
-            columns_data = cursor.fetchall()
-
-            # Get ONLY user columns for extraction (exclude system quality columns)
-            # OPTIMIZATION: Quality columns are for calls only, not Instagram messages
-            cursor.execute("""
-                SELECT column_name, description, data_type, list_options, summary_en, summary_ru, summary_uz
-                FROM dynamic_columns
-                WHERE is_active = 1 AND is_system = 0 AND user_id = ?
-            """, (self.user_id,))
-            user_columns_data = cursor.fetchall()
+            result2 = await session.execute(
+                select(
+                    DynamicColumn.column_name, DynamicColumn.description,
+                    DynamicColumn.data_type, DynamicColumn.list_options,
+                    DynamicColumn.summary_en, DynamicColumn.summary_ru, DynamicColumn.summary_uz
+                ).where(
+                    DynamicColumn.is_active == True,
+                    DynamicColumn.is_system == False,
+                    DynamicColumn.user_id == self.user_id
+                )
+            )
+            user_columns_data = result2.all()
 
         if not user_columns_data:
             print("  ℹ️  No user columns to extract")
@@ -849,7 +849,7 @@ You possess deep knowledge of sales methodologies, consumer psychology, and adva
 
         return None
 
-    def save_analysis_results(self, lead_id: int, column_values: Dict, last_message_id: str,
+    async def save_analysis_results(self, lead_id: int, column_values: Dict, last_message_id: str,
                             messages: List[Dict], chat_info: Dict, token_stats: Dict,
                             is_conversational: bool = True):
         """Save chat transcription and AI analysis results to database
@@ -860,34 +860,32 @@ You possess deep knowledge of sales methodologies, consumer psychology, and adva
         """
         # Even if column_values is empty, we still want to save the transcription
 
-        with get_db() as conn:
-            cursor = conn.cursor()
-
+        async with get_async_db() as session:
             # Get column IDs for this user
-            cursor.execute("SELECT id, column_name FROM dynamic_columns WHERE is_active = 1 AND user_id = ?", (self.user_id,))
-            column_id_map = {row[1]: row[0] for row in cursor.fetchall()}
+            result = await session.execute(
+                select(DynamicColumn.id, DynamicColumn.column_name).where(
+                    DynamicColumn.is_active == True, DynamicColumn.user_id == self.user_id
+                )
+            )
+            column_id_map = {row[1]: row[0] for row in result.all()}
 
-            # 1. Build transcript from messages (call format with timestamps)
+            # 1. Build transcript from messages
             transcript_lines = []
             start_time = messages[0]["timestamp"] if messages else 0
-
             for msg in messages:
                 role = "Клиент" if msg["type"] == "incoming" else "Оператор"
-                # Calculate relative time from conversation start (in MM:SS format)
                 relative_seconds = msg["timestamp"] - start_time
                 minutes = int(relative_seconds // 60)
                 seconds = int(relative_seconds % 60)
                 timestamp = f"({minutes:02d}:{seconds:02d}-{minutes:02d}:{seconds:02d})"
                 transcript_lines.append(f"{role} {timestamp}: {msg['text']}")
-
             transcript = "\n".join(transcript_lines)
 
-            # Get Instagram username from messages
+            # Get Instagram username
             instagram_username = None
             for msg in messages:
                 if msg["type"] == "incoming" and msg.get("author_username"):
                     author_data = msg["author_username"]
-                    # Extract username from JSON if present
                     if isinstance(author_data, str):
                         try:
                             author_obj = json.loads(author_data)
@@ -897,129 +895,88 @@ You possess deep knowledge of sales methodologies, consumer psychology, and adva
                     else:
                         instagram_username = str(author_data)
                     break
-
-            # Fallback to contact name
             if not instagram_username:
                 instagram_username = chat_info.get("contact_name", "Unknown")
 
-            # 2. Calculate response_time (average time from client message to operator/bot reply)
             response_time = self._calculate_response_time(messages)
             if response_time:
                 print(f"  ⏱️  Average response time: {response_time}s ({response_time//60}m {response_time%60}s)")
 
-            # 3. Check if Instagram chat already exists in calls for this user
-            cursor.execute("""
-                SELECT id, call_created_at, token_count FROM calls
-                WHERE amocrm_lead_id = ? AND source_type = 'instagram' AND user_id = ?
-            """, (str(lead_id), self.user_id))
-
-            existing = cursor.fetchone()
+            # 3. Check if Instagram chat already exists in calls
+            result = await session.execute(
+                select(Call.id, Call.call_created_at, Call.token_count)
+                .where(
+                    Call.amocrm_lead_id == str(lead_id),
+                    Call.source_type == 'instagram',
+                    Call.user_id == self.user_id
+                )
+            )
+            existing = result.first()
 
             # 4. Calculate cumulative token count
             if token_stats:
                 new_tokens = token_stats.get("tokens", 0)
                 new_cost = token_stats.get("cost_uzs", 0)
-
-                if existing and existing[2]:  # existing[2] is token_count
-                    # Parse existing token_count: "1209 (120 so'm)"
+                if existing and existing[2]:
                     import re
-                    match = re.search(r'(\d+)\s*\((\d+)\s*so\'m\)', existing[2])
+                    match = re.search(r'(\d+)\s*\((\d+)\s*so\'m\)', str(existing[2]))
                     if match:
-                        existing_tokens = int(match.group(1))
-                        existing_cost = int(match.group(2))
-                        # CUMULATIVE: Add new tokens to existing
-                        total_tokens = existing_tokens + new_tokens
-                        total_cost = existing_cost + new_cost
-                        print(f"  📊 Tokens: {existing_tokens} + {new_tokens} = {total_tokens}")
-                        print(f"  💰 Cost: {existing_cost} + {new_cost} = {total_cost} so'm")
+                        total_tokens = int(match.group(1)) + new_tokens
+                        total_cost = int(match.group(2)) + new_cost
                     else:
-                        # Failed to parse, use new tokens only
-                        total_tokens = new_tokens
-                        total_cost = new_cost
+                        total_tokens, total_cost = new_tokens, new_cost
                 else:
-                    # New record, use new tokens only
-                    total_tokens = new_tokens
-                    total_cost = new_cost
-
+                    total_tokens, total_cost = new_tokens, new_cost
                 token_count_str = f"{total_tokens} ({total_cost} so'm)"
             else:
-                # No token stats provided
                 token_count_str = None
 
-            # Determine call direction based on who sent the first message
-            # incoming = client started the conversation
-            # outgoing = operator/bot started the conversation
             call_direction = 'incoming' if (messages and messages[0]["type"] == "incoming") else 'outgoing'
-
-            # Convert is_conversational to integer for SQLite
-            is_conv_int = 1 if is_conversational else 0
+            message_timestamp = messages[0]["timestamp"] if messages else int(time.time())
 
             if existing:
-                # Update existing record
-                call_id, call_created_at = existing[0], existing[1]
-                # Use FIRST message timestamp (conversation start time)
-                message_timestamp = messages[0]["timestamp"] if messages else int(time.time())
-                cursor.execute("""
-                    UPDATE calls
-                    SET transcription = ?, phone_number = ?, created_at = ?, call_created_at = ?,
-                        response_time = ?, token_count = ?, call_direction = ?, is_conversational = ?
-                    WHERE id = ?
-                """, (transcript, instagram_username, message_timestamp, message_timestamp,
-                      response_time, token_count_str, call_direction, is_conv_int, call_id))
+                call_id = existing[0]
+                await session.execute(
+                    sa_update(Call).where(Call.id == call_id).values(
+                        transcription=transcript, phone_number=instagram_username,
+                        created_at=message_timestamp, call_created_at=message_timestamp,
+                        response_time=response_time, token_count=token_count_str,
+                        call_direction=call_direction, is_conversational=is_conversational
+                    )
+                )
             else:
-                # Insert new record - use FIRST message timestamp (conversation start time)
-                message_timestamp = messages[0]["timestamp"] if messages else int(time.time())
-                cursor.execute("""
-                    INSERT INTO calls (
-                        amocrm_lead_id,
-                        created_at,
-                        call_created_at,
-                        transcription,
-                        phone_number,
-                        source_type,
-                        user_id,
-                        response_time,
-                        token_count,
-                        call_direction,
-                        is_conversational
-                    ) VALUES (?, ?, ?, ?, ?, 'instagram', ?, ?, ?, ?, ?)
-                """, (
-                    str(lead_id),
-                    message_timestamp,
-                    message_timestamp,
-                    transcript,
-                    instagram_username,
-                    self.user_id,
-                    response_time,
-                    token_count_str,
-                    call_direction,
-                    is_conv_int
-                ))
-                call_id = cursor.lastrowid
+                new_call = Call(
+                    amocrm_lead_id=str(lead_id), created_at=message_timestamp,
+                    call_created_at=message_timestamp, transcription=transcript,
+                    phone_number=instagram_username, source_type='instagram',
+                    user_id=self.user_id, response_time=response_time,
+                    token_count=token_count_str, call_direction=call_direction,
+                    is_conversational=is_conversational
+                )
+                session.add(new_call)
+                await session.flush()
+                call_id = new_call.id
 
             # 4. Save dynamic column values
+            from sqlalchemy.dialects.postgresql import insert as pg_insert
             for col_name, col_data in column_values.items():
                 if col_name in column_id_map:
                     column_id = column_id_map[col_name]
-                    cursor.execute("""
-                        INSERT OR REPLACE INTO dynamic_column_values
-                        (call_id, column_id, value, confidence)
-                        VALUES (?, ?, ?, ?)
-                    """, (
-                        call_id,
-                        column_id,
-                        col_data.get("value"),
-                        col_data.get("confidence", 0.8)
-                    ))
+                    stmt = pg_insert(DynamicColumnValue).values(
+                        call_id=call_id, column_id=column_id,
+                        value=col_data.get("value"), confidence=col_data.get("confidence", 0.8)
+                    ).on_conflict_do_update(
+                        index_elements=['call_id', 'column_id'],
+                        set_={'value': col_data.get("value"), 'confidence': col_data.get("confidence", 0.8)}
+                    )
+                    await session.execute(stmt)
 
             # 5. Update instagram_chats tracking
-            cursor.execute("""
-                UPDATE instagram_chats
-                SET last_analyzed_message_id = ?, analyzed_at = ?
-                WHERE lead_id = ?
-            """, (last_message_id, int(time.time()), lead_id))
-
-            conn.commit()
+            await session.execute(
+                sa_update(InstagramChat)
+                .where(InstagramChat.lead_id == lead_id)
+                .values(last_analyzed_message_id=last_message_id, analyzed_at=int(time.time()))
+            )
 
             print(f"  ✅ Saved to calls table (call_id={call_id}) with {len(column_values)} dynamic fields")
 
@@ -1132,7 +1089,7 @@ You possess deep knowledge of sales methodologies, consumer psychology, and adva
             )
 
             # Save with is_conversational=True
-            self.save_analysis_results(
+            await self.save_analysis_results(
                 lead_id, column_values or {}, latest_msg_id, messages,
                 chat_db_row, total_token_stats, is_conversational=True
             )
@@ -1151,7 +1108,7 @@ You possess deep knowledge of sales methodologies, consumer psychology, and adva
             )
 
             # Save with is_conversational=False (no column values, no quality assessment)
-            self.save_analysis_results(
+            await self.save_analysis_results(
                 lead_id, {}, latest_msg_id, messages,
                 chat_db_row, total_token_stats, is_conversational=False
             )
@@ -1180,25 +1137,29 @@ You possess deep knowledge of sales methodologies, consumer psychology, and adva
 
         transcript = "\n".join(transcript_lines)
 
-        # Get active columns
-        with get_db() as conn:
-            cursor = conn.cursor()
+        # Get active columns via async ORM
+        async with get_async_db() as session:
+            result = await session.execute(
+                select(
+                    DynamicColumn.column_name, DynamicColumn.description,
+                    DynamicColumn.data_type, DynamicColumn.list_options,
+                    DynamicColumn.summary_en, DynamicColumn.summary_ru, DynamicColumn.summary_uz
+                ).where(DynamicColumn.is_active == True, DynamicColumn.user_id == self.user_id)
+            )
+            columns_data = result.all()
 
-            # Get ALL active columns (for parsing later)
-            cursor.execute("""
-                SELECT column_name, description, data_type, list_options, summary_en, summary_ru, summary_uz
-                FROM dynamic_columns
-                WHERE is_active = 1 AND user_id = ?
-            """, (self.user_id,))
-            columns_data = cursor.fetchall()
-
-            # Get ONLY user columns for extraction (exclude system quality columns)
-            cursor.execute("""
-                SELECT column_name, description, data_type, list_options, summary_en, summary_ru, summary_uz
-                FROM dynamic_columns
-                WHERE is_active = 1 AND is_system = 0 AND user_id = ?
-            """, (self.user_id,))
-            user_columns_data = cursor.fetchall()
+            result2 = await session.execute(
+                select(
+                    DynamicColumn.column_name, DynamicColumn.description,
+                    DynamicColumn.data_type, DynamicColumn.list_options,
+                    DynamicColumn.summary_en, DynamicColumn.summary_ru, DynamicColumn.summary_uz
+                ).where(
+                    DynamicColumn.is_active == True,
+                    DynamicColumn.is_system == False,
+                    DynamicColumn.user_id == self.user_id
+                )
+            )
+            user_columns_data = result2.all()
 
         if not user_columns_data:
             print("  ℹ️  No user columns to extract")
@@ -1425,23 +1386,24 @@ You possess deep knowledge of sales methodologies, consumer psychology, and adva
             return
 
         # Step 2: Sync to database
-        self.sync_chats_to_db(chats)
+        await self.sync_chats_to_db(chats)
 
-        # Step 3: Get last_analyzed_message_id and last_message_at for each chat from database (for this user)
-        with get_db() as conn:
-            cursor = conn.cursor()
-            chat_analysis_status = {}
+        # Step 3: Get last_analyzed_message_id and last_message_at for each chat from database
+        chat_analysis_status = {}
+        async with get_async_db() as session:
             for chat in chats:
-                cursor.execute("""
-                    SELECT last_analyzed_message_id, last_message_at
-                    FROM instagram_chats
-                    WHERE lead_id = ? AND user_id = ?
-                """, (chat["lead_id"], self.user_id))
-                result = cursor.fetchone()
-                if result:
+                result = await session.execute(
+                    select(InstagramChat.last_analyzed_message_id, InstagramChat.last_message_at)
+                    .where(
+                        InstagramChat.lead_id == chat["lead_id"],
+                        InstagramChat.user_id == self.user_id
+                    )
+                )
+                row = result.first()
+                if row:
                     chat_analysis_status[chat["lead_id"]] = {
-                        "last_analyzed_message_id": result["last_analyzed_message_id"],
-                        "last_message_at": result["last_message_at"]
+                        "last_analyzed_message_id": row[0],
+                        "last_message_at": row[1]
                     }
                 else:
                     chat_analysis_status[chat["lead_id"]] = {

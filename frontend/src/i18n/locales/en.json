@@ -348,7 +348,11 @@
     "validationPassword": "Minimum 8 characters",
     "validationPasswordMatch": "Passwords don't match",
     "validationPhone": "Invalid phone number",
-    "validationUsername": "Minimum 3 characters"
+    "validationUsername": "Minimum 3 characters",
+    "registerRedirectText": "To create an account, you need your AmoCRM access token.",
+    "usernameAutoNote": "Username = your AmoCRM subdomain (e.g. xanavi from xanavi.amocrm.ru)",
+    "subdomainLabel": "AMOCRM DOMAIN",
+    "subdomainPlaceholder": "your-domain"
   },
   "common": {
     "save": "Save",

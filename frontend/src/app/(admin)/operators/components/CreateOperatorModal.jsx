@@ -8,7 +8,7 @@ const darkModalStyle = {
     background: '#1a1f2c',
     border: '1px solid rgba(255, 255, 255, 0.08)',
     color: 'rgba(255, 255, 255, 0.9)',
-    borderRadius: '16px',
+    borderRadius: '12px',
   },
   header: {
     borderBottom: '1px solid rgba(255, 255, 255, 0.05)',
@@ -18,7 +18,7 @@ const darkModalStyle = {
     background: 'rgba(255, 255, 255, 0.05)',
     border: '1px solid rgba(255, 255, 255, 0.1)',
     color: '#fff',
-    borderRadius: '8px',
+    borderRadius: '6px',
   },
   label: {
     color: 'rgba(255, 255, 255, 0.7)',

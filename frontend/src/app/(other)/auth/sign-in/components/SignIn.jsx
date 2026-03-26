@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Mail, Lock, Eye, EyeOff, User, Phone, ArrowLeft, CheckCircle } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, ArrowLeft, CheckCircle, Key } from 'lucide-react';
 import { useAuthContext } from '@/context/useAuthContext';
 import { useNotificationContext } from '@/context/useNotificationContext';
 import httpClient from '@/helpers/httpClient';
@@ -20,16 +20,15 @@ const SignIn = () => {
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState(null);
   const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [showRegPassword, setShowRegPassword] = useState(false);
+  const [showRegConfirm, setShowRegConfirm] = useState(false);
 
   // Login form
   const [loginForm, setLoginForm] = useState({ username: '', password: '', rememberMe: false });
   const [loginErrors, setLoginErrors] = useState({});
 
   // Register form
-  const [registerForm, setRegisterForm] = useState({
-    firstName: '', lastName: '', email: '', phone: '', password: '', confirmPassword: ''
-  });
+  const [registerForm, setRegisterForm] = useState({ subdomain: '', password: '', confirmPassword: '', amocrm_token: '' });
   const [registerErrors, setRegisterErrors] = useState({});
 
   // Password reset
@@ -70,21 +69,6 @@ const SignIn = () => {
     return Object.keys(errs).length === 0;
   };
 
-  const validateRegister = () => {
-    const errs = {};
-    if (!registerForm.firstName.trim()) errs.firstName = t('auth.validationRequired');
-    if (!registerForm.lastName.trim()) errs.lastName = t('auth.validationRequired');
-    if (!registerForm.email.trim()) errs.email = t('auth.validationRequired');
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(registerForm.email)) errs.email = t('auth.validationEmail');
-    if (!registerForm.phone.trim()) errs.phone = t('auth.validationRequired');
-    if (!registerForm.password.trim()) errs.password = t('auth.validationRequired');
-    else if (registerForm.password.length < 8) errs.password = t('auth.validationPassword');
-    if (!registerForm.confirmPassword.trim()) errs.confirmPassword = t('auth.validationRequired');
-    else if (registerForm.password !== registerForm.confirmPassword) errs.confirmPassword = t('auth.validationPasswordMatch');
-    setRegisterErrors(errs);
-    return Object.keys(errs).length === 0;
-  };
-
   const validateReset = () => {
     const errs = {};
     if (!resetForm.email.trim()) errs.email = t('auth.validationRequired');
@@ -93,7 +77,44 @@ const SignIn = () => {
     return Object.keys(errs).length === 0;
   };
 
+  const validateRegister = () => {
+    const errs = {};
+    if (!registerForm.subdomain.trim()) errs.subdomain = t('auth.validationRequired');
+    else if (registerForm.subdomain.length < 2) errs.subdomain = t('auth.validationUsername');
+    if (!registerForm.amocrm_token.trim()) errs.amocrm_token = t('auth.validationRequired');
+    if (!registerForm.password.trim()) errs.password = t('auth.validationRequired');
+    else if (registerForm.password.length < 6) errs.password = t('auth.validationPassword');
+    if (!registerForm.confirmPassword.trim()) errs.confirmPassword = t('auth.validationRequired');
+    else if (registerForm.password !== registerForm.confirmPassword) errs.confirmPassword = t('auth.validationPasswordMatch');
+    setRegisterErrors(errs);
+    return Object.keys(errs).length === 0;
+  };
+
   // ===== HANDLERS =====
+  const handleRegister = useCallback(async (e) => {
+    e?.preventDefault();
+    if (!validateRegister()) return;
+    setLoading(true);
+    setApiError(null);
+    try {
+      const res = await httpClient.post('/auth/register', {
+        username: registerForm.subdomain.trim().toLowerCase(),
+        password: registerForm.password,
+        amocrm_token: registerForm.amocrm_token,
+      });
+      if (res.token) {
+        saveSession({ token: res.token, user_id: res.user_id, username: res.username, role: 'user' });
+        showNotification({ message: `${t('auth.registerTitle')} ✓ (${res.username})`, variant: 'success' });
+        setTimeout(() => navigate('/dashboards'), 100);
+      }
+    } catch (e) {
+      const msg = e.response?.data?.detail || t('auth.serverError');
+      setApiError(msg);
+    } finally {
+      setLoading(false);
+    }
+  }, [registerForm, saveSession, navigate, showNotification, t]);
+
   const handleLogin = useCallback(async (e) => {
     e?.preventDefault();
     if (!validateLogin()) return;
@@ -105,9 +126,15 @@ const SignIn = () => {
         password: loginForm.password,
       });
       if (res.token) {
-        saveSession({ token: res.token, user_id: res.user_id, username: res.username });
+        saveSession({ token: res.token, user_id: res.user_id, username: res.username, role: res.role || 'user' });
         const redirect = searchParams.get('redirectTo');
-        navigate(redirect || '/');
+        if (redirect) {
+          navigate(redirect);
+        } else if (res.role === 'operator') {
+          navigate('/operator/training');
+        } else {
+          navigate('/');
+        }
         showNotification({ message: t('auth.loginTitle') + ' ✓', variant: 'success' });
       }
     } catch (e) {
@@ -117,30 +144,6 @@ const SignIn = () => {
       setLoading(false);
     }
   }, [loginForm, saveSession, navigate, searchParams, showNotification, t]);
-
-  const handleRegister = useCallback(async (e) => {
-    e?.preventDefault();
-    if (!validateRegister()) return;
-    setLoading(true);
-    setApiError(null);
-    try {
-      const res = await httpClient.post('/auth/register', {
-        username: registerForm.email,
-        password: registerForm.password,
-        amocrm_token: registerForm.phone, // placeholder — will be replaced with real flow
-      });
-      if (res.token) {
-        saveSession({ token: res.token, user_id: res.user_id, username: res.username });
-        navigate('/dashboards');
-        showNotification({ message: t('auth.registerTitle') + ' ✓', variant: 'success' });
-      }
-    } catch (e) {
-      const msg = e.response?.data?.detail || t('auth.serverError');
-      setApiError(msg);
-    } finally {
-      setLoading(false);
-    }
-  }, [registerForm, saveSession, navigate, showNotification, t]);
 
   const handleReset = useCallback(async (e) => {
     e?.preventDefault();
@@ -329,103 +332,77 @@ const SignIn = () => {
                 <h2 className="red-ai-title">{t('auth.registerTitle')}</h2>
                 <p className="red-ai-subtitle">{t('auth.registerSubtitle')}</p>
 
-                <form onSubmit={handleRegister} className="red-ai-fields red-ai-fields--compact">
-                  {/* First + Last name */}
-                  <div className="red-ai-grid-2">
-                    <div>
-                      <label className="red-ai-label">{t('auth.firstNameLabel')}</label>
-                      <div className={cls('red-ai-field red-ai-field--compact', registerErrors.firstName && 'red-ai-field--error')}>
-                        <User size={15} className="red-ai-field__icon red-ai-field__icon--sm" />
-                        <input
-                          type="text"
-                          value={registerForm.firstName}
-                          onChange={e => setRegisterForm(p => ({ ...p, firstName: e.target.value }))}
-                          placeholder={t('auth.firstNamePlaceholder')}
-                        />
-                      </div>
-                      {registerErrors.firstName && <p className="red-ai-field-error">{registerErrors.firstName}</p>}
+                <form onSubmit={handleRegister} className="red-ai-fields">
+                  {/* AmoCRM Subdomain */}
+                  <div>
+                    <label className="red-ai-label">{t('auth.subdomainLabel') || 'AMOCRM DOMEN'}</label>
+                    <div className={cls('red-ai-field', registerErrors.subdomain && 'red-ai-field--error')}>
+                      <Mail size={16} className="red-ai-field__icon" />
+                      <input
+                        type="text"
+                        value={registerForm.subdomain}
+                        onChange={e => setRegisterForm(p => ({ ...p, subdomain: e.target.value }))}
+                        placeholder={t('auth.subdomainPlaceholder') || 'xanavi'}
+                      />
+                      <span style={{ color: '#555', fontSize: 12, whiteSpace: 'nowrap', paddingRight: 12 }}>.amocrm.ru</span>
                     </div>
-                    <div>
-                      <label className="red-ai-label">{t('auth.lastNameLabel')}</label>
-                      <div className={cls('red-ai-field red-ai-field--compact', registerErrors.lastName && 'red-ai-field--error')}>
-                        <input
-                          type="text"
-                          value={registerForm.lastName}
-                          onChange={e => setRegisterForm(p => ({ ...p, lastName: e.target.value }))}
-                          placeholder={t('auth.lastNamePlaceholder')}
-                        />
-                      </div>
-                      {registerErrors.lastName && <p className="red-ai-field-error">{registerErrors.lastName}</p>}
-                    </div>
+                    {registerErrors.subdomain && <p className="red-ai-field-error">{registerErrors.subdomain}</p>}
                   </div>
 
-                  {/* Email */}
+                  {/* AmoCRM Token */}
                   <div>
-                    <label className="red-ai-label">{t('auth.emailLabel')}</label>
-                    <div className={cls('red-ai-field red-ai-field--compact', registerErrors.email && 'red-ai-field--error')}>
-                      <Mail size={15} className="red-ai-field__icon red-ai-field__icon--sm" />
+                    <label className="red-ai-label">{t('auth.amocrmTokenLabel')}</label>
+                    <div className={cls('red-ai-field', registerErrors.amocrm_token && 'red-ai-field--error')}>
+                      <Key size={16} className="red-ai-field__icon" />
                       <input
-                        type="email"
-                        value={registerForm.email}
-                        onChange={e => setRegisterForm(p => ({ ...p, email: e.target.value }))}
-                        placeholder={t('auth.emailPlaceholder')}
+                        type="text"
+                        value={registerForm.amocrm_token}
+                        onChange={e => setRegisterForm(p => ({ ...p, amocrm_token: e.target.value }))}
+                        placeholder={t('auth.amocrmTokenPlaceholder')}
                       />
                     </div>
-                    {registerErrors.email && <p className="red-ai-field-error">{registerErrors.email}</p>}
+                    {registerErrors.amocrm_token && <p className="red-ai-field-error">{registerErrors.amocrm_token}</p>}
+                    <p style={{ fontSize: 11, color: '#666', marginTop: 4 }}>{t('auth.amocrmTokenHint')}</p>
                   </div>
 
-                  {/* Phone */}
+                  {/* Password */}
                   <div>
-                    <label className="red-ai-label">{t('auth.phoneLabel')}</label>
-                    <div className={cls('red-ai-field red-ai-field--compact', registerErrors.phone && 'red-ai-field--error')}>
-                      <Phone size={15} className="red-ai-field__icon red-ai-field__icon--sm" />
+                    <label className="red-ai-label">{t('auth.passwordLabel')}</label>
+                    <div className={cls('red-ai-field', registerErrors.password && 'red-ai-field--error')}>
+                      <Lock size={16} className="red-ai-field__icon" />
                       <input
-                        type="tel"
-                        value={registerForm.phone}
-                        onChange={e => setRegisterForm(p => ({ ...p, phone: e.target.value }))}
-                        placeholder={t('auth.phonePlaceholder')}
+                        type={showRegPassword ? 'text' : 'password'}
+                        value={registerForm.password}
+                        onChange={e => setRegisterForm(p => ({ ...p, password: e.target.value }))}
+                        placeholder={t('auth.passwordPlaceholder')}
                       />
+                      <button type="button" className="red-ai-field__toggle" onClick={() => setShowRegPassword(v => !v)}>
+                        {showRegPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </button>
                     </div>
-                    {registerErrors.phone && <p className="red-ai-field-error">{registerErrors.phone}</p>}
+                    {registerErrors.password && <p className="red-ai-field-error">{registerErrors.password}</p>}
                   </div>
 
-                  {/* Password + Confirm */}
-                  <div className="red-ai-grid-2">
-                    <div>
-                      <label className="red-ai-label">{t('auth.passwordLabel')}</label>
-                      <div className={cls('red-ai-field red-ai-field--compact', registerErrors.password && 'red-ai-field--error')}>
-                        <Lock size={15} className="red-ai-field__icon red-ai-field__icon--sm" />
-                        <input
-                          type={showPassword ? 'text' : 'password'}
-                          value={registerForm.password}
-                          onChange={e => setRegisterForm(p => ({ ...p, password: e.target.value }))}
-                          placeholder="••••••••"
-                        />
-                        <button type="button" className="red-ai-field__toggle" onClick={() => setShowPassword(v => !v)}>
-                          {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
-                        </button>
-                      </div>
-                      {registerErrors.password && <p className="red-ai-field-error">{registerErrors.password}</p>}
+                  {/* Confirm Password */}
+                  <div>
+                    <label className="red-ai-label">{t('auth.confirmPasswordLabel')}</label>
+                    <div className={cls('red-ai-field', registerErrors.confirmPassword && 'red-ai-field--error')}>
+                      <Lock size={16} className="red-ai-field__icon" />
+                      <input
+                        type={showRegConfirm ? 'text' : 'password'}
+                        value={registerForm.confirmPassword}
+                        onChange={e => setRegisterForm(p => ({ ...p, confirmPassword: e.target.value }))}
+                        placeholder="••••••••"
+                      />
+                      <button type="button" className="red-ai-field__toggle" onClick={() => setShowRegConfirm(v => !v)}>
+                        {showRegConfirm ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </button>
                     </div>
-                    <div>
-                      <label className="red-ai-label">{t('auth.confirmPasswordLabel')}</label>
-                      <div className={cls('red-ai-field red-ai-field--compact', registerErrors.confirmPassword && 'red-ai-field--error')}>
-                        <input
-                          type={showConfirmPassword ? 'text' : 'password'}
-                          value={registerForm.confirmPassword}
-                          onChange={e => setRegisterForm(p => ({ ...p, confirmPassword: e.target.value }))}
-                          placeholder="••••••••"
-                        />
-                        <button type="button" className="red-ai-field__toggle" onClick={() => setShowConfirmPassword(v => !v)}>
-                          {showConfirmPassword ? <EyeOff size={14} /> : <Eye size={14} />}
-                        </button>
-                      </div>
-                      {registerErrors.confirmPassword && <p className="red-ai-field-error">{registerErrors.confirmPassword}</p>}
-                    </div>
+                    {registerErrors.confirmPassword && <p className="red-ai-field-error">{registerErrors.confirmPassword}</p>}
                   </div>
 
                   {/* Submit */}
-                  <button type="submit" disabled={loading} className="red-ai-submit" style={{ marginTop: 8 }}>
+                  <button type="submit" disabled={loading} className="red-ai-submit">
                     {loading ? <div className="red-ai-spinner" /> : t('auth.registerButton')}
                   </button>
 

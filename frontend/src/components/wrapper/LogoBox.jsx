@@ -20,7 +20,7 @@ const LogoBox = () => {
     <div className="logo-box">
       <Link to="/dashboards" className="logo-dark" style={{ textDecoration: 'none' }}>
         <span className="logo-sm" style={{
-          fontSize: '20px',
+          fontSize: '15px',
           fontWeight: '700',
           color: 'var(--bs-body-color)',
           letterSpacing: '0.5px'
@@ -28,7 +28,7 @@ const LogoBox = () => {
           R
         </span>
         <span className="logo-lg" style={{
-          fontSize: '20px',
+          fontSize: '15px',
           fontWeight: '700',
           color: 'var(--bs-body-color)',
           letterSpacing: '0.5px'
@@ -38,7 +38,7 @@ const LogoBox = () => {
       </Link>
       <Link to="/dashboards" className="logo-light" style={{ textDecoration: 'none' }}>
         <span className="logo-sm" style={{
-          fontSize: '20px',
+          fontSize: '15px',
           fontWeight: '700',
           color: 'var(--bs-body-color)',
           letterSpacing: '0.5px'
@@ -46,7 +46,7 @@ const LogoBox = () => {
           R
         </span>
         <span className="logo-lg" style={{
-          fontSize: '20px',
+          fontSize: '15px',
           fontWeight: '700',
           color: 'var(--bs-body-color)',
           letterSpacing: '0.5px'

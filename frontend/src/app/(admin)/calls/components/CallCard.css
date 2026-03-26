@@ -2,7 +2,7 @@
 .call-card {
   background: rgba(26, 31, 44, 0.6);
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 16px;
+  border-radius: 12px;
   transition: all 0.2s ease;
 }
 
@@ -37,32 +37,32 @@
 }
 
 .call-card-score {
-  margin-left: 12px;
+  margin-left: 9px;
 }
 
 .call-card-score-badge {
   font-size: 1.1rem;
-  padding: 6px 12px;
-  border-radius: 8px;
+  padding: 4px 9px;
+  border-radius: 6px;
   font-weight: 600;
 }
 
 .call-card-divider {
-  margin: 12px 0;
+  margin: 9px 0;
   border-color: rgba(255, 255, 255, 0.1);
 }
 
 .call-card-fields {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .call-card-field {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 6px 0;
+  padding: 4px 0;
 }
 
 .call-card-field-label {
@@ -79,12 +79,12 @@
 
 .call-card-field-badge {
   font-size: 0.85rem;
-  padding: 4px 10px;
-  border-radius: 6px;
+  padding: 3px 8px;
+  border-radius: 4px;
 }
 
 .call-card-transcription {
-  margin-top: 8px;
+  margin-top: 6px;
 }
 
 .call-card-transcription-text {
@@ -92,8 +92,8 @@
   color: rgba(255, 255, 255, 0.8);
   line-height: 1.5;
   background: rgba(0, 0, 0, 0.2);
-  padding: 10px;
-  border-radius: 8px;
+  padding: 8px;
+  border-radius: 6px;
   border-left: 3px solid rgba(190, 255, 29, 0.4);
 }
 

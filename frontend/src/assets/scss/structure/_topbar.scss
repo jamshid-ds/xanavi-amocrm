@@ -3,16 +3,16 @@
 // 
 
 .app-topbar {
-     top: 12px;
-     margin-left: 158px;
-     margin-right: calc(12px + $spacer * 1.5);
+     top: 9px;
+     margin-left: 119px;
+     margin-right: calc(9px + $spacer * 1.5);
      z-index: 1005;
      position: sticky;
      transition: all 0.3s ease-in-out;
      height: $topbar-height;
      background-color: $topbar-bg;
      border: $card-border-width solid $card-border-color;
-     border-radius: 16px;
+     border-radius: 12px;
      padding: 0 calc($spacer * 1.5);
      width: auto;
 
@@ -27,19 +27,19 @@
 
           .form-control {
                border: none;
-               padding-left: 40px;
-               padding-right: 15px;
+               padding-left: 30px;
+               padding-right: 11px;
                background-color: $topbar-search-bg;
                box-shadow: none;
-               height: 38px;
-               border-radius: 20px;
+               height: 29px;
+               border-radius: 15px;
           }
 
           .search-widget-icon {
                position: absolute;
                z-index: 10;
                font-size: var(--font-size-xl);
-               left: 11px;
+               left: 8px;
                top: 50%;
                color: $gray-500;
                transform: translateY(-50%);
@@ -78,8 +78,8 @@
      }
 
      .topbar-badge {
-          right: -7px;
-          top: 7px !important;
+          right: -5px;
+          top: 5px !important;
      }
 }
 
@@ -136,7 +136,7 @@
 
 html[data-sidebar-size="hidden"] {
      .app-topbar {
-          margin-left: calc(12px + $spacer * 1.5);
+          margin-left: calc(9px + $spacer * 1.5);
           padding: 0 $spacer * 0.5;
      }
 }

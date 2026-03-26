@@ -69,7 +69,7 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
   color: $rau-text-primary;
 
   > * + * {
-    margin-top: 24px;
+    margin-top: 18px;
   }
 }
 
@@ -79,23 +79,23 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
 
 .rau-header {
   &__title {
-    font-size: 20px;
+    font-size: 15px;
     font-weight: 500;
     color: $rau-text-bright;
     line-height: 1.3;
   }
 
   &__subtitle {
-    font-size: 13px;
+    font-size: 10px;
     color: $rau-text-secondary;
-    margin-top: 4px;
+    margin-top: 3px;
   }
 
   &__actions {
     display: flex;
-    gap: 12px;
+    gap: 9px;
     align-items: center;
-    margin-top: 16px;
+    margin-top: 12px;
   }
 }
 
@@ -105,12 +105,12 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  font-size: 13px;
+  gap: 6px;
+  font-size: 10px;
   font-weight: 500;
-  border-radius: 10px;
-  padding: 0 16px;
-  height: 38px;
+  border-radius: 8px;
+  padding: 0 12px;
+  height: 28px;
   cursor: pointer;
   transition: all 0.2s ease;
   white-space: nowrap;
@@ -171,13 +171,13 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
 .rau-stats {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 16px;
+  gap: 12px;
 
-  @media (min-width: 640px) {
+  @media (min-width: 480px) {
     grid-template-columns: repeat(2, 1fr);
   }
 
-  @media (min-width: 1024px) {
+  @media (min-width: 768px) {
     grid-template-columns: repeat(4, 1fr);
   }
 }
@@ -185,11 +185,11 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
 .rau-stat {
   background: $rau-card;
   border: 1px solid $rau-border;
-  border-radius: 16px;
-  padding: 20px;
+  border-radius: 12px;
+  padding: 15px;
   display: flex;
   align-items: flex-start;
-  gap: 16px;
+  gap: 12px;
   transition: border-color 0.2s ease;
 
   &:hover {
@@ -197,9 +197,9 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
   }
 
   &__icon {
-    width: 44px;
-    height: 44px;
-    border-radius: 12px;
+    width: 33px;
+    height: 33px;
+    border-radius: 9px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -210,7 +210,7 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
     &--yellow { background: $rau-icon-bg-yellow; }
     &--purple { background: $rau-icon-bg-purple; }
 
-    svg { width: 22px; height: 22px; }
+    svg { width: 16px; height: 16px; }
   }
 
   &__content {
@@ -219,14 +219,14 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
   }
 
   &__value {
-    font-size: 24px;
+    font-size: 18px;
     font-weight: 500;
     color: $rau-text-bright;
     line-height: 1.2;
   }
 
   &__label {
-    font-size: 13px;
+    font-size: 10px;
     color: $rau-text-secondary;
     margin-top: 2px;
   }
@@ -240,13 +240,13 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .rau-reset-btn {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
   background: $rau-card;
   border: 1px solid $rau-border;
   display: flex;
@@ -262,23 +262,23 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
     border-color: $rau-border-hover;
   }
 
-  svg { width: 14px; height: 14px; }
+  svg { width: 10px; height: 10px; }
 }
 
 .rau-filter-label {
-  font-size: 13px;
+  font-size: 10px;
   color: $rau-text-secondary;
-  margin-left: 4px;
+  margin-left: 3px;
   white-space: nowrap;
 }
 
 .rau-chip {
   display: inline-flex;
   align-items: center;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: 8px;
-  font-size: 13px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 6px;
+  font-size: 10px;
   font-weight: 500;
   background: $rau-card;
   border: 1px solid $rau-border;
@@ -311,10 +311,10 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
 
 .rau-separator {
   width: 1px;
-  height: 24px;
+  height: 18px;
   background: $rau-border;
   flex-shrink: 0;
-  margin: 0 4px;
+  margin: 0 3px;
 }
 
 .rau-filter-spacer {
@@ -328,23 +328,23 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
 
   .rau-search-icon {
     position: absolute;
-    left: 12px;
+    left: 9px;
     top: 50%;
     transform: translateY(-50%);
     color: $rau-text-secondary;
     pointer-events: none;
-    svg { width: 14px; height: 14px; }
+    svg { width: 10px; height: 10px; }
   }
 }
 
 .rau-search {
   width: 100%;
-  height: 32px;
+  height: 24px;
   background: $rau-card;
   border: 1px solid $rau-border;
-  border-radius: 8px;
-  padding: 0 12px 0 32px;
-  font-size: 13px;
+  border-radius: 6px;
+  padding: 0 9px 0 24px;
+  font-size: 10px;
   color: $rau-text-primary;
   font-family: inherit;
   outline: none;
@@ -357,13 +357,13 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
 .rau-sort-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 12px;
+  gap: 4px;
+  height: 24px;
+  padding: 0 9px;
   background: $rau-card;
   border: 1px solid $rau-border;
-  border-radius: 8px;
-  font-size: 13px;
+  border-radius: 6px;
+  font-size: 10px;
   color: $rau-text-secondary;
   cursor: pointer;
   transition: all 0.2s ease;
@@ -371,7 +371,7 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
   outline: none;
 
   &:hover { border-color: $rau-border-hover; color: $rau-text-primary; }
-  svg { width: 14px; height: 14px; }
+  svg { width: 10px; height: 10px; }
 }
 
 // ============================================================================
@@ -380,7 +380,7 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
 
 .rau-table-wrap {
   background: $rau-card;
-  border-radius: 16px;
+  border-radius: 12px;
   border: 1px solid $rau-border;
   overflow: hidden;
 
@@ -392,12 +392,12 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
   border-collapse: collapse;
 
   th {
-    font-size: 12px;
+    font-size: 9px;
     text-transform: uppercase;
     letter-spacing: 0.05em;
     color: $rau-text-secondary;
     font-weight: 500;
-    padding: 12px 16px;
+    padding: 9px 12px;
     border-bottom: 1px solid $rau-border;
     text-align: left;
     white-space: nowrap;
@@ -406,17 +406,17 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
     transition: color 0.2s ease;
 
     &:hover { color: $rau-text-primary; }
-    &:first-child { padding-left: 20px; }
+    &:first-child { padding-left: 15px; }
   }
 
   td {
-    padding: 12px 16px;
+    padding: 9px 12px;
     border-bottom: 1px solid $rau-border;
-    font-size: 13px;
+    font-size: 10px;
     color: $rau-text-primary;
     vertical-align: middle;
 
-    &:first-child { padding-left: 20px; }
+    &:first-child { padding-left: 15px; }
   }
 
   tbody tr {
@@ -437,18 +437,18 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
 .rau-user-cell {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 9px;
 }
 
 .rau-avatar {
-  width: 36px;
-  height: 36px;
+  width: 27px;
+  height: 27px;
   border-radius: 50%;
   background: $rau-surface-light;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
+  font-size: 10px;
   font-weight: 500;
   color: $rau-text-secondary;
   flex-shrink: 0;
@@ -461,7 +461,7 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
   min-width: 0;
 
   &__name {
-    font-size: 13px;
+    font-size: 10px;
     font-weight: 500;
     color: $rau-text-bright;
     white-space: nowrap;
@@ -470,7 +470,7 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
   }
 
   &__email {
-    font-size: 12px;
+    font-size: 9px;
     color: $rau-text-secondary;
     white-space: nowrap;
     overflow: hidden;
@@ -483,9 +483,9 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
 .rau-badge {
   display: inline-flex;
   align-items: center;
-  padding: 2px 10px;
-  border-radius: 6px;
-  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 9px;
   font-weight: 500;
   white-space: nowrap;
   border: 1px solid;
@@ -514,12 +514,12 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
 .rau-status {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .rau-status-dot {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   flex-shrink: 0;
 }
@@ -529,12 +529,12 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
     background: $rau-green;
     animation: rau-pulse-green 2s infinite;
   }
-  .rau-status__label { font-size: 13px; color: $rau-green; }
+  .rau-status__label { font-size: 10px; color: $rau-green; }
 }
 
 .rau-status--blocked {
   .rau-status-dot { background: $rau-red; }
-  .rau-status__label { font-size: 13px; color: $rau-red; }
+  .rau-status__label { font-size: 10px; color: $rau-red; }
 }
 
 // --- Actions Dropdown ---
@@ -547,9 +547,9 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
   background: transparent;
   border: none;
   color: $rau-text-secondary;
@@ -557,18 +557,18 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
   transition: all 0.2s ease;
 
   &:hover { background: $rau-surface-light; color: $rau-text-primary; }
-  svg { width: 16px; height: 16px; }
+  svg { width: 12px; height: 12px; }
 }
 
 .rau-dropdown {
   position: absolute;
   right: 0;
   top: 100%;
-  margin-top: 4px;
-  width: 192px;
+  margin-top: 3px;
+  width: 144px;
   background: $rau-card;
   border: 1px solid $rau-border-hover;
-  border-radius: 12px;
+  border-radius: 9px;
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
   z-index: 30;
   overflow: hidden;
@@ -577,10 +577,10 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
   &__item {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     width: 100%;
-    padding: 10px 16px;
-    font-size: 13px;
+    padding: 8px 12px;
+    font-size: 10px;
     color: $rau-text-secondary;
     background: transparent;
     border: none;
@@ -596,7 +596,7 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
       background: rgba(229, 57, 53, 0.08);
     }
 
-    svg { width: 14px; height: 14px; flex-shrink: 0; }
+    svg { width: 10px; height: 10px; flex-shrink: 0; }
   }
 
   &__divider {
@@ -614,30 +614,30 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 64px 24px;
+  padding: 48px 18px;
 
   &__icon-wrap {
-    width: 64px;
-    height: 64px;
-    border-radius: 16px;
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
     background: $rau-surface-light;
     display: flex;
     align-items: center;
     justify-content: center;
-    margin-bottom: 16px;
-    svg { width: 28px; height: 28px; color: $rau-text-secondary; }
+    margin-bottom: 12px;
+    svg { width: 21px; height: 21px; color: $rau-text-secondary; }
   }
 
   &__title {
-    font-size: 14px;
+    font-size: 10px;
     font-weight: 500;
     color: $rau-text-primary;
   }
 
   &__text {
-    font-size: 13px;
+    font-size: 10px;
     color: $rau-text-secondary;
-    margin-top: 4px;
+    margin-top: 3px;
   }
 }
 
@@ -655,13 +655,13 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding: 12px;
   animation: rau-fade-in 0.3s ease-out;
 }
 
 .rau-modal {
   background: $rau-card;
-  border-radius: 16px;
+  border-radius: 12px;
   border: 1px solid $rau-border-hover;
   max-width: 32rem;
   width: 100%;
@@ -674,35 +674,35 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 16px 24px;
+    padding: 12px 18px;
     border-bottom: 1px solid $rau-border;
   }
 
   &__title {
-    font-size: 16px;
+    font-size: 12px;
     font-weight: 500;
     color: $rau-text-bright;
   }
 
   &__body {
-    padding: 20px 24px;
+    padding: 15px 18px;
   }
 
   &__footer {
-    padding: 16px 24px;
+    padding: 12px 18px;
     border-top: 1px solid $rau-border;
     display: flex;
     justify-content: flex-end;
-    gap: 12px;
+    gap: 9px;
   }
 
   &__close {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 32px;
-    height: 32px;
-    border-radius: 8px;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
     background: transparent;
     border: none;
     color: $rau-text-secondary;
@@ -710,34 +710,34 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
     transition: all 0.2s ease;
 
     &:hover { background: $rau-surface-light; color: $rau-text-bright; }
-    svg { width: 18px; height: 18px; }
+    svg { width: 14px; height: 14px; }
   }
 }
 
 // --- Form Elements ---
 
 .rau-form-group {
-  margin-bottom: 16px;
+  margin-bottom: 12px;
   &:last-child { margin-bottom: 0; }
 }
 
 .rau-form-label {
   display: block;
-  font-size: 13px;
+  font-size: 10px;
   font-weight: 500;
   color: $rau-text-secondary;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
 
 .rau-form-input {
   display: block;
   width: 100%;
-  height: 38px;
+  height: 28px;
   background: $rau-surface-light;
   border: 1px solid $rau-border;
-  border-radius: 8px;
-  padding: 0 12px;
-  font-size: 13px;
+  border-radius: 6px;
+  padding: 0 9px;
+  font-size: 10px;
   color: $rau-text-bright;
   font-family: inherit;
   outline: none;
@@ -755,12 +755,12 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
 .rau-form-select {
   display: block;
   width: 100%;
-  height: 38px;
+  height: 28px;
   background: $rau-surface-light;
   border: 1px solid $rau-border;
-  border-radius: 8px;
-  padding: 0 36px 0 12px;
-  font-size: 13px;
+  border-radius: 6px;
+  padding: 0 27px 0 9px;
+  font-size: 10px;
   color: $rau-text-bright;
   font-family: inherit;
   outline: none;
@@ -778,15 +778,15 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
 }
 
 .rau-form-error {
-  font-size: 12px;
+  font-size: 9px;
   color: $rau-red;
-  margin-top: 4px;
+  margin-top: 3px;
 }
 
 .rau-form-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 16px;
+  gap: 12px;
 }
 
 // ============================================================================
@@ -795,49 +795,49 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
 
 .rau-role-card {
   background: $rau-surface-light;
-  border-radius: 12px;
-  padding: 16px;
+  border-radius: 9px;
+  padding: 12px;
 
   &__header {
     display: flex;
     align-items: center;
-    gap: 12px;
-    margin-bottom: 12px;
+    gap: 9px;
+    margin-bottom: 9px;
   }
 
   &__icon {
-    width: 36px;
-    height: 36px;
-    border-radius: 8px;
+    width: 27px;
+    height: 27px;
+    border-radius: 6px;
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    svg { width: 20px; height: 20px; }
+    svg { width: 15px; height: 15px; }
   }
 
   &__title {
-    font-size: 13px;
+    font-size: 10px;
     font-weight: 500;
     color: $rau-text-bright;
   }
 
   &__desc {
-    font-size: 12px;
+    font-size: 9px;
     color: $rau-text-secondary;
   }
 
   &__perms {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 4px;
   }
 
   &__perm {
     background: $rau-card;
-    border-radius: 6px;
-    padding: 4px 8px;
-    font-size: 12px;
+    border-radius: 4px;
+    padding: 3px 6px;
+    font-size: 9px;
     color: $rau-text-secondary;
   }
 }
@@ -845,9 +845,9 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
 .rau-role-arrow {
   display: flex;
   justify-content: center;
-  padding: 4px 0;
+  padding: 3px 0;
   color: $rau-text-secondary;
-  svg { width: 16px; height: 16px; }
+  svg { width: 12px; height: 12px; }
 }
 
 // ============================================================================
@@ -857,33 +857,33 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
 .rau-delete-content {
   display: flex;
   align-items: flex-start;
-  gap: 16px;
+  gap: 12px;
 }
 
 .rau-delete-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
+  width: 33px;
+  height: 33px;
+  border-radius: 9px;
   background: rgba(229, 57, 53, 0.1);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  svg { width: 22px; height: 22px; color: $rau-red; }
+  svg { width: 16px; height: 16px; color: $rau-red; }
 }
 
 .rau-delete-text {
   &__message {
-    font-size: 13px;
+    font-size: 10px;
     color: $rau-text-secondary;
     line-height: 1.5;
     strong { color: $rau-text-bright; font-weight: 500; }
   }
 
   &__warning {
-    font-size: 13px;
+    font-size: 10px;
     color: $rau-text-secondary;
-    margin-top: 8px;
+    margin-top: 6px;
     line-height: 1.5;
   }
 }
@@ -893,8 +893,8 @@ $rau-icon-bg-purple: rgba(171, 71, 188, 0.12);
 // ============================================================================
 
 .rau-table-footer {
-  padding: 16px 0;
-  font-size: 13px;
+  padding: 12px 0;
+  font-size: 10px;
   color: $rau-text-secondary;
   text-align: center;
 }

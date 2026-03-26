@@ -424,12 +424,12 @@ const ObjectionsView = () => {
         title={t('common.refresh') || 'Refresh'}
         style={{
           position: 'fixed',
-          top: '85px',
-          left: '170px',
-          zIndex: 1040,
+          top: '64px',
+          left: '128px',
+          zIndex: 1051,
           display: isMobile ? 'none' : 'flex',
-          width: '65px',
-          height: '65px',
+          width: '49px',
+          height: '49px',
           borderRadius: '50%',
           background: 'linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)',
           border: '1px solid rgba(255, 255, 255, 0.08)',
@@ -455,25 +455,25 @@ const ObjectionsView = () => {
         title={t('common.filter') || 'Filter'}
         style={{
           position: 'fixed',
-          top: '85px',
-          left: '250px',
-          zIndex: 1040,
+          top: '64px',
+          left: '188px',
+          zIndex: 1051,
           display: isMobile ? 'none' : 'flex',
-          height: '65px',
-          minWidth: '160px',
+          height: '49px',
+          minWidth: '120px',
           padding: '0 24px',
-          borderRadius: '50px',
+          borderRadius: '38px',
           background: 'linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)',
           border: '1px solid rgba(255, 255, 255, 0.08)',
           color: '#787B84',
           alignItems: 'center',
           justifyContent: 'center',
-          gap: '12px',
+          gap: '9px',
           cursor: 'pointer',
           backdropFilter: 'blur(7.5px)',
           WebkitBackdropFilter: 'blur(7.5px)',
           boxShadow: '-1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25)',
-          fontSize: '15px',
+          fontSize: '11px',
           fontWeight: '600'
         }}
       >
@@ -560,12 +560,12 @@ const ObjectionsView = () => {
           title={t('filters.clearFilters') || 'Clear filters'}
           style={{
             position: 'fixed',
-            top: '85px',
-            right: '200px',
-            zIndex: 1040,
+            top: '64px',
+            right: '150px',
+            zIndex: 1051,
             display: isMobile ? 'none' : 'flex',
-            width: '65px',
-            height: '65px',
+            width: '49px',
+            height: '49px',
             borderRadius: '50%',
             background: 'linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)',
             border: '1px solid rgba(255, 255, 255, 0.08)',
@@ -599,12 +599,12 @@ const ObjectionsView = () => {
         title={t('common.export') || 'Export'}
         style={{
           position: 'fixed',
-          top: '85px',
-          right: '120px',
-          zIndex: 1040,
+          top: '64px',
+          right: '90px',
+          zIndex: 1051,
           display: isMobile ? 'none' : 'flex',
-          width: '65px',
-          height: '65px',
+          width: '49px',
+          height: '49px',
           borderRadius: '50%',
           background: 'linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)',
           border: '1px solid rgba(255, 255, 255, 0.08)',
@@ -643,7 +643,7 @@ const ObjectionsView = () => {
         </div>
       )}
 
-      <div style={{ marginTop: isMobile ? '200px' : '140px', padding: isMobile ? '0 16px' : '0 0px' }}>
+      <div style={{ marginTop: isMobile ? '150px' : '105px', padding: isMobile ? '0 16px' : '0 0px' }}>
         {/* Tabs - Mobile only */}
         {isMobile && (
           <div className="objections-tabs mb-4">
@@ -666,19 +666,19 @@ const ObjectionsView = () => {
 
         {/* Expand/Collapse Toggle - Only show on operators tab, hide on mobile */}
         {activeTab === 'operators' && !isMobile && (
-          <div style={{ marginBottom: '16px' }}>
+          <div style={{ marginBottom: '12px' }}>
             <button
               onClick={() => setAllExpanded(!allExpanded)}
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: '8px',
+                gap: '6px',
                 padding: '10px 16px',
                 background: 'linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)',
                 border: '1px solid rgba(255, 255, 255, 0.08)',
-                borderRadius: '10px',
+                borderRadius: '8px',
                 color: '#fff',
-                fontSize: '14px',
+                fontSize: '10px',
                 fontWeight: '500',
                 cursor: 'pointer',
                 backdropFilter: 'blur(7.5px)',

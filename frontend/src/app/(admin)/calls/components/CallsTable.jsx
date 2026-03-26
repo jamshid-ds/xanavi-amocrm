@@ -1226,7 +1226,7 @@ const CallsTable = () => {
           key={`mention-${idx}`}
           style={{
             backgroundColor: mention.color + '50', // 50 = 30% alpha (more visible)
-            borderRadius: '4px',
+            borderRadius: '3px',
             padding: '2px 6px',
             fontWeight: '500'
           }}
@@ -1896,10 +1896,10 @@ const CallsTable = () => {
   // Build column definitions for Grid.js
   const getGridColumns = useCallback(() => {
     const gridColumns = [
-      { name: t('calls.id'), width: '60px' },
+      { name: t('calls.id'), width: '45px' },
       {
         name: t('calls.phone'),
-        width: '130px',
+        width: '98px',
         formatter: (cell) => {
           if (!cell) return '-';
           // Parse phone and direction from the cell value
@@ -1912,7 +1912,7 @@ const CallsTable = () => {
             const phone = cellStr.replace('↑', '').replace('↓', '').trim();
             const icon = hasUpArrow ? '↑' : '↓';
             return h('div', {
-              style: { display: 'flex', alignItems: 'center', gap: '6px', justifyContent: 'space-between' }
+              style: { display: 'flex', alignItems: 'center', gap: '4px', justifyContent: 'space-between' }
             }, [
               h('span', {}, phone),
               h('span', { style: { fontSize: 'var(--font-size-base)', opacity: '0.7' } }, icon)
@@ -1921,8 +1921,8 @@ const CallsTable = () => {
           return cell;
         }
       },
-      { name: t('calls.operator'), width: '150px' },
-      { name: t('calls.createdAt'), width: '160px' },
+      { name: t('calls.operator'), width: '112px' },
+      { name: t('calls.createdAt'), width: '120px' },
     ];
 
     // Add dynamic columns (only visible columns) with truncation
@@ -1950,7 +1950,7 @@ const CallsTable = () => {
 
         gridColumns.push({
           name: getColumnTitle(column, t, currentLang),
-          width: '120px',
+          width: '90px',
           formatter: (cell, row) => {
             // Special formatter for source_type - show icon + text based on direction
             if (column.column_name === 'source_type' && cell && cell !== '-') {
@@ -2068,7 +2068,7 @@ const CallsTable = () => {
     // Add token count before transcription
     gridColumns.push({
       name: 'Tokens',
-      width: '120px',
+      width: '90px',
       formatter: (cell) => {
         const text = String(cell || '-');
         return h('div', {
@@ -2080,7 +2080,7 @@ const CallsTable = () => {
     // Add transcription at the end with action buttons
     gridColumns.push({
       name: t('calls.transcription'),
-      width: '180px',
+      width: '135px',
       formatter: (_, row) => {
         // SVG Icons
         const playIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 17 17" fill="none">
@@ -2653,12 +2653,12 @@ const CallsTable = () => {
         title={t("common.refresh") || "Refresh"}
         style={{
           position: "fixed",
-          top: "85px",
-          left: "170px",
-          zIndex: 1040,
+          top: "64px",
+          left: "128px",
+          zIndex: 1051,
           display: isMobile ? 'none' : 'flex',
-          width: "65px",
-          height: "65px",
+          width: "49px",
+          height: "49px",
           borderRadius: "50%",
           background:
             "linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)",
@@ -2699,14 +2699,14 @@ const CallsTable = () => {
         title={t("common.filter") || "Filter"}
         style={{
           position: "fixed",
-          top: "85px",
-          left: "250px",
-          zIndex: 1040,
+          top: "64px",
+          left: "188px",
+          zIndex: 1051,
           display: isMobile ? 'none' : 'flex',
-          height: "65px",
-          minWidth: "160px",
+          height: "49px",
+          minWidth: "120px",
           padding: "0 24px",
-          borderRadius: "50px",
+          borderRadius: "38px",
           background:
             "linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)",
           border: "1px solid rgba(255, 255, 255, 0.08)",
@@ -2714,7 +2714,7 @@ const CallsTable = () => {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          gap: "12px",
+          gap: "9px",
           cursor: "pointer",
           backdropFilter: "blur(7.5px)",
           WebkitBackdropFilter: "blur(7.5px)",
@@ -2768,12 +2768,12 @@ const CallsTable = () => {
           title={t("filters.clearFilters") || "Clear filters"}
           style={{
             position: "fixed",
-            top: "85px",
-            right: "200px",
-            zIndex: 1040,
+            top: "64px",
+            right: "150px",
+            zIndex: 1051,
             display: isMobile ? 'none' : 'flex',
-            width: "65px",
-            height: "65px",
+            width: "49px",
+            height: "49px",
             borderRadius: "50%",
             background:
               "linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)",
@@ -2811,12 +2811,12 @@ const CallsTable = () => {
         title={t("common.export") || "Export"}
         style={{
           position: "fixed",
-          top: "85px",
-          right: "120px",
-          zIndex: 1040,
+          top: "64px",
+          right: "90px",
+          zIndex: 1051,
           display: isMobile ? 'none' : 'flex',
-          width: "65px",
-          height: "65px",
+          width: "49px",
+          height: "49px",
           borderRadius: "50%",
           background:
             "linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)",
@@ -2850,8 +2850,8 @@ const CallsTable = () => {
         </svg>
       </button>
 
-      <Card style={{ marginTop: '60px', marginBottom: '0', background: 'transparent', border: 'none', boxShadow: 'none' }}>
-        <CardHeader style={{ background: 'transparent', border: 'none', padding: '0', marginBottom: '0', marginTop: isMobile ? '20px' : '80px' }}>
+      <Card style={{ marginTop: '45px', marginBottom: '0', background: 'transparent', border: 'none', boxShadow: 'none' }}>
+        <CardHeader style={{ background: 'transparent', border: 'none', padding: '0', marginBottom: '0', marginTop: isMobile ? '15px' : '60px' }}>
           <p className="text-muted mb-0">
             {t('calls.allCalls')}: {t('calls.total')}: {totalCalls} {t('calls.calls')} / {operators.length} {t('dashboard.activeSpeakers')}
           </p>
@@ -2893,11 +2893,11 @@ const CallsTable = () => {
             )}
 
             {/* Custom Pagination */}
-            <div className={`${isMobile ? 'flex-column gap-2' : 'd-flex justify-content-between'} align-items-center mt-3 custom-pagination`} style={{ marginBottom: isMobile ? '100px' : '0', paddingBottom: '0', display: 'flex' }}>
+            <div className={`${isMobile ? 'flex-column gap-2' : 'd-flex justify-content-between'} align-items-center mt-3 custom-pagination`} style={{ marginBottom: isMobile ? '75px' : '0', paddingBottom: '0', display: 'flex' }}>
               <div style={{ fontSize: isMobile ? 'var(--font-size-xs)' : 'inherit', textAlign: isMobile ? 'center' : 'left' }}>
                 {t('common.showing')} {((currentPage - 1) * 50) + 1}-{Math.min(currentPage * 50, totalCalls)} / {totalCalls}
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <Button
                   variant="outline-primary"
                   size="sm"
@@ -2946,8 +2946,8 @@ const CallsTable = () => {
         <Modal.Body style={{
           maxHeight: isMobile ? 'calc(100dvh - 60px)' : '92vh',
           overflowY: isMobile ? 'auto' : 'hidden',
-          padding: isMobile ? '16px' : '20px',
-          paddingBottom: isMobile ? 'calc(120px + env(safe-area-inset-bottom, 0px))' : '20px',
+          padding: isMobile ? '12px' : '15px',
+          paddingBottom: isMobile ? 'calc(120px + env(safe-area-inset-bottom, 0px))' : '15px',
           background: 'var(--bs-body-bg)',
           display: isMobile ? 'flex' : 'block',
           flexDirection: 'column',
@@ -2959,8 +2959,8 @@ const CallsTable = () => {
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
-              paddingBottom: '16px',
-              marginBottom: '16px',
+              paddingBottom: '12px',
+              marginBottom: '12px',
               borderBottom: '1px solid rgba(255, 255, 255, 0.1)'
             }}>
               <div style={{
@@ -2972,14 +2972,14 @@ const CallsTable = () => {
               </div>
 
               {/* Action Buttons for Instagram */}
-              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+              <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
                 {/* Share Link Button */}
                 <div style={{ position: 'relative' }}>
                   <button
                     onClick={copyShareLink}
                     style={{
-                      width: '30px',
-                      height: '30px',
+                      width: '22px',
+                      height: '22px',
                       border: 'none',
                       background: 'transparent',
                       color: '#787B84',
@@ -3006,11 +3006,11 @@ const CallsTable = () => {
                       top: '100%',
                       left: '50%',
                       transform: 'translateX(-50%)',
-                      marginTop: '8px',
+                      marginTop: '6px',
                       padding: '6px 12px',
                       background: 'rgba(30, 41, 59, 0.95)',
                       color: 'var(--bs-body-color)',
-                      borderRadius: '6px',
+                      borderRadius: '4px',
                       fontSize: 'var(--font-size-xs)',
                       fontWeight: 'var(--font-weight-medium)',
                       whiteSpace: 'nowrap',
@@ -3038,8 +3038,8 @@ const CallsTable = () => {
                       setTimeout(() => setShowCopyTooltip(false), 2000);
                     }}
                     style={{
-                      width: '30px',
-                      height: '30px',
+                      width: '22px',
+                      height: '22px',
                       border: 'none',
                       background: 'transparent',
                       color: '#787B84',
@@ -3062,11 +3062,11 @@ const CallsTable = () => {
                       top: '100%',
                       left: '50%',
                       transform: 'translateX(-50%)',
-                      marginTop: '8px',
+                      marginTop: '6px',
                       padding: '6px 12px',
                       background: 'rgba(30, 41, 59, 0.95)',
                       color: 'var(--bs-body-color)',
-                      borderRadius: '6px',
+                      borderRadius: '4px',
                       fontSize: 'var(--font-size-xs)',
                       fontWeight: 'var(--font-weight-medium)',
                       whiteSpace: 'nowrap',
@@ -3086,8 +3086,8 @@ const CallsTable = () => {
           {modalContent.callId && modalContent.sourceType !== 'instagram' && (!isMobile || activeModalTab === 'transcription') && (
             <div className="audio-player-container" style={{
               background: 'var(--bs-body-bg)',
-              paddingBottom: '20px',
-              marginBottom: '20px',
+              paddingBottom: '15px',
+              marginBottom: '15px',
               borderBottom: '1px solid rgba(255, 255, 255, 0.1)'
             }}>
               {/* Title and Action Buttons */}
@@ -3095,7 +3095,7 @@ const CallsTable = () => {
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
-                marginBottom: '12px'
+                marginBottom: '9px'
               }}>
                 <div style={{
                   fontSize: 'var(--font-size-lg)',
@@ -3109,14 +3109,14 @@ const CallsTable = () => {
                 </div>
 
                 {/* Action Buttons */}
-                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
                   {/* Share Link Button */}
                   <div style={{ position: 'relative' }}>
                     <button
                       onClick={copyShareLink}
                       style={{
-                        width: '30px',
-                        height: '30px',
+                        width: '22px',
+                        height: '22px',
                         border: 'none',
                         background: 'transparent',
                         color: '#787B84',
@@ -3143,11 +3143,11 @@ const CallsTable = () => {
                         top: '100%',
                         left: '50%',
                         transform: 'translateX(-50%)',
-                        marginTop: '8px',
+                        marginTop: '6px',
                         padding: '6px 12px',
                         background: 'rgba(30, 41, 59, 0.95)',
                         color: 'var(--bs-body-color)',
-                        borderRadius: '6px',
+                        borderRadius: '4px',
                         fontSize: 'var(--font-size-xs)',
                         fontWeight: 'var(--font-weight-medium)',
                         whiteSpace: 'nowrap',
@@ -3179,8 +3179,8 @@ const CallsTable = () => {
                         setTimeout(() => setShowCopyTooltip(false), 2000);
                       }}
                       style={{
-                        width: '30px',
-                        height: '30px',
+                        width: '22px',
+                        height: '22px',
                         border: 'none',
                         background: 'transparent',
                         color: '#787B84',
@@ -3205,11 +3205,11 @@ const CallsTable = () => {
                         top: '100%',
                         left: '50%',
                         transform: 'translateX(-50%)',
-                        marginTop: '8px',
+                        marginTop: '6px',
                         padding: '6px 12px',
                         background: 'rgba(30, 41, 59, 0.95)',
                         color: 'var(--bs-body-color)',
-                        borderRadius: '6px',
+                        borderRadius: '4px',
                         fontSize: 'var(--font-size-xs)',
                         fontWeight: 'var(--font-weight-medium)',
                         whiteSpace: 'nowrap',
@@ -3279,8 +3279,8 @@ const CallsTable = () => {
                     }}
                     disabled={audioLoading || !wavesurfer}
                     style={{
-                      width: '30px',
-                      height: '30px',
+                      width: '22px',
+                      height: '22px',
                       border: 'none',
                       background: 'transparent',
                       color: '#787B84',
@@ -3304,16 +3304,16 @@ const CallsTable = () => {
                     onClick={handlePlayPause}
                     disabled={audioLoading || !wavesurfer}
                     style={{
-                      minWidth: '90px',
-                      height: '36px',
-                      borderRadius: '18px',
+                      minWidth: '68px',
+                      height: '27px',
+                      borderRadius: '14px',
                       border: 'none',
                       background: '#3b82f6',
                       color: '#ffffff',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      gap: '6px',
+                      gap: '4px',
                       cursor: audioLoading || !wavesurfer ? 'not-allowed' : 'pointer',
                       fontSize: 'var(--font-size-base)',
                       fontWeight: 'var(--font-weight-medium)',
@@ -3324,7 +3324,7 @@ const CallsTable = () => {
                   >
                     {audioLoading ? (
                       <>
-                        <div className="spinner-border spinner-border-sm" role="status" style={{ width: '14px', height: '14px' }}>
+                        <div className="spinner-border spinner-border-sm" role="status" style={{ width: '10px', height: '10px' }}>
                           <span className="visually-hidden">{t('common.loading')}</span>
                         </div>
                         <span>{t('common.loading').replace('...', '')}</span>
@@ -3347,8 +3347,8 @@ const CallsTable = () => {
               {/* Waveform */}
               <div style={{
                 background: 'rgba(30, 41, 59, 0.5)',
-                borderRadius: '12px',
-                padding: '16px',
+                borderRadius: '9px',
+                padding: '12px',
                 position: 'relative'
               }}>
                 <div
@@ -3368,7 +3368,7 @@ const CallsTable = () => {
                   fontSize: 'var(--font-size-xs)',
                   fontWeight: 'var(--font-weight-normal)',
                   textAlign: 'right',
-                  marginTop: '8px'
+                  marginTop: '6px'
                 }}
               >
                 0:00
@@ -3377,15 +3377,15 @@ const CallsTable = () => {
               {/* Analysis Timeline - Visual map of insights */}
               {messageAnalysis?.message_analyses?.length > 0 && wavesurfer && (
                 <div style={{
-                  marginTop: '12px',
+                  marginTop: '9px',
                   padding: '8px 16px',
                   background: 'rgba(30, 41, 59, 0.4)',
-                  borderRadius: '10px',
+                  borderRadius: '8px',
                   position: 'relative'
                 }}>
                   {/* Timeline bar */}
                   <div style={{
-                    height: '4px',
+                    height: '3px',
                     background: 'rgba(255, 255, 255, 0.1)',
                     borderRadius: '2px',
                     position: 'relative'
@@ -3470,8 +3470,8 @@ const CallsTable = () => {
                           onMouseLeave={(e) => e.currentTarget.style.transform = 'translate(-50%, -50%) scale(1)'}
                         >
                           <div style={{
-                            width: '20px',
-                            height: '20px',
+                            width: '15px',
+                            height: '15px',
                             borderRadius: '50%',
                             background: color.bg,
                             boxShadow: `0 0 8px ${color.glow}`,
@@ -3489,8 +3489,8 @@ const CallsTable = () => {
                   {/* Legend */}
                   <div style={{
                     display: 'flex',
-                    gap: '12px',
-                    marginTop: '8px',
+                    gap: '9px',
+                    marginTop: '6px',
                     justifyContent: 'center',
                     flexWrap: 'wrap'
                   }}>
@@ -3505,8 +3505,8 @@ const CallsTable = () => {
                       );
                       if (!hasType) return null;
                       return (
-                        <div key={item.type} style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                          <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: item.color }} />
+                        <div key={item.type} style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
+                          <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: item.color }} />
                           <span style={{ fontSize: 'var(--font-size-xs)', color: 'rgba(255,255,255,0.6)' }}>{item.label}</span>
                         </div>
                       );
@@ -3527,7 +3527,7 @@ const CallsTable = () => {
             <Col md={2} style={{
               overflowY: 'auto',
               padding: isMobile ? '0' : undefined,
-              paddingRight: isMobile ? '0' : '12px',
+              paddingRight: isMobile ? '0' : '9px',
               borderRight: isMobile ? 'none' : '1px solid rgba(255, 255, 255, 0.1)',
               height: '100%',
               display: isMobile && activeModalTab !== 'values' ? 'none' : 'block'
@@ -3568,21 +3568,21 @@ const CallsTable = () => {
                 console.log('  Filtered columns:', filteredColumns.length);
 
                 return (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                     {/* Header - Only show on mobile */}
                     {isMobile && (
                       <div style={{
                         display: 'flex',
                         alignItems: 'center',
-                        gap: '8px',
-                        marginBottom: '12px',
-                        paddingBottom: '12px',
+                        gap: '6px',
+                        marginBottom: '9px',
+                        paddingBottom: '9px',
                         borderBottom: '1px solid rgba(255, 255, 255, 0.1)'
                       }}>
                         <div style={{
-                          width: '32px',
-                          height: '32px',
-                          borderRadius: '8px',
+                          width: '24px',
+                          height: '24px',
+                          borderRadius: '6px',
                           background: 'linear-gradient(135deg, #3b82f6, #2563eb)',
                           display: 'flex',
                           alignItems: 'center',
@@ -3669,11 +3669,11 @@ const CallsTable = () => {
                           style={{
                             display: 'flex',
                             alignItems: 'center',
-                            gap: '8px',
-                            padding: '8px',
+                            gap: '6px',
+                            padding: '6px',
                             background: 'rgba(30, 41, 59, 0.3)',
                             border: '1px solid rgba(255, 255, 255, 0.1)',
-                            borderRadius: '8px',
+                            borderRadius: '6px',
                             cursor: 'pointer',
                             transition: 'all 0.2s'
                           }}
@@ -3688,9 +3688,9 @@ const CallsTable = () => {
                         >
                           {col.icon && (
                             <div style={{
-                              width: '36px',
-                              height: '36px',
-                              borderRadius: '8px',
+                              width: '27px',
+                              height: '27px',
+                              borderRadius: '6px',
                               backgroundColor: col.color || '#3b82f6',
                               display: 'flex',
                               alignItems: 'center',
@@ -3732,8 +3732,8 @@ const CallsTable = () => {
             {/* Analyze Column - Per-message analysis */}
             <Col md={3} style={{
               overflowY: 'auto',
-              paddingLeft: isMobile ? '0' : '12px',
-              paddingRight: isMobile ? '0' : '12px',
+              paddingLeft: isMobile ? '0' : '9px',
+              paddingRight: isMobile ? '0' : '9px',
               borderRight: isMobile ? 'none' : '1px solid rgba(255, 255, 255, 0.1)',
               height: '100%',
               display: isMobile && activeModalTab !== 'analyze' ? 'none' : 'block'
@@ -3744,23 +3744,23 @@ const CallsTable = () => {
               <div style={{
                 background: 'rgba(30, 41, 59, 0.3)',
                 border: '1px solid rgba(255, 255, 255, 0.1)',
-                borderRadius: '12px',
-                padding: '16px',
-                minHeight: '100px'
+                borderRadius: '9px',
+                padding: '12px',
+                minHeight: '75px'
               }}>
                 {/* Header */}
                 <div style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '8px',
-                  marginBottom: '12px',
-                  paddingBottom: '12px',
+                  gap: '6px',
+                  marginBottom: '9px',
+                  paddingBottom: '9px',
                   borderBottom: '1px solid rgba(255, 255, 255, 0.1)'
                 }}>
                   <div style={{
-                    width: '32px',
-                    height: '32px',
-                    borderRadius: '8px',
+                    width: '24px',
+                    height: '24px',
+                    borderRadius: '6px',
                     background: 'linear-gradient(135deg, #f59e0b, #d97706)',
                     display: 'flex',
                     alignItems: 'center',
@@ -3786,7 +3786,7 @@ const CallsTable = () => {
                     <div className="spinner-border spinner-border-sm" role="status" style={{ color: '#f59e0b' }}>
                       <span className="visually-hidden">{t('common.loading')}</span>
                     </div>
-                    <span style={{ marginLeft: '8px', color: 'rgba(255, 255, 255, 0.6)', fontSize: 'var(--font-size-sm)' }}>
+                    <span style={{ marginLeft: '6px', color: 'rgba(255, 255, 255, 0.6)', fontSize: 'var(--font-size-sm)' }}>
                       {t('calls.analyzingCall') || 'Analyzing...'}
                     </span>
                   </div>
@@ -3806,11 +3806,11 @@ const CallsTable = () => {
                       key={index}
                       style={{
                         minHeight: `${height}px`,
-                        marginBottom: '4px',
-                        padding: '4px',
+                        marginBottom: '3px',
+                        padding: '3px',
                         display: 'flex',
                         flexDirection: 'column',
-                        gap: '4px'
+                        gap: '3px'
                       }}
                     >
                       {/* Objection match badge */}
@@ -3818,11 +3818,11 @@ const CallsTable = () => {
                         <div style={{
                           display: 'flex',
                           alignItems: 'center',
-                          gap: '6px',
+                          gap: '4px',
                           padding: '6px 10px',
                           background: 'rgba(239, 68, 68, 0.2)',
                           border: '1px solid rgba(239, 68, 68, 0.4)',
-                          borderRadius: '8px',
+                          borderRadius: '6px',
                           fontSize: 'var(--font-size-xs)'
                         }}>
                           <IconifyIcon icon="solar:danger-triangle-outline" width={14} height={14} style={{ color: '#ef4444' }} />
@@ -3869,7 +3869,7 @@ const CallsTable = () => {
                             style={{
                               background: c.bg,
                               border: `1px solid ${c.border}`,
-                              borderRadius: '10px',
+                              borderRadius: '8px',
                               overflow: 'hidden'
                             }}
                           >
@@ -3879,7 +3879,7 @@ const CallsTable = () => {
                               style={{
                                 display: 'flex',
                                 alignItems: 'center',
-                                gap: '8px',
+                                gap: '6px',
                                 padding: '8px 12px',
                                 cursor: hasDetail ? 'pointer' : 'default'
                               }}
@@ -3909,7 +3909,7 @@ const CallsTable = () => {
 
                       {/* Empty placeholder for alignment */}
                       {!hasContent && (
-                        <div style={{ height: '100%', minHeight: '50px' }} />
+                        <div style={{ height: '100%', minHeight: '38px' }} />
                       )}
                     </div>
                   );
@@ -3918,9 +3918,9 @@ const CallsTable = () => {
                 {/* Error state */}
                 {!messageAnalysisLoading && messageAnalysis?.error && (
                   <div style={{
-                    padding: '12px',
+                    padding: '9px',
                     background: 'rgba(239, 68, 68, 0.1)',
-                    borderRadius: '8px',
+                    borderRadius: '6px',
                     color: '#fca5a5',
                     fontSize: 'var(--font-size-sm)'
                   }}>
@@ -3932,7 +3932,7 @@ const CallsTable = () => {
 
             {/* Dialog Column - Transcription */}
             <Col md={4} style={{
-              paddingLeft: isMobile ? '0' : '12px',
+              paddingLeft: isMobile ? '0' : '9px',
               height: '100%',
               display: isMobile && activeModalTab !== 'transcription' ? 'none' : 'block'
             }}>
@@ -3948,10 +3948,10 @@ const CallsTable = () => {
             <div className="transcription-container" style={{
               background: 'rgba(30, 41, 59, 0.3)',
               border: '1px solid rgba(255, 255, 255, 0.1)',
-              borderRadius: '12px',
-              padding: '20px',
-              paddingBottom: '30px',
-              minHeight: '100px'
+              borderRadius: '9px',
+              padding: '15px',
+              paddingBottom: '22px',
+              minHeight: '75px'
             }}>
               {parseTranscription(modalContent.content).map((message, index) => {
                 const isPlaying = currentPlayingMessageIndex === index;
@@ -3992,11 +3992,11 @@ const CallsTable = () => {
                     onClick={() => handleMessageClick(message.timestamp)}
                     style={{
                       display: 'flex',
-                      gap: '8px',
-                      marginBottom: '4px',
+                      gap: '6px',
+                      marginBottom: '3px',
                       cursor: message.timestamp && wavesurfer ? 'pointer' : 'default',
-                      padding: '4px',
-                      borderRadius: '6px',
+                      padding: '3px',
+                      borderRadius: '4px',
                       transition: 'all 0.3s',
                       background: background,
                       border: border
@@ -4017,11 +4017,11 @@ const CallsTable = () => {
                   <div style={{
                     fontSize: 'var(--font-size-xs)',
                     color: 'rgba(255, 255, 255, 0.5)',
-                    minWidth: '60px',
+                    minWidth: '45px',
                     marginTop: '2px',
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: '4px'
+                    gap: '3px'
                   }}>
                     <div>
                       {message.timestamp ? message.timestamp.replace(/[()]/g, '').split('-')[0] : ''}
@@ -4030,16 +4030,16 @@ const CallsTable = () => {
                     {message.mentions && message.mentions.length > 0 && (
                       <div style={{
                         display: 'flex',
-                        gap: '4px',
+                        gap: '3px',
                         flexWrap: 'wrap'
                       }}>
                         {message.mentions.map((mention, idx) => (
                           <div
                             key={idx}
                             style={{
-                              width: '28px',
-                              height: '28px',
-                              borderRadius: '6px',
+                              width: '21px',
+                              height: '21px',
+                              borderRadius: '4px',
                               backgroundColor: mention.color,
                               display: 'flex',
                               alignItems: 'center',
@@ -4062,7 +4062,7 @@ const CallsTable = () => {
                       fontSize: 'var(--font-size-base)',
                       fontWeight: 'var(--font-weight-medium)',
                       color: message.speaker === 'operator' ? '#BEFF1D' : '#3b82f6',
-                      marginBottom: '4px'
+                      marginBottom: '3px'
                     }}>
                       {message.speaker === 'operator' ? t('calls.operator') : t('calls.caller')}
                     </div>
@@ -4094,7 +4094,7 @@ const CallsTable = () => {
               display: isMobile && activeModalTab !== 'assistant' ? 'none' : 'flex',
               flexDirection: 'column',
               padding: isMobile ? '0' : undefined,
-              paddingLeft: isMobile ? '0' : '12px',
+              paddingLeft: isMobile ? '0' : '9px',
               borderLeft: isMobile ? 'none' : '1px solid rgba(255, 255, 255, 0.1)',
               height: '100%'
             }}>
@@ -4102,15 +4102,15 @@ const CallsTable = () => {
               <div style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: '8px',
-                marginBottom: '12px',
-                paddingBottom: '12px',
+                gap: '6px',
+                marginBottom: '9px',
+                paddingBottom: '9px',
                 borderBottom: '1px solid rgba(255, 255, 255, 0.1)'
               }}>
                 <div style={{
-                  width: '32px',
-                  height: '32px',
-                  borderRadius: '8px',
+                  width: '24px',
+                  height: '24px',
+                  borderRadius: '6px',
                   background: 'linear-gradient(135deg, #8b5cf6, #6366f1)',
                   display: 'flex',
                   alignItems: 'center',
@@ -4138,9 +4138,9 @@ const CallsTable = () => {
                   overflowY: 'auto',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: '12px',
-                  paddingRight: '8px',
-                  marginBottom: '12px'
+                  gap: '9px',
+                  paddingRight: '6px',
+                  marginBottom: '9px'
                 }}
               >
                 {aiChatMessages.length === 0 ? (
@@ -4152,16 +4152,16 @@ const CallsTable = () => {
                     height: '100%',
                     color: 'rgba(255, 255, 255, 0.4)',
                     textAlign: 'center',
-                    padding: '20px'
+                    padding: '15px'
                   }}>
-                    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ marginBottom: '12px', opacity: 0.5 }}>
+                    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ marginBottom: '9px', opacity: 0.5 }}>
                       <path d="M20 2H4C2.9 2 2 2.9 2 4V22L6 18H20C21.1 18 22 17.1 22 16V4C22 2.9 21.1 2 20 2ZM20 16H6L4 18V4H20V16Z" fill="currentColor"/>
                       <path d="M7 9H17V11H7V9ZM7 12H14V14H7V12Z" fill="currentColor"/>
                     </svg>
                     <div style={{ fontSize: 'var(--font-size-sm)' }}>
                       {t('calls.aiChatPlaceholder')}
                     </div>
-                    <div style={{ fontSize: 'var(--font-size-xs)', marginTop: '8px' }}>
+                    <div style={{ fontSize: 'var(--font-size-xs)', marginTop: '6px' }}>
                       {t('calls.aiChatExamples')}
                     </div>
                   </div>
@@ -4242,14 +4242,14 @@ const CallsTable = () => {
                   <div style={{
                     display: 'flex',
                     alignItems: 'center',
-                    gap: '8px',
+                    gap: '6px',
                     padding: '10px 14px',
                     background: 'rgba(30, 41, 59, 0.6)',
                     border: '1px solid rgba(255, 255, 255, 0.1)',
                     borderRadius: '16px 16px 16px 4px',
                     maxWidth: '90%'
                   }}>
-                    <div className="spinner-border spinner-border-sm" role="status" style={{ width: '14px', height: '14px', color: '#8b5cf6' }}>
+                    <div className="spinner-border spinner-border-sm" role="status" style={{ width: '10px', height: '10px', color: '#8b5cf6' }}>
                       <span className="visually-hidden">{t('common.loading')}</span>
                     </div>
                     <span style={{ fontSize: 'var(--font-size-sm)', color: 'rgba(255, 255, 255, 0.6)' }}>
@@ -4262,8 +4262,8 @@ const CallsTable = () => {
               {/* Input Area */}
               <div style={{
                 display: 'flex',
-                gap: '8px',
-                paddingTop: '12px',
+                gap: '6px',
+                paddingTop: '9px',
                 borderTop: '1px solid rgba(255, 255, 255, 0.1)',
                 marginBottom: isMobile ? 'calc(100px + env(safe-area-inset-bottom, 0px))' : '0'
               }}>
@@ -4282,11 +4282,11 @@ const CallsTable = () => {
                   style={{
                     flex: 1,
                     padding: '10px 14px',
-                    borderRadius: '12px',
+                    borderRadius: '9px',
                     border: '1px solid rgba(255, 255, 255, 0.2)',
                     background: 'rgba(30, 41, 59, 0.4)',
                     color: 'var(--bs-body-color)',
-                    fontSize: '16px', // Prevent iOS auto-zoom on focus
+                    fontSize: '12px', // Prevent iOS auto-zoom on focus
                     outline: 'none',
                     transition: 'border-color 0.2s'
                   }}
@@ -4298,7 +4298,7 @@ const CallsTable = () => {
                   disabled={aiChatLoading || !aiChatInput.trim()}
                   style={{
                     padding: '10px 16px',
-                    borderRadius: '12px',
+                    borderRadius: '9px',
                     border: 'none',
                     background: aiChatLoading || !aiChatInput.trim()
                       ? 'rgba(139, 92, 246, 0.3)'
@@ -4326,15 +4326,15 @@ const CallsTable = () => {
           <div style={{
             position: 'fixed',
             bottom: 'calc(32px + env(safe-area-inset-bottom, 0px))',
-            left: '16px',
-            right: '16px',
+            left: '12px',
+            right: '12px',
             zIndex: 10070,
             display: 'flex',
-            gap: '8px',
+            gap: '6px',
             padding: '12px 16px',
             background: 'var(--bs-body-bg)',
             borderTop: '1px solid rgba(255, 255, 255, 0.1)',
-            borderRadius: '12px'
+            borderRadius: '9px'
           }}>
             <button
               onClick={() => setActiveModalTab('values')}
@@ -4342,7 +4342,7 @@ const CallsTable = () => {
                 flex: 1,
                 padding: '12px 8px',
                 border: 'none',
-                borderRadius: '10px',
+                borderRadius: '8px',
                 background: activeModalTab === 'values' ? 'rgba(190, 255, 29, 0.15)' : 'rgba(30, 41, 59, 0.5)',
                 color: activeModalTab === 'values' ? '#BEFF1D' : 'rgba(255, 255, 255, 0.6)',
                 fontSize: 'var(--font-size-sm)',
@@ -4359,7 +4359,7 @@ const CallsTable = () => {
                 flex: 1,
                 padding: '12px 8px',
                 border: 'none',
-                borderRadius: '10px',
+                borderRadius: '8px',
                 background: activeModalTab === 'transcription' ? 'rgba(190, 255, 29, 0.15)' : 'rgba(30, 41, 59, 0.5)',
                 color: activeModalTab === 'transcription' ? '#BEFF1D' : 'rgba(255, 255, 255, 0.6)',
                 fontSize: 'var(--font-size-sm)',
@@ -4376,7 +4376,7 @@ const CallsTable = () => {
                 flex: 1,
                 padding: '12px 8px',
                 border: 'none',
-                borderRadius: '10px',
+                borderRadius: '8px',
                 background: activeModalTab === 'assistant' ? 'rgba(190, 255, 29, 0.15)' : 'rgba(30, 41, 59, 0.5)',
                 color: activeModalTab === 'assistant' ? '#BEFF1D' : 'rgba(255, 255, 255, 0.6)',
                 fontSize: 'var(--font-size-sm)',

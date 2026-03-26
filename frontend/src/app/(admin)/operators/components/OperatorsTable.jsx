@@ -592,7 +592,7 @@ const OperatorsTable = () => {
     if (isOperatorNameVisible) {
       columns.push({
         name: t('operators.name') || 'Operator',
-        width: '180px',
+        width: '135px',
         formatter: (cell) => {
           return h('div', {
             className: 'cell-truncate',
@@ -608,7 +608,7 @@ const OperatorsTable = () => {
     if (isTotalCallsVisible) {
       columns.push({
         name: t('operators.totalCalls') || 'Total Calls',
-        width: '120px',
+        width: '90px',
         formatter: (cell) => {
           const displayValue = cell >= 1000 ? formatNumberAbbreviated(cell) : cell;
           return h('div', {
@@ -642,7 +642,7 @@ const OperatorsTable = () => {
 
           columns.push({
             name: getColumnTitle(metric, t, i18n.language),
-            width: '150px',
+            width: '112px',
             formatter: (cell) => {
               // Format based on type
               let displayValue = cell;
@@ -700,7 +700,7 @@ const OperatorsTable = () => {
     if (managedOperators.length > 0) {
       columns.push({
         name: '',
-        width: '80px',
+        width: '60px',
         sort: { enabled: false },
         formatter: (cell) => {
           if (!cell) return h('div', {}, '');
@@ -776,7 +776,7 @@ const OperatorsTable = () => {
       const managed = managedOperators.find(m => m.name === operator.operator_name);
       if (managed) {
         row.push(
-          <div style={{ display: 'flex', gap: '4px', justifyContent: 'center' }} onClick={(e) => e.stopPropagation()}>
+          <div style={{ display: 'flex', gap: '3px', justifyContent: 'center' }} onClick={(e) => e.stopPropagation()}>
             <button
               onClick={() => handleEdit(managed)}
               title={t('operatorManagement.edit', 'Edit')}
@@ -785,8 +785,8 @@ const OperatorsTable = () => {
                 border: 'none',
                 color: 'rgba(255,255,255,0.5)',
                 cursor: 'pointer',
-                padding: '4px',
-                borderRadius: '6px',
+                padding: '3px',
+                borderRadius: '4px',
                 transition: 'color 0.2s',
               }}
               onMouseEnter={(e) => e.target.style.color = '#BEFF1D'}
@@ -802,8 +802,8 @@ const OperatorsTable = () => {
                 border: 'none',
                 color: 'rgba(255,255,255,0.5)',
                 cursor: 'pointer',
-                padding: '4px',
-                borderRadius: '6px',
+                padding: '3px',
+                borderRadius: '4px',
                 transition: 'color 0.2s',
               }}
               onMouseEnter={(e) => e.target.style.color = '#dc3545'}
@@ -1170,11 +1170,11 @@ const OperatorsTable = () => {
         title={t('common.refresh') || 'Refresh'}
         style={{
           position: 'fixed',
-          top: '85px',
-          left: '170px',
-          zIndex: 1040,
-          width: '65px',
-          height: '65px',
+          top: '64px',
+          left: '128px',
+          zIndex: 1051,
+          width: '49px',
+          height: '49px',
           borderRadius: '50%',
           background: 'linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)',
           border: '1px solid rgba(255, 255, 255, 0.08)',
@@ -1200,20 +1200,20 @@ const OperatorsTable = () => {
         title={t('common.filter') || 'Filter'}
         style={{
           position: 'fixed',
-          top: '85px',
-          left: '250px',
-          zIndex: 1040,
-          height: '65px',
-          minWidth: '160px',
+          top: '64px',
+          left: '188px',
+          zIndex: 1051,
+          height: '49px',
+          minWidth: '120px',
           padding: '0 24px',
-          borderRadius: '50px',
+          borderRadius: '38px',
           background: 'linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)',
           border: '1px solid rgba(255, 255, 255, 0.08)',
           color: '#787B84',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          gap: '12px',
+          gap: '9px',
           cursor: 'pointer',
           backdropFilter: 'blur(7.5px)',
           WebkitBackdropFilter: 'blur(7.5px)',
@@ -1238,11 +1238,11 @@ const OperatorsTable = () => {
         title={t('operatorManagement.addOperator', 'Add Operator')}
         style={{
           position: 'fixed',
-          top: '85px',
-          left: '460px',
-          zIndex: 1040,
-          width: '65px',
-          height: '65px',
+          top: '64px',
+          left: '345px',
+          zIndex: 1051,
+          width: '49px',
+          height: '49px',
           borderRadius: '50%',
           background: 'linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)',
           border: '1px solid rgba(255, 255, 255, 0.08)',
@@ -1273,11 +1273,11 @@ const OperatorsTable = () => {
           title={t('filters.clearFilters') || 'Clear filters'}
           style={{
             position: 'fixed',
-            top: '85px',
-            right: '200px',
-            zIndex: 1040,
-            width: '65px',
-            height: '65px',
+            top: '64px',
+            right: '150px',
+            zIndex: 1051,
+            width: '49px',
+            height: '49px',
             borderRadius: '50%',
             background: 'linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)',
             border: '1px solid rgba(255, 255, 255, 0.08)',
@@ -1304,11 +1304,11 @@ const OperatorsTable = () => {
         title={t('common.export')}
         style={{
           position: 'fixed',
-          top: '85px',
-          right: '120px',
-          zIndex: 1040,
-          width: '65px',
-          height: '65px',
+          top: '64px',
+          right: '90px',
+          zIndex: 1051,
+          width: '49px',
+          height: '49px',
           borderRadius: '50%',
           background: 'linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)',
           border: '1px solid rgba(255, 255, 255, 0.08)',
@@ -1328,8 +1328,8 @@ const OperatorsTable = () => {
         </svg>
       </button>
 
-      <Card style={{ marginTop: '60px', marginBottom: '0', background: 'transparent', border: 'none', boxShadow: 'none' }}>
-        <CardHeader style={{ background: 'transparent', border: 'none', padding: '0', marginBottom: '0', marginTop: isMobile ? '320px' : '80px' }}>
+      <Card style={{ marginTop: '45px', marginBottom: '0', background: 'transparent', border: 'none', boxShadow: 'none' }}>
+        <CardHeader style={{ background: 'transparent', border: 'none', padding: '0', marginBottom: '0', marginTop: isMobile ? '240px' : '60px' }}>
           <p className="text-muted mb-0">
             {t('operators.total')}: {operatorsData.length} {t('operators.operators')}
           </p>

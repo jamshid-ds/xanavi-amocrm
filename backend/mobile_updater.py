@@ -27,7 +27,7 @@ from backend.db.models import (
     Operator, MobileRecording, Call,
     DynamicColumn, DynamicColumnValue, CallQualityScore
 )
-from backend.database import get_db
+from backend.db import get_async_db as get_async_db_session
 from backend.ai_service import get_ai_service
 from backend.gemini_client import get_gemini_client
 
@@ -130,24 +130,23 @@ IMPORTANT:
         Returns:
             Tuple of (column_values, column_id_map, token_count_str, quality_assessment)
         """
-        with get_db() as conn:
-            cursor = conn.cursor()
+        async with get_async_db_session() as session:
+            from sqlalchemy import select as sa_select
 
-            # Get ALL active columns (for parsing later)
-            cursor.execute("""
-                SELECT id, column_name, description, data_type, list_options, summary_en
-                FROM dynamic_columns
-                WHERE is_active = 1 AND user_id = ?
-            """, (user_id,))
-            columns_data = cursor.fetchall()
+            result = await session.execute(
+                sa_select(DynamicColumn.id, DynamicColumn.column_name, DynamicColumn.description,
+                       DynamicColumn.data_type, DynamicColumn.list_options, DynamicColumn.summary_en)
+                .where(DynamicColumn.is_active == True, DynamicColumn.user_id == user_id)
+            )
+            columns_data = result.all()
 
-            # Get ONLY user columns for extraction (exclude system columns)
-            cursor.execute("""
-                SELECT id, column_name, description, data_type, list_options, summary_en
-                FROM dynamic_columns
-                WHERE is_active = 1 AND is_system = 0 AND user_id = ?
-            """, (user_id,))
-            user_columns_data = cursor.fetchall()
+            result2 = await session.execute(
+                sa_select(DynamicColumn.id, DynamicColumn.column_name, DynamicColumn.description,
+                       DynamicColumn.data_type, DynamicColumn.list_options, DynamicColumn.summary_en)
+                .where(DynamicColumn.is_active == True, DynamicColumn.is_system == False,
+                       DynamicColumn.user_id == user_id)
+            )
+            user_columns_data = result2.all()
 
         if not columns_data:
             return {}, {}, None, None
@@ -329,7 +328,7 @@ JSON format:
                     'duration': 0,
                     'responsible_user_id': operator_id,
                 }
-                analysis_config = rules_matcher.match_call(call_data_for_rules)
+                analysis_config = await rules_matcher.match_call(call_data_for_rules)
             except Exception as e:
                 print(f"  ⚠️  Rules matcher unavailable ({e}), using defaults (all enabled)")
                 from backend.rules_matcher import AnalysisConfig
@@ -368,17 +367,19 @@ JSON format:
             note_id = f"mobile_{operator_id}_{uploaded_at}"
             transcription_str = str(transcription) if transcription else None
 
-            with get_db() as conn:
-                cursor = conn.cursor()
-                cursor.execute("""
-                    INSERT OR REPLACE INTO calls (note_id, created_at, call_created_at, audio_url,
-                        transcription, operator_name, responsible_user_id, token_count,
-                        user_id, source_type, call_direction, is_conversational)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, (note_id, created_at, uploaded_at, file_path,
-                      transcription_str, operator_name, operator_id,
-                      token_count, user_id, 'mobile', 'incoming', 1))
-                call_id = cursor.lastrowid
+            async with get_async_db_session() as session:
+                from sqlalchemy import select as sa_select
+
+                new_call = Call(
+                    note_id=note_id, created_at=created_at, call_created_at=uploaded_at,
+                    audio_url=file_path, transcription=transcription_str,
+                    operator_name=operator_name, responsible_user_id=operator_id,
+                    token_count=token_count, user_id=user_id,
+                    source_type='mobile', call_direction='incoming', is_conversational=True
+                )
+                session.add(new_call)
+                await session.flush()
+                call_id = new_call.id
 
                 print(f"  ✅ Saved to calls: call_id={call_id}")
 
@@ -389,10 +390,12 @@ JSON format:
                         if col_id:
                             value = result_val.get('value') if isinstance(result_val, dict) else result_val
                             confidence = result_val.get('confidence', 0.0) if isinstance(result_val, dict) else 0.0
-                            cursor.execute("""
-                                INSERT INTO dynamic_column_values (call_id, column_id, value, confidence)
-                                VALUES (?, ?, ?, ?)
-                            """, (call_id, col_id, str(value) if value is not None else None, confidence))
+                            val = DynamicColumnValue(
+                                call_id=call_id, column_id=col_id,
+                                value=str(value) if value is not None else None,
+                                confidence=confidence
+                            )
+                            session.add(val)
                     print(f"  ✅ Saved {len(column_values)} column values")
 
                 # Save quality assessment
@@ -411,27 +414,22 @@ JSON format:
                         closing_score = closing.get("score", 0)
                         total_score = opening_score + discovery_score + presentation_score + objection_score + closing_score
 
-                        cursor.execute("""
-                            INSERT INTO call_quality_scores (call_id, total_score,
-                                opening_score, discovery_score, presentation_score,
-                                objection_score, closing_score,
-                                opening_data, discovery_data, presentation_data,
-                                objection_data, closing_data,
-                                top_strengths, top_improvements, analyzed_at)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """, (call_id, total_score,
-                              opening_score, discovery_score, presentation_score,
-                              objection_score, closing_score,
-                              json.dumps(opening), json.dumps(discovery), json.dumps(presentation),
-                              json.dumps(objection), json.dumps(closing),
-                              json.dumps(quality_assessment.get("top_strengths")),
-                              json.dumps(quality_assessment.get("top_improvements")),
-                              int(datetime.now().timestamp())))
+                        quality = CallQualityScore(
+                            call_id=call_id, total_score=total_score,
+                            opening_score=opening_score, discovery_score=discovery_score,
+                            presentation_score=presentation_score, objection_score=objection_score,
+                            closing_score=closing_score,
+                            opening_data=opening, discovery_data=discovery,
+                            presentation_data=presentation, objection_data=objection,
+                            closing_data=closing,
+                            top_strengths=quality_assessment.get("top_strengths"),
+                            top_improvements=quality_assessment.get("top_improvements"),
+                            analyzed_at=int(datetime.now().timestamp())
+                        )
+                        session.add(quality)
                         print(f"  ✅ Quality assessment saved (score: {total_score}/100)")
                     except Exception as e:
                         print(f"  ⚠️  Failed to save quality assessment: {e}")
-
-                conn.commit()
 
             # 3b. Analyze for objections (if enabled by rules)
             if analysis_config.enable_objection_analysis and transcription_str and call_id:

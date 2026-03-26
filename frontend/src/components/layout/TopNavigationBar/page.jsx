@@ -91,9 +91,9 @@ const page = () => {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    width: '49px',
-    height: '49px',
-    borderRadius: '50px',
+    width: '37px',
+    height: '37px',
+    borderRadius: '38px',
     flexShrink: 0,
     aspectRatio: '1/1',
     background: 'linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)',
@@ -121,11 +121,11 @@ const page = () => {
             width: '100%',
             padding: 0,
             margin: 0,
-            marginBottom: '12px'
+            marginBottom: '9px'
           }}
         >
           {/* Left side: Logo + Logout */}
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flex: 'none' }}>
+          <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flex: 'none' }}>
             {/* Logo Button */}
             <Link
               to="/dashboards"
@@ -143,8 +143,8 @@ const page = () => {
                 src="/images/logo-icon.svg"
                 alt="Logo"
                 style={{
-                  width: '24px',
-                  height: '26px',
+                  width: '18px',
+                  height: '20px',
                   objectFit: 'contain'
                 }}
               />
@@ -171,7 +171,7 @@ const page = () => {
           </div>
 
           {/* Right side: Clear + Lang Toggle + Avatar */}
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flex: 'none' }}>
+          <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flex: 'none' }}>
             {/* Clear Filters Button - Only show when filters are active */}
             {hasActiveFilters() && (
               <button
@@ -190,7 +190,7 @@ const page = () => {
                 }}
                 title="Clear all filters"
               >
-                <IconifyIcon icon="mdi:filter-off" style={{ fontSize: '24px' }} />
+                <IconifyIcon icon="mdi:filter-off" style={{ fontSize: '18px' }} />
               </button>
             )}
 

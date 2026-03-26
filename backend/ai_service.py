@@ -297,27 +297,33 @@ Your answer (value only):"""
             Formatted RAG context string to inject into prompt
         """
         try:
-            from backend.database import get_db
+            from backend.db import get_async_db
+            from backend.db.models.document import ColumnDocument
+            from sqlalchemy import select
             from backend.vector_db import get_vector_db
+            import asyncio
+            import concurrent.futures
 
             # Get all column IDs with assigned documents
             column_ids = [col.get('column_id') for col in columns if col.get('column_id')]
             if not column_ids:
                 return ""
 
-            # Query database for assigned documents
-            with get_db() as conn:
-                cursor = conn.cursor()
+            # Query database for assigned documents via async ORM
+            async def _fetch_doc_ids():
+                async with get_async_db() as session:
+                    result = await session.execute(
+                        select(ColumnDocument.document_id).distinct()
+                        .where(ColumnDocument.column_id.in_(column_ids))
+                    )
+                    return [row[0] for row in result.all()]
 
-                # Get unique document IDs assigned to any of these columns
-                placeholders = ','.join('?' * len(column_ids))
-                cursor.execute(f"""
-                    SELECT DISTINCT document_id
-                    FROM column_documents
-                    WHERE column_id IN ({placeholders})
-                """, column_ids)
-
-                document_ids = [row[0] for row in cursor.fetchall()]
+            try:
+                loop = asyncio.get_running_loop()
+                with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                    document_ids = pool.submit(lambda: asyncio.run(_fetch_doc_ids())).result(timeout=10)
+            except RuntimeError:
+                document_ids = asyncio.run(_fetch_doc_ids())
 
             if not document_ids:
                 return ""

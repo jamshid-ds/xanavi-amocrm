@@ -225,7 +225,7 @@ const ObjectionsFilters = () => {
           value={searchQuery}
           onChange={(e) => handleSearch(e.target.value)}
           size="sm"
-          style={{ fontSize: '15px' }}
+          style={{ fontSize: '11px' }}
         />
       </div>
 
@@ -246,10 +246,10 @@ const ObjectionsFilters = () => {
             viewBox="0 0 31 16"
             fill="none"
             style={{
-              width: '24px',
-              height: '14px',
-              minWidth: '24px',
-              minHeight: '14px',
+              width: '18px',
+              height: '10px',
+              minWidth: '18px',
+              minHeight: '10px',
               flexShrink: 0
             }}
           >
@@ -260,13 +260,13 @@ const ObjectionsFilters = () => {
               fill="#787B84"
             />
           </svg>
-          <span style={{ fontSize: '15px' }}>{t("common.filter") || "ФИЛЬТР"}</span>
+          <span style={{ fontSize: '11px' }}>{t("common.filter") || "ФИЛЬТР"}</span>
           <svg
             width="12"
             height="8"
             viewBox="0 0 12 8"
             fill="none"
-            style={{ width: '12px', height: '8px', flexShrink: 0 }}
+            style={{ width: '9px', height: '6px', flexShrink: 0 }}
           >
             <path
               d="M1 1.5L6 6.5L11 1.5"

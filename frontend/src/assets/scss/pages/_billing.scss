@@ -2,12 +2,12 @@
 // Override glassmorphism transparency for cards
 
 .billing-page {
-  padding-top: 16px;
+  padding-top: 12px;
 
   .card {
     background: rgba(26, 31, 44, 0.6) !important;
     border: none !important;
-    border-radius: 16px !important;
+    border-radius: 12px !important;
     box-shadow: none !important;
   }
 
