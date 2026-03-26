@@ -267,6 +267,40 @@ def fetch_amocrm_account_info(access_token: str, subdomain: str = None) -> Dict:
     }
 
 
+DEFAULT_OBJECTION_CATEGORIES = [
+    {"name": "PRICE", "name_uz": "Narx", "name_ru": "Цена", "name_en": "Price", "color": "#ef4444", "icon": "solar:wallet-money-outline"},
+    {"name": "TIME", "name_uz": "Vaqt", "name_ru": "Время", "name_en": "Time", "color": "#f59e0b", "icon": "solar:clock-circle-outline"},
+    {"name": "QUALITY", "name_uz": "Sifat", "name_ru": "Качество", "name_en": "Quality", "color": "#10b981", "icon": "solar:verified-check-outline"},
+    {"name": "TRUST", "name_uz": "Ishonch", "name_ru": "Доверие", "name_en": "Trust", "color": "#8b5cf6", "icon": "solar:shield-check-outline"},
+    {"name": "LOCATION", "name_uz": "Joylashuv", "name_ru": "Локация", "name_en": "Location", "color": "#06b6d4", "icon": "solar:map-point-outline"},
+    {"name": "TERMS", "name_uz": "Shartlar", "name_ru": "Условия", "name_en": "Terms", "color": "#ec4899", "icon": "solar:document-text-outline"},
+    {"name": "COMPETITOR", "name_uz": "Raqobat", "name_ru": "Конкурент", "name_en": "Competitor", "color": "#f97316", "icon": "solar:users-group-rounded-outline"},
+    {"name": "FIT", "name_uz": "Moslik", "name_ru": "Совместимость", "name_en": "Fit", "color": "#64748b", "icon": "solar:hand-shake-outline"},
+]
+
+
+async def _seed_objection_categories(user_id: int):
+    """Seed default objection categories for a new user via async ORM."""
+    from backend.db.models.objection import ObjectionCategory
+
+    async with get_async_db() as session:
+        for cat in DEFAULT_OBJECTION_CATEGORIES:
+            existing = await session.execute(
+                select(ObjectionCategory.id).where(
+                    ObjectionCategory.user_id == user_id,
+                    ObjectionCategory.name == cat["name"]
+                )
+            )
+            if not existing.first():
+                session.add(ObjectionCategory(
+                    user_id=user_id,
+                    is_system=True,
+                    total_count=0,
+                    avg_score=0.0,
+                    **cat
+                ))
+
+
 async def register_user(password: str, amocrm_token: str, username: str = None) -> Tuple[int, str, str]:
     """
     Register new user. Username is auto-extracted from AmoCRM token (subdomain).
@@ -328,13 +362,9 @@ async def register_user(password: str, amocrm_token: str, username: str = None) 
     # Create default quality columns for the new user
     await create_quality_columns_for_user(user_id, username)
 
-    # Create default objection categories for the new user
-    try:
-        from backend.migrations.add_objection_tables import seed_default_categories
-        seed_default_categories(user_id)
-        print(f"✅ Objection categories seeded for user {user_id}")
-    except Exception as e:
-        print(f"⚠️ Failed to seed objection categories: {e}")
+    # Objection categories are NOT seeded here — they are auto-discovered
+    # from the first 250 calls (Phase 2 of ObjectionAnalyzer)
+    print(f"ℹ️ Objection categories will be auto-discovered after {250} calls")
 
     # Generate JWT AFTER database commit
     jwt_token = generate_jwt(user_id, username)
