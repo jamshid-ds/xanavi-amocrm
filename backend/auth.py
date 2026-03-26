@@ -48,7 +48,7 @@ QUALITY_COLUMNS = [
         "summary_ru": "Источник разговора (звонок/instagram)",
         "summary_uz": "Suhbat manbai (qo'ng'iroq/instagram)",
         "data_type": "list",
-        "list_options": '["call", "instagram"]',
+        "list_options": ["call", "instagram"],
         "icon": "solar:tag-outline",
         "color": "#6366f1"
     },
