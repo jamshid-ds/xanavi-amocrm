@@ -47,44 +47,39 @@ class AmoCRMClient:
         if not user_id:
             raise ValueError("user_id is required for AmoCRMClient")
 
-        # Fetch user's credentials from DB (sync wrapper for async functions)
-        import asyncio
-        import concurrent.futures
-        from backend.auth import get_user_token, get_user_by_id
-
-        try:
-            loop = asyncio.get_running_loop()
-            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-                user = pool.submit(lambda: asyncio.run(get_user_by_id(user_id))).result(timeout=10)
-                token = pool.submit(lambda: asyncio.run(get_user_token(user_id))).result(timeout=10)
-        except RuntimeError:
-            user = asyncio.run(get_user_by_id(user_id))
-            token = asyncio.run(get_user_token(user_id))
-
-        if not user:
-            raise ValueError(f"User {user_id} not found")
-
         self.user_id = user_id
-        self.token = token
+        self.token = None
+        self.domain = None
 
-        # Check for DEMO_MODE - skip AmoCRM setup
+    async def _init_from_db(self):
+        """Async initialization — must be called after __init__"""
+        from backend.db import get_async_db
+        from backend.db.models.user import User
+        from sqlalchemy import select
+
+        async with get_async_db() as session:
+            result = await session.execute(
+                select(User.amocrm_token, User.amocrm_domain)
+                .where(User.id == self.user_id)
+            )
+            row = result.first()
+
+        if not row:
+            raise ValueError(f"User {self.user_id} not found")
+
+        self.token = row[0]
+        self.domain = row[1]
+
         if self.token == "DEMO_MODE":
-            print(f"🎭 Demo mode detected for user {user_id} - skipping AmoCRM setup")
             self.is_demo = True
-            self.domain = None
             self.base_url = None
             self.headers = {}
             self._operator_names_cache = {}
             return
 
         self.is_demo = False
-        self.domain = user.get('amocrm_domain')
-
-        if not self.domain:
-            raise ValueError(f"User {user_id} has no AmoCRM domain configured")
-
-        if not self.token:
-            raise ValueError(f"User {user_id} has no AmoCRM token configured")
+        if not self.domain or not self.token:
+            raise ValueError(f"User {self.user_id} missing AmoCRM credentials")
 
         self.base_url = f"https://{self.domain}.amocrm.ru/api/v4"
         self.headers = {
@@ -406,6 +401,13 @@ class CallUpdater:
         self.ai_service = get_ai_service()
         self.running = False
         self.total_processed = 0
+        self._initialized = False
+
+    async def _ensure_init(self):
+        """Async init — call before first use"""
+        if not self._initialized:
+            await self.amocrm._init_from_db()
+            self._initialized = True
 
     async def transcribe_audio_only(
         self,
@@ -1516,6 +1518,8 @@ JSON format:
             print(f"\n⏸️  Auto-analysis DISABLED (DISABLE_AUTO_ANALYSIS=true)")
             return
 
+        await self._ensure_init()
+
         current_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         print(f"\n{'='*60}")
         print(f"🔄 [{current_time}] Checking for new calls...")
@@ -1594,7 +1598,9 @@ JSON format:
             print(f"\n⏸️  Initial sync SKIPPED (DISABLE_AUTO_ANALYSIS=true)")
             return
 
-        # ONLY allow initial sync for specific accounts ('jns' and 'ithouse')
+        await self._ensure_init()
+
+        # ONLY allow initial sync for specific accounts
         async with get_async_db() as session:
             result = await session.execute(
                 select(User.username).where(User.id == self.user_id)
