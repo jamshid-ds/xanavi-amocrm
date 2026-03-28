@@ -9,7 +9,10 @@ Simple Authentication System
 import os
 import requests
 import time
+import logging
 from datetime import datetime, timedelta
+
+log = logging.getLogger('auth')
 from typing import Optional, Dict, Tuple
 from dotenv import load_dotenv
 import jwt
@@ -181,6 +184,7 @@ async def create_quality_columns_for_user(user_id: int, username: str):
 
             print(f"  ✅ Created {col['column_name']}: {col['title']}")
 
+    log.info(f"[user:{user_id}] Quality columns created ({username})")
     print(f"✅ Quality columns created successfully!")
 
 
@@ -326,6 +330,7 @@ async def register_user(password: str, amocrm_token: str, username: str = None) 
     print(f"🔍 Validating AmoCRM token...")
     account_info = fetch_amocrm_account_info(amocrm_token, subdomain=username)
     username = account_info['subdomain']  # Use extracted subdomain as username
+    log.info(f"Registration: AmoCRM validated subdomain={username}, account={account_info['account_name']}")
     print(f"✅ AmoCRM validated: {username} (Account: {account_info['account_name']})")
 
     if not username or len(username) < 3:
@@ -357,14 +362,15 @@ async def register_user(password: str, amocrm_token: str, username: str = None) 
         await session.flush()
 
         user_id = new_user.id
+        log.info(f"[user:{user_id}] Registered: {username} (domain: {account_info['subdomain']})")
         print(f"✅ User registered: {username} (ID: {user_id}, Domain: {account_info['subdomain']})")
 
     # Create default quality columns for the new user
     await create_quality_columns_for_user(user_id, username)
 
     # Objection categories are NOT seeded here — they are auto-discovered
-    # from the first 250 calls (Phase 2 of ObjectionAnalyzer)
-    print(f"ℹ️ Objection categories will be auto-discovered after {250} calls")
+    # from the first 150 calls (Phase 2 of ObjectionAnalyzer)
+    print(f"ℹ️ Objection categories will be auto-discovered after 150 calls")
 
     # Generate JWT AFTER database commit
     jwt_token = generate_jwt(user_id, username)

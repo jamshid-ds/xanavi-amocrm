@@ -7,12 +7,15 @@ Har 15 daqiqada yangi qo'ng'iroqlarni tekshiradi va avtomatik analiz qiladi
 import os
 import time
 import asyncio
+import logging
 import requests
 import tempfile
 from datetime import datetime
 from typing import List, Dict, Any, Optional
 from google.genai import types as genai_types
 from dotenv import load_dotenv
+
+log = logging.getLogger('call_updater')
 
 from backend.db import get_async_db
 from backend.db.models.call import Call
@@ -1022,6 +1025,7 @@ JSON format:
                 await session.flush()
                 call_id = new_call.id
 
+                log.info(f"[user:{self.user_id}] Call saved: id={call_id}, phone={phone_str}, dir={call_direction}, dur={call_data.get('duration',0)}s")
                 print(f"  ✅ Saved to database: call_id={call_id}")
 
                 # Save column values (if any)
@@ -1047,59 +1051,55 @@ JSON format:
 
                     print(f"  ✅ Saved {len(column_values)} column values")
 
-                # Log transcription usage for billing (if transcription was done)
-                if analysis_config.enable_transcription and transcription_str and call_id:
-                    duration = call_data.get('duration', 0)
-                    usage_logger.log_transcription(call_id, duration, call_data.get('audio_url'), token_count)
-
-                # Save quality assessment (if enabled by rules and extracted)
-                if analysis_config.enable_quality_assessment and quality_assessment and call_id:
-                    try:
-                        from backend.quality_assessment import get_quality_service
-                        quality_service = get_quality_service()
-                        quality_service.save_assessment(call_id, quality_assessment)
-                        # Calculate total_score from 5 blocks
-                        opening_score = quality_assessment.get("opening", {}).get("score", 0)
-                        discovery_score = quality_assessment.get("discovery", {}).get("score", 0)
-                        presentation_score = quality_assessment.get("presentation", {}).get("score", 0)
-                        objection_score = quality_assessment.get("objection", {}).get("score", 0)
-                        closing_score = quality_assessment.get("closing", {}).get("score", 0)
-                        total_score = opening_score + discovery_score + presentation_score + objection_score + closing_score
-                        print(f"  ✅ Saved quality assessment (score: {total_score}/100)")
-
-                        # Log usage for billing
-                        usage_logger.log_quality_assessment(call_id, total_score)
-                    except Exception as e:
-                        print(f"  ⚠️  Failed to save quality assessment: {e}")
-                elif not analysis_config.enable_quality_assessment:
-                    print(f"  ⏭️  Quality assessment disabled by rules")
-
-                # Analyze for objections (if enabled by rules)
-                if analysis_config.enable_objection_analysis and transcription and call_id:
-                    try:
-                        from backend.objection_analyzer import get_objection_analyzer
-                        analyzer = get_objection_analyzer()
-                        if analyzer.is_available():
-                            objection_count = await analyzer.analyze_call(
-                                user_id=self.user_id,
-                                call_id=call_id,
-                                transcription=transcription_str,
-                                operator_name=operator_name
-                            )
-                            if objection_count > 0:
-                                print(f"  ✅ Found {objection_count} objections")
-
-                            # Log usage for billing
-                            usage_logger.log_objection_analysis(call_id, objection_count)
-                    except Exception as e:
-                        print(f"  ⚠️  Objection analysis failed: {e}")
-                elif not analysis_config.enable_objection_analysis:
-                    print(f"  ⏭️  Objection analysis disabled by rules")
-
                 # Update rule stats
                 await rules_matcher.update_rule_stats(analysis_config.matched_rules, analyzed=True)
 
-            # 4. Sync to AmoCRM
+            # Session committed here — call_id is now visible to other sessions
+
+            # Log transcription usage for billing
+            if analysis_config.enable_transcription and transcription_str and call_id:
+                duration = call_data.get('duration', 0)
+                usage_logger.log_transcription(call_id, duration, call_data.get('audio_url'), token_count)
+
+            # Save quality assessment AFTER commit (needs call_id visible)
+            if analysis_config.enable_quality_assessment and quality_assessment and call_id:
+                try:
+                    from backend.quality_assessment import get_quality_service
+                    quality_service = get_quality_service()
+                    quality_service.save_assessment(call_id, quality_assessment)
+                    opening_score = quality_assessment.get("opening", {}).get("score", 0)
+                    discovery_score = quality_assessment.get("discovery", {}).get("score", 0)
+                    presentation_score = quality_assessment.get("presentation", {}).get("score", 0)
+                    objection_score = quality_assessment.get("objection", {}).get("score", 0)
+                    closing_score = quality_assessment.get("closing", {}).get("score", 0)
+                    total_score = opening_score + discovery_score + presentation_score + objection_score + closing_score
+                    print(f"  ✅ Saved quality assessment (score: {total_score}/100)")
+                    usage_logger.log_quality_assessment(call_id, total_score)
+                except Exception as e:
+                    print(f"  ⚠️  Failed to save quality assessment: {e}")
+
+            # 4. Analyze for objections AFTER commit (needs separate session)
+            if analysis_config.enable_objection_analysis and transcription_str and call_id:
+                try:
+                    from backend.objection_analyzer import get_objection_analyzer
+                    analyzer = get_objection_analyzer()
+                    if analyzer.is_available():
+                        objection_count = await analyzer.analyze_call(
+                            user_id=self.user_id,
+                            call_id=call_id,
+                            transcription=transcription_str,
+                            operator_name=operator_name
+                        )
+                        if objection_count > 0:
+                            print(f"  ✅ Found {objection_count} objections")
+
+                        usage_logger.log_objection_analysis(call_id, objection_count)
+                except Exception as e:
+                    print(f"  ⚠️  Objection analysis failed: {e}")
+            elif not analysis_config.enable_objection_analysis:
+                print(f"  ⏭️  Objection analysis disabled by rules")
+
+            # 5. Sync to AmoCRM
             if transcription and column_values:
                 await self.sync_to_amocrm(call_id) # type: ignore
 
@@ -1607,15 +1607,17 @@ JSON format:
             # Fetch more calls for initial sync (last week) with pagination
             print("📡 Fetching notes from AmoCRM (may take a moment for large accounts)...")
             notes = self.amocrm.fetch_call_notes(limit=250, max_pages=100)  # 100 pages = 25,000 notes max (fetches all until empty)
+            log.info(f"[user:{self.user_id}] Initial sync: fetched {len(notes)} notes from AmoCRM")
             print(f"✅ Fetched {len(notes)} total notes from AmoCRM")
 
-            # Filter new calls from last week (7 days back!)
             from datetime import timedelta
             new_calls = await self.amocrm.filter_new_calls(notes, days_back=7)
 
+            log.info(f"[user:{self.user_id}] Initial sync: {len(new_calls)} valid calls to process")
             print(f"📋 Found {len(new_calls)} new calls from last week")
 
             if not new_calls:
+                log.info(f"[user:{self.user_id}] Initial sync: no calls to process")
                 print("📭 No calls to process from last week")
                 return
 
@@ -1680,12 +1682,13 @@ JSON format:
             print(f"{'='*70}")
             print(f"Total processed: {processed}/{len(calls_to_process)} successful")
             if errors > 0:
-                print(f"Errors: {batch_errors}")
-            print(f"Parallel mode: {PARALLEL_BATCH} calls at once (Gemini Paid: 300 RPM)")
+                print(f"Errors: {errors}")
+            print(f"Parallel mode: {MAX_CONCURRENT} calls at once")
             print(f"Each request: transcription + {column_count} columns + quality assessment")
             print(f"{'='*70}\n")
 
         except Exception as e:
+            log.error(f"[user:{self.user_id}] Initial sync error: {e}", exc_info=True)
             print(f"❌ Error in initial sync: {e}")
             import traceback
             traceback.print_exc()

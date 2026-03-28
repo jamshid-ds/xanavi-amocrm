@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 GEMINI_MODEL = "gemini-2.5-flash"
 
 # Minimum calls before category discovery triggers
-CATEGORY_DISCOVERY_THRESHOLD = 250
+CATEGORY_DISCOVERY_THRESHOLD = 150
 
 # ============================================================================
 # PHASE 1 PROMPT: Free extraction (no predefined categories)
@@ -158,6 +158,8 @@ class ObjectionAnalyzer:
         self.client = None
         self._category_cache: Dict[int, List[str]] = {}  # user_id -> [category_names]
         self._phase_cache: Dict[int, int] = {}  # user_id -> phase (1, 2, or 3)
+        self._discovery_in_progress: Dict[int, bool] = {}  # prevent double trigger
+        self._category_descriptions: Dict[str, str] = {}
         try:
             self.client = get_gemini_client()
             logger.info("ObjectionAnalyzer initialized")
@@ -168,9 +170,10 @@ class ObjectionAnalyzer:
         return self.client is not None
 
     async def _get_phase(self, user_id: int) -> int:
-        """Determine which phase this user is in."""
-        if user_id in self._phase_cache:
-            return self._phase_cache[user_id]
+        """Determine which phase this user is in. Never cache Phase 1 — recheck each time."""
+        cached = self._phase_cache.get(user_id)
+        if cached and cached == 3:
+            return 3  # Phase 3 is permanent — safe to cache
 
         async with get_async_db() as session:
             # Check if user has discovered categories (Phase 3)
@@ -632,9 +635,8 @@ Return JSON:
         """
         Full pipeline: determine phase → analyze → save → maybe discover categories.
         """
-        logger.info(f"Analyzing call {call_id} for objections...")
-
         phase = await self._get_phase(user_id)
+        logger.info(f"[user:{user_id}] Analyzing call {call_id} (Phase {phase})")
 
         if phase == 1:
             # Free extraction
@@ -650,12 +652,17 @@ Return JSON:
         saved = 0
         if objections:
             saved = await self.save_objections(user_id, call_id, operator_name, objections)
-            logger.info(f"Phase {phase}: Found {saved} objections for call {call_id}")
+            logger.info(f"[user:{user_id}] Phase {phase}: {saved} objections saved for call {call_id}")
 
         # Check if we should trigger Phase 2 → Phase 3 transition
-        if phase == 2:
-            print(f"🔄 Triggering category discovery for user {user_id}...")
-            await self.discover_categories(user_id)
+        if phase == 2 and not self._discovery_in_progress.get(user_id):
+            self._discovery_in_progress[user_id] = True
+            try:
+                logger.info(f"[user:{user_id}] PHASE 2 TRIGGER: Starting category discovery")
+                print(f"🔄 Triggering category discovery for user {user_id}...")
+                await self.discover_categories(user_id)
+            finally:
+                self._discovery_in_progress.pop(user_id, None)
 
         return saved
 

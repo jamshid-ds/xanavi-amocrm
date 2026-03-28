@@ -8,6 +8,10 @@ Single-user version (multi-user qo'shiladi keyinchalik)
 from dotenv import load_dotenv
 from pathlib import Path
 
+# Initialize structured logging FIRST
+from backend.logger import setup_logging
+setup_logging()
+
 # Load .env from project root (parent of backend/)
 env_path = Path(__file__).parent.parent / '.env'
 if env_path.exists():
