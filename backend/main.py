@@ -5924,18 +5924,18 @@ async def startup_event():
     # Memory cleanup — disabled for stability
     print("ℹ️  Memory cleanup: disabled (stability)")
 
-    # Start multi-user call updater in SEPARATE THREAD
+    # Start multi-user call updater as asyncio task (same event loop, shared DB pool)
     try:
-        def run_updater():
-            asyncio.run(run_multi_user_updater())
-
-        updater_thread = threading.Thread(target=run_updater, daemon=True)
-        updater_thread.start()
-        print("🤖 Multi-user call updater started in background (thread)")
+        async def safe_call_updater():
+            await asyncio.sleep(10)  # Wait for startup to complete
+            try:
+                await run_multi_user_updater()
+            except Exception as e:
+                print(f"❌ Call updater crashed: {e}")
+        asyncio.create_task(safe_call_updater())
+        print("🤖 Multi-user call updater started in background (task)")
     except Exception as e:
         print(f"❌ Failed to start call updater: {e}")
-        import traceback
-        traceback.print_exc()
 
     # Mobile updater — disabled for stability
     print("ℹ️  Mobile updater: disabled (stability)")
