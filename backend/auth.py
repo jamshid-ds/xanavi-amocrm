@@ -512,10 +512,13 @@ async def login_user(username: str, password: str) -> Tuple[Dict, str]:
             jwt_token = generate_jwt(user_obj.id, user_obj.username)
             return user_dict, jwt_token
 
-        # Refresh AmoCRM account info on login (username = subdomain)
+        # Refresh AmoCRM account info on login (run in thread to avoid blocking)
         try:
             print(f"🔍 Refreshing AmoCRM info for subdomain: {username}")
-            account_info = fetch_amocrm_account_info(user_obj.amocrm_token, subdomain=username)
+            import asyncio
+            account_info = await asyncio.to_thread(
+                fetch_amocrm_account_info, user_obj.amocrm_token, username
+            )
 
             # Update AmoCRM data in DB
             user_obj.amocrm_domain = account_info['subdomain']
