@@ -5921,18 +5921,8 @@ async def startup_event():
     print("✅ Backend ready!")
     print("=" * 60)
 
-    # Memory cleanup — wrapped to prevent crash
-    try:
-        from backend.routers.execute import cleanup_old_memory
-        async def safe_memory_cleanup():
-            try:
-                await cleanup_old_memory()
-            except Exception as e:
-                print(f"⚠️ Memory cleanup error: {e}")
-        asyncio.create_task(safe_memory_cleanup())
-        print("🗑️  Memory cleanup scheduled (30-day TTL)")
-    except Exception as e:
-        print(f"⚠️  Memory cleanup scheduler error: {e}")
+    # Memory cleanup — disabled for stability
+    print("ℹ️  Memory cleanup: disabled (stability)")
 
     # Start multi-user call updater in SEPARATE THREAD
     try:
@@ -5947,18 +5937,8 @@ async def startup_event():
         import traceback
         traceback.print_exc()
 
-    # Mobile updater — wrapped to prevent crash from killing main process
-    try:
-        from backend.mobile_updater import run_mobile_updater
-        async def safe_mobile_updater():
-            try:
-                await run_mobile_updater()
-            except Exception as e:
-                print(f"❌ Mobile updater crashed: {e}")
-        asyncio.create_task(safe_mobile_updater())
-        print("📱 Mobile call updater started in background (task)")
-    except Exception as e:
-        print(f"❌ Failed to start mobile updater: {e}")
+    # Mobile updater — disabled for stability
+    print("ℹ️  Mobile updater: disabled (stability)")
 
     # Start Instagram daily sync scheduler
     # Check if auto-analysis is disabled
