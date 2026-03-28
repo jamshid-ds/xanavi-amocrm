@@ -8,7 +8,6 @@ Authentication Routes
 
 from fastapi import APIRouter, HTTPException, Depends
 import asyncio
-import threading
 
 from backend.schemas import RegisterRequest, RegisterResponse, LoginRequest, LoginResponse, UserResponse, DemoRegisterRequest, DemoRegisterResponse
 from backend.auth import register_user, login_user, register_demo_user
@@ -61,12 +60,8 @@ async def register(request: RegisterRequest):
             username=getattr(request, 'username', None) or None
         )
 
-        # Start initial sync in SEPARATE THREAD - TRUE NON-BLOCKING!
-        def run_sync():
-            asyncio.run(initial_sync_for_new_user(user_id, username))
-
-        sync_thread = threading.Thread(target=run_sync, daemon=True)
-        sync_thread.start()
+        # Start initial sync as asyncio task (shares DB pool with main loop)
+        asyncio.create_task(initial_sync_for_new_user(user_id, username))
 
         # Return response IMMEDIATELY
         return RegisterResponse(
@@ -120,12 +115,8 @@ async def demo_register(request: DemoRegisterRequest):
             folder_path=request.folder_path
         )
 
-        # Start demo import in SEPARATE THREAD
-        def run_import():
-            asyncio.run(demo_import_for_new_user(user_id, request.username, request.folder_path))
-
-        import_thread = threading.Thread(target=run_import, daemon=True)
-        import_thread.start()
+        # Start demo import as asyncio task (shares DB pool)
+        asyncio.create_task(demo_import_for_new_user(user_id, request.username, request.folder_path))
 
         return DemoRegisterResponse(
             user_id=user_id,
