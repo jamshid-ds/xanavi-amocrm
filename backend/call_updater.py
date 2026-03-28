@@ -1010,7 +1010,7 @@ JSON format:
             responsible_user_id = call_data.get('responsible_user_id')
             operator_name = None
             if responsible_user_id:
-                operator_names = self.amocrm.fetch_operator_names()
+                operator_names = await asyncio.to_thread(self.amocrm.fetch_operator_names)
                 operator_name = operator_names.get(responsible_user_id, f"Operator {responsible_user_id}")
 
             call_direction = 'incoming' if call_data.get('type') == 'call_in' else 'outgoing'
@@ -1526,10 +1526,9 @@ JSON format:
         # if retried > 0:
         #     print(f"✅ Retried and fixed {retried} calls with missing transcriptions")
 
-        # 2. Fetch notes (with pagination for high-volume accounts)
-        # Increased to 30 pages to ensure all recent calls are captured
+        # 2. Fetch notes (run in thread to avoid blocking event loop)
         print("📡 Fetching notes from AmoCRM...")
-        notes = self.amocrm.fetch_call_notes(limit=250, max_pages=30)  # Fetch up to 7,500 notes (stops early if no more)
+        notes = await asyncio.to_thread(self.amocrm.fetch_call_notes, 250, 30)
         print(f"✅ Fetched {len(notes)} total notes from AmoCRM")
 
         # 3. Filter new calls (1 day back for 15-min updates - unique check prevents duplicates)
@@ -1617,7 +1616,7 @@ JSON format:
         try:
             # Fetch more calls for initial sync (last week) with pagination
             print("📡 Fetching notes from AmoCRM (may take a moment for large accounts)...")
-            notes = self.amocrm.fetch_call_notes(limit=250, max_pages=100)  # 100 pages = 25,000 notes max (fetches all until empty)
+            notes = await asyncio.to_thread(self.amocrm.fetch_call_notes, 250, 100)
             log.info(f"[user:{self.user_id}] Initial sync: fetched {len(notes)} notes from AmoCRM")
             print(f"✅ Fetched {len(notes)} total notes from AmoCRM")
 
