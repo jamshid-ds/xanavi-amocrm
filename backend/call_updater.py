@@ -1749,7 +1749,8 @@ async def run_multi_user_updater():
 
     while running:
         try:
-            # Skip if disabled
+            # Re-check env each cycle (allows runtime toggle)
+            disable_auto_analysis = os.getenv("DISABLE_AUTO_ANALYSIS", "false").lower() == "true"
             if disable_auto_analysis:
                 print(f"⏸️  Auto-analysis DISABLED, skipping...")
                 await asyncio.sleep(UPDATE_INTERVAL)
@@ -1771,9 +1772,9 @@ async def run_multi_user_updater():
 
                 # Process each user
                 for user in users:
-                    user_id = user['id']
-                    username = user['username']
-                    amocrm_token = user['amocrm_token']
+                    user_id = user[0]
+                    username = user[1]
+                    amocrm_token = user[2]
 
                     # Skip disallowed usernames (from .env)
                     disallowed = os.getenv("DISALLOWED_USERNAMES", "").split(",")
