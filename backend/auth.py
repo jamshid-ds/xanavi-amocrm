@@ -326,9 +326,10 @@ async def register_user(password: str, amocrm_token: str, username: str = None) 
     if not amocrm_token:
         raise ValueError("AmoCRM access token is required")
 
-    # Fetch and validate AmoCRM account info — subdomain extracted from token if username not provided
+    # Fetch and validate AmoCRM account info (run in thread to avoid blocking event loop)
     print(f"🔍 Validating AmoCRM token...")
-    account_info = fetch_amocrm_account_info(amocrm_token, subdomain=username)
+    import asyncio
+    account_info = await asyncio.to_thread(fetch_amocrm_account_info, amocrm_token, username)
     username = account_info['subdomain']  # Use extracted subdomain as username
     log.info(f"Registration: AmoCRM validated subdomain={username}, account={account_info['account_name']}")
     print(f"✅ AmoCRM validated: {username} (Account: {account_info['account_name']})")
