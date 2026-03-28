@@ -5997,16 +5997,9 @@ async def startup_event():
             import traceback
             traceback.print_exc()
 
-    # Auto-sync calls to Vector DB in background (don't block startup)
-    async def background_vector_sync():
-        """Sync vector DB in background after startup"""
-        await asyncio.sleep(5)  # Wait 5 seconds after startup
-        try:
-            await sync_calls_to_vector_db_startup()
-        except Exception as e:
-            print(f"❌ Vector DB sync failed: {e}")
-
-    asyncio.create_task(background_vector_sync())
+    # Vector DB sync moved to on-demand (was blocking startup)
+    # To sync manually: call sync_calls_to_vector_db_startup() from admin endpoint
+    print("ℹ️  Vector DB sync: on-demand (not blocking startup)")
 
 
 @app.on_event("shutdown")
