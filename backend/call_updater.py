@@ -47,14 +47,25 @@ class AmoCRMClient:
         if not user_id:
             raise ValueError("user_id is required for AmoCRMClient")
 
-        # Fetch user's credentials from DB
+        # Fetch user's credentials from DB (sync wrapper for async functions)
+        import asyncio
+        import concurrent.futures
         from backend.auth import get_user_token, get_user_by_id
-        user = get_user_by_id(user_id)
+
+        try:
+            loop = asyncio.get_running_loop()
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                user = pool.submit(lambda: asyncio.run(get_user_by_id(user_id))).result(timeout=10)
+                token = pool.submit(lambda: asyncio.run(get_user_token(user_id))).result(timeout=10)
+        except RuntimeError:
+            user = asyncio.run(get_user_by_id(user_id))
+            token = asyncio.run(get_user_token(user_id))
+
         if not user:
             raise ValueError(f"User {user_id} not found")
 
         self.user_id = user_id
-        self.token = get_user_token(user_id)
+        self.token = token
 
         # Check for DEMO_MODE - skip AmoCRM setup
         if self.token == "DEMO_MODE":
