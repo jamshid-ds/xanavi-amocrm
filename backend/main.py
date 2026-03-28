@@ -5987,18 +5987,8 @@ async def startup_event():
             scheduler.start()
             print("✅ Instagram scheduler started (daily at 00:00)")
 
-            # Run once immediately on startup for testing (in thread)
-            def initial_instagram_sync():
-                """Run Instagram sync once on startup in thread"""
-                import time
-                time.sleep(3)  # Wait 3 seconds after startup
-                try:
-                    asyncio.run(run_instagram_sync_job())
-                except Exception as e:
-                    print(f"❌ Initial Instagram sync failed: {e}")
-
-            sync_thread = threading.Thread(target=initial_instagram_sync, daemon=True)
-            sync_thread.start()
+            # Instagram sync runs daily at 00:00, not on startup
+            print("ℹ️  Instagram sync: daily at 00:00 (not on startup)")
 
         except Exception as e:
             print(f"❌ Failed to start Instagram scheduler: {e}")
