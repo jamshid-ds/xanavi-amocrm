@@ -82,7 +82,7 @@ class Call(Base):
     operator_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
 
     # Analysis metadata
-    token_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    token_count: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)  # "9650 (858 so'm)" format
     response_time: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
 
     # Classification
