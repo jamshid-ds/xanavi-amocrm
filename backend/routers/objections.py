@@ -719,3 +719,14 @@ async def get_objection_stats(
             'overall_success_rate': float(row.overall_success_rate or 0),
             'overall_ignored_rate': float(row.overall_ignored_rate or 0)
         }
+
+
+@router.post("/discover-categories")
+async def discover_categories(user: dict = Depends(get_current_user)):
+    """Manually trigger Phase 2 category discovery"""
+    user_id = user['id']
+    from backend.objection_analyzer import get_objection_analyzer
+    analyzer = get_objection_analyzer()
+    analyzer._discovery_in_progress.pop(user_id, None)  # Clear lock
+    cats = await analyzer.discover_categories(user_id)
+    return {"categories": len(cats), "data": cats}
