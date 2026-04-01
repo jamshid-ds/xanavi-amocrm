@@ -365,7 +365,7 @@ class ObjectionAnalyzer:
                 contents=prompt,
                 config=genai_types.GenerateContentConfig(
                     temperature=0.1,
-                    max_output_tokens=4000,
+                    max_output_tokens=8000,
                     response_mime_type="application/json"
                 )
             )
