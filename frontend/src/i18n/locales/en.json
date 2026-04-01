@@ -354,6 +354,20 @@
     "subdomainLabel": "AMOCRM DOMAIN",
     "subdomainPlaceholder": "your-domain"
   },
+  "activityLog": {
+    "title": "Activity",
+    "events": "events",
+    "noEvents": "No events yet",
+    "syncStarted": "Sync started",
+    "callsFetched": "{{count}} calls found",
+    "callProcessing": "Processing {{phone}} ({{duration}}s)",
+    "transcriptionDone": "Transcribed ({{tokens}} tokens)",
+    "qualityDone": "Quality: {{score}}/100",
+    "objectionFound": "{{count}} objections found",
+    "phaseTwo": "{{categories}} categories discovered",
+    "error": "Error: {{error}}",
+    "syncComplete": "Complete: {{processed}}/{{total}} calls"
+  },
   "common": {
     "save": "Save",
     "cancel": "Cancel",

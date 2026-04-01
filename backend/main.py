@@ -152,6 +152,9 @@ app.include_router(training_rop.router)  # Training ROP (team management for mai
 app.include_router(notebooklm.router)  # NotebookLM training content generation
 app.include_router(learning_portal.router)  # Learning Portal for operators & ROPs
 
+from backend.routers import activity as activity_router
+app.include_router(activity_router.router)  # Activity log for dashboard widget
+
 
 # Thread pool for blocking operations
 executor = ThreadPoolExecutor(max_workers=10)

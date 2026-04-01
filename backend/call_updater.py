@@ -50,6 +50,10 @@ class AmoCRMClient:
         self.user_id = user_id
         self.token = None
         self.domain = None
+        self.base_url = None
+        self.headers = {}
+        self.is_demo = False
+        self._operator_names_cache = {}
 
     async def _init_from_db(self):
         """Async initialization — must be called after __init__"""
@@ -1039,6 +1043,10 @@ JSON format:
                 call_id = new_call.id
 
                 log.info(f"[user:{self.user_id}] Call saved: id={call_id}, phone={phone_str}, dir={call_direction}, dur={call_data.get('duration',0)}s")
+                from backend.activity import log_activity
+                await log_activity(self.user_id, "CALL_PROCESS", "activityLog.callProcessing", {
+                    "call_id": call_id, "phone": phone_str, "duration": call_data.get('duration', 0)
+                })
                 print(f"  ✅ Saved to database: call_id={call_id}")
 
                 # Save column values (if any)
@@ -1088,6 +1096,8 @@ JSON format:
                     total_score = opening_score + discovery_score + presentation_score + objection_score + closing_score
                     print(f"  ✅ Saved quality assessment (score: {total_score}/100)")
                     usage_logger.log_quality_assessment(call_id, total_score)
+                    from backend.activity import log_activity
+                    await log_activity(self.user_id, "QUALITY", "activityLog.qualityDone", {"call_id": call_id, "score": total_score})
                 except Exception as e:
                     print(f"  ⚠️  Failed to save quality assessment: {e}")
 
@@ -1105,6 +1115,8 @@ JSON format:
                         )
                         if objection_count > 0:
                             print(f"  ✅ Found {objection_count} objections")
+                            from backend.activity import log_activity
+                            await log_activity(self.user_id, "OBJECTION", "activityLog.objectionFound", {"call_id": call_id, "count": objection_count})
 
                         usage_logger.log_objection_analysis(call_id, objection_count)
                 except Exception as e:
@@ -1531,12 +1543,15 @@ JSON format:
         #     print(f"✅ Retried and fixed {retried} calls with missing transcriptions")
 
         # 2. Fetch notes (run in thread to avoid blocking event loop)
+        from backend.activity import log_activity
+        await log_activity(self.user_id, "SYNC_START", "activityLog.syncStarted", {})
         print("📡 Fetching notes from AmoCRM...")
         notes = await asyncio.to_thread(self.amocrm.fetch_call_notes, 250, 30)
         print(f"✅ Fetched {len(notes)} total notes from AmoCRM")
 
         # 3. Filter new calls (1 day back for 15-min updates - unique check prevents duplicates)
         new_calls = await self.amocrm.filter_new_calls(notes, days_back=1)
+        await log_activity(self.user_id, "CALL_FETCH", "activityLog.callsFetched", {"count": len(new_calls)})
         print(f"📋 Found {len(new_calls)} new calls to process")
 
         if not new_calls:

@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useSearchParams, useNavigate } from "react-router-dom";
 import { getDashboardStats, getColumns } from "@/services/api";
 import IconifyIcon from "@/components/wrapper/IconifyIcon";
+import ActivityLog from "@/components/ActivityLog";
 import DashboardColumnsDropdown from "./components/DashboardColumnsDropdown";
 import { formatNumber, formatNumberAbbreviated } from "@/utils/numberFormat";
 import { getColumnTitle } from "@/utils/columnTranslation";
@@ -3108,6 +3109,11 @@ const DashboardPage = () => {
             </div>
           );
         })()}
+      <Row>
+        <Col xs={12}>
+          <ActivityLog />
+        </Col>
+      </Row>
     </>
   );
 };

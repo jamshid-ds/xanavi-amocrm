@@ -122,6 +122,10 @@ export const getRecordingsStatus = async () => {
   return await httpClient.get('/operators/recordings/status');
 };
 
+export const getActivityLog = async (limit = 50) => {
+  return await httpClient.get('/activity-log', { params: { limit } });
+};
+
 // Documents
 export const getDocuments = async (params = {}) => {
   return await httpClient.get('/documents', { params });

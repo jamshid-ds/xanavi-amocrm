@@ -388,6 +388,13 @@ class ObjectionAnalyzer:
             # Save categories to DB
             await self._save_discovered_categories(user_id, categories)
 
+            # Log to activity
+            from backend.activity import log_activity
+            await log_activity(user_id, "PHASE2", "activityLog.phaseTwo", {
+                "categories": len(categories),
+                "names": [c["name"] for c in categories]
+            })
+
             # Re-assign existing objections to new categories
             await self._reassign_objections(user_id)
 

@@ -354,6 +354,20 @@
     "subdomainLabel": "AMOCRM DOMEN",
     "subdomainPlaceholder": "domeiningiz"
   },
+  "activityLog": {
+    "title": "Faoliyat",
+    "events": "ta hodisa",
+    "noEvents": "Hozircha hodisalar yo'q",
+    "syncStarted": "Sinxronizatsiya boshlandi",
+    "callsFetched": "{{count}} ta qo'ng'iroq topildi",
+    "callProcessing": "{{phone}} qayta ishlanmoqda ({{duration}}s)",
+    "transcriptionDone": "Yozib olindi ({{tokens}} token)",
+    "qualityDone": "Sifat: {{score}}/100",
+    "objectionFound": "{{count}} ta e'tiroz topildi",
+    "phaseTwo": "{{categories}} ta kategoriya aniqlandi",
+    "error": "Xatolik: {{error}}",
+    "syncComplete": "Tayyor: {{processed}}/{{total}} qo'ng'iroq"
+  },
   "common": {
     "save": "Saqlash",
     "cancel": "Bekor qilish",

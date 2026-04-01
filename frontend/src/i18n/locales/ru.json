@@ -354,6 +354,20 @@
     "subdomainLabel": "ДОМЕН AMOCRM",
     "subdomainPlaceholder": "ваш-домен"
   },
+  "activityLog": {
+    "title": "Активность",
+    "events": "событий",
+    "noEvents": "Нет событий",
+    "syncStarted": "Синхронизация начата",
+    "callsFetched": "Найдено {{count}} звонков",
+    "callProcessing": "Обработка {{phone}} ({{duration}}с)",
+    "transcriptionDone": "Расшифровка ({{tokens}} токенов)",
+    "qualityDone": "Качество: {{score}}/100",
+    "objectionFound": "{{count}} возражений найдено",
+    "phaseTwo": "Обнаружено {{categories}} категорий",
+    "error": "Ошибка: {{error}}",
+    "syncComplete": "Завершено: {{processed}}/{{total}} звонков"
+  },
   "common": {
     "save": "Сохранить",
     "cancel": "Отмена",
