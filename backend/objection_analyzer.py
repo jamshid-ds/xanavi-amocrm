@@ -490,7 +490,11 @@ Return JSON:
                 response = self.client.models.generate_content(
                     model=GEMINI_MODEL,
                     contents=reassign_prompt,
-                    config=genai_types.GenerateContentConfig(temperature=0, max_output_tokens=8000, response_mime_type="application/json")
+                    config=genai_types.GenerateContentConfig(
+                        temperature=0, max_output_tokens=32000,
+                        response_mime_type="application/json",
+                        thinking_config=genai_types.ThinkingConfig(thinking_budget=0)
+                    )
                 )
 
                 text = response.text.strip()
