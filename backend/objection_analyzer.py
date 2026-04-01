@@ -365,11 +365,13 @@ class ObjectionAnalyzer:
                 contents=prompt,
                 config=genai_types.GenerateContentConfig(
                     temperature=0.1,
-                    max_output_tokens=4000
+                    max_output_tokens=4000,
+                    response_mime_type="application/json"
                 )
             )
 
             response_text = response.text.strip()
+            # Clean markdown wrappers if present
             if "```json" in response_text:
                 response_text = response_text.split("```json")[1].split("```")[0].strip()
             elif "```" in response_text:
@@ -487,7 +489,7 @@ Return JSON:
                 response = self.client.models.generate_content(
                     model=GEMINI_MODEL,
                     contents=reassign_prompt,
-                    config=genai_types.GenerateContentConfig(temperature=0, max_output_tokens=8000)
+                    config=genai_types.GenerateContentConfig(temperature=0, max_output_tokens=8000, response_mime_type="application/json")
                 )
 
                 text = response.text.strip()
@@ -654,15 +656,17 @@ Return JSON:
             saved = await self.save_objections(user_id, call_id, operator_name, objections)
             logger.info(f"[user:{user_id}] Phase {phase}: {saved} objections saved for call {call_id}")
 
-        # Check if we should trigger Phase 2 → Phase 3 transition
+        # Check if we should trigger Phase 2 → Phase 3 transition (only once)
         if phase == 2 and not self._discovery_in_progress.get(user_id):
             self._discovery_in_progress[user_id] = True
+            logger.info(f"[user:{user_id}] PHASE 2 TRIGGER: Starting category discovery")
+            print(f"🔄 Triggering category discovery for user {user_id}...")
             try:
-                logger.info(f"[user:{user_id}] PHASE 2 TRIGGER: Starting category discovery")
-                print(f"🔄 Triggering category discovery for user {user_id}...")
                 await self.discover_categories(user_id)
-            finally:
-                self._discovery_in_progress.pop(user_id, None)
+            except Exception as e:
+                logger.error(f"[user:{user_id}] Category discovery failed: {e}")
+                print(f"❌ Category discovery failed: {e}")
+            # Keep lock — don't retry on every call
 
         return saved
 
