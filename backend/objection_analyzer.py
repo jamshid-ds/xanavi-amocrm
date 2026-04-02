@@ -668,17 +668,19 @@ Return JSON:
             saved = await self.save_objections(user_id, call_id, operator_name, objections)
             logger.info(f"[user:{user_id}] Phase {phase}: {saved} objections saved for call {call_id}")
 
-        # Check if we should trigger Phase 2 → Phase 3 transition (only once)
+        # Check if we should trigger Phase 2 → Phase 3 transition
         if phase == 2 and not self._discovery_in_progress.get(user_id):
             self._discovery_in_progress[user_id] = True
             logger.info(f"[user:{user_id}] PHASE 2 TRIGGER: Starting category discovery")
             print(f"🔄 Triggering category discovery for user {user_id}...")
             try:
                 await self.discover_categories(user_id)
+                # Success — lock stays (Phase 3 now)
             except Exception as e:
                 logger.error(f"[user:{user_id}] Category discovery failed: {e}")
                 print(f"❌ Category discovery failed: {e}")
-            # Keep lock — don't retry on every call
+                # Release lock — retry on next call
+                self._discovery_in_progress.pop(user_id, None)
 
         return saved
 
