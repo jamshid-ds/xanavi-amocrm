@@ -12,6 +12,7 @@ from backend.auth import fetch_amocrm_account_info
 from backend.dependencies import get_current_user
 from backend.db import get_async_db
 from backend.db.models import User, Operator
+from backend.db.models.operator_team import OperatorTeam
 from sqlalchemy import select, func
 
 log = logging.getLogger('onboarding')
@@ -161,8 +162,9 @@ async def complete_onboarding(req: CompleteOnboardingRequest, current_user: dict
     """
     user_id = current_user['id']
 
-    # 1. Update user CRM info + create operators
+    # 1. Update user CRM info + create default team + create operators
     created_operators = 0
+    team_id = None
     async with get_async_db() as db:
         user = await db.get(User, user_id)
         if not user:
@@ -172,6 +174,26 @@ async def complete_onboarding(req: CompleteOnboardingRequest, current_user: dict
             user.amocrm_domain = req.subdomain
         if req.token and not user.amocrm_token:
             user.amocrm_token = req.token
+
+        # Create default team (needed for recommendations to work)
+        existing_team = await db.execute(
+            select(OperatorTeam).where(OperatorTeam.user_id == user_id).limit(1)
+        )
+        team = existing_team.scalar_one_or_none()
+        if not team:
+            team_name = user.amocrm_domain or user.username or "Main Team"
+            team = OperatorTeam(
+                user_id=user_id,
+                name=f"{team_name} — Sales",
+                description="Auto-created during onboarding",
+            )
+            db.add(team)
+            await db.flush()  # get team.id
+        team_id = team.id
+
+        import re
+        import time as _time
+        import bcrypt
 
         for i, op in enumerate(req.operators):
             existing = await db.execute(
@@ -184,15 +206,12 @@ async def complete_onboarding(req: CompleteOnboardingRequest, current_user: dict
                 continue
 
             # Generate unique login from name
-            import re
-            import time as _time
             base_login = re.sub(r'[^a-zA-Z0-9]', '', op.name.lower().replace(' ', '_'))
             if not base_login:
                 base_login = f'operator_{i}'
-            login = f"{base_login}_{user_id}_{int(_time.time())}"
+            login = f"{base_login}_{user_id}_{int(_time.time())}_{i}"
 
             # Generate default password hash
-            import bcrypt
             default_pwd = bcrypt.hashpw(b'changeme123', bcrypt.gensalt()).decode()
 
             new_op = Operator(
@@ -201,6 +220,7 @@ async def complete_onboarding(req: CompleteOnboardingRequest, current_user: dict
                 login=login,
                 password=default_pwd,
                 role=op.role or 'operator',
+                team_id=team_id,
                 is_active=True,
             )
             db.add(new_op)
