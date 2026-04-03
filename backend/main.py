@@ -155,6 +155,12 @@ app.include_router(learning_portal.router)  # Learning Portal for operators & RO
 from backend.routers import activity as activity_router
 app.include_router(activity_router.router)  # Activity log for dashboard widget
 
+from backend.routers import onboarding as onboarding_router
+app.include_router(onboarding_router.router)  # Onboarding wizard API
+
+from backend.routers import monitoring as monitoring_router
+app.include_router(monitoring_router.router)  # Real-time monitoring API
+
 
 # Thread pool for blocking operations
 executor = ThreadPoolExecutor(max_workers=10)

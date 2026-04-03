@@ -3,7 +3,7 @@ import { lazy } from 'react';
 import AdminLayout from '@/layouts/AdminLayout';
 import AuthLayout from '@/layouts/AuthLayout';
 import OperatorLayout from '@/layouts/OperatorLayout';
-import { appRoutes, authRoutes, operatorRoutes } from '@/routes/index';
+import { appRoutes, authRoutes, operatorRoutes, onboardingRoutes } from '@/routes/index';
 import { useAuthContext } from '@/context/useAuthContext';
 
 const Error404 = lazy(() => import('@/app/(other)/error-pages/pages-404/page'));
@@ -34,6 +34,21 @@ const AppRouter = props => {
               ) : (
                 <Navigate to="/dashboards" />
               )
+            ) : (
+              <Navigate to={{ pathname: '/auth/sign-in', search: 'redirectTo=' + route.path }} />
+            )
+          }
+        />
+      ))}
+
+      {/* Onboarding routes - full screen, auth-protected, no sidebar */}
+      {(onboardingRoutes || []).map((route, idx) => (
+        <Route
+          key={'ob' + idx + route.name}
+          path={route.path}
+          element={
+            isAuthenticated ? (
+              <AuthLayout {...props}>{route.element}</AuthLayout>
             ) : (
               <Navigate to={{ pathname: '/auth/sign-in', search: 'redirectTo=' + route.path }} />
             )

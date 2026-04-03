@@ -56,6 +56,12 @@ export const MENU_ITEMS = [
     url: '/rules'
   },
   {
+    key: 'monitoring',
+    label: 'menu.monitoring',
+    icon: 'solar:monitor-smartphone-linear',
+    url: '/monitoring'
+  },
+  {
     key: 'billing',
     label: 'menu.billing',
     icon: 'solar:wallet-money-linear',

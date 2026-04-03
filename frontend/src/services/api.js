@@ -426,4 +426,46 @@ export const getActiveRecommendationTasks = async () => {
   return await httpClient.get('/training/rop/recommendations/tasks/active');
 };
 
+// Onboarding
+export const testCRMConnection = async (data) => {
+  return await httpClient.post('/onboarding/test-connection', data);
+};
+
+export const completeOnboarding = async (data) => {
+  return await httpClient.post('/onboarding/complete', data);
+};
+
+// Monitoring
+export const getMonitoringQueue = async (params = {}) => {
+  return await httpClient.get('/monitoring/queue', { params });
+};
+
+export const getMonitoringStats = async () => {
+  return await httpClient.get('/monitoring/stats');
+};
+
+export const getMonitoringErrors = async (params = {}) => {
+  return await httpClient.get('/monitoring/errors', { params });
+};
+
+export const retryMonitoringError = async (errorId) => {
+  return await httpClient.post(`/monitoring/errors/${errorId}/retry`);
+};
+
+export const retryMonitoringErrors = async (errorIds) => {
+  return await httpClient.post('/monitoring/errors/retry-bulk', { error_ids: errorIds });
+};
+
+export const pauseAnalysis = async () => {
+  return await httpClient.post('/monitoring/pause');
+};
+
+export const resumeAnalysis = async () => {
+  return await httpClient.post('/monitoring/resume');
+};
+
+export const getMonitoringStatus = async () => {
+  return await httpClient.get('/monitoring/status');
+};
+
 export default httpClient;
