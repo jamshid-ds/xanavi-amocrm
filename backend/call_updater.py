@@ -1602,10 +1602,11 @@ JSON format:
         print(f"📊 Total processed in this session: {self.total_processed}")
         print(f"{'='*60}")
 
-    async def fetch_last_week_calls(self):
+    async def fetch_last_week_calls(self, days_back: int = 30):
         """
-        Fetch and process last week's calls for new user
+        Fetch and process recent calls for new user
         Called once during registration
+        days_back: how many days to fetch (default 30 for first sync)
         """
         # Check if auto-analysis is disabled
         disable_auto_analysis = os.getenv("DISABLE_AUTO_ANALYSIS", "false").lower() == "true"
@@ -1642,10 +1643,10 @@ JSON format:
             print(f"✅ Fetched {len(notes)} total notes from AmoCRM")
 
             from datetime import timedelta
-            new_calls = await self.amocrm.filter_new_calls(notes, days_back=7)
+            new_calls = await self.amocrm.filter_new_calls(notes, days_back=days_back)
 
-            log.info(f"[user:{self.user_id}] Initial sync: {len(new_calls)} valid calls to process")
-            print(f"📋 Found {len(new_calls)} new calls from last week")
+            log.info(f"[user:{self.user_id}] Initial sync: {len(new_calls)} valid calls to process (days_back={days_back})")
+            print(f"📋 Found {len(new_calls)} new calls from last {days_back} days")
 
             if not new_calls:
                 log.info(f"[user:{self.user_id}] Initial sync: no calls to process")

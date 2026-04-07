@@ -250,21 +250,33 @@ async def complete_onboarding(req: CompleteOnboardingRequest, current_user: dict
             db.add(rule)
             # auto-commits on exit
 
-    # 4. Start initial sync in background
+    # 4. Start initial sync in background (using main module's task tracker)
     try:
         from backend.call_updater import CallUpdater
         updater = CallUpdater(user_id)
 
         async def bg_sync():
             try:
-                await updater._ensure_init()
-                await updater.fetch_last_week_calls()
+                print(f"🚀 [ONBOARDING SYNC] Starting initial sync for user {user_id}")
+                await updater.fetch_last_week_calls(days_back=30)
+                print(f"🎉 [ONBOARDING SYNC] Completed for user {user_id}")
             except Exception as e:
-                log.error(f"Onboarding sync failed for user {user_id}: {e}")
+                import traceback
+                print(f"❌ [ONBOARDING SYNC] Failed for user {user_id}: {e}")
+                traceback.print_exc()
 
-        asyncio.create_task(bg_sync())
+        # Store task reference globally so it doesn't get garbage collected
+        import backend.main as main_module
+        if not hasattr(main_module, '_onboarding_tasks'):
+            main_module._onboarding_tasks = set()
+        task = asyncio.create_task(bg_sync())
+        main_module._onboarding_tasks.add(task)
+        task.add_done_callback(main_module._onboarding_tasks.discard)
+        print(f"📌 [ONBOARDING] Background sync task created for user {user_id}")
     except Exception as e:
-        log.error(f"Could not start onboarding sync: {e}")
+        import traceback
+        print(f"❌ [ONBOARDING] Could not start sync for user {user_id}: {e}")
+        traceback.print_exc()
 
     return {
         "success": True,
