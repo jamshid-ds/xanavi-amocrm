@@ -258,7 +258,7 @@ async def complete_onboarding(req: CompleteOnboardingRequest, current_user: dict
         async def bg_sync():
             try:
                 print(f"🚀 [ONBOARDING SYNC] Starting initial sync for user {user_id}")
-                await updater.fetch_last_week_calls(days_back=30)
+                await updater.fetch_last_week_calls(days_back=7)
                 print(f"🎉 [ONBOARDING SYNC] Completed for user {user_id}")
             except Exception as e:
                 import traceback
