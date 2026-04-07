@@ -191,6 +191,10 @@ class UsageLogger:
                 operator_name = call_row[0] if call_row else None
                 operator_id = call_row[1] if call_row else None
 
+                # Compute unit_price and quantity (NOT NULL constraints)
+                qty = float(duration_minutes) if duration_minutes else 1.0
+                unit_p = float(cost_usd) / qty if qty > 0 else float(cost_usd)
+
                 log = UsageLog(
                     user_id=self.user_id,
                     action_type=action_type,
@@ -198,6 +202,8 @@ class UsageLogger:
                     operator_name=operator_name,
                     operator_id=operator_id,
                     call_duration_minutes=duration_minutes,
+                    unit_price=unit_p,
+                    quantity=qty,
                     cost_usd=cost_usd,
                 )
                 session.add(log)

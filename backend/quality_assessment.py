@@ -14,6 +14,7 @@ from dotenv import load_dotenv
 from backend.db import get_async_db
 from backend.db.models.call import Call
 from backend.db.models.dynamic_column import DynamicColumn, DynamicColumnValue
+from backend.db.models.quality import CallQualityScore
 from sqlalchemy import select
 from backend.gemini_client import get_gemini_client
 
@@ -290,7 +291,29 @@ You possess deep knowledge of sales methodologies, consumer psychology, and adva
                     )
                     await session.execute(stmt)
 
-                print(f"  ✅ Quality assessment saved for call {call_id} (6 scores)")
+                # Also save to call_quality_scores table (used by training recommendations)
+                qs_stmt = pg_insert(CallQualityScore).values(
+                    call_id=call_id,
+                    total_score=int(total_score),
+                    opening_score=int(opening_score),
+                    discovery_score=int(discovery_score),
+                    presentation_score=int(presentation_score),
+                    objection_score=int(objection_score),
+                    closing_score=int(closing_score),
+                ).on_conflict_do_update(
+                    index_elements=['call_id'],
+                    set_={
+                        'total_score': int(total_score),
+                        'opening_score': int(opening_score),
+                        'discovery_score': int(discovery_score),
+                        'presentation_score': int(presentation_score),
+                        'objection_score': int(objection_score),
+                        'closing_score': int(closing_score),
+                    }
+                )
+                await session.execute(qs_stmt)
+
+                print(f"  ✅ Quality assessment saved for call {call_id} (6 scores + quality_scores)")
 
         # Run async from sync context
         try:
