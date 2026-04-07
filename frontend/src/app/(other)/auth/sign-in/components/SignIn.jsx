@@ -105,7 +105,14 @@ const SignIn = () => {
       if (res.token) {
         saveSession({ token: res.token, user_id: res.user_id, username: res.username, role: 'user' });
         showNotification({ message: `${t('auth.registerTitle')} ✓ (${res.username})`, variant: 'success' });
-        setTimeout(() => navigate('/dashboards'), 100);
+        // New users go through onboarding wizard; pass subdomain+token via state for auto-fill
+        setTimeout(() => navigate('/onboarding', {
+          state: {
+            fromRegistration: true,
+            subdomain: registerForm.subdomain.trim().toLowerCase(),
+            token: registerForm.amocrm_token,
+          }
+        }), 100);
       }
     } catch (e) {
       const msg = e.response?.data?.detail || t('auth.serverError');

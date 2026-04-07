@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { testCRMConnection } from '@/services/api';
 
 const StepAPIKey = ({ data, updateData, goNext, goBack, goToStep, t }) => {
   const [testing, setTesting] = useState(false);
   const [error, setError] = useState('');
+  const autoTestedRef = useRef(false);
 
   const handleTest = async () => {
     if (!data.token) return;
@@ -30,6 +31,15 @@ const StepAPIKey = ({ data, updateData, goNext, goBack, goToStep, t }) => {
       setTesting(false);
     }
   };
+
+  // Auto-test if token came from registration
+  useEffect(() => {
+    if (data.token && data.subdomain && !data.connectionResult && !autoTestedRef.current) {
+      autoTestedRef.current = true;
+      handleTest();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleDemo = () => {
     updateData('connectionResult', {

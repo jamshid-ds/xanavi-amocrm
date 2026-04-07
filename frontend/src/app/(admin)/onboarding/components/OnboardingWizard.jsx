@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import StepWelcome from './StepWelcome';
 import StepCRM from './StepCRM';
 import StepGuide from './StepGuide';
@@ -16,13 +16,18 @@ const TOTAL_STEPS = 8;
 const OnboardingWizard = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const [step, setStep] = useState(1);
+  const location = useLocation();
+  const fromReg = location.state?.fromRegistration;
+  const initialSubdomain = location.state?.subdomain || '';
+  const initialToken = location.state?.token || '';
+  // If coming from registration, pre-select amoCRM and start at step 2 (skip Welcome)
+  const [step, setStep] = useState(fromReg ? 2 : 1);
   const [data, setData] = useState({
-    crm: null,           // 'amocrm' | 'bitrix' | 'other'
-    subdomain: '',
-    token: '',
-    connectionResult: null, // { success, calls_count, operators_count, account_name }
-    operators: [],        // [{ id, name, selected, role }]
+    crm: fromReg ? 'amocrm' : null,
+    subdomain: initialSubdomain,
+    token: initialToken,
+    connectionResult: null,
+    operators: [],
     rules: {
       direction: 'all',   // 'inbound' | 'outbound' | 'all'
       minDuration: 30,
