@@ -69,14 +69,24 @@ Operator (00:10-00:12): message text
 Client (00:12-00:16): message text
 Operator (00:16-00:17): message text
 
-IMPORTANT:
+CRITICAL RULES:
 - Plain text with line breaks only
 - NO JSON, arrays, or dictionaries
-- Each line: Speaker (time): text
-- Example:
-  Operator (00:10-00:12): Assalomu alaykum
-  Client (00:13-00:15): Alaykum assalom
-"""
+- Each line: Speaker (MM:SS-MM:SS): text
+- Transcribe ONLY what is actually spoken in the audio
+- STOP when the audio ends - do not invent additional dialogue
+
+ANTI-REPETITION RULES (MANDATORY):
+1. Timestamps MUST be strictly monotonically increasing.
+2. Never repeat the same phrase from the same speaker unless genuinely repeated.
+3. The total transcription duration must not exceed the actual audio length.
+4. Before writing each new line, verify content is distinct from recent lines.
+
+ERROR HANDLING:
+If you detect hallucination or cannot continue, abort with EXACTLY:
+[[TRANSCRIPTION_FAILED: HALLUCINATION_DETECTED]]
+If audio is unreadable:
+[[TRANSCRIPTION_FAILED: AUDIO_UNREADABLE]]"""
 
             client = get_gemini_client()
 
@@ -92,11 +102,17 @@ IMPORTANT:
                 ],
                 config=genai_types.GenerateContentConfig(
                     temperature=0,
+                    audio_timestamp=True,
                     thinking_config={'thinking_budget': 400}
                 )
             )
 
             transcription = response.text.strip()
+
+            # Check for failure markers
+            if transcription.startswith("[[TRANSCRIPTION_FAILED:"):
+                print(f"  ⚠️  Transcription aborted: {transcription}")
+                return None, None
 
             usage = response.usage_metadata
             total_input_tokens = usage.prompt_token_count or 0

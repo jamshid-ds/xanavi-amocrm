@@ -453,24 +453,48 @@ class CallUpdater:
             audio_duration_minutes = audio_duration / 60 if audio_duration > 0 else 0
             audio_input_tokens = int(audio_duration_minutes * 150)
 
-            # Simple transcription prompt (Pro model handles audio well)
+            # Anti-hallucination transcription prompt with error markers
             prompt = """Transcribe this phone conversation in this EXACT format:
 Operator (00:10-00:12): message text
 Client (00:12-00:16): message text
 Operator (00:16-00:17): message text
 
-IMPORTANT:
+CRITICAL RULES:
 - Plain text with line breaks only
 - NO JSON, arrays, or dictionaries
-- Each line: Speaker (time): text
-- Example:
-  Operator (00:10-00:12): Assalomu alaykum
-  Client (00:13-00:15): Alaykum assalom
-"""
+- Each line: Speaker (MM:SS-MM:SS): text
+- Transcribe ONLY what is actually spoken in the audio
+- STOP when the audio ends - do not invent additional dialogue
+
+ANTI-REPETITION RULES (MANDATORY):
+1. Timestamps MUST be strictly monotonically increasing. Each new line's start time must be >= previous line's end time.
+2. Never repeat the same phrase from the same speaker unless it is genuinely repeated in the audio.
+3. The total transcription duration must not exceed the actual audio length.
+4. Before writing each new line, verify: (a) timestamp advances forward, (b) content is distinct from recent lines, (c) the speech actually exists at that timestamp.
+
+ERROR HANDLING (CRITICAL):
+If at any point you detect that you are about to hallucinate, repeat yourself, or cannot reliably continue transcribing (for example: you notice you just wrote the same line twice, timestamps stopped making sense, or you can no longer distinguish what is being said), you MUST abort the entire transcription.
+
+To abort, your response must consist of EXACTLY this single line and nothing else:
+[[TRANSCRIPTION_FAILED: HALLUCINATION_DETECTED]]
+
+Do NOT return a partial transcription together with the error marker. Either return a clean full transcription, OR return only the error marker. Never mix them.
+
+If the audio is unclear, too noisy, or empty, return:
+[[TRANSCRIPTION_FAILED: AUDIO_UNREADABLE]]
+
+Example of successful output:
+Operator (00:10-00:12): Assalomu alaykum
+Client (00:13-00:15): Valaykum assalom
+
+Example of failure output:
+[[TRANSCRIPTION_FAILED: HALLUCINATION_DETECTED]]"""
 
             client = get_gemini_client()
 
-            # Call API with audio (with thinking_budget for deep thinking)
+            # Call API with audio
+            # IMPORTANT: audio_timestamp=True is REQUIRED for accurate timestamps in Vertex AI
+            # Without it, Vertex AI silently truncates audio to ~78% (root cause of timestamp drift bug)
             response = await asyncio.to_thread(
                 client.models.generate_content,
                 model=model,
@@ -483,11 +507,17 @@ IMPORTANT:
                 ],
                 config=genai_types.GenerateContentConfig(
                     temperature=0,
-                    thinking_config={'thinking_budget': 400}  # Deep thinking for accurate transcription!
+                    audio_timestamp=True,  # CRITICAL: required for full audio coverage in Vertex AI
+                    thinking_config={'thinking_budget': 400}
                 )
             )
 
             transcription = response.text.strip()
+
+            # Check for failure markers from new prompt
+            if transcription.startswith("[[TRANSCRIPTION_FAILED:"):
+                print(f"  ⚠️  Transcription aborted by model: {transcription}")
+                return None, None
 
             # Get tokens from metadata (accurate!)
             usage = response.usage_metadata
@@ -829,24 +859,32 @@ JSON format:
             audio_duration_minutes = audio_duration / 60 if audio_duration > 0 else 0
             audio_input_tokens = int(audio_duration_minutes * 150)  # Gemini: ~150 tokens/min for audio
 
-            prompt = """Транскрибируйте этот телефонный разговор СТРОГО в следующем формате:
-Оператор (00:10-00:12): текст сообщения
-Клиент (00:12-00:16): текст сообщения
-Оператор (00:16-00:17): текст сообщения
+            prompt = """Transcribe this phone conversation in this EXACT format:
+Operator (00:10-00:12): message text
+Client (00:12-00:16): message text
+Operator (00:16-00:17): message text
 
-ВАЖНО:
-- ТОЛЬКО обычный текст с новыми строками
-- НЕ используйте JSON, массивы или словари
-- Каждая строка должна быть: Спикер (время): текст
-- Пример:
-  Оператор (00:10-00:12): Ассалому алайкум
-  Клиент (00:13-00:15): Алайкум ассалом
-"""
+CRITICAL RULES:
+- Plain text with line breaks only
+- NO JSON, arrays, or dictionaries
+- Each line: Speaker (MM:SS-MM:SS): text
+- Transcribe ONLY what is actually spoken in the audio
+- STOP when the audio ends - do not invent additional dialogue
+
+ANTI-REPETITION RULES (MANDATORY):
+1. Timestamps MUST be strictly monotonically increasing.
+2. Never repeat the same phrase from the same speaker unless genuinely repeated.
+3. The total transcription duration must not exceed the actual audio length.
+4. Before writing each new line, verify content is distinct from recent lines.
+
+ERROR HANDLING:
+If you detect hallucination or cannot continue, abort with EXACTLY:
+[[TRANSCRIPTION_FAILED: HALLUCINATION_DETECTED]]
+If audio is unreadable:
+[[TRANSCRIPTION_FAILED: AUDIO_UNREADABLE]]"""
 
             client = get_gemini_client()
 
-            # Use inline audio with thinking_budget for deep analysis
-            # PARALLEL: Run in thread to enable parallel processing
             response = await asyncio.to_thread(
                 client.models.generate_content,
                 model="gemini-2.5-flash",
@@ -859,11 +897,17 @@ JSON format:
                 ],
                 config=genai_types.GenerateContentConfig(
                     temperature=0,
-                    thinking_config={'thinking_budget': 400}  # Deep thinking for accurate transcription!
+                    audio_timestamp=True,
+                    thinking_config={'thinking_budget': 400}
                 )
             )
 
             transcription = response.text.strip()
+
+            # Check for failure markers
+            if transcription.startswith("[[TRANSCRIPTION_FAILED:"):
+                print(f"  ⚠️  Transcription aborted: {transcription}")
+                return None, None
 
             # Get tokens from metadata (accurate!)
             usage = response.usage_metadata
@@ -1576,8 +1620,8 @@ JSON format:
             """Process single call with semaphore"""
             async with semaphore:
                 try:
-                    # 15-min cycle uses gemini-2.5-pro (more accurate for real-time analysis)
-                    result = await self.process_new_call(call_data, call_num, len(new_calls), model="gemini-2.5-pro")
+                    # All cycles use gemini-2.5-flash (cost-effective, sufficient quality with new prompt)
+                    result = await self.process_new_call(call_data, call_num, len(new_calls), model="gemini-2.5-flash")
                     return result
                 except Exception as e:
                     print(f"  ⚠️  Call {call_num} error: {e}")
