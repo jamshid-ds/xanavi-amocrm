@@ -413,6 +413,41 @@ class CallUpdater:
             await self.amocrm._init_from_db()
             self._initialized = True
 
+    def _validate_transcription_coverage(self, transcription: str, audio_duration_sec: int) -> tuple[bool, float, str]:
+        """
+        Validate that transcription timestamps cover most of the audio duration.
+
+        Returns:
+            (is_valid, coverage_pct, last_timestamp_str)
+            is_valid=True if coverage >= 70% AND char_rate is realistic (<25 chars/sec)
+        """
+        import re
+        if not transcription or audio_duration_sec <= 0:
+            return True, 100.0, ""
+
+        # Find all timestamps in format (MM:SS-MM:SS)
+        matches = re.findall(r'\((\d+):(\d+)-(\d+):(\d+)\)', transcription)
+        if not matches:
+            return True, 100.0, ""
+
+        last = matches[-1]
+        last_sec = int(last[2]) * 60 + int(last[3])
+        coverage = (last_sec / audio_duration_sec) * 100 if audio_duration_sec > 0 else 100
+
+        # Char rate check (compression detection)
+        char_rate = len(transcription) / last_sec if last_sec > 0 else 0
+        # Normal speech: 12-18 chars/sec. >25 = compressed/hallucinated
+        is_compressed = char_rate > 25
+
+        # Audio shorter than 30s = naturally low coverage is OK (greetings/short calls)
+        if audio_duration_sec < 30:
+            is_valid = True
+        else:
+            is_valid = coverage >= 70 and not is_compressed
+
+        last_ts_str = f"{last[2]}:{last[3]}"
+        return is_valid, coverage, last_ts_str
+
     async def transcribe_audio_only(
         self,
         audio_path: str,
@@ -420,7 +455,7 @@ class CallUpdater:
         model: str = "gemini-2.5-flash"
     ) -> tuple[Optional[str], Optional[str]]:
         """
-        STEP 1: Transcribe audio using Gemini Pro (accurate audio understanding)
+        STEP 1: Transcribe audio using Gemini with retry on truncation/compression.
 
         Args:
             audio_path: Path to audio file
@@ -433,6 +468,52 @@ class CallUpdater:
         """
         if not self.ai_service.is_available():
             print("⚠️  AI service not available, skipping transcription")
+            return None, None
+
+        # Get expected audio duration from URL (for validation)
+        expected_duration_sec = self._extract_duration_from_url(audio_url)
+
+        # Try up to 3 times — Vertex AI sometimes compresses timestamps intermittently
+        MAX_ATTEMPTS = 3
+        last_result = None
+        for attempt in range(1, MAX_ATTEMPTS + 1):
+            result = await self._transcribe_audio_once(audio_path, audio_url, model)
+            if not result or not result[0]:
+                return result  # API error — don't retry, will be handled upstream
+
+            transcription = result[0]
+
+            # If marker, return as-is (failed signal from model)
+            if transcription.startswith("[[TRANSCRIPTION_FAILED:"):
+                return result
+
+            # Validate coverage
+            is_valid, coverage, last_ts = self._validate_transcription_coverage(
+                transcription, expected_duration_sec
+            )
+
+            if is_valid:
+                if attempt > 1:
+                    print(f"  ✅ Transcription valid on attempt {attempt} (coverage={coverage:.0f}%)")
+                return result
+
+            # Bad coverage — log and retry
+            print(f"  ⚠️  Attempt {attempt}/{MAX_ATTEMPTS}: timestamp compression detected "
+                  f"(audio={expected_duration_sec}s, last_ts={last_ts}, coverage={coverage:.0f}%) — retrying")
+            last_result = result
+
+        # All attempts compressed — return last result anyway (better than nothing)
+        print(f"  ❌ All {MAX_ATTEMPTS} attempts had timestamp compression — using last result")
+        return last_result if last_result else (None, None)
+
+    async def _transcribe_audio_once(
+        self,
+        audio_path: str,
+        audio_url: str,
+        model: str = "gemini-2.5-flash"
+    ) -> tuple[Optional[str], Optional[str]]:
+        """Single transcription attempt (no retry). Original logic."""
+        if not self.ai_service.is_available():
             return None, None
 
         try:
@@ -507,8 +588,9 @@ Example of failure output:
                 ],
                 config=genai_types.GenerateContentConfig(
                     temperature=0,
-                    audio_timestamp=True,  # CRITICAL: required for full audio coverage in Vertex AI
-                    thinking_config={'thinking_budget': 400}
+                    audio_timestamp=True,  # CRITICAL: required for accurate timestamps in Vertex AI
+                    max_output_tokens=32768,  # CRITICAL: default 8192 silently truncates audio mid-way
+                    thinking_config={'thinking_budget': 0}  # Disable thinking - it competes with output budget
                 )
             )
 
@@ -518,6 +600,14 @@ Example of failure output:
             if transcription.startswith("[[TRANSCRIPTION_FAILED:"):
                 print(f"  ⚠️  Transcription aborted by model: {transcription}")
                 return None, None
+
+            # Check finish_reason - MAX_TOKENS means truncation
+            try:
+                finish_reason = response.candidates[0].finish_reason if response.candidates else None
+                if finish_reason and str(finish_reason).endswith("MAX_TOKENS"):
+                    print(f"  ⚠️  Transcription TRUNCATED at MAX_TOKENS — output too long")
+            except Exception:
+                pass
 
             # Get tokens from metadata (accurate!)
             usage = response.usage_metadata
@@ -898,7 +988,8 @@ If audio is unreadable:
                 config=genai_types.GenerateContentConfig(
                     temperature=0,
                     audio_timestamp=True,
-                    thinking_config={'thinking_budget': 400}
+                    max_output_tokens=32768,  # CRITICAL: prevent silent 8K cutoff
+                    thinking_config={'thinking_budget': 0}  # Disable thinking - competes with output budget
                 )
             )
 
@@ -908,6 +999,14 @@ If audio is unreadable:
             if transcription.startswith("[[TRANSCRIPTION_FAILED:"):
                 print(f"  ⚠️  Transcription aborted: {transcription}")
                 return None, None
+
+            # Check finish_reason - MAX_TOKENS means truncation
+            try:
+                finish_reason = response.candidates[0].finish_reason if response.candidates else None
+                if finish_reason and str(finish_reason).endswith("MAX_TOKENS"):
+                    print(f"  ⚠️  Transcription TRUNCATED at MAX_TOKENS — output too long")
+            except Exception:
+                pass
 
             # Get tokens from metadata (accurate!)
             usage = response.usage_metadata

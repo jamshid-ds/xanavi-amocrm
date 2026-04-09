@@ -103,7 +103,8 @@ If audio is unreadable:
                 config=genai_types.GenerateContentConfig(
                     temperature=0,
                     audio_timestamp=True,
-                    thinking_config={'thinking_budget': 400}
+                    max_output_tokens=32768,  # CRITICAL: prevent silent 8K cutoff
+                    thinking_config={'thinking_budget': 0}  # Disable thinking - competes with output budget
                 )
             )
 
@@ -113,6 +114,14 @@ If audio is unreadable:
             if transcription.startswith("[[TRANSCRIPTION_FAILED:"):
                 print(f"  ⚠️  Transcription aborted: {transcription}")
                 return None, None
+
+            # Check finish_reason - MAX_TOKENS means truncation
+            try:
+                finish_reason = response.candidates[0].finish_reason if response.candidates else None
+                if finish_reason and str(finish_reason).endswith("MAX_TOKENS"):
+                    print(f"  ⚠️  Transcription TRUNCATED at MAX_TOKENS")
+            except Exception:
+                pass
 
             usage = response.usage_metadata
             total_input_tokens = usage.prompt_token_count or 0
