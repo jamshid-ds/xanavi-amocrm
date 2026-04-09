@@ -20,6 +20,7 @@ log = logging.getLogger('call_updater')
 from backend.db import get_async_db
 from backend.db.models.call import Call
 from backend.db.models.user import User
+from backend.db.models.operator import Operator
 from backend.db.models.dynamic_column import DynamicColumn, DynamicColumnValue
 from sqlalchemy import select, func, update as sa_update, text
 from backend.ai_service import get_ai_service
@@ -1171,6 +1172,19 @@ If audio is unreadable:
             response_time = call_data.get('response_time')
 
             async with get_async_db() as session:
+                # Look up operator_id by name (needed for training recommendations)
+                operator_id = None
+                if operator_name:
+                    op_result = await session.execute(
+                        select(Operator.id).where(
+                            Operator.user_id == self.user_id,
+                            Operator.name == operator_name,
+                        )
+                    )
+                    op_row = op_result.first()
+                    if op_row:
+                        operator_id = op_row[0]
+
                 new_call = Call(
                     amocrm_lead_id=str(call_data['entity_id']),
                     note_id=str(call_data['note_id']),
@@ -1181,6 +1195,7 @@ If audio is unreadable:
                     phone_number=phone_str,
                     responsible_user_id=int(responsible_user_id) if responsible_user_id else None,
                     operator_name=operator_name,
+                    operator_id=operator_id,
                     token_count=token_count,
                     user_id=int(self.user_id),
                     call_direction=call_direction,
