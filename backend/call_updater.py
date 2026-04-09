@@ -1703,7 +1703,7 @@ If audio is unreadable:
 
             # TRUE PARALLEL with concurrency limit
             # Production: 50 concurrent for optimal performance
-            MAX_CONCURRENT = 5  # Process 5 calls at the same time (avoid rate limit)
+            MAX_CONCURRENT = 3  # Process 3 calls at the same time (leave DB pool headroom for user-facing API)
 
             # Get column count for display
             async with get_async_db() as session:

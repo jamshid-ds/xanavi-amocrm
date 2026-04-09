@@ -19,29 +19,25 @@ router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 
 async def initial_sync_for_new_user(user_id: int, username: str):
     """
-    Background task: Fetch last week's calls and Instagram messages for new user
+    Background task: Fetch Instagram messages for new user.
+
+    NOTE: Call sync (fetch_last_week_calls) is now triggered by the
+    onboarding /complete endpoint, NOT here. Avoiding duplicate sync.
     """
     try:
         print(f"\n{'='*80}")
-        print(f"🚀 Initial Sync Started for User: {username} (ID: {user_id})")
+        print(f"🚀 Initial Sync (Instagram only) for User: {username} (ID: {user_id})")
         print(f"{'='*80}\n")
 
-        # Import here to avoid circular dependency
-        from backend.call_updater import CallUpdater
         from backend.instagram_sync import get_instagram_sync
 
-        # Fetch last week's calls
-        print("📞 Fetching last week's calls...")
-        call_updater = CallUpdater(user_id=user_id)
-        await call_updater.fetch_last_week_calls()
-
-        # Fetch Instagram messages
+        # Fetch Instagram messages (call sync handled by onboarding wizard)
         print("📱 Fetching Instagram messages...")
         instagram_sync = get_instagram_sync(user_id=user_id)
         await instagram_sync.sync_for_user()
 
         print(f"\n{'='*80}")
-        print(f"✅ Initial Sync Completed for User: {username}")
+        print(f"✅ Instagram sync completed for User: {username}")
         print(f"{'='*80}\n")
 
     except Exception as e:
@@ -60,7 +56,7 @@ async def register(request: RegisterRequest):
             username=getattr(request, 'username', None) or None
         )
 
-        # Start initial sync as asyncio task (shares DB pool with main loop)
+        # Start Instagram sync as asyncio task (call sync triggered by onboarding /complete)
         asyncio.create_task(initial_sync_for_new_user(user_id, username))
 
         # Return response IMMEDIATELY
