@@ -50,6 +50,8 @@ export default function TrainingSession() {
   const [completedBlocks, setCompletedBlocks] = useState(new Set());
   const [checkedItems, setCheckedItems] = useState({});
   const [audioPlaying, setAudioPlaying] = useState(null);
+  // { [idx]: { current: number, duration: number } }
+  const [audioState, setAudioState] = useState({});
 
   const blockRefs = useRef([]);
   const sidebarRef = useRef(null);
@@ -59,7 +61,6 @@ export default function TrainingSession() {
     const audio = audioRefs.current[idx];
     if (!audio) return;
     if (audio.paused) {
-      // Pause any other playing audio
       Object.entries(audioRefs.current).forEach(([k, a]) => {
         if (parseInt(k) !== idx && a && !a.paused) a.pause();
       });
@@ -69,6 +70,33 @@ export default function TrainingSession() {
       audio.pause();
       setAudioPlaying(null);
     }
+  };
+
+  const updateAudioState = (idx, audio) => {
+    if (!audio) return;
+    setAudioState(prev => ({
+      ...prev,
+      [idx]: {
+        current: audio.currentTime || 0,
+        duration: audio.duration || 0,
+      },
+    }));
+  };
+
+  const seekAudio = (idx, e) => {
+    const audio = audioRefs.current[idx];
+    if (!audio || !audio.duration) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    audio.currentTime = ratio * audio.duration;
+    updateAudioState(idx, audio);
+  };
+
+  const formatTime = (sec) => {
+    if (!sec || !isFinite(sec)) return '0:00';
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return `${m}:${String(s).padStart(2, '0')}`;
   };
 
   // ── Data loading ──
@@ -284,37 +312,67 @@ export default function TrainingSession() {
                   )}
 
                   {/* AUDIO */}
-                  {block.type === 'audio' && block.url && (
-                    <div className="ts__audio">
-                      <button
-                        className="ts__audio-play"
-                        onClick={() => toggleAudio(i)}
-                      >
-                        <Icon
-                          icon={audioPlaying === i ? 'solar:pause-bold' : 'solar:play-bold'}
-                          width={20}
-                        />
-                      </button>
-                      <div className="ts__audio-track">
-                        <div className="ts__audio-wave">
-                          {Array.from({ length: 40 }).map((_, j) => (
-                            <span
-                              key={j}
-                              className="ts__audio-bar"
-                              style={{ height: `${Math.random() * 60 + 20}%` }}
-                            />
-                          ))}
+                  {block.type === 'audio' && block.url && (() => {
+                    const st = audioState[i] || { current: 0, duration: 0 };
+                    const progress = st.duration > 0 ? (st.current / st.duration) * 100 : 0;
+                    return (
+                      <div className="ts__audio">
+                        <button
+                          className="ts__audio-play"
+                          onClick={() => toggleAudio(i)}
+                        >
+                          <Icon
+                            icon={audioPlaying === i ? 'solar:pause-bold' : 'solar:play-bold'}
+                            width={20}
+                          />
+                        </button>
+                        <div className="ts__audio-track">
+                          <div
+                            className="ts__audio-wave"
+                            onClick={(e) => seekAudio(i, e)}
+                            style={{ cursor: 'pointer', position: 'relative' }}
+                          >
+                            {Array.from({ length: 40 }).map((_, j) => {
+                              const barProgress = (j / 40) * 100;
+                              const filled = barProgress <= progress;
+                              return (
+                                <span
+                                  key={j}
+                                  className="ts__audio-bar"
+                                  style={{
+                                    height: `${30 + ((j * 7) % 50)}%`,
+                                    background: filled ? '#a78bfa' : 'rgba(167, 139, 250, 0.3)',
+                                    transition: 'background 0.1s',
+                                  }}
+                                />
+                              );
+                            })}
+                          </div>
+                          <div className="ts__audio-time" style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            fontSize: 11,
+                            color: '#9ca3af',
+                            marginTop: 6,
+                            fontVariantNumeric: 'tabular-nums',
+                          }}>
+                            <span>{formatTime(st.current)}</span>
+                            <span>{formatTime(st.duration)}</span>
+                          </div>
+                          <audio
+                            ref={(el) => { audioRefs.current[i] = el; }}
+                            src={getMediaUrl(block.url)}
+                            onLoadedMetadata={(e) => updateAudioState(i, e.target)}
+                            onTimeUpdate={(e) => updateAudioState(i, e.target)}
+                            onEnded={() => { setAudioPlaying(null); }}
+                            onPause={() => { if (audioPlaying === i) setAudioPlaying(null); }}
+                            onPlay={() => setAudioPlaying(i)}
+                            style={{ display: 'none' }}
+                          />
                         </div>
-                        <audio
-                          ref={(el) => { audioRefs.current[i] = el; }}
-                          src={getMediaUrl(block.url)}
-                          onEnded={() => setAudioPlaying(null)}
-                          onPause={() => audioPlaying === i && setAudioPlaying(null)}
-                          style={{ display: 'none' }}
-                        />
                       </div>
-                    </div>
-                  )}
+                    );
+                  })()}
 
                   {/* TEXT */}
                   {block.type === 'text' && (
