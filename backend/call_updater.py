@@ -415,11 +415,18 @@ class CallUpdater:
 
     def _validate_transcription_coverage(self, transcription: str, audio_duration_sec: int) -> tuple[bool, float, str]:
         """
-        Validate that transcription timestamps cover most of the audio duration.
+        Validate that transcription timestamps are not compressed.
+
+        Detection: char_rate (chars per second of transcribed timeline).
+        Normal human speech: ~12-18 chars/sec. >22 chars/sec is physically
+        impossible and indicates Gemini compressed timestamps (fit a long
+        conversation into a short timeline).
+
+        Coverage is reported but not used as a hard rule because some calls
+        legitimately end early (silence after farewell).
 
         Returns:
             (is_valid, coverage_pct, last_timestamp_str)
-            is_valid=True if coverage >= 70% AND char_rate is realistic (<25 chars/sec)
         """
         import re
         if not transcription or audio_duration_sec <= 0:
@@ -434,19 +441,13 @@ class CallUpdater:
         last_sec = int(last[2]) * 60 + int(last[3])
         coverage = (last_sec / audio_duration_sec) * 100 if audio_duration_sec > 0 else 100
 
-        # Char rate check (compression detection)
+        # Compression detection via char rate
         char_rate = len(transcription) / last_sec if last_sec > 0 else 0
-        # Normal speech: 12-18 chars/sec. >25 = compressed/hallucinated
-        is_compressed = char_rate > 25
-
-        # Audio shorter than 30s = naturally low coverage is OK (greetings/short calls)
-        if audio_duration_sec < 30:
-            is_valid = True
-        else:
-            is_valid = coverage >= 70 and not is_compressed
+        # Normal speech is 12-18 chars/sec. >22 = physically impossible = compressed
+        is_compressed = char_rate > 22
 
         last_ts_str = f"{last[2]}:{last[3]}"
-        return is_valid, coverage, last_ts_str
+        return (not is_compressed), coverage, last_ts_str
 
     async def transcribe_audio_only(
         self,
