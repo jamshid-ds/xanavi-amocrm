@@ -962,7 +962,12 @@ const RopRecommendations = ({ selectedTeam }) => {
   const renderEvidenceCard = (ev, idx) => (
     <div key={idx} className="rop-evidence-card">
       <div className="rop-evidence-header">
-        <a href={`#call_${ev.call_id}`} className="rop-evidence-call-link">
+        <a
+          href={`/calls?call_id=${ev.call_id}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="rop-evidence-call-link"
+        >
           Call #{ev.call_id}
         </a>
         <span className="rop-evidence-score">
@@ -1164,7 +1169,7 @@ const RopRecommendations = ({ selectedTeam }) => {
             <div className="rop-operator-name">
               {operator.responsible_user_id ? (
                 <a
-                  href={`/calls?responsible_user_id=${operator.responsible_user_id}`}
+                  href={`/calls?operator_id=${operator.responsible_user_id}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={(e) => e.stopPropagation()}

@@ -788,8 +788,8 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = false }) 
   }, []);
 
   // Navigate to call with optional AI question and objection context
-  const goToCall = useCallback((dealId, objectionContext = null) => {
-    let url = `/calls?deal_id=${dealId}`;
+  const goToCall = useCallback((callId, objectionContext = null) => {
+    let url = `/calls?call_id=${callId}`;
     if (objectionContext) {
       // Pass objection text as the question
       url += `&ask=${encodeURIComponent(objectionContext.text)}`;

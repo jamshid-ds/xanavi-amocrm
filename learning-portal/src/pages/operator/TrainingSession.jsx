@@ -49,6 +49,23 @@ export default function TrainingSession() {
 
   const blockRefs = useRef([]);
   const sidebarRef = useRef(null);
+  const audioRefs = useRef({});
+
+  const toggleAudio = (idx) => {
+    const audio = audioRefs.current[idx];
+    if (!audio) return;
+    if (audio.paused) {
+      // Pause any other playing audio
+      Object.entries(audioRefs.current).forEach(([k, a]) => {
+        if (parseInt(k) !== idx && a && !a.paused) a.pause();
+      });
+      audio.play();
+      setAudioPlaying(idx);
+    } else {
+      audio.pause();
+      setAudioPlaying(null);
+    }
+  };
 
   // ── Data loading ──
   const load = useCallback(() => {
@@ -267,7 +284,7 @@ export default function TrainingSession() {
                     <div className="ts__audio">
                       <button
                         className="ts__audio-play"
-                        onClick={() => setAudioPlaying(audioPlaying === i ? null : i)}
+                        onClick={() => toggleAudio(i)}
                       >
                         <Icon
                           icon={audioPlaying === i ? 'solar:pause-bold' : 'solar:play-bold'}
@@ -285,9 +302,11 @@ export default function TrainingSession() {
                           ))}
                         </div>
                         <audio
-                          controls
+                          ref={(el) => { audioRefs.current[i] = el; }}
                           src={block.url}
-                          className="ts__audio-native"
+                          onEnded={() => setAudioPlaying(null)}
+                          onPause={() => audioPlaying === i && setAudioPlaying(null)}
+                          style={{ display: 'none' }}
                         />
                       </div>
                     </div>

@@ -289,7 +289,10 @@ const CallsTable = () => {
   const columnFiltersParam = searchParams.get('column_filters');
   const sortBy = searchParams.get('sort_by');
   const sortOrder = searchParams.get('sort_order');
-  const sharedDealId = searchParams.get('deal_id') ? parseInt(searchParams.get('deal_id')) : null;
+  // Backwards-compat: accept both call_id (new) and deal_id (legacy)
+  const sharedCallId = (searchParams.get('call_id') || searchParams.get('deal_id'))
+    ? parseInt(searchParams.get('call_id') || searchParams.get('deal_id'))
+    : null;
   const askQuestion = searchParams.get('ask') || null; // Auto-send to AI chat
   const objectionCategory = searchParams.get('objection_category') || null; // Filter by objection category
   const objectionContextParam = searchParams.get('objection_context'); // Context from objections page
@@ -390,10 +393,11 @@ const CallsTable = () => {
     setAiChatInput('');
     setShowContentModal(true);
 
-    // Update URL with deal_id for sharing
+    // Update URL with call_id for sharing
     setSearchParams(prev => {
       const newParams = new URLSearchParams(prev);
-      newParams.set('deal_id', call.id.toString());
+      newParams.set('call_id', call.id.toString());
+      newParams.delete('deal_id');  // clean up legacy param
       return newParams;
     });
   }, [t, setSearchParams]);
@@ -477,7 +481,8 @@ const CallsTable = () => {
   // Copy share link to clipboard
   const copyShareLink = useCallback(() => {
     const url = new URL(window.location.href);
-    url.searchParams.set('deal_id', modalContent.callId);
+    url.searchParams.set('call_id', modalContent.callId);
+    url.searchParams.delete('deal_id');
     navigator.clipboard.writeText(url.toString());
     setShowShareTooltip(true);
     setTimeout(() => setShowShareTooltip(false), 2000);
@@ -846,11 +851,11 @@ const CallsTable = () => {
     const handlePopState = () => {
       // Check URL directly when browser navigation happens
       const urlParams = new URLSearchParams(window.location.search);
-      const dealIdFromUrl = urlParams.get('deal_id');
+      const callIdFromUrl = urlParams.get('call_id') || urlParams.get('deal_id');
 
-      // If no deal_id in URL but modal is open, close it
+      // If no call_id in URL but modal is open, close it
       // Use refs to get latest state values and avoid stale closures
-      if (!dealIdFromUrl && showContentModalRef.current) {
+      if (!callIdFromUrl && showContentModalRef.current) {
         const ws = wavesurferRef.current;
         if (ws) {
           try {
@@ -875,36 +880,36 @@ const CallsTable = () => {
   }, []); // No dependencies - refs handle the latest values
 
   // Open modal from URL on initial page load (for shared links)
-  // This runs when sharedDealId changes (navigation from objections page)
+  // This runs when sharedCallId changes (navigation from objections page)
   const initialUrlProcessed = useRef(false);
-  const lastSharedDealId = useRef(null);
+  const lastSharedCallId = useRef(null);
 
-  // Reset initialUrlProcessed when sharedDealId changes (new navigation)
+  // Reset initialUrlProcessed when sharedCallId changes (new navigation)
   useEffect(() => {
-    if (sharedDealId !== lastSharedDealId.current) {
+    if (sharedCallId !== lastSharedCallId.current) {
       initialUrlProcessed.current = false;
-      lastSharedDealId.current = sharedDealId;
+      lastSharedCallId.current = sharedCallId;
     }
-  }, [sharedDealId]);
+  }, [sharedCallId]);
 
   useEffect(() => {
-    // Only process URL once per sharedDealId
+    // Only process URL once per sharedCallId
     if (initialUrlProcessed.current) return;
-    if (!sharedDealId) return;
+    if (!sharedCallId) return;
 
     initialUrlProcessed.current = true;
 
-    const openSharedDeal = async () => {
-      // First check if deal is in current loaded calls
-      let call = callsRef.current.find(c => c.id === sharedDealId);
+    const openSharedCall = async () => {
+      // First check if call is in current loaded calls
+      let call = callsRef.current.find(c => c.id === sharedCallId);
 
       // If not found in current list, fetch from API
       if (!call) {
         try {
-          call = await getCall(sharedDealId);
+          call = await getCall(sharedCallId);
           setSharedCall(call);
         } catch (error) {
-          console.error('Error fetching shared deal:', error);
+          console.error('Error fetching shared call:', error);
           return;
         }
       }
@@ -928,8 +933,8 @@ const CallsTable = () => {
       }
     };
 
-    openSharedDeal();
-  }, [sharedDealId, t]);
+    openSharedCall();
+  }, [sharedCallId, t]);
 
   // Handle page change
   const handlePageChange = useCallback((newPage) => {
@@ -1869,8 +1874,9 @@ const CallsTable = () => {
     setAiChatMessages([]);
     setAiChatInput('');
 
-    // Remove deal_id, ask and objection_context from URL
+    // Remove call_id (and legacy deal_id), ask and objection_context from URL
     const newParams = new URLSearchParams(searchParams);
+    newParams.delete('call_id');
     newParams.delete('deal_id');
     newParams.delete('ask');
     newParams.delete('objection_context');
