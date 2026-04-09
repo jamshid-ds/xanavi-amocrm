@@ -415,15 +415,12 @@ class CallUpdater:
 
     def _validate_transcription_coverage(self, transcription: str, audio_duration_sec: int) -> tuple[bool, float, str]:
         """
-        Validate that transcription timestamps are not compressed.
+        Detect timestamp compression — when Gemini squeezes a long conversation
+        into a short timeline (real bug we're fighting).
 
-        Detection: char_rate (chars per second of transcribed timeline).
-        Normal human speech: ~12-18 chars/sec. >22 chars/sec is physically
-        impossible and indicates Gemini compressed timestamps (fit a long
-        conversation into a short timeline).
-
-        Coverage is reported but not used as a hard rule because some calls
-        legitimately end early (silence after farewell).
+        REAL bug pattern: long audio (>60s), low coverage (<80%), AND high char rate.
+        Both conditions must be true to trigger retry. Otherwise it's a normal
+        short conversation or natural farewell silence.
 
         Returns:
             (is_valid, coverage_pct, last_timestamp_str)
@@ -432,7 +429,6 @@ class CallUpdater:
         if not transcription or audio_duration_sec <= 0:
             return True, 100.0, ""
 
-        # Find all timestamps in format (MM:SS-MM:SS)
         matches = re.findall(r'\((\d+):(\d+)-(\d+):(\d+)\)', transcription)
         if not matches:
             return True, 100.0, ""
@@ -440,13 +436,15 @@ class CallUpdater:
         last = matches[-1]
         last_sec = int(last[2]) * 60 + int(last[3])
         coverage = (last_sec / audio_duration_sec) * 100 if audio_duration_sec > 0 else 100
-
-        # Compression detection via char rate
         char_rate = len(transcription) / last_sec if last_sec > 0 else 0
-        # Normal speech is 12-18 chars/sec. >22 = physically impossible = compressed
-        is_compressed = char_rate > 22
-
         last_ts_str = f"{last[2]}:{last[3]}"
+
+        # Skip validation for short audios (<60s) — false positives on rapid greetings
+        if audio_duration_sec < 60:
+            return True, coverage, last_ts_str
+
+        # Compression = both coverage low AND char rate impossibly high
+        is_compressed = coverage < 80 and char_rate > 25
         return (not is_compressed), coverage, last_ts_str
 
     async def transcribe_audio_only(
