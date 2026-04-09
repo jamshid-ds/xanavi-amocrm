@@ -26,7 +26,11 @@ from backend.db.models.dynamic_column import DynamicColumn, DynamicColumnValue
 from sqlalchemy import select
 from backend.ai_service import get_ai_service
 from backend.quality_assessment import get_quality_service
-from backend.gemini_client import get_gemini_client
+from backend.gemini_client import get_gemini_client, is_vertex_ai_mode
+
+def _get_audio_timestamp_kwarg():
+    """Return {'audio_timestamp': True} for Vertex AI, empty dict for Direct API."""
+    return {'audio_timestamp': True} if is_vertex_ai_mode() else {}
 
 load_dotenv()
 
@@ -254,12 +258,12 @@ If audio is unreadable:
                         mime_type=mime_type
                     )
                 ],
-                config=genai_types.GenerateContentConfig(
-                    temperature=0,
-                    audio_timestamp=True,
-                    max_output_tokens=32768,  # CRITICAL: prevent silent 8K cutoff
-                    thinking_config={'thinking_budget': 0}  # Disable thinking - competes with output budget
-                )
+                config=genai_types.GenerateContentConfig(**({
+                    'temperature': 0,
+                    'max_output_tokens': 32768,
+                    'thinking_config': {'thinking_budget': 0},
+                    **(_get_audio_timestamp_kwarg())
+                }))
             )
 
             transcription = response.text.strip()

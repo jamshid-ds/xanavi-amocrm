@@ -28,6 +28,19 @@ from backend.db.models import (
     DynamicColumn, DynamicColumnValue, CallQualityScore
 )
 from backend.db import get_async_db as get_async_db_session
+from backend.gemini_client import is_vertex_ai_mode
+
+
+def _build_transcription_config():
+    """Build GenerateContentConfig with audio_timestamp only on Vertex AI."""
+    kwargs = {
+        'temperature': 0,
+        'max_output_tokens': 32768,
+        'thinking_config': {'thinking_budget': 0},
+    }
+    if is_vertex_ai_mode():
+        kwargs['audio_timestamp'] = True
+    return genai_types.GenerateContentConfig(**kwargs)
 from backend.ai_service import get_ai_service
 from backend.gemini_client import get_gemini_client
 
@@ -100,12 +113,7 @@ If audio is unreadable:
                         mime_type="audio/mp3"
                     )
                 ],
-                config=genai_types.GenerateContentConfig(
-                    temperature=0,
-                    audio_timestamp=True,
-                    max_output_tokens=32768,  # CRITICAL: prevent silent 8K cutoff
-                    thinking_config={'thinking_budget': 0}  # Disable thinking - competes with output budget
-                )
+                config=_build_transcription_config()
             )
 
             transcription = response.text.strip()

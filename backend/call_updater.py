@@ -574,9 +574,16 @@ Example of failure output:
 
             client = get_gemini_client()
 
-            # Call API with audio
-            # IMPORTANT: audio_timestamp=True is REQUIRED for accurate timestamps in Vertex AI
-            # Without it, Vertex AI silently truncates audio to ~78% (root cause of timestamp drift bug)
+            # Build config — audio_timestamp only supported on Vertex AI, not Direct API
+            from backend.gemini_client import is_vertex_ai_mode
+            config_kwargs = {
+                'temperature': 0,
+                'max_output_tokens': 32768,  # Prevent silent 8K cutoff
+                'thinking_config': {'thinking_budget': 0},  # Disable thinking
+            }
+            if is_vertex_ai_mode():
+                config_kwargs['audio_timestamp'] = True
+
             response = await asyncio.to_thread(
                 client.models.generate_content,
                 model=model,
@@ -587,12 +594,7 @@ Example of failure output:
                         mime_type="audio/mp3"
                     )
                 ],
-                config=genai_types.GenerateContentConfig(
-                    temperature=0,
-                    audio_timestamp=True,  # CRITICAL: required for accurate timestamps in Vertex AI
-                    max_output_tokens=32768,  # CRITICAL: default 8192 silently truncates audio mid-way
-                    thinking_config={'thinking_budget': 0}  # Disable thinking - it competes with output budget
-                )
+                config=genai_types.GenerateContentConfig(**config_kwargs)
             )
 
             transcription = response.text.strip()
@@ -976,6 +978,15 @@ If audio is unreadable:
 
             client = get_gemini_client()
 
+            from backend.gemini_client import is_vertex_ai_mode
+            config_kwargs = {
+                'temperature': 0,
+                'max_output_tokens': 32768,
+                'thinking_config': {'thinking_budget': 0},
+            }
+            if is_vertex_ai_mode():
+                config_kwargs['audio_timestamp'] = True
+
             response = await asyncio.to_thread(
                 client.models.generate_content,
                 model="gemini-2.5-flash",
@@ -986,12 +997,7 @@ If audio is unreadable:
                         mime_type="audio/mp3"
                     )
                 ],
-                config=genai_types.GenerateContentConfig(
-                    temperature=0,
-                    audio_timestamp=True,
-                    max_output_tokens=32768,  # CRITICAL: prevent silent 8K cutoff
-                    thinking_config={'thinking_budget': 0}  # Disable thinking - competes with output budget
-                )
+                config=genai_types.GenerateContentConfig(**config_kwargs)
             )
 
             transcription = response.text.strip()
