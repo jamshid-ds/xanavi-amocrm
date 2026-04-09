@@ -7,6 +7,10 @@ import { toast } from 'react-toastify';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import './TrainingSession.scss';
 
+// Resolve relative /api/ media paths to absolute URLs (cross-origin learning portal)
+const _API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:8000/api').replace(/\/api$/, '');
+const getMediaUrl = (u) => (u && typeof u === 'string' && u.startsWith('/api/')) ? _API_BASE + u : u;
+
 // ── Block config ──────────────────────────────────────────────
 const BLOCK_META = {
   video:       { icon: 'solar:videocamera-record-bold',  color: 'blue',   label: 'video' },
@@ -267,7 +271,7 @@ export default function TrainingSession() {
                   {block.type === 'video' && (
                     <div className="ts__video">
                       {block.url ? (
-                        <video controls src={block.url} className="ts__video-player" />
+                        <video controls src={getMediaUrl(block.url)} className="ts__video-player" />
                       ) : (
                         <div className="ts__video-placeholder">
                           <div className="ts__video-play">
@@ -303,7 +307,7 @@ export default function TrainingSession() {
                         </div>
                         <audio
                           ref={(el) => { audioRefs.current[i] = el; }}
-                          src={block.url}
+                          src={getMediaUrl(block.url)}
                           onEnded={() => setAudioPlaying(null)}
                           onPause={() => audioPlaying === i && setAudioPlaying(null)}
                           style={{ display: 'none' }}
