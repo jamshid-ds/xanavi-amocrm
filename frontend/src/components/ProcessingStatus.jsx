@@ -28,7 +28,7 @@ const ProcessingStatus = () => {
       }
     };
 
-    const interval = setInterval(fetchStatus, 3000);
+    const interval = setInterval(fetchStatus, 12000);
     fetchStatus();
     return () => {
       clearInterval(interval);

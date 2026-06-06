@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { cachedGet, clearCache } from './apiCache';
 
 const axiosInstance = axios.create({
   baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8000/api',
@@ -41,13 +42,24 @@ axiosInstance.interceptors.response.use(
   }
 );
 
+// Raw GET (already unwrapped to response.data by the interceptor above).
+const rawGet = (url, config) => axiosInstance.get(url, config);
+
+// Mutations invalidate the cache so user edits are reflected immediately.
+const withInvalidate = (method) => (...args) =>
+  axiosInstance[method](...args).then((res) => {
+    clearCache();
+    return res;
+  });
+
 function HttpClient() {
   return {
-    get: axiosInstance.get,
-    post: axiosInstance.post,
-    patch: axiosInstance.patch,
-    put: axiosInstance.put,
-    delete: axiosInstance.delete
+    // Stale-while-revalidate cache for stable endpoints; transparent for the rest.
+    get: (url, config) => cachedGet(rawGet, url, config),
+    post: withInvalidate('post'),
+    patch: withInvalidate('patch'),
+    put: withInvalidate('put'),
+    delete: withInvalidate('delete'),
   };
 }
 

@@ -5941,8 +5941,11 @@ async def startup_event():
                 await run_multi_user_updater()
             except Exception as e:
                 print(f"❌ Call updater crashed: {e}")
-        asyncio.create_task(safe_call_updater())
-        print("🤖 Multi-user call updater started in background (task)")
+        if os.getenv("XANAVI_RUN_BACKGROUND", "1") == "1":
+            asyncio.create_task(safe_call_updater())
+            print("🤖 Multi-user call updater started in background (task)")
+        else:
+            print("⏸️  Call updater skipped (API process, XANAVI_RUN_BACKGROUND=0)")
     except Exception as e:
         print(f"❌ Failed to start call updater: {e}")
 
@@ -5952,9 +5955,10 @@ async def startup_event():
     # Start Instagram daily sync scheduler
     # Check if auto-analysis is disabled
     disable_auto_analysis = os.getenv("DISABLE_AUTO_ANALYSIS", "false").lower() == "true"
+    run_background = os.getenv("XANAVI_RUN_BACKGROUND", "1") == "1"
 
-    if disable_auto_analysis:
-        print("⏸️  Instagram scheduler DISABLED (DISABLE_AUTO_ANALYSIS=true)")
+    if disable_auto_analysis or not run_background:
+        print("⏸️  Instagram scheduler DISABLED (auto-analysis off or API process)")
     else:
         try:
             # Wrapper to run async job from sync scheduler in thread

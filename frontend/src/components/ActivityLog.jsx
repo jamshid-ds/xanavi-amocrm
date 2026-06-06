@@ -38,7 +38,7 @@ const ActivityLog = () => {
       } catch {}
     };
     fetch();
-    const interval = setInterval(fetch, 3000);
+    const interval = setInterval(fetch, 12000);
     return () => clearInterval(interval);
   }, [open]);
 
@@ -53,7 +53,7 @@ const ActivityLog = () => {
         }
       } catch {}
     };
-    const interval = setInterval(check, 5000);
+    const interval = setInterval(check, 15000);
     return () => clearInterval(interval);
   }, [open, lastId]);
 
