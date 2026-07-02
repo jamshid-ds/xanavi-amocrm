@@ -20,10 +20,17 @@ from typing import List, Dict, Any, Optional, Tuple
 from google.genai import types as genai_types
 from dotenv import load_dotenv
 
-from backend.database import get_db
+from backend.db import get_async_db
+from backend.db.models.call import Call
+from backend.db.models.dynamic_column import DynamicColumn, DynamicColumnValue
+from sqlalchemy import select
 from backend.ai_service import get_ai_service
 from backend.quality_assessment import get_quality_service
-from backend.gemini_client import get_gemini_client
+from backend.gemini_client import get_gemini_client, is_vertex_ai_mode
+
+def _get_audio_timestamp_kwarg():
+    """Return {'audio_timestamp': True} for Vertex AI, empty dict for Direct API."""
+    return {'audio_timestamp': True} if is_vertex_ai_mode() else {}
 
 load_dotenv()
 
@@ -214,24 +221,33 @@ class DemoImporter:
             ext = Path(audio_path).suffix.lower()
             mime_type = MIME_TYPES.get(ext, 'audio/mp3')
 
-            # EXACT same prompt as CallUpdater
+            # EXACT same prompt as CallUpdater (anti-hallucination + audio_timestamp)
             prompt = """Transcribe this phone conversation in this EXACT format:
 Operator (00:10-00:12): message text
 Client (00:12-00:16): message text
 Operator (00:16-00:17): message text
 
-IMPORTANT:
+CRITICAL RULES:
 - Plain text with line breaks only
 - NO JSON, arrays, or dictionaries
-- Each line: Speaker (time): text
-- Example:
-  Operator (00:10-00:12): Assalomu alaykum
-  Client (00:13-00:15): Alaykum assalom
-"""
+- Each line: Speaker (MM:SS-MM:SS): text
+- Transcribe ONLY what is actually spoken in the audio
+- STOP when the audio ends - do not invent additional dialogue
+
+ANTI-REPETITION RULES (MANDATORY):
+1. Timestamps MUST be strictly monotonically increasing.
+2. Never repeat the same phrase from the same speaker unless genuinely repeated.
+3. The total transcription duration must not exceed the actual audio length.
+4. Before writing each new line, verify content is distinct from recent lines.
+
+ERROR HANDLING:
+If you detect hallucination or cannot continue, abort with EXACTLY:
+[[TRANSCRIPTION_FAILED: HALLUCINATION_DETECTED]]
+If audio is unreadable:
+[[TRANSCRIPTION_FAILED: AUDIO_UNREADABLE]]"""
 
             client = get_gemini_client()
 
-            # EXACT same config as CallUpdater - with thinking_budget!
             response = await asyncio.to_thread(
                 client.models.generate_content,
                 model=model,
@@ -242,13 +258,28 @@ IMPORTANT:
                         mime_type=mime_type
                     )
                 ],
-                config=genai_types.GenerateContentConfig(
-                    temperature=0,
-                    thinking_config={'thinking_budget': 400}
-                )
+                config=genai_types.GenerateContentConfig(**({
+                    'temperature': 0,
+                    'max_output_tokens': 32768,
+                    'thinking_config': {'thinking_budget': 0},
+                    **(_get_audio_timestamp_kwarg())
+                }))
             )
 
             transcription = response.text.strip()
+
+            # Check for failure markers
+            if transcription.startswith("[[TRANSCRIPTION_FAILED:"):
+                log(f"Transcription aborted: {transcription}", "WARN")
+                return None, None
+
+            # Check finish_reason - MAX_TOKENS means truncation
+            try:
+                finish_reason = response.candidates[0].finish_reason if response.candidates else None
+                if finish_reason and str(finish_reason).endswith("MAX_TOKENS"):
+                    log(f"Transcription TRUNCATED at MAX_TOKENS", "WARN")
+            except Exception:
+                pass
 
             # Token counting - EXACT same as CallUpdater
             usage = response.usage_metadata
@@ -289,23 +320,22 @@ IMPORTANT:
             (column_values, token_count_str, quality_assessment) or (None, None, None)
         """
         try:
-            # Get active columns - EXACT same query as CallUpdater
-            with get_db() as conn:
-                cursor = conn.cursor()
+            # Get active columns via async ORM
+            async with get_async_db() as session:
+                result = await session.execute(
+                    select(DynamicColumn.column_name, DynamicColumn.description,
+                           DynamicColumn.data_type, DynamicColumn.list_options, DynamicColumn.summary_en)
+                    .where(DynamicColumn.is_active == True, DynamicColumn.user_id == self.user_id)
+                )
+                columns_data = result.all()
 
-                cursor.execute("""
-                    SELECT column_name, description, data_type, list_options, summary_en
-                    FROM dynamic_columns
-                    WHERE is_active = 1 AND user_id = ?
-                """, (self.user_id,))
-                columns_data = cursor.fetchall()
-
-                cursor.execute("""
-                    SELECT column_name, description, data_type, list_options, summary_en
-                    FROM dynamic_columns
-                    WHERE is_active = 1 AND is_system = 0 AND user_id = ?
-                """, (self.user_id,))
-                user_columns_data = cursor.fetchall()
+                result2 = await session.execute(
+                    select(DynamicColumn.column_name, DynamicColumn.description,
+                           DynamicColumn.data_type, DynamicColumn.list_options, DynamicColumn.summary_en)
+                    .where(DynamicColumn.is_active == True, DynamicColumn.is_system == False,
+                           DynamicColumn.user_id == self.user_id)
+                )
+                user_columns_data = result2.all()
 
             # Build field list - EXACT same as CallUpdater
             field_list = []
@@ -509,72 +539,59 @@ JSON format:
             # Generate unique note_id
             note_id = f"demo_{hash(file_info['path']) % 10**10}"
 
-            # Save to database - EXACT same fields as CallUpdater
-            with get_db() as conn:
-                cursor = conn.cursor()
-
+            # Save to database via async ORM
+            async with get_async_db() as session:
                 # Check if already exists
-                cursor.execute(
-                    "SELECT id FROM calls WHERE note_id = ? AND user_id = ?",
-                    (note_id, self.user_id)
+                result = await session.execute(
+                    select(Call.id).where(Call.note_id == note_id, Call.user_id == self.user_id)
                 )
-                if cursor.fetchone():
+                if result.first():
                     log(f"Already imported: {filename}", "WARN")
                     return False
 
                 call_date = file_info['call_date'] or datetime.now()
 
-                cursor.execute("""
-                    INSERT INTO calls (
-                        note_id, amocrm_lead_id, created_at, call_created_at,
-                        audio_url, transcription, phone_number,
-                        responsible_user_id, operator_name,
-                        token_count, source_type, user_id, is_conversational, call_direction
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, (
-                    note_id,
-                    f"demo_{self.user_id}",
-                    int(datetime.now().timestamp()),
-                    int(call_date.timestamp()),
-                    file_info['path'],
-                    transcription,
-                    file_info['phone'],
-                    1,
-                    file_info['operator_name'],
-                    combined_token_count,
-                    'call',
-                    self.user_id,
-                    1,
-                    'incoming'
-                ))
-
-                call_id = cursor.lastrowid
-                conn.commit()
+                new_call = Call(
+                    note_id=note_id,
+                    amocrm_lead_id=f"demo_{self.user_id}",
+                    created_at=int(datetime.now().timestamp()),
+                    call_created_at=int(call_date.timestamp()),
+                    audio_url=file_info['path'],
+                    transcription=transcription,
+                    phone_number=file_info['phone'],
+                    responsible_user_id=1,
+                    operator_name=file_info['operator_name'],
+                    token_count=combined_token_count,
+                    source_type='call',
+                    user_id=self.user_id,
+                    is_conversational=True,
+                    call_direction='incoming'
+                )
+                session.add(new_call)
+                await session.flush()
+                call_id = new_call.id
 
                 log(f"  Saved call_id={call_id}", "OK")
 
-                # Save column values - EXACT same as CallUpdater
+                # Save column values
                 if column_values:
-                    cursor.execute("""
-                        SELECT id, column_name FROM dynamic_columns WHERE is_active = 1 AND user_id = ?
-                    """, (self.user_id,))
-                    column_id_map = {row[1]: row[0] for row in cursor.fetchall()}
+                    col_result = await session.execute(
+                        select(DynamicColumn.id, DynamicColumn.column_name).where(
+                            DynamicColumn.is_active == True, DynamicColumn.user_id == self.user_id
+                        )
+                    )
+                    column_id_map = {row[1]: row[0] for row in col_result.all()}
 
-                    for col_name, result in column_values.items():
-                        column_id = column_id_map.get(col_name)
-                        if column_id:
-                            cursor.execute("""
-                                INSERT OR REPLACE INTO dynamic_column_values
-                                (call_id, column_id, value, confidence)
-                                VALUES (?, ?, ?, ?)
-                            """, (
-                                call_id,
-                                column_id,
-                                str(result.get('value')) if result.get('value') is not None else None,
-                                result.get('confidence', 0.0)
-                            ))
+                    for col_name, col_res in column_values.items():
+                        col_id = column_id_map.get(col_name)
+                        if col_id:
+                            val = DynamicColumnValue(
+                                call_id=call_id, column_id=col_id,
+                                value=str(col_res.get('value')) if col_res.get('value') is not None else None,
+                                confidence=col_res.get('confidence', 0.0)
+                            )
+                            session.add(val)
 
-                    conn.commit()
                     log(f"  Saved {len(column_values)} column values", "OK")
 
                 # Save quality assessment - EXACT same as CallUpdater
@@ -598,8 +615,7 @@ JSON format:
                         from backend.objection_analyzer import get_objection_analyzer
                         analyzer = get_objection_analyzer()
                         if analyzer.is_available():
-                            objection_count = analyzer.analyze_call(
-                                db_path="main.db",
+                            objection_count = await analyzer.analyze_call(
                                 user_id=self.user_id,
                                 call_id=call_id,
                                 transcription=transcription,

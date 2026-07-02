@@ -21,6 +21,7 @@ Created: 2026-02-05
 
 import os
 import asyncio
+import time
 from pathlib import Path
 from typing import Optional, Dict, Any, List
 from dataclasses import dataclass
@@ -97,6 +98,7 @@ class NotebookLMService:
     def __init__(self):
         self.client = None
         self._initialized = False
+        self._last_used: float = 0.0  # timestamp of last use
 
     async def initialize(self) -> bool:
         """
@@ -110,6 +112,7 @@ class NotebookLMService:
         try:
             self.client = await NotebookLMClient.from_storage()
             self._initialized = True
+            self._last_used = time.time()
             print("✅ NotebookLM client initialized")
             return True
         except Exception as e:
@@ -120,6 +123,23 @@ class NotebookLMService:
     def is_available(self) -> bool:
         """NotebookLM ishga tayyor yoki yo'qligini tekshirish"""
         return NOTEBOOKLM_AVAILABLE and self._initialized and self.client is not None
+
+    def _is_session_expired(self) -> bool:
+        """Check if session is older than 1 hour and needs refresh."""
+        if self._last_used == 0.0:
+            return False
+        return (time.time() - self._last_used) > 3600
+
+    async def _ensure_fresh_session(self) -> bool:
+        """Reinitialize client if session has expired (>1 hour since last use)."""
+        if self._is_session_expired():
+            print("[NotebookLM] Session expired (>1h), reinitializing...")
+            try:
+                await self.close()
+            except Exception:
+                pass
+            return await self.initialize()
+        return True
 
     def is_language_supported(self, language: str) -> bool:
         """Til qo'llab-quvvatlanadimi?"""
@@ -154,6 +174,11 @@ class NotebookLMService:
             print("❌ NotebookLM not available. Run initialize() first.")
             return None
 
+        # Refresh session if expired (Bug #8)
+        if not await self._ensure_fresh_session():
+            print("❌ NotebookLM session refresh failed")
+            return None
+
         if not self.is_language_supported(language):
             print(f"❌ Til qo'llab-quvvatlanmaydi: {language}")
             print(f"   Mavjud tillar: {list(NOTEBOOKLM_LANGUAGES.keys())}")
@@ -169,6 +194,8 @@ class NotebookLMService:
         output_dir = NOTEBOOKLM_OUTPUT_DIR / course_id
         output_dir.mkdir(parents=True, exist_ok=True)
 
+        self._last_used = time.time()
+
         try:
             print(f"📝 NotebookLM notebook yaratilmoqda: {title}")
 
@@ -181,6 +208,7 @@ class NotebookLMService:
             print(f"   📄 Kontent qo'shilmoqda...")
             await self.client.sources.add_text(
                 notebook_id,
+                "Training Content",  # Bug #7 fix: title was missing, content went to title position
                 content,
                 wait=True  # Qayta ishlash tugashini kutish
             )
@@ -191,7 +219,7 @@ class NotebookLMService:
             lang_code = NOTEBOOKLM_LANGUAGES[language]
 
             generate_params = {
-                "format": audio_format,
+                "audio_format": audio_format,  # Bug #6 fix: was "format", library expects "audio_format"
                 "language": lang_code
             }
             if instructions:
@@ -219,9 +247,12 @@ class NotebookLMService:
             print(f"   ✅ Audio saqlandi: {audio_path}")
 
             # 5. Slaydlar yaratish (optional)
+            # Bug #10: generate_slides / download_slides methods don't exist in notebooklm-py library.
+            # Keeping the block in try/except so it fails gracefully.
             slides_path = None
             try:
                 print(f"   📊 Slaydlar yaratilmoqda...")
+                print(f"   ⚠️ Note: generate_slides/download_slides are not available in notebooklm-py library")
                 await self.client.artifacts.generate_slides(notebook_id)
                 slides_file = output_dir / "slides.pdf"
                 await self.client.artifacts.download_slides(
@@ -230,6 +261,8 @@ class NotebookLMService:
                 )
                 slides_path = str(slides_file)
                 print(f"   ✅ Slaydlar saqlandi: {slides_path}")
+            except AttributeError:
+                print(f"   ⚠️ Slaydlar: generate_slides/download_slides not supported by notebooklm-py library")
             except Exception as e:
                 print(f"   ⚠️ Slaydlar yaratilmadi: {e}")
 
@@ -315,9 +348,18 @@ _service: Optional[NotebookLMService] = None
 
 
 async def get_notebooklm_service() -> NotebookLMService:
-    """NotebookLM service olish"""
+    """NotebookLM service olish (with session expiry check)"""
     global _service
     if _service is None:
+        _service = NotebookLMService()
+        await _service.initialize()
+    elif _service._is_session_expired():
+        # Bug #8 fix: reinitialize if session expired (>1 hour)
+        print("[NotebookLM] Singleton session expired, reinitializing...")
+        try:
+            await _service.close()
+        except Exception:
+            pass
         _service = NotebookLMService()
         await _service.initialize()
     return _service

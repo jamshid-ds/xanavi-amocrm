@@ -6,8 +6,8 @@ const InlinedSvgIcon = ({ icon, style, fontSize }) => {
     if (icon === "arrow-top-right") {
         return (
             <svg
-                width={fontSize || "30px"}
-                height={fontSize || "30px"}
+                width={fontSize || "22px"}
+                height={fontSize || "22px"}
                 viewBox="0 0 24 24"
                 fill="none"
                 xmlns="http://www.w3.org/2000/svg"
@@ -28,8 +28,8 @@ const InlinedSvgIcon = ({ icon, style, fontSize }) => {
     if (icon === "arrow-up") {
         return (
             <svg
-                width="13.663px"
-                height="8.438px"
+                width="10px"
+                height="6px"
                 viewBox="0 0 14 9"
                 fill="none"
                 xmlns="http://www.w3.org/2000/svg"
@@ -44,8 +44,8 @@ const InlinedSvgIcon = ({ icon, style, fontSize }) => {
     if (icon === "arrow-down") {
         return (
             <svg
-                width="13.663px"
-                height="8.438px"
+                width="10px"
+                height="6px"
                 viewBox="0 0 14 9"
                 fill="none"
                 xmlns="http://www.w3.org/2000/svg"

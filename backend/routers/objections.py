@@ -162,7 +162,7 @@ def get_date_filter(time_range: str) -> Optional[int]:
     now = datetime.now()
 
     if time_range == "today":
-        start = now - timedelta(days=1)
+        start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     elif time_range == "week":
         start = now - timedelta(days=7)
     elif time_range == "month":
@@ -257,6 +257,48 @@ async def get_objection_categories(
                 success_rate=float(row.success_rate) if row.success_rate else 0,
                 ignored_rate=float(row.ignored_rate) if row.ignored_rate else 0
             ))
+
+        # If no real categories (Phase 1), generate virtual categories from objection_group
+        if not result_list:
+            group_result = await session.execute(
+                select(
+                    ObjectionInstance.objection_group,
+                    func.count(ObjectionInstance.id).label('cnt'),
+                    func.round(cast(func.avg(ObjectionInstance.handling_score), Numeric), 1).label('avg_sc'),
+                    func.round(cast(func.avg(case((ObjectionInstance.was_resolved == True, 100.0), else_=0)), Numeric), 1).label('succ'),
+                    func.round(cast(func.avg(case((ObjectionInstance.was_ignored == True, 100.0), else_=0)), Numeric), 1).label('ign'),
+                )
+                .where(
+                    ObjectionInstance.user_id == user['id'],
+                    ObjectionInstance.category_id.is_(None),
+                    ObjectionInstance.objection_group.isnot(None),
+                )
+                .group_by(ObjectionInstance.objection_group)
+                .order_by(func.count(ObjectionInstance.id).desc())
+            )
+            groups = group_result.all()
+
+            VIRTUAL_COLORS = ["#ef4444", "#f59e0b", "#3b82f6", "#8b5cf6", "#06b6d4", "#ec4899", "#10b981", "#6366f1"]
+            for i, g in enumerate(groups):
+                if not g.objection_group:
+                    continue
+                result_list.append(ObjectionCategoryResponse(
+                    id=-(i + 1),  # negative ID = virtual
+                    name=g.objection_group,
+                    name_ru=g.objection_group,
+                    name_uz=g.objection_group,
+                    name_en=g.objection_group,
+                    description=None,
+                    example_phrases=[],
+                    recommendation=None,
+                    color=VIRTUAL_COLORS[i % len(VIRTUAL_COLORS)],
+                    icon="solar:chat-round-warning-outline",
+                    is_system=False,
+                    total_count=g.cnt or 0,
+                    avg_score=float(g.avg_sc or 0),
+                    success_rate=float(g.succ or 0),
+                    ignored_rate=float(g.ign or 0),
+                ))
 
         return result_list
 
@@ -374,6 +416,54 @@ async def get_category_matrix(
             }
             categories.append(cat_dict)
 
+        # Phase 1 fallback: if no real categories, group by objection_group
+        if not categories and total_objections > 0:
+            grp_conds = [
+                ObjectionInstance.user_id == user['id'],
+                ObjectionInstance.category_id.is_(None),
+                ObjectionInstance.objection_group.isnot(None),
+            ]
+            if date_filter:
+                grp_conds.append(Call.call_created_at >= date_filter)
+
+            grp_result = await session.execute(
+                select(
+                    ObjectionInstance.objection_group,
+                    func.count(ObjectionInstance.id).label('cnt'),
+                    func.round(cast(func.count(ObjectionInstance.id) * 100.0 / func.nullif(literal(total_objections), 0), Numeric), 1).label('pct'),
+                    func.round(cast(func.avg(ObjectionInstance.handling_score), Numeric), 1).label('avg_hs'),
+                    func.round(cast(func.avg(case((ObjectionInstance.was_resolved == True, 100.0), else_=0)), Numeric), 1).label('sr'),
+                    func.round(cast(func.avg(func.coalesce(ObjectionInstance.duration_sec, 0)), Numeric), 1).label('dur'),
+                )
+                .select_from(ObjectionInstance)
+                .join(Call, Call.id == ObjectionInstance.call_id)
+                .where(*grp_conds)
+                .group_by(ObjectionInstance.objection_group)
+                .order_by(func.count(ObjectionInstance.id).desc())
+            )
+            VCOLORS = ["#ef4444", "#f59e0b", "#3b82f6", "#8b5cf6", "#06b6d4", "#ec4899", "#10b981", "#6366f1"]
+            for i, g in enumerate(grp_result.all()):
+                if not g.objection_group:
+                    continue
+                categories.append({
+                    'category_id': -(i + 1),
+                    'category_name': g.objection_group,
+                    'category_name_uz': g.objection_group,
+                    'category_name_ru': g.objection_group,
+                    'category_name_en': g.objection_group,
+                    'color': VCOLORS[i % len(VCOLORS)],
+                    'icon': 'solar:chat-round-warning-outline',
+                    'example_phrase': None,
+                    'description': None, 'description_uz': None, 'description_ru': None, 'description_en': None,
+                    'recommendation': None, 'recommendation_uz': None, 'recommendation_ru': None, 'recommendation_en': None,
+                    'total_count': g.cnt or 0,
+                    'percentage_of_all': float(g.pct or 0),
+                    'avg_handling_score': float(g.avg_hs or 0),
+                    'success_rate': float(g.sr or 0),
+                    'avg_duration_sec': float(g.dur or 0),
+                    'repeat_rate': 0,
+                })
+
         # Apply number filters (min-max) from column_filters
         if column_filters:
             try:
@@ -476,7 +566,14 @@ async def get_objections_by_operator(
             .join(Call, Call.id == ObjectionInstance.call_id)
             .outerjoin(ObjectionCategory, ObjectionCategory.id == ObjectionInstance.category_id)
             .where(*conditions)
-            .group_by(ObjectionInstance.operator_name, ObjectionInstance.objection_group)
+            .group_by(
+                ObjectionInstance.operator_name,
+                ObjectionInstance.operator_id,
+                ObjectionCategory.id,
+                ObjectionCategory.name,
+                ObjectionCategory.color,
+                lang_field
+            )
             .order_by(ObjectionInstance.operator_name, func.count(ObjectionInstance.id).desc())
         )
         rows = result.all()
@@ -712,3 +809,14 @@ async def get_objection_stats(
             'overall_success_rate': float(row.overall_success_rate or 0),
             'overall_ignored_rate': float(row.overall_ignored_rate or 0)
         }
+
+
+@router.post("/discover-categories")
+async def discover_categories(user: dict = Depends(get_current_user)):
+    """Manually trigger Phase 2 category discovery"""
+    user_id = user['id']
+    from backend.objection_analyzer import get_objection_analyzer
+    analyzer = get_objection_analyzer()
+    analyzer._discovery_in_progress.pop(user_id, None)  # Clear lock
+    cats = await analyzer.discover_categories(user_id)
+    return {"categories": len(cats), "data": cats}

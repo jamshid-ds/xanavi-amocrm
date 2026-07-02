@@ -1,0 +1,355 @@
+@import '../../styles/variables';
+
+/* ── Page Layout ── */
+.op-page {
+  &__header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+    gap: 12px;
+
+    .page-title { margin-bottom: 0; }
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+}
+
+/* ── Table Wrapper ── */
+.op-table-wrap {
+  overflow-x: auto;
+  border-radius: $radius;
+  border: 1px solid $border-color;
+  background: $bg-card;
+}
+
+/* ── Table ── */
+.op-table {
+  min-width: 960px;
+
+  thead th {
+    &.sorted { color: $accent !important; }
+  }
+
+  /* Name cell */
+  &__name-cell { min-width: 220px; }
+
+  &__name-wrap {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  &__name-info {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  &__fullname {
+    font-size: 13px;
+    font-weight: 600;
+    color: $text-primary;
+    line-height: 1.3;
+
+    &--link {
+      text-decoration: none;
+      color: $text-primary;
+      transition: color 0.15s;
+      &:hover { color: $accent; }
+    }
+  }
+
+  &__role-sub {
+    font-size: 11px;
+    color: $text-tertiary;
+    text-transform: capitalize;
+  }
+
+  /* Coefficient */
+  &__coeff {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  &__coeff-top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  &__coeff-num {
+    font-weight: 700;
+    font-size: 13px;
+    line-height: 1;
+  }
+
+  /* Course tags */
+  &__course-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  /* Progress fraction */
+  &__progress-frac {
+    font-weight: 600;
+    font-size: 13px;
+    color: $text-primary;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Date */
+  &__date {
+    font-size: 12px;
+    color: $text-secondary;
+    white-space: nowrap;
+  }
+
+  /* Salary */
+  &__salary {
+    font-weight: 700;
+    font-size: 13px;
+
+    &.positive { color: $green-text; }
+    &.negative { color: $red-text; }
+    &.neutral  { color: $text-tertiary; }
+  }
+
+  /* Muted placeholder */
+  &__muted {
+    font-size: 12px;
+    color: $text-tertiary;
+  }
+
+  /* Actions row */
+  &__act-row {
+    display: flex;
+    gap: 6px;
+  }
+
+  /* Empty state */
+  &__empty {
+    text-align: center;
+    color: $text-tertiary;
+    padding: 48px 16px !important;
+    font-size: 14px;
+  }
+
+  /* Inactive row */
+  .row-inactive td {
+    opacity: 0.4;
+  }
+}
+
+/* ── Action Buttons ── */
+.action-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: $radius-sm;
+  border: 1px solid $border-color;
+  background: $bg-card;
+  color: $text-muted;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s;
+
+  &:hover { background: $bg-elevated; border-color: $border-hover; }
+  &.accent { color: var(--accent); &:hover { background: var(--accent-dim); border-color: var(--accent); } }
+  &.danger { color: $red; &:hover { background: var(--red-dim); border-color: $red; } }
+}
+
+/* ── Sort Arrow ── */
+.sort-arrow {
+  margin-left: 4px;
+  font-size: 11px;
+}
+
+/* ── Course Tag ── */
+.course-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  background: $blue-dim;
+  color: $blue-text;
+  border-radius: $radius-xs;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+/* ── Form helpers inside modals ── */
+.form-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.form-group {
+  margin-bottom: 14px;
+}
+
+.input-row {
+  display: flex;
+  gap: 8px;
+
+  .form-control { flex: 1; }
+}
+
+/* ── Assign modal specifics ── */
+.assign-operator-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  background: $bg-elevated;
+  border-radius: $radius-sm;
+  margin-bottom: 4px;
+}
+
+.assign-operator-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: $text-primary;
+}
+
+.assign-operator-role {
+  font-size: 11px;
+  color: $text-tertiary;
+  text-transform: capitalize;
+}
+
+.assign-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 20px;
+  color: $text-tertiary;
+  font-size: 13px;
+}
+
+.assign-courses-list {
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid $border-color;
+  border-radius: $radius-sm;
+  background: $bg-input;
+}
+
+.assign-course-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  cursor: pointer;
+  transition: background 0.15s;
+  border-bottom: 1px solid $border-color;
+
+  &:last-child { border-bottom: none; }
+  &:hover { background: $bg-elevated; }
+
+  &.checked {
+    background: $accent-dim;
+    border-left: 2px solid $accent;
+  }
+
+  input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    margin-top: 2px;
+    accent-color: $accent;
+    flex-shrink: 0;
+  }
+}
+
+.assign-course-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.assign-course-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: $text-primary;
+}
+
+.assign-course-desc {
+  font-size: 11px;
+  color: $text-secondary;
+  line-height: 1.4;
+}
+
+.assign-course-dur {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: $text-tertiary;
+  margin-top: 2px;
+}
+
+.assign-priority-row {
+  display: flex;
+  gap: 8px;
+}
+
+.assign-priority-btn {
+  flex: 1;
+  padding: 8px 0;
+  border: 1px solid $border-color;
+  border-radius: $radius-sm;
+  background: transparent;
+  color: $text-secondary;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: capitalize;
+  cursor: pointer;
+  transition: all 0.15s;
+  font-family: inherit;
+
+  &:hover { border-color: $border-hover; }
+
+  &.active {
+    &.low    { background: var(--green-dim); color: var(--green-text); border-color: $green; }
+    &.normal { background: var(--accent-dim); color: var(--accent); border-color: var(--accent); }
+    &.high   { background: var(--red-dim); color: var(--red-text); border-color: $red; }
+  }
+}
+
+/* ── Responsive ── */
+@media (max-width: 1200px) {
+  .op-table {
+    .op-table__date,
+    thead th:nth-child(6) {
+      display: none;
+    }
+  }
+}
+
+@media (max-width: 768px) {
+  .op-page__header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .op-page__actions {
+    justify-content: flex-end;
+  }
+
+  .form-row-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .assign-priority-row {
+    flex-direction: column;
+  }
+}

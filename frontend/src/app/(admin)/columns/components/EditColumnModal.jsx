@@ -153,9 +153,9 @@ const EditColumnModal = ({ show, onHide, column, onSuccess }) => {
               <div className="d-flex align-items-center gap-2 mb-2">
                 <div
                   style={{
-                    width: '36px',
-                    height: '36px',
-                    borderRadius: '8px',
+                    width: '27px',
+                    height: '27px',
+                    borderRadius: '6px',
                     backgroundColor: column.color || '#3b82f6',
                     display: 'flex',
                     alignItems: 'center',
@@ -206,9 +206,9 @@ const EditColumnModal = ({ show, onHide, column, onSuccess }) => {
               {/* Current Icon Preview */}
               <div
                 style={{
-                  width: '48px',
-                  height: '48px',
-                  borderRadius: '8px',
+                  width: '36px',
+                  height: '36px',
+                  borderRadius: '6px',
                   backgroundColor: color,
                   display: 'flex',
                   alignItems: 'center',
@@ -248,9 +248,9 @@ const EditColumnModal = ({ show, onHide, column, onSuccess }) => {
                     key={idx}
                     onClick={() => setIcon(suggestedIcon)}
                     style={{
-                      width: '48px',
-                      height: '48px',
-                      borderRadius: '8px',
+                      width: '36px',
+                      height: '36px',
+                      borderRadius: '6px',
                       backgroundColor: color,
                       display: 'flex',
                       alignItems: 'center',
@@ -290,9 +290,9 @@ const EditColumnModal = ({ show, onHide, column, onSuccess }) => {
                   key={presetColor}
                   onClick={() => setColor(presetColor)}
                   style={{
-                    width: '32px',
-                    height: '32px',
-                    borderRadius: '6px',
+                    width: '24px',
+                    height: '24px',
+                    borderRadius: '4px',
                     backgroundColor: presetColor,
                     cursor: 'pointer',
                     border: color === presetColor ? '2px solid #0d6efd' : '2px solid transparent',
@@ -311,7 +311,7 @@ const EditColumnModal = ({ show, onHide, column, onSuccess }) => {
                 type="color"
                 value={color}
                 onChange={(e) => setColor(e.target.value)}
-                style={{ width: '48px', height: '36px', cursor: 'pointer' }}
+                style={{ width: '36px', height: '27px', cursor: 'pointer' }}
               />
               <Form.Control
                 type="text"
@@ -371,7 +371,7 @@ const EditColumnModal = ({ show, onHide, column, onSuccess }) => {
                   {t('documents.noDocuments')}
                 </div>
               ) : (
-                <div style={{ maxHeight: '250px', overflowY: 'auto', border: '1px solid #dee2e6', borderRadius: '6px', padding: '12px' }}>
+                <div style={{ maxHeight: '188px', overflowY: 'auto', border: '1px solid #dee2e6', borderRadius: '4px', padding: '9px' }}>
                   {documents
                     .filter(doc => doc.processing_status === 'completed')
                     .map(doc => (
@@ -392,7 +392,7 @@ const EditColumnModal = ({ show, onHide, column, onSuccess }) => {
                                 'solar:gallery-bold'
                               }
                               className="me-2"
-                              style={{ fontSize: '18px' }}
+                              style={{ fontSize: '14px' }}
                             />
                             <span>
                               {doc.original_filename}

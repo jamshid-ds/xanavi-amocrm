@@ -116,7 +116,7 @@ export default function CoachDemoPage() {
                 <ProgressBar
                   now={38}
                   variant="dark"
-                  style={{ height: '8px' }}
+                  style={{ height: '6px' }}
                 />
               </div>
             </Card.Body>

@@ -64,7 +64,8 @@ const useDemoSignUp = () => {
         saveSession({
           token: res.token,
           user_id: res.user_id,
-          username: res.username
+          username: res.username,
+          role: 'user',
         });
 
         showNotification({

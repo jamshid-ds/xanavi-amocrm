@@ -13,7 +13,7 @@ const styles = `
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 16px 24px;
+    padding: 12px 18px;
     background: linear-gradient(180deg, rgba(26, 31, 44, 0.95) 0%, rgba(26, 31, 44, 0.85) 100%);
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     position: sticky;
@@ -25,13 +25,13 @@ const styles = `
   .operator-logo {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 9px;
   }
 
   .operator-logo-icon {
-    width: 40px;
-    height: 40px;
-    border-radius: 10px;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
     background: linear-gradient(135deg, #BEFF1D 0%, #8BC34A 100%);
     display: flex;
     align-items: center;
@@ -39,7 +39,7 @@ const styles = `
   }
 
   .operator-logo-text {
-    font-size: 18px;
+    font-size: 11px;
     font-weight: 700;
     color: #fff;
   }
@@ -47,7 +47,7 @@ const styles = `
   .operator-user-info {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 12px;
   }
 
   .operator-user-name {
@@ -55,13 +55,13 @@ const styles = `
   }
 
   .operator-user-name-text {
-    font-size: 14px;
+    font-size: 11px;
     font-weight: 600;
     color: #fff;
   }
 
   .operator-user-role {
-    font-size: 12px;
+    font-size: 9px;
     color: #787B84;
   }
 
@@ -69,12 +69,12 @@ const styles = `
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 10px 16px;
+    padding: 8px 12px;
     background: rgba(239, 68, 68, 0.1);
     border: 1px solid rgba(239, 68, 68, 0.2);
-    border-radius: 10px;
+    border-radius: 8px;
     color: #ef4444;
-    font-size: 14px;
+    font-size: 11px;
     font-weight: 500;
     cursor: pointer;
     transition: all 0.2s ease;
@@ -86,13 +86,13 @@ const styles = `
   }
 
   .operator-content {
-    padding: 24px;
-    min-height: calc(100vh - 73px);
+    padding: 18px;
+    min-height: calc(100vh - 55px);
   }
 
   @media (max-width: 768px) {
     .operator-header {
-      padding: 12px 16px;
+      padding: 9px 12px;
     }
 
     .operator-user-name {

@@ -1,15 +1,15 @@
 /* Time Filter Button - Large Size */
 .time-filter-button-large {
-  padding: 12px 48px !important;
-  font-size: 15px !important;
+  padding: 9px 36px !important;
+  font-size: 11px !important;
   height: auto !important;
-  min-height: 48px !important;
-  min-width: 280px !important;
+  min-height: 36px !important;
+  min-width: 210px !important;
   font-weight: 500 !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  gap: 16px !important;
+  gap: 12px !important;
   white-space: nowrap !important;
   line-height: 1.5 !important;
 }
@@ -18,13 +18,13 @@
 .time-filter-button-large .iconify,
 .time-filter-button-large i {
   flex-shrink: 0 !important;
-  width: 24px !important;
-  height: 24px !important;
-  font-size: 24px !important;
+  width: 18px !important;
+  height: 18px !important;
+  font-size: 18px !important;
 }
 
 .time-filter-button-large span {
-  font-size: 15px !important;
+  font-size: 11px !important;
   font-weight: 500 !important;
 }
 

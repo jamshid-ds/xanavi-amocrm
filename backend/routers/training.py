@@ -84,6 +84,12 @@ class CompleteTrainingRequest(BaseModel):
     score: int = Field(..., ge=0, le=100)
 
 
+class TeamUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=255)
+    description: Optional[str] = None
+    operator_ids: Optional[List[int]] = None
+
+
 # =============================================================================
 # Training Dashboard - Core Logic
 # =============================================================================
@@ -617,7 +623,7 @@ async def create_team(
 @router.patch("/teams/{team_id}")
 async def update_team(
     team_id: int,
-    data: TeamCreate,
+    data: TeamUpdate,
     user: dict = Depends(get_current_user),
     session: AsyncSession = Depends(get_db_session)
 ):
@@ -633,8 +639,10 @@ async def update_team(
     if not team:
         raise HTTPException(status_code=404, detail="Team not found")
 
-    team.name = data.name
-    team.description = data.description
+    if data.name is not None:
+        team.name = data.name
+    if data.description is not None:
+        team.description = data.description
 
     # Update operator assignments
     if data.operator_ids is not None:
@@ -1035,7 +1043,7 @@ async def get_operator_training_dashboard(
 @router.post("/operator/training/{assignment_id}/complete")
 async def operator_complete_training(
     assignment_id: int,
-    score: int,
+    data: CompleteTrainingRequest,
     operator: dict = Depends(get_current_operator),
     session: AsyncSession = Depends(get_db_session)
 ):
@@ -1043,6 +1051,7 @@ async def operator_complete_training(
     Mark training as completed by operator.
     Score is the test result (0-100).
     """
+    score = data.score
     operator_id = operator['id']
 
     # Get the assignment

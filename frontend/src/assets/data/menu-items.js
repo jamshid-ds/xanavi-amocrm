@@ -56,6 +56,12 @@ export const MENU_ITEMS = [
     url: '/rules'
   },
   {
+    key: 'monitoring',
+    label: 'menu.monitoring',
+    icon: 'solar:monitor-smartphone-linear',
+    url: '/monitoring'
+  },
+  {
     key: 'billing',
     label: 'menu.billing',
     icon: 'solar:wallet-money-linear',
@@ -66,6 +72,12 @@ export const MENU_ITEMS = [
     label: 'menu.chat',
     icon: 'solar:chat-round-dots-linear',
     url: '/chat'
+  },
+  {
+    key: 'users',
+    label: 'menu.users',
+    icon: 'solar:users-group-rounded-linear',
+    url: '/users'
   },
 
   // OTHER Section

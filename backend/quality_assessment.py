@@ -11,7 +11,11 @@ from typing import Dict, Optional
 from google.genai import types as genai_types
 from dotenv import load_dotenv
 
-from backend.database import get_db
+from backend.db import get_async_db
+from backend.db.models.call import Call
+from backend.db.models.dynamic_column import DynamicColumn, DynamicColumnValue
+from backend.db.models.quality import CallQualityScore
+from sqlalchemy import select
 from backend.gemini_client import get_gemini_client
 
 load_dotenv()
@@ -225,75 +229,98 @@ You possess deep knowledge of sales methodologies, consumer psychology, and adva
         if not assessment:
             return
 
-        with get_db() as conn:
-            cursor = conn.cursor()
+        import asyncio
 
-            # Get user_id for this call
-            cursor.execute("SELECT user_id FROM calls WHERE id = ?", (call_id,))
-            call_user = cursor.fetchone()
-            if not call_user:
-                print(f"  ⚠️  Call {call_id} not found, cannot save assessment")
-                return
+        async def _save():
+            async with get_async_db() as session:
+                # Get user_id for this call
+                result = await session.execute(
+                    select(Call.user_id).where(Call.id == call_id)
+                )
+                call_user = result.first()
+                if not call_user:
+                    print(f"  ⚠️  Call {call_id} not found, cannot save assessment")
+                    return
 
-            user_id = call_user[0]
+                user_id = call_user[0]
 
-            # Extract scores
-            opening = assessment.get("opening", {})
-            discovery = assessment.get("discovery", {})
-            presentation = assessment.get("presentation", {})
-            objection = assessment.get("objection", {})
-            closing = assessment.get("closing", {})
+                # Extract scores
+                opening_score = assessment.get("opening", {}).get("score", 0)
+                discovery_score = assessment.get("discovery", {}).get("score", 0)
+                presentation_score = assessment.get("presentation", {}).get("score", 0)
+                objection_score = assessment.get("objection", {}).get("score", 0)
+                closing_score = assessment.get("closing", {}).get("score", 0)
+                total_score = opening_score + discovery_score + presentation_score + objection_score + closing_score
 
-            # Extract individual block scores
-            opening_score = opening.get("score", 0)
-            discovery_score = discovery.get("score", 0)
-            presentation_score = presentation.get("score", 0)
-            objection_score = objection.get("score", 0)
-            closing_score = closing.get("score", 0)
+                scores = {
+                    "total_score": total_score,
+                    "opening_score": opening_score,
+                    "discovery_score": discovery_score,
+                    "presentation_score": presentation_score,
+                    "objection_score": objection_score,
+                    "closing_score": closing_score
+                }
 
-            # Calculate total_score as sum of 5 blocks (ignore AI's total_score)
-            total_score = opening_score + discovery_score + presentation_score + objection_score + closing_score
+                # Get quality column IDs for this user
+                score_names = list(scores.keys())
+                result = await session.execute(
+                    select(DynamicColumn.column_name, DynamicColumn.id)
+                    .where(
+                        DynamicColumn.is_system == True,
+                        DynamicColumn.user_id == user_id,
+                        DynamicColumn.column_name.in_(score_names)
+                    )
+                )
+                column_mapping = {row[0]: row[1] for row in result.all()}
 
-            # Map of score_name -> score_value
-            scores = {
-                "total_score": total_score,
-                "opening_score": opening_score,
-                "discovery_score": discovery_score,
-                "presentation_score": presentation_score,
-                "objection_score": objection_score,
-                "closing_score": closing_score
-            }
+                if not column_mapping:
+                    print(f"  ⚠️  Quality columns not found for user {user_id}")
+                    return
 
-            # Get quality column IDs for this user
-            cursor.execute("""
-                SELECT column_name, id
-                FROM dynamic_columns
-                WHERE is_system = 1 AND user_id = ? AND column_name IN (?, ?, ?, ?, ?, ?)
-            """, (user_id, "total_score", "opening_score", "discovery_score",
-                  "presentation_score", "objection_score", "closing_score"))
+                # Save each score as a dynamic column value (upsert)
+                from sqlalchemy.dialects.postgresql import insert as pg_insert
+                for score_name, score_value in scores.items():
+                    if score_name not in column_mapping:
+                        continue
+                    column_id = column_mapping[score_name]
+                    stmt = pg_insert(DynamicColumnValue).values(
+                        call_id=call_id, column_id=column_id, value=str(score_value)
+                    ).on_conflict_do_update(
+                        index_elements=['call_id', 'column_id'],
+                        set_={'value': str(score_value)}
+                    )
+                    await session.execute(stmt)
 
-            column_mapping = {row[0]: row[1] for row in cursor.fetchall()}
+                # Also save to call_quality_scores table (used by training recommendations)
+                qs_stmt = pg_insert(CallQualityScore).values(
+                    call_id=call_id,
+                    total_score=int(total_score),
+                    opening_score=int(opening_score),
+                    discovery_score=int(discovery_score),
+                    presentation_score=int(presentation_score),
+                    objection_score=int(objection_score),
+                    closing_score=int(closing_score),
+                ).on_conflict_do_update(
+                    index_elements=['call_id'],
+                    set_={
+                        'total_score': int(total_score),
+                        'opening_score': int(opening_score),
+                        'discovery_score': int(discovery_score),
+                        'presentation_score': int(presentation_score),
+                        'objection_score': int(objection_score),
+                        'closing_score': int(closing_score),
+                    }
+                )
+                await session.execute(qs_stmt)
 
-            if not column_mapping:
-                print(f"  ⚠️  Quality columns not found for user {user_id}")
-                return
+                print(f"  ✅ Quality assessment saved for call {call_id} (6 scores + quality_scores)")
 
-            # Save each score as a dynamic column value
-            for score_name, score_value in scores.items():
-                if score_name not in column_mapping:
-                    continue
-
-                column_id = column_mapping[score_name]
-
-                # Insert or replace value
-                cursor.execute("""
-                    INSERT INTO dynamic_column_values (call_id, column_id, value)
-                    VALUES (?, ?, ?)
-                    ON CONFLICT(call_id, column_id) DO UPDATE SET value = excluded.value
-                """, (call_id, column_id, str(score_value)))
-
-            conn.commit()
-            print(f"  ✅ Quality assessment saved for call {call_id} (6 scores)")
+        # Run async from sync context
+        try:
+            loop = asyncio.get_running_loop()
+            loop.create_task(_save())
+        except RuntimeError:
+            asyncio.run(_save())
 
 
 

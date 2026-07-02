@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Modal, Button, Form, Spinner, Alert } from 'react-bootstrap';
-import { updateOperator } from '@/services/api';
+import { updateOperator, getTeams } from '@/services/api';
 import { useTranslation } from 'react-i18next';
 
 const darkModalStyle = {
@@ -8,7 +8,7 @@ const darkModalStyle = {
     background: '#1a1f2c',
     border: '1px solid rgba(255, 255, 255, 0.08)',
     color: 'rgba(255, 255, 255, 0.9)',
-    borderRadius: '16px',
+    borderRadius: '12px',
   },
   header: {
     borderBottom: '1px solid rgba(255, 255, 255, 0.05)',
@@ -18,7 +18,7 @@ const darkModalStyle = {
     background: 'rgba(255, 255, 255, 0.05)',
     border: '1px solid rgba(255, 255, 255, 0.1)',
     color: '#fff',
-    borderRadius: '8px',
+    borderRadius: '6px',
   },
   label: {
     color: 'rgba(255, 255, 255, 0.7)',
@@ -50,9 +50,18 @@ const EditOperatorModal = ({ show, onHide, operator, onSuccess }) => {
     login: '',
     password: '',
     is_active: true,
+    role: 'operator',
+    team_id: '',
   });
+  const [teams, setTeams] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (show) {
+      getTeams().then(res => setTeams(res?.teams || [])).catch(() => {});
+    }
+  }, [show]);
 
   useEffect(() => {
     if (operator) {
@@ -61,6 +70,8 @@ const EditOperatorModal = ({ show, onHide, operator, onSuccess }) => {
         login: operator.login || '',
         password: '',
         is_active: operator.is_active !== false,
+        role: operator.role || 'operator',
+        team_id: operator.team_id || '',
       });
       setError('');
     }
@@ -98,6 +109,8 @@ const EditOperatorModal = ({ show, onHide, operator, onSuccess }) => {
         name: formData.name,
         login: formData.login,
         is_active: formData.is_active,
+        role: formData.role,
+        team_id: formData.team_id ? parseInt(formData.team_id) : null,
       };
 
       if (formData.password) {
@@ -165,6 +178,35 @@ const EditOperatorModal = ({ show, onHide, operator, onSuccess }) => {
                 placeholder={t('operatorManagement.passwordLeaveEmpty', 'Leave empty to keep current')}
                 style={darkModalStyle.input}
               />
+            </Form.Group>
+
+            <Form.Group className="mb-3">
+              <Form.Label style={darkModalStyle.label}>{t('operatorManagement.role', 'Role')}</Form.Label>
+              <Form.Select
+                name="role"
+                value={formData.role}
+                onChange={handleChange}
+                style={darkModalStyle.input}
+              >
+                <option value="operator">Operator</option>
+                <option value="rop">ROP</option>
+                <option value="admin">Admin</option>
+              </Form.Select>
+            </Form.Group>
+
+            <Form.Group className="mb-3">
+              <Form.Label style={darkModalStyle.label}>{t('operatorManagement.team', 'Team')}</Form.Label>
+              <Form.Select
+                name="team_id"
+                value={formData.team_id}
+                onChange={handleChange}
+                style={darkModalStyle.input}
+              >
+                <option value="">{t('operatorManagement.noTeam', '— No team —')}</option>
+                {teams.map(team => (
+                  <option key={team.id} value={team.id}>{team.name}</option>
+                ))}
+              </Form.Select>
             </Form.Group>
 
             <Form.Group className="mb-3">

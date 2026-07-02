@@ -788,8 +788,8 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = false }) 
   }, []);
 
   // Navigate to call with optional AI question and objection context
-  const goToCall = useCallback((dealId, objectionContext = null) => {
-    let url = `/calls?deal_id=${dealId}`;
+  const goToCall = useCallback((callId, objectionContext = null) => {
+    let url = `/calls?call_id=${callId}`;
     if (objectionContext) {
       // Pass objection text as the question
       url += `&ask=${encodeURIComponent(objectionContext.text)}`;
@@ -826,7 +826,7 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = false }) 
             <tr>
               {isColumnVisible('operator_name') && (
                 <th
-                  style={{ width: '200px' }}
+                  style={{ width: '150px' }}
                   className={`sortable ${sortField === 'operator_name' ? 'sorted' : ''}`}
                   onClick={() => handleSort('operator_name')}
                 >
@@ -977,13 +977,13 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = false }) 
                       )}
                       {isColumnVisible('category_name') && (
                         <td>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
                             <div
                               className="category-badge"
                               style={{
                                 backgroundColor: `${instance.color || '#6366f1'}20`,
                                 color: instance.color || '#6366f1',
-                                fontSize: '11px',
+                                fontSize: '8px',
                                 padding: '2px 8px'
                               }}
                             >
@@ -991,11 +991,11 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = false }) 
                             </div>
                             <span style={{
                               color: '#c4c7cf',
-                              fontSize: '13px',
+                              fontSize: '10px',
                               overflow: 'hidden',
                               textOverflow: 'ellipsis',
                               whiteSpace: 'nowrap',
-                              maxWidth: '280px'
+                              maxWidth: '210px'
                             }}>
                               {instance.objection_text?.substring(0, 50)}{instance.objection_text?.length > 50 ? '...' : ''}
                             </span>
@@ -1064,27 +1064,27 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = false }) 
                 {globalDisplayCount < globalSortedInstances.length && (
                   <tr className="detail-row">
                     <td colSpan={6}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', padding: '12px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '9px', padding: '9px' }}>
                         <button
                           onClick={() => setGlobalDisplayCount(prev => Math.min(prev + 20, globalSortedInstances.length))}
                           style={{
                             background: 'rgba(99, 102, 241, 0.2)',
                             border: '1px solid rgba(99, 102, 241, 0.3)',
-                            borderRadius: '8px',
+                            borderRadius: '6px',
                             padding: '8px 16px',
                             color: '#6366f1',
-                            fontSize: '13px',
+                            fontSize: '10px',
                             fontWeight: 600,
                             cursor: 'pointer',
                             display: 'flex',
                             alignItems: 'center',
-                            gap: '6px'
+                            gap: '4px'
                           }}
                         >
                           <IconifyIcon icon="solar:add-circle-outline" width={16} />
                           {t('common.showMore', "Ko'proq ko'rsatish")} (+20)
                         </button>
-                        <span style={{ color: '#787B84', fontSize: '13px' }}>
+                        <span style={{ color: '#787B84', fontSize: '10px' }}>
                           {globalDisplayCount} / {globalSortedInstances.length}
                         </span>
                       </div>
@@ -1097,7 +1097,7 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = false }) 
             {/* Loading indicator for global instances */}
             {isSortActive && loadingAllInstances && (
               <tr>
-                <td colSpan={6} style={{ textAlign: 'center', padding: '40px' }}>
+                <td colSpan={6} style={{ textAlign: 'center', padding: '30px' }}>
                   <IconifyIcon icon="solar:refresh-outline" width={24} className="me-2" style={{ animation: 'spin 1s linear infinite' }} />
                   {t('common.loading', 'Yuklanmoqda...')}
                 </td>
@@ -1133,7 +1133,7 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = false }) 
                     )}
                     {isColumnVisible('category_name') && (
                       <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                           <IconifyIcon
                             icon="solar:alt-arrow-right-outline"
                             width={14}
@@ -1250,10 +1250,10 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = false }) 
                           <tr key={instance.id || idx} className="detail-row">
                             {isColumnVisible('operator_name') && <td></td>}
                             {isColumnVisible('category_name') && (
-                              <td style={{ paddingLeft: '32px', maxWidth: '300px' }}>
+                              <td style={{ paddingLeft: '24px', maxWidth: '225px' }}>
                                 <span style={{
                                   color: '#c4c7cf',
-                                  fontSize: '13px',
+                                  fontSize: '10px',
                                   display: 'block',
                                   overflow: 'hidden',
                                   textOverflow: 'ellipsis',
@@ -1325,7 +1325,7 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = false }) 
                           <tr className="detail-row">
                             {isColumnVisible('operator_name') && <td></td>}
                             <td colSpan={visibleColCount - (isColumnVisible('operator_name') ? 1 : 0)}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', paddingLeft: '16px' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '9px', paddingLeft: '12px' }}>
                                 <button
                                   onClick={(e) => {
                                     e.stopPropagation();
@@ -1334,15 +1334,15 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = false }) 
                                   style={{
                                     background: 'rgba(99, 102, 241, 0.2)',
                                     border: '1px solid rgba(99, 102, 241, 0.3)',
-                                    borderRadius: '8px',
+                                    borderRadius: '6px',
                                     padding: '6px 12px',
                                     color: '#6366f1',
-                                    fontSize: '12px',
+                                    fontSize: '9px',
                                     fontWeight: 600,
                                     cursor: 'pointer',
                                     display: 'flex',
                                     alignItems: 'center',
-                                    gap: '6px',
+                                    gap: '4px',
                                     transition: 'all 0.2s ease'
                                   }}
                                   onMouseOver={(e) => e.target.style.background = 'rgba(99, 102, 241, 0.3)'}
@@ -1351,7 +1351,7 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = false }) 
                                   <IconifyIcon icon="solar:add-circle-outline" width={14} />
                                   {t('common.showMore', "Ko'proq ko'rsatish")} (+10)
                                 </button>
-                                <span style={{ color: '#787B84', fontSize: '12px' }}>
+                                <span style={{ color: '#787B84', fontSize: '9px' }}>
                                   {displayCount} / {totalCount}
                                 </span>
                               </div>
@@ -1369,14 +1369,14 @@ const OperatorPerformance = ({ data, hiddenColumns = [], allExpanded = false }) 
 
         {/* Summary */}
         <div style={{
-          marginTop: '20px',
+          marginTop: '15px',
           padding: '16px 20px',
           background: 'linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)',
-          borderRadius: '12px',
+          borderRadius: '9px',
           display: 'flex',
-          gap: '24px',
+          gap: '18px',
           flexWrap: 'wrap',
-          fontSize: '14px',
+          fontSize: '10px',
           color: '#787B84'
         }}>
           <span>

@@ -12,7 +12,6 @@ from typing import Optional, Dict, Any, List
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 
-from backend.database import get_db
 from backend.db import get_async_db
 from backend.dependencies import get_current_user
 from backend.services.telegram_client import (

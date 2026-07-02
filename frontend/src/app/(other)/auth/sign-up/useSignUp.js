@@ -49,6 +49,7 @@ const useSignUp = () => {
           token: res.token,
           user_id: res.user_id,
           username: res.username,
+          role: 'user',
         });
 
         showNotification({

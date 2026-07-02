@@ -396,8 +396,9 @@ const TrainingSession = () => {
         await handleBlockComplete(lastBlock.id);
       }
 
-      // Complete training with a passing score
-      const score = 85; // Default score for completing
+      // Complete training with score based on checklist completion
+      const allBlocks = training?.content_blocks || [];
+      const score = allBlocks.length > 0 ? Math.round(completedBlocks.length / allBlocks.length * 100) : 0;
       await completeOperatorTraining(id, score);
 
       // Navigate back to dashboard
@@ -411,7 +412,7 @@ const TrainingSession = () => {
     }
   };
 
-  const renderBlock = (block, index) => {
+  const renderBlock = (block) => {
     const isCompleted = completedBlocks.includes(block.id);
     const props = {
       block,
@@ -491,7 +492,7 @@ const TrainingSession = () => {
 
   const blocks = training?.content_blocks || [];
   const currentBlock = blocks[currentBlockIndex];
-  const allBlocksCompleted = blocks.length > 0 && completedBlocks.length >= blocks.length - 1;
+  const allBlocksCompleted = blocks.length > 0 && completedBlocks.length >= blocks.length;
 
   return (
     <>
@@ -543,6 +544,15 @@ const TrainingSession = () => {
           <div className="training-content">
             {/* Blocks */}
             <div className="training-blocks">
+              {blocks.length === 0 && (
+                <div style={{ textAlign: 'center', padding: '3rem 1.5rem', color: '#9ca3af' }}>
+                  <IconifyIcon icon="solar:document-text-outline" width={48} style={{ opacity: 0.4, display: 'block', margin: '0 auto 1rem' }} />
+                  <h3 style={{ color: '#6b7280', marginBottom: '0.5rem' }}>
+                    {t('training.noContent', 'Kontent hali tayyor emas')}
+                  </h3>
+                  <p>{t('training.noContentDesc', 'Trening materiallari tayyorlanmoqda. Iltimos, keyinroq qaytib keling.')}</p>
+                </div>
+              )}
               {blocks.map((block, index) => renderBlock(block, index))}
 
               {/* Navigation */}

@@ -47,7 +47,7 @@ export function AuthProvider({ children }) {
   };
 
   const isAdmin = () => {
-    return user?.role === 'user' || (!user?.role && !!user);  // fallback for old sessions
+    return user?.role === 'user' || user?.role === 'admin';
   };
 
   return (

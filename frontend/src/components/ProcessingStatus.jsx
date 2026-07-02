@@ -28,7 +28,7 @@ const ProcessingStatus = () => {
       }
     };
 
-    const interval = setInterval(fetchStatus, 3000);
+    const interval = setInterval(fetchStatus, 12000);
     fetchStatus();
     return () => {
       clearInterval(interval);
@@ -62,17 +62,17 @@ const ProcessingStatus = () => {
         onClick={() => setExpanded(prev => !prev)}
         style={{
           position: 'fixed',
-          bottom: '24px',
-          right: '24px',
+          bottom: '18px',
+          right: '18px',
           zIndex: 2000,
           cursor: 'pointer',
-          minWidth: expanded ? '280px' : '180px',
-          maxWidth: '320px',
+          minWidth: expanded ? '210px' : '135px',
+          maxWidth: '240px',
           background: 'linear-gradient(180deg, rgba(26, 31, 44, 0.92) 0%, rgba(26, 31, 44, 0.85) 100%)',
           backdropFilter: 'blur(12px)',
           WebkitBackdropFilter: 'blur(12px)',
           border: '1px solid rgba(255, 255, 255, 0.1)',
-          borderRadius: '14px',
+          borderRadius: '10px',
           boxShadow: '0 8px 32px rgba(0, 0, 0, 0.35), -1px 1px 2px 0 #283044 inset',
           padding: expanded ? '14px 16px' : '10px 14px',
           color: 'rgba(255, 255, 255, 0.9)',
@@ -80,11 +80,11 @@ const ProcessingStatus = () => {
         }}
       >
         {/* Header row */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           {/* Status indicator */}
           <div style={{
-            width: '8px',
-            height: '8px',
+            width: '6px',
+            height: '6px',
             borderRadius: '50%',
             backgroundColor: isActive ? '#BEFF1D' : (data.failed > 0 ? '#ff6b6b' : '#4ade80'),
             animation: isActive ? 'processingPulse 1.5s ease-in-out infinite' : 'none',
@@ -92,11 +92,11 @@ const ProcessingStatus = () => {
           }} />
 
           {/* Title */}
-          <div style={{ flex: 1, fontSize: '13px', fontWeight: 600 }}>
+          <div style={{ flex: 1, fontSize: '10px', fontWeight: 600 }}>
             {data.status === 'processing' && (
               <>
                 Processing
-                <span style={{ display: 'inline-flex', gap: '2px', marginLeft: '4px' }}>
+                <span style={{ display: 'inline-flex', gap: '2px', marginLeft: '3px' }}>
                   {[0, 1, 2].map(i => (
                     <span key={i} style={{
                       width: '3px', height: '3px', borderRadius: '50%',
@@ -117,11 +117,11 @@ const ProcessingStatus = () => {
             <div style={{
               backgroundColor: 'rgba(190, 255, 29, 0.15)',
               color: '#BEFF1D',
-              fontSize: '11px',
+              fontSize: '8px',
               fontWeight: 700,
               padding: '2px 7px',
-              borderRadius: '10px',
-              lineHeight: '16px',
+              borderRadius: '8px',
+              lineHeight: '12px',
             }}>
               {data.pending + data.processing}
             </div>
@@ -140,8 +140,8 @@ const ProcessingStatus = () => {
         {/* Current processing */}
         {data.current && (
           <div style={{
-            marginTop: '8px',
-            fontSize: '11px',
+            marginTop: '6px',
+            fontSize: '8px',
             color: 'rgba(255, 255, 255, 0.6)',
             overflow: 'hidden',
             textOverflow: 'ellipsis',
@@ -153,9 +153,9 @@ const ProcessingStatus = () => {
 
         {/* Expanded details */}
         {expanded && (
-          <div style={{ marginTop: '10px', borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '10px' }}>
+          <div style={{ marginTop: '8px', borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '8px' }}>
             {/* Stats row */}
-            <div style={{ display: 'flex', gap: '12px', fontSize: '11px', color: 'rgba(255,255,255,0.5)' }}>
+            <div style={{ display: 'flex', gap: '9px', fontSize: '8px', color: 'rgba(255,255,255,0.5)' }}>
               <span>Pending: <b style={{ color: 'rgba(255,255,255,0.8)' }}>{data.pending}</b></span>
               <span>Done: <b style={{ color: '#4ade80' }}>{data.completed}</b></span>
               {data.failed > 0 && <span>Failed: <b style={{ color: '#ff6b6b' }}>{data.failed}</b></span>}
@@ -163,17 +163,17 @@ const ProcessingStatus = () => {
 
             {/* Recent list */}
             {data.recent && data.recent.length > 0 && (
-              <div style={{ marginTop: '8px' }}>
+              <div style={{ marginTop: '6px' }}>
                 {data.recent.map(r => (
                   <div key={r.id} style={{
                     display: 'flex',
                     alignItems: 'center',
-                    gap: '6px',
+                    gap: '4px',
                     padding: '4px 0',
-                    fontSize: '11px',
+                    fontSize: '8px',
                     color: 'rgba(255,255,255,0.55)',
                   }}>
-                    <span style={{ fontSize: '10px' }}>
+                    <span style={{ fontSize: '8px' }}>
                       {r.status === 'completed' ? '✓' : '✗'}
                     </span>
                     <span style={{

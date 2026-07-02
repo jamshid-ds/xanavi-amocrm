@@ -370,7 +370,7 @@ const CreateColumnModal = ({ show, onHide, onSuccess }) => {
                 {t('documents.noDocuments')}
               </div>
             ) : (
-              <div style={{ maxHeight: '200px', overflowY: 'auto', border: '1px solid #dee2e6', borderRadius: '6px', padding: '12px' }}>
+              <div style={{ maxHeight: '150px', overflowY: 'auto', border: '1px solid #dee2e6', borderRadius: '4px', padding: '9px' }}>
                 {documents
                   .filter(doc => doc.processing_status === 'completed')
                   .map(doc => (
@@ -391,7 +391,7 @@ const CreateColumnModal = ({ show, onHide, onSuccess }) => {
                               'solar:gallery-bold'
                             }
                             className="me-2"
-                            style={{ fontSize: '18px' }}
+                            style={{ fontSize: '14px' }}
                           />
                           <span>
                             {doc.original_filename}

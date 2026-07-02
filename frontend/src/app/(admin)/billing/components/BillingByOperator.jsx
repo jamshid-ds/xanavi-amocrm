@@ -55,7 +55,7 @@ const BillingByOperator = ({ year, month }) => {
     <Card style={{
       background: 'linear-gradient(135deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.02) 100%)',
       border: '1px solid rgba(255,255,255,0.1)',
-      borderRadius: '12px'
+      borderRadius: '9px'
     }}>
       <Card.Header style={{
         background: 'transparent',
@@ -86,13 +86,13 @@ const BillingByOperator = ({ year, month }) => {
                       <div style={{
                         width: 32,
                         height: 32,
-                        borderRadius: '8px',
+                        borderRadius: '6px',
                         background: `hsl(${(index * 137) % 360}, 70%, 50%)`,
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        marginRight: '10px',
-                        fontSize: '12px',
+                        marginRight: '8px',
+                        fontSize: '9px',
                         fontWeight: 600,
                         color: 'white'
                       }}>
@@ -111,7 +111,7 @@ const BillingByOperator = ({ year, month }) => {
                   <td className="pe-4">
                     <ProgressBar
                       now={((op?.cost_usd || 0) / maxCost) * 100}
-                      style={{ height: '6px', background: 'rgba(255,255,255,0.1)' }}
+                      style={{ height: '4px', background: 'rgba(255,255,255,0.1)' }}
                       variant="primary"
                     />
                   </td>

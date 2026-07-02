@@ -77,7 +77,7 @@ const TestResultsModal = ({ show, onHide, column }) => {
           key={`mention-${idx}`}
           style={{
             backgroundColor: mention.color + '50', // 50 = 30% alpha (more visible)
-            borderRadius: '4px',
+            borderRadius: '3px',
             padding: '2px 6px',
             fontWeight: '500'
           }}
@@ -349,8 +349,8 @@ const TestResultsModal = ({ show, onHide, column }) => {
               <div style={{
                 display: 'grid',
                 gridTemplateColumns: 'repeat(3, 1fr)',
-                gap: '16px',
-                height: '600px'
+                gap: '12px',
+                height: '450px'
               }}>
                 {results.test_calls?.map((test, idx) => {
                   const messages = parseTranscription(test.transcription);
@@ -362,15 +362,15 @@ const TestResultsModal = ({ show, onHide, column }) => {
                         display: 'flex',
                         flexDirection: 'column',
                         border: '1px solid rgba(255, 255, 255, 0.1)',
-                        borderRadius: '12px',
+                        borderRadius: '9px',
                         backgroundColor: 'rgba(255, 255, 255, 0.03)',
                         overflow: 'hidden'
                       }}
                     >
                       {/* Fixed header: Test result at top */}
                       <div style={{
-                        padding: '16px',
-                        paddingBottom: '12px',
+                        padding: '12px',
+                        paddingBottom: '9px',
                         borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
                         flexShrink: 0
                       }}>
@@ -393,10 +393,10 @@ const TestResultsModal = ({ show, onHide, column }) => {
                         <div style={{
                           backgroundColor: 'rgba(255, 255, 255, 0.05)',
                           padding: '8px 12px',
-                          borderRadius: '8px',
-                          marginTop: '8px'
+                          borderRadius: '6px',
+                          marginTop: '6px'
                         }}>
-                          <div style={{ fontSize: 'var(--font-size-xs)', color: 'rgba(255, 255, 255, 0.6)', marginBottom: '4px' }}>
+                          <div style={{ fontSize: 'var(--font-size-xs)', color: 'rgba(255, 255, 255, 0.6)', marginBottom: '3px' }}>
                             {t('columns.extractedValue')}
                           </div>
                           <code style={{
@@ -415,10 +415,10 @@ const TestResultsModal = ({ show, onHide, column }) => {
                       <div style={{
                         flex: 1,
                         overflowY: 'auto',
-                        padding: '16px',
+                        padding: '12px',
                         display: 'flex',
                         flexDirection: 'column',
-                        gap: '12px'
+                        gap: '9px'
                       }}>
                         {messages.length > 0 ? (
                           messages.map((message, msgIdx) => (
@@ -426,7 +426,7 @@ const TestResultsModal = ({ show, onHide, column }) => {
                               key={msgIdx}
                               style={{
                                 display: 'flex',
-                                gap: '8px',
+                                gap: '6px',
                                 fontSize: 'var(--font-size-sm)'
                               }}
                             >
@@ -435,7 +435,7 @@ const TestResultsModal = ({ show, onHide, column }) => {
                                 <div style={{
                                   fontSize: 'var(--font-size-xs)',
                                   color: 'rgba(255, 255, 255, 0.4)',
-                                  minWidth: '80px',
+                                  minWidth: '60px',
                                   flexShrink: 0
                                 }}>
                                   {message.timestamp.replace(/[()]/g, '')}

@@ -1,12 +1,12 @@
 /* Chat Widget - Floating style */
 .chat-widget {
   position: fixed;
-  bottom: 100px;
-  left: 24px;
-  width: 420px;
-  height: 580px;
-  max-height: calc(100vh - 140px);
-  border-radius: 16px;
+  bottom: 75px;
+  left: 18px;
+  width: 315px;
+  height: 435px;
+  max-height: calc(100vh - 105px);
+  border-radius: 12px;
   background: var(--bs-body-bg);
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -29,7 +29,7 @@
 /* Header */
 .chat-header {
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-  padding: 16px 20px;
+  padding: 12px 15px;
   background: var(--bs-body-bg);
   display: flex;
   align-items: center;
@@ -48,8 +48,8 @@
   border: none;
   color: rgba(255, 255, 255, 0.5);
   cursor: pointer;
-  padding: 4px;
-  border-radius: 6px;
+  padding: 3px;
+  border-radius: 4px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -65,7 +65,7 @@
 .chat-body {
   flex: 1;
   overflow-y: auto;
-  padding: 16px;
+  padding: 12px;
   background: var(--bs-body-bg);
   display: flex;
   flex-direction: column;
@@ -75,21 +75,21 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   background: rgba(30, 41, 59, 0.3);
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 12px;
-  padding: 16px;
-  min-height: 150px;
+  border-radius: 9px;
+  padding: 12px;
+  min-height: 112px;
   overflow-y: auto;
 }
 
 /* Message Bubbles */
 .message {
   display: flex;
-  gap: 8px;
-  padding: 8px;
-  border-radius: 6px;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 4px;
   transition: all 0.3s;
   background: transparent;
   border: 1px solid transparent;
@@ -119,7 +119,7 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 /* Speaker labels */
@@ -151,24 +151,24 @@
 }
 
 .message-text .bullet-point {
-  margin: 4px 0;
-  padding-left: 8px;
+  margin: 3px 0;
+  padding-left: 6px;
 }
 
 /* View in Dashboard button */
 .view-dashboard-btn {
-  margin-top: 8px;
-  padding: 6px 12px;
+  margin-top: 6px;
+  padding: 4px 9px;
   background: rgba(190, 255, 29, 0.1);
   color: #BEFF1D;
   border: 1px solid rgba(190, 255, 29, 0.3);
-  border-radius: 6px;
+  border-radius: 4px;
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   transition: all 0.2s;
 }
 
@@ -182,21 +182,21 @@
 }
 
 .message-time {
-  font-size: 10px;
+  font-size: 8px;
   color: rgba(255, 255, 255, 0.4);
-  margin-top: 4px;
+  margin-top: 3px;
 }
 
 /* Typing Indicator */
 .typing-indicator {
   display: flex;
-  gap: 4px;
-  padding: 8px 0;
+  gap: 3px;
+  padding: 6px 0;
 }
 
 .typing-indicator span {
-  width: 6px;
-  height: 6px;
+  width: 4px;
+  height: 4px;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.3);
   animation: typing 1.4s infinite;
@@ -223,18 +223,18 @@
 
 /* Suggestions */
 .suggestions {
-  margin-top: 12px;
-  padding: 12px;
+  margin-top: 9px;
+  padding: 9px;
   background: rgba(30, 41, 59, 0.3);
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 10px;
+  border-radius: 8px;
 }
 
 .suggestions-title {
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
   color: var(--bs-body-color);
-  margin-bottom: 8px;
+  margin-bottom: 6px;
 }
 
 .suggestion-chip {
@@ -243,9 +243,9 @@
   text-align: left;
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 6px;
-  padding: 8px 10px;
-  margin-bottom: 6px;
+  border-radius: 4px;
+  padding: 6px 8px;
+  margin-bottom: 4px;
   font-size: var(--font-size-xs);
   color: var(--bs-body-color);
   cursor: pointer;
@@ -265,10 +265,10 @@
 /* Footer - Input Area */
 .chat-footer {
   border-top: 1px solid rgba(255, 255, 255, 0.1);
-  padding: 12px 16px;
+  padding: 9px 12px;
   background: var(--bs-body-bg);
   display: flex;
-  gap: 10px;
+  gap: 8px;
   align-items: flex-end;
   flex-shrink: 0;
 }
@@ -276,13 +276,13 @@
 .chat-input {
   flex: 1;
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 8px;
-  padding: 10px 12px;
+  border-radius: 6px;
+  padding: 8px 9px;
   font-size: var(--font-size-sm);
   color: var(--bs-body-color);
   background: rgba(255, 255, 255, 0.05);
   resize: none;
-  max-height: 80px;
+  max-height: 60px;
   transition: all 0.2s ease;
 }
 
@@ -297,14 +297,16 @@
 }
 
 .send-button {
-  width: 40px;
-  height: 40px;
-  border-radius: 8px;
+  width: 39px;
+  height: 39px;
+  border-radius: 6px;
   background: rgba(255, 255, 255, 0.1);
   border: 1px solid rgba(255, 255, 255, 0.2);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 !important;
+  line-height: 1 !important;
   color: var(--bs-body-color);
   cursor: pointer;
   transition: all 0.2s ease;
@@ -328,7 +330,7 @@
 /* Scrollbar */
 .chat-body::-webkit-scrollbar,
 .messages-container::-webkit-scrollbar {
-  width: 4px;
+  width: 3px;
 }
 
 .chat-body::-webkit-scrollbar-track,
@@ -378,8 +380,8 @@
 }
 
 /* Tablet */
-@media (min-width: 481px) and (max-width: 768px) {
+@media (min-width: 361px) and (max-width: 576px) {
   .chat-widget {
-    width: 360px;
+    width: 270px;
   }
 }

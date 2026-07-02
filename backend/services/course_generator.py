@@ -118,6 +118,9 @@ class CourseContent:
     audio_path: Optional[str] = None
     audio_url: Optional[str] = None
 
+    # Owner user for isolation
+    user_id: Optional[int] = None
+
     # Timestamps
     created_at: str = ""
     generated_by: str = "gemini-2.5-flash"
@@ -140,8 +143,14 @@ class ObjectionData:
     name_ru: Optional[str] = None
     name_en: Optional[str] = None
     description: Optional[str] = None
+    description_uz: Optional[str] = None
+    description_ru: Optional[str] = None
+    description_en: Optional[str] = None
     example_phrases: Optional[List[str]] = None
     recommendation: Optional[str] = None
+    recommendation_uz: Optional[str] = None
+    recommendation_ru: Optional[str] = None
+    recommendation_en: Optional[str] = None
 
     # Statistics (optional, for context)
     total_count: Optional[int] = None
@@ -192,7 +201,8 @@ class CourseGeneratorService:
         language: str = "ru",
         course_type: CourseType = CourseType.DIALOG,
         length: str = "medium",
-        generate_audio: bool = True
+        generate_audio: bool = True,
+        user_id: Optional[int] = None
     ) -> CourseContent:
         """
         Generate a complete course for an objection.
@@ -254,6 +264,7 @@ class CourseGeneratorService:
             id=course_id,
             objection_category_id=objection.id,
             objection_name=objection_name,
+            user_id=user_id,
             title=title,
             description=description,
             language=language,
@@ -319,21 +330,39 @@ class CourseGeneratorService:
         return script, title, description
 
     def _build_objection_context(self, objection: ObjectionData, language: str) -> str:
-        """Build context string from objection data"""
+        """Build context string from objection data, using localized fields"""
 
         name = self._get_localized_name(objection, language)
 
+        # Get localized description
+        desc = objection.description
+        if language == "uz" and objection.description_uz:
+            desc = objection.description_uz
+        elif language == "ru" and objection.description_ru:
+            desc = objection.description_ru
+        elif language == "en" and objection.description_en:
+            desc = objection.description_en
+
+        # Get localized recommendation
+        rec = objection.recommendation
+        if language == "uz" and objection.recommendation_uz:
+            rec = objection.recommendation_uz
+        elif language == "ru" and objection.recommendation_ru:
+            rec = objection.recommendation_ru
+        elif language == "en" and objection.recommendation_en:
+            rec = objection.recommendation_en
+
         parts = [f"E'tiroz nomi: {name}"]
 
-        if objection.description:
-            parts.append(f"Tavsif: {objection.description}")
+        if desc:
+            parts.append(f"Tavsif: {desc}")
 
         if objection.example_phrases:
             examples = "\n".join(f"  - {p}" for p in objection.example_phrases[:5])
             parts.append(f"Misol iboralar:\n{examples}")
 
-        if objection.recommendation:
-            parts.append(f"Tavsiya: {objection.recommendation}")
+        if rec:
+            parts.append(f"Tavsiya: {rec}")
 
         if objection.total_count:
             parts.append(f"Statistika: {objection.total_count} marta uchralgan")
@@ -456,14 +485,14 @@ Faqat JSON qaytar, boshqa hech narsa yo'q."""
         try:
             # Clean and parse JSON
             text = response.text.strip()
-            if text.startswith("```"):
-                text = text.split("```")[1]
-                if text.startswith("json"):
-                    text = text[4:]
+            if "```json" in text:
+                text = text.split("```json")[1].split("```")[0].strip()
+            elif "```" in text:
+                text = text.split("```")[1].split("```")[0].strip()
 
             data = json.loads(text)
             return data.get("title", f"Kurs: {objection_name}"), data.get("description", "")
-        except:
+        except Exception:
             return f"Kurs: {objection_name}", f"{objection_name} e'tirozi bilan ishlash"
 
     # ========================================================================
@@ -485,7 +514,7 @@ Faqat JSON qaytar, boshqa hech narsa yo'q."""
         prompt = f"""Quyidagi kurs skripti asosida prezentatsiya slaydlari yarat.
 
 SKRIPT:
-{script[:3000]}
+{script[:8000]}
 
 E'TIROZ: {objection_name}
 
@@ -518,10 +547,10 @@ Faqat JSON array qaytar."""
 
         try:
             text = response.text.strip()
-            if text.startswith("```"):
-                text = text.split("```")[1]
-                if text.startswith("json"):
-                    text = text[4:]
+            if "```json" in text:
+                text = text.split("```json")[1].split("```")[0].strip()
+            elif "```" in text:
+                text = text.split("```")[1].split("```")[0].strip()
 
             slides_data = json.loads(text)
 
@@ -558,6 +587,7 @@ Faqat JSON array qaytar."""
         """Generate practice scenarios for chat simulation"""
 
         context = self._build_objection_context(objection, language)
+        lang_name = SUPPORTED_LANGUAGES[language]["name"]
 
         prompt = f"""Sotuvchilar uchun praktika ssenariylari yarat.
 
@@ -566,6 +596,7 @@ E'TIROZ MA'LUMOTLARI:
 
 VAZIFA: 3 ta turli praktika ssenariysi yarat.
 Har bir ssenariyda sotuvchi bot-mijoz bilan suhbatlashadi.
+Ssenariylarni {lang_name} tilida yoz.
 
 FORMAT (JSON array):
 [
@@ -595,10 +626,10 @@ Faqat JSON array qaytar."""
 
         try:
             text = response.text.strip()
-            if text.startswith("```"):
-                text = text.split("```")[1]
-                if text.startswith("json"):
-                    text = text[4:]
+            if "```json" in text:
+                text = text.split("```json")[1].split("```")[0].strip()
+            elif "```" in text:
+                text = text.split("```")[1].split("```")[0].strip()
 
             scenarios_data = json.loads(text)
 
@@ -617,7 +648,8 @@ Faqat JSON array qaytar."""
 
             return scenarios
         except Exception as e:
-            print(f"Error parsing scenarios: {e}")
+            print(f"❌ Error parsing scenarios: {e}")
+            print(f"   Raw response: {response.text[:500] if hasattr(response, 'text') else 'N/A'}")
             return []
 
     # ========================================================================
@@ -673,7 +705,7 @@ Faqat JSON array qaytar."""
             # Synthesize
             print(f"Generating audio ({len(clean_script)} chars)...")
             result = await asyncio.to_thread(
-                synthesizer.speak_text_async(clean_script).get
+                lambda: synthesizer.speak_text_async(clean_script).get()
             )
 
             if result.reason == speechsdk.ResultReason.SynthesizingAudioCompleted:
@@ -689,8 +721,15 @@ Faqat JSON array qaytar."""
             print(f"TTS error: {e}")
             return None
 
+    # Known speaker labels used in generated dialog scripts
+    _SPEAKER_LABELS = {
+        "trener", "sotuvchi", "trainer", "seller", "salesperson",
+        "тренер", "продавец", "оператор", "клиент", "operator", "client",
+        "mijoz", "speaker 1", "speaker 2", "host", "guest",
+    }
+
     def _clean_script_for_tts(self, script: str) -> str:
-        """Clean script for TTS synthesis"""
+        """Clean script for TTS synthesis — only strip known speaker labels"""
 
         lines = []
         for line in script.split("\n"):
@@ -700,11 +739,11 @@ Faqat JSON array qaytar."""
             if not line:
                 continue
 
-            # Remove speaker labels (e.g., "Trener:", "Sotuvchi:")
-            if ":" in line and len(line.split(":")[0]) < 20:
-                parts = line.split(":", 1)
-                if len(parts) > 1:
-                    line = parts[1].strip()
+            # Only remove known speaker labels (e.g., "Trener:", "Sotuvchi:")
+            if ":" in line:
+                prefix = line.split(":", 1)[0].strip().lower()
+                if prefix in self._SPEAKER_LABELS:
+                    line = line.split(":", 1)[1].strip()
 
             if line:
                 lines.append(line)
@@ -770,6 +809,7 @@ Faqat JSON array qaytar."""
             id=data["id"],
             objection_category_id=data["objection_category_id"],
             objection_name=data["objection_name"],
+            user_id=data.get("user_id"),
             title=data["title"],
             description=data["description"],
             language=data["language"],
@@ -788,10 +828,14 @@ Faqat JSON array qaytar."""
     async def list_courses(
         self,
         objection_id: Optional[int] = None,
-        language: Optional[str] = None
+        language: Optional[str] = None,
+        user_id: Optional[int] = None
     ) -> List[Dict[str, Any]]:
-        """List all generated courses"""
+        """List all generated courses, optionally filtered by user"""
         courses = []
+
+        if not COURSES_DIR.exists():
+            return courses
 
         for course_dir in COURSES_DIR.iterdir():
             if not course_dir.is_dir():
@@ -805,6 +849,8 @@ Faqat JSON array qaytar."""
                 data = json.load(f)
 
             # Apply filters
+            if user_id is not None and data.get("user_id") is not None and data.get("user_id") != user_id:
+                continue
             if objection_id and data.get("objection_category_id") != objection_id:
                 continue
             if language and data.get("language") != language:
@@ -815,10 +861,14 @@ Faqat JSON array qaytar."""
                 "objection_category_id": data["objection_category_id"],
                 "objection_name": data["objection_name"],
                 "title": data["title"],
+                "description": data.get("description", ""),
                 "language": data["language"],
                 "course_type": data["course_type"],
+                "length": data.get("length", "medium"),
                 "duration_minutes": data["duration_minutes"],
                 "has_audio": bool(data.get("audio_path")),
+                "slides_count": len(data.get("slides", [])),
+                "scenarios_count": len(data.get("practice_scenarios", [])),
                 "created_at": data.get("created_at")
             })
 

@@ -39,6 +39,9 @@ from backend.db.models.agent import UserAgent, BotMemory
 from backend.db.models.operator import Operator
 from backend.db.models.mobile_recording import MobileRecording
 
+# Activity Log
+from backend.db.models.activity import ActivityLog
+
 # Teams & Training
 from backend.db.models.operator_team import OperatorTeam
 from backend.db.models.training_type import TrainingType
@@ -91,6 +94,8 @@ __all__ = [
     # Operators & Mobile
     "Operator",
     "MobileRecording",
+    # Activity
+    "ActivityLog",
     # Teams & Training
     "OperatorTeam",
     "TrainingType",

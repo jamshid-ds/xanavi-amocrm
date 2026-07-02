@@ -12,6 +12,9 @@ const Training = lazy(() => import('@/app/(admin)/training/page'));
 const Rules = lazy(() => import('@/app/(admin)/rules/page'));
 const Billing = lazy(() => import('@/app/(admin)/billing/page'));
 const Chat = lazy(() => import('@/app/(admin)/chat/page'));
+const UsersManagement = lazy(() => import('@/app/(admin)/users/page'));
+const Onboarding = lazy(() => import('@/app/(admin)/onboarding/page'));
+const Monitoring = lazy(() => import('@/app/(admin)/monitoring/page'));
 
 // Base UI Routes
 const Accordions = lazy(() => import('@/app/(admin)/base-ui/accordion/page'));
@@ -126,6 +129,21 @@ const generalRoutes = [{
   path: '/chat',
   name: 'Chat',
   element: <Chat />
+}, {
+  path: '/users',
+  name: 'Users',
+  element: <UsersManagement />
+}, {
+  path: '/monitoring',
+  name: 'Monitoring',
+  element: <Monitoring />
+}];
+
+// Onboarding route — full screen, no sidebar
+export const onboardingRoutes = [{
+  path: '/onboarding',
+  name: 'Onboarding',
+  element: <Onboarding />
 }];
 export const authRoutes = [{
   name: 'Sign In',
@@ -134,7 +152,7 @@ export const authRoutes = [{
 }, {
   name: 'Sign Up',
   path: '/auth/sign-up',
-  element: <Navigate to="/auth/sign-in" replace />
+  element: <AuthSignUp />
 }, {
   name: 'Demo Sign Up',
   path: '/auth/demo-sign-up',

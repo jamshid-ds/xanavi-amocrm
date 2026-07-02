@@ -52,8 +52,8 @@ const CountryMap = () => {
             <Dropdown>
               <DropdownToggle variant="secondary" className=" btn btn-sm btn-outline-light content-none">
                 {t('dashboard.viewData')} <IconifyIcon icon="bx:bx-chevron-down" style={{
-                marginLeft: '5px',
-                fontSize: '16px'
+                marginLeft: '4px',
+                fontSize: '12px'
               }} />
               </DropdownToggle>
               <DropdownMenu className=" dropdown-menu-end">
@@ -65,9 +65,9 @@ const CountryMap = () => {
           </CardHeader>
           <CardBody className="pt-0">
             <div id="world-map-markers" className="mt-3" style={{
-            height: '309px'
+            height: '232px'
           }}>
-              <WorldVectorMap height="300px" width="100%" options={salesLocationOptions} />
+              <WorldVectorMap height="225px" width="100%" options={salesLocationOptions} />
             </div>
           </CardBody>
         </Card>

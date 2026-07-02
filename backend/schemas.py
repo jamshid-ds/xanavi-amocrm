@@ -200,10 +200,10 @@ class StatsResponse(BaseModel):
 # ============================================================================
 
 class RegisterRequest(BaseModel):
-    """User registration"""
-    username: str
+    """User registration — username is optional, auto-extracted from AmoCRM token (subdomain)"""
     password: str
     amocrm_token: str
+    username: Optional[str] = None
 
 
 class DemoRegisterRequest(BaseModel):

@@ -8,7 +8,7 @@ const page = () => {
   return <>
       <Row className=" justify-content-center">
         <Col xl={5} style={{
-        width: '550px'
+        width: '412px'
       }}>
           <Card>
             <CardBody className=" px-3 py-5">

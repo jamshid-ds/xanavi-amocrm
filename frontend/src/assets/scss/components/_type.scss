@@ -2,13 +2,20 @@
 // type.scss
 //
 
-// Font sizes (Custom)
+// Font sizes (Custom) - scaled to 75% of original design values
+// Original sizes were designed at 75% browser zoom; these are the 100%-zoom equivalents.
+$font-size-scale-map: (
+    10: 8,   11: 8,   12: 9,   13: 10,  14: 11,
+    15: 11,  16: 12,  17: 13,  18: 14,  19: 14,
+    20: 15,  21: 16,  22: 17,  23: 17,  24: 18,
+    25: 19,  26: 20,  27: 20,  28: 21,  29: 22,
+    30: 23,  31: 23,  32: 24,  33: 25,  34: 26,
+    35: 26,  36: 27,  48: 36,  60: 45
+);
 
-$font-size-mixing: 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 48,60;
-
-@each $font-size-mixing in $font-size-mixing {
-    .fs-#{$font-size-mixing} {
-        font-size: #{$font-size-mixing}px !important;
+@each $orig, $scaled in $font-size-scale-map {
+    .fs-#{$orig} {
+        font-size: #{$scaled}px !important;
     }
 }
 

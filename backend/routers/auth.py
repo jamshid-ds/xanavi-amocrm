@@ -8,7 +8,6 @@ Authentication Routes
 
 from fastapi import APIRouter, HTTPException, Depends
 import asyncio
-import threading
 
 from backend.schemas import RegisterRequest, RegisterResponse, LoginRequest, LoginResponse, UserResponse, DemoRegisterRequest, DemoRegisterResponse
 from backend.auth import register_user, login_user, register_demo_user
@@ -20,29 +19,25 @@ router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 
 async def initial_sync_for_new_user(user_id: int, username: str):
     """
-    Background task: Fetch last week's calls and Instagram messages for new user
+    Background task: Fetch Instagram messages for new user.
+
+    NOTE: Call sync (fetch_last_week_calls) is now triggered by the
+    onboarding /complete endpoint, NOT here. Avoiding duplicate sync.
     """
     try:
         print(f"\n{'='*80}")
-        print(f"🚀 Initial Sync Started for User: {username} (ID: {user_id})")
+        print(f"🚀 Initial Sync (Instagram only) for User: {username} (ID: {user_id})")
         print(f"{'='*80}\n")
 
-        # Import here to avoid circular dependency
-        from backend.call_updater import CallUpdater
         from backend.instagram_sync import get_instagram_sync
 
-        # Fetch last week's calls
-        print("📞 Fetching last week's calls...")
-        call_updater = CallUpdater(user_id=user_id)
-        await call_updater.fetch_last_week_calls()
-
-        # Fetch Instagram messages
+        # Fetch Instagram messages (call sync handled by onboarding wizard)
         print("📱 Fetching Instagram messages...")
         instagram_sync = get_instagram_sync(user_id=user_id)
         await instagram_sync.sync_for_user()
 
         print(f"\n{'='*80}")
-        print(f"✅ Initial Sync Completed for User: {username}")
+        print(f"✅ Instagram sync completed for User: {username}")
         print(f"{'='*80}\n")
 
     except Exception as e:
@@ -55,23 +50,19 @@ async def initial_sync_for_new_user(user_id: int, username: str):
 async def register(request: RegisterRequest):
     """Register new user with username, password, and AmoCRM token"""
     try:
-        user_id, jwt_token = register_user(
-            username=request.username,
+        user_id, jwt_token, username = await register_user(
             password=request.password,
-            amocrm_token=request.amocrm_token
+            amocrm_token=request.amocrm_token,
+            username=getattr(request, 'username', None) or None
         )
 
-        # Start initial sync in SEPARATE THREAD - TRUE NON-BLOCKING!
-        def run_sync():
-            asyncio.run(initial_sync_for_new_user(user_id, request.username))
-
-        sync_thread = threading.Thread(target=run_sync, daemon=True)
-        sync_thread.start()
+        # Start Instagram sync as asyncio task (call sync triggered by onboarding /complete)
+        asyncio.create_task(initial_sync_for_new_user(user_id, username))
 
         # Return response IMMEDIATELY
         return RegisterResponse(
             user_id=user_id,
-            username=request.username,
+            username=username,
             token=jwt_token
         )
 
@@ -114,18 +105,14 @@ async def demo_import_for_new_user(user_id: int, username: str, folder_path: str
 async def demo_register(request: DemoRegisterRequest):
     """Register demo user with local folder instead of AmoCRM"""
     try:
-        user_id, jwt_token, total_files = register_demo_user(
+        user_id, jwt_token, total_files = await register_demo_user(
             username=request.username,
             password=request.password,
             folder_path=request.folder_path
         )
 
-        # Start demo import in SEPARATE THREAD
-        def run_import():
-            asyncio.run(demo_import_for_new_user(user_id, request.username, request.folder_path))
-
-        import_thread = threading.Thread(target=run_import, daemon=True)
-        import_thread.start()
+        # Start demo import as asyncio task (shares DB pool)
+        asyncio.create_task(demo_import_for_new_user(user_id, request.username, request.folder_path))
 
         return DemoRegisterResponse(
             user_id=user_id,

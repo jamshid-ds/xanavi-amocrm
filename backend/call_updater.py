@@ -7,6 +7,7 @@ Har 15 daqiqada yangi qo'ng'iroqlarni tekshiradi va avtomatik analiz qiladi
 import os
 import time
 import asyncio
+import logging
 import requests
 import tempfile
 from datetime import datetime
@@ -14,7 +15,14 @@ from typing import List, Dict, Any, Optional
 from google.genai import types as genai_types
 from dotenv import load_dotenv
 
-from backend.database import get_db
+log = logging.getLogger('call_updater')
+
+from backend.db import get_async_db
+from backend.db.models.call import Call
+from backend.db.models.user import User
+from backend.db.models.operator import Operator
+from backend.db.models.dynamic_column import DynamicColumn, DynamicColumnValue
+from sqlalchemy import select, func, update as sa_update, text
 from backend.ai_service import get_ai_service
 from backend.quality_assessment import get_quality_service
 from backend.rules_matcher import get_rules_matcher, AnalysisConfig
@@ -40,33 +48,43 @@ class AmoCRMClient:
         if not user_id:
             raise ValueError("user_id is required for AmoCRMClient")
 
-        # Fetch user's credentials from DB
-        from backend.auth import get_user_token, get_user_by_id
-        user = get_user_by_id(user_id)
-        if not user:
-            raise ValueError(f"User {user_id} not found")
-
         self.user_id = user_id
-        self.token = get_user_token(user_id)
+        self.token = None
+        self.domain = None
+        self.base_url = None
+        self.headers = {}
+        self.is_demo = False
+        self._operator_names_cache = {}
 
-        # Check for DEMO_MODE - skip AmoCRM setup
+    async def _init_from_db(self):
+        """Async initialization — must be called after __init__"""
+        from backend.db import get_async_db
+        from backend.db.models.user import User
+        from sqlalchemy import select
+
+        async with get_async_db() as session:
+            result = await session.execute(
+                select(User.amocrm_token, User.amocrm_domain)
+                .where(User.id == self.user_id)
+            )
+            row = result.first()
+
+        if not row:
+            raise ValueError(f"User {self.user_id} not found")
+
+        self.token = row[0]
+        self.domain = row[1]
+
         if self.token == "DEMO_MODE":
-            print(f"🎭 Demo mode detected for user {user_id} - skipping AmoCRM setup")
             self.is_demo = True
-            self.domain = None
             self.base_url = None
             self.headers = {}
             self._operator_names_cache = {}
             return
 
         self.is_demo = False
-        self.domain = user.get('amocrm_domain')
-
-        if not self.domain:
-            raise ValueError(f"User {user_id} has no AmoCRM domain configured")
-
-        if not self.token:
-            raise ValueError(f"User {user_id} has no AmoCRM token configured")
+        if not self.domain or not self.token:
+            raise ValueError(f"User {self.user_id} missing AmoCRM credentials")
 
         self.base_url = f"https://{self.domain}.amocrm.ru/api/v4"
         self.headers = {
@@ -168,7 +186,7 @@ class AmoCRMClient:
             print(f"❌ Error fetching notes: {e}")
             return all_notes  # Return what we have so far
 
-    def filter_new_calls(self, notes: List[Dict], days_back: int = 1) -> List[Dict]:
+    async def filter_new_calls(self, notes: List[Dict], days_back: int = 1) -> List[Dict]:
         """
         Filter new calls:
         - call_in or call_out
@@ -202,22 +220,29 @@ class AmoCRMClient:
         cutoff_timestamp = int(time.time()) - (days_back * 24 * 60 * 60)
         cutoff_date = datetime.fromtimestamp(cutoff_timestamp).strftime('%Y-%m-%d %H:%M:%S')
 
-        with get_db() as conn:
-            cursor = conn.cursor()
+        # Pre-fetch existing note_ids for this user to avoid N+1 queries
+        existing_note_ids = set()
+        try:
+            async with get_async_db() as session:
+                result = await session.execute(
+                    select(Call.note_id).where(Call.user_id == self.user_id)
+                )
+                existing_note_ids = {r[0] for r in result.all() if r[0]}
+        except Exception as e:
+            print(f"⚠️  Failed to pre-fetch note IDs: {e}")
 
-            for note in notes:
+        for note in notes:
                 # Check if it's a call note
                 if note.get("note_type") not in ["call_in", "call_out"]:
                     stats['not_call'] += 1
                     continue
 
                 # Check if call is within timeframe (prevent very old calls)
-                # Use created_at (NOT updated_at - to prevent reprocessing when call is modified)
                 created_at = note.get("created_at")
-                updated_at = note.get("updated_at")  # Still needed for response_time calculation
+                updated_at = note.get("updated_at")
                 if not created_at or created_at < cutoff_timestamp:
                     stats['too_old'] += 1
-                    continue  # Skip calls outside timeframe
+                    continue
 
                 # Check duration
                 duration = note.get("params", {}).get("duration", 0)
@@ -231,18 +256,14 @@ class AmoCRMClient:
                     stats['no_audio'] += 1
                     continue
 
-                # Get entity_id (can be 0 for calls not attached to leads yet)
+                # Get entity_id
                 entity_id = note.get("entity_id", 0)
 
-                # Check if already in database for THIS user (by note_id to avoid duplicates)
-                note_id = note.get("id")
-                cursor.execute(
-                    "SELECT id FROM calls WHERE note_id = ? AND user_id = ?",
-                    (str(note_id), self.user_id)
-                )
-                if cursor.fetchone():
+                # Check if already in database for THIS user
+                note_id = str(note.get("id"))
+                if note_id in existing_note_ids:
                     stats['already_in_db'] += 1
-                    continue  # Already processed for this user
+                    continue
 
                 # Calculate response_time (operator answer time)
                 # Formula: response_time = (updated_at - created_at) - duration
@@ -385,6 +406,47 @@ class CallUpdater:
         self.ai_service = get_ai_service()
         self.running = False
         self.total_processed = 0
+        self._initialized = False
+
+    async def _ensure_init(self):
+        """Async init — call before first use"""
+        if not self._initialized:
+            await self.amocrm._init_from_db()
+            self._initialized = True
+
+    def _validate_transcription_coverage(self, transcription: str, audio_duration_sec: int) -> tuple[bool, float, str]:
+        """
+        Detect timestamp compression — when Gemini squeezes a long conversation
+        into a short timeline (real bug we're fighting).
+
+        REAL bug pattern: long audio (>60s), low coverage (<80%), AND high char rate.
+        Both conditions must be true to trigger retry. Otherwise it's a normal
+        short conversation or natural farewell silence.
+
+        Returns:
+            (is_valid, coverage_pct, last_timestamp_str)
+        """
+        import re
+        if not transcription or audio_duration_sec <= 0:
+            return True, 100.0, ""
+
+        matches = re.findall(r'\((\d+):(\d+)-(\d+):(\d+)\)', transcription)
+        if not matches:
+            return True, 100.0, ""
+
+        last = matches[-1]
+        last_sec = int(last[2]) * 60 + int(last[3])
+        coverage = (last_sec / audio_duration_sec) * 100 if audio_duration_sec > 0 else 100
+        char_rate = len(transcription) / last_sec if last_sec > 0 else 0
+        last_ts_str = f"{last[2]}:{last[3]}"
+
+        # Skip validation for short audios (<60s) — false positives on rapid greetings
+        if audio_duration_sec < 60:
+            return True, coverage, last_ts_str
+
+        # Compression = both coverage low AND char rate impossibly high
+        is_compressed = coverage < 80 and char_rate > 25
+        return (not is_compressed), coverage, last_ts_str
 
     async def transcribe_audio_only(
         self,
@@ -393,7 +455,7 @@ class CallUpdater:
         model: str = "gemini-2.5-flash"
     ) -> tuple[Optional[str], Optional[str]]:
         """
-        STEP 1: Transcribe audio using Gemini Pro (accurate audio understanding)
+        STEP 1: Transcribe audio using Gemini with retry on truncation/compression.
 
         Args:
             audio_path: Path to audio file
@@ -406,6 +468,52 @@ class CallUpdater:
         """
         if not self.ai_service.is_available():
             print("⚠️  AI service not available, skipping transcription")
+            return None, None
+
+        # Get expected audio duration from URL (for validation)
+        expected_duration_sec = self._extract_duration_from_url(audio_url)
+
+        # Try up to 3 times — Vertex AI sometimes compresses timestamps intermittently
+        MAX_ATTEMPTS = 3
+        last_result = None
+        for attempt in range(1, MAX_ATTEMPTS + 1):
+            result = await self._transcribe_audio_once(audio_path, audio_url, model)
+            if not result or not result[0]:
+                return result  # API error — don't retry, will be handled upstream
+
+            transcription = result[0]
+
+            # If marker, return as-is (failed signal from model)
+            if transcription.startswith("[[TRANSCRIPTION_FAILED:"):
+                return result
+
+            # Validate coverage
+            is_valid, coverage, last_ts = self._validate_transcription_coverage(
+                transcription, expected_duration_sec
+            )
+
+            if is_valid:
+                if attempt > 1:
+                    print(f"  ✅ Transcription valid on attempt {attempt} (coverage={coverage:.0f}%)")
+                return result
+
+            # Bad coverage — log and retry
+            print(f"  ⚠️  Attempt {attempt}/{MAX_ATTEMPTS}: timestamp compression detected "
+                  f"(audio={expected_duration_sec}s, last_ts={last_ts}, coverage={coverage:.0f}%) — retrying")
+            last_result = result
+
+        # All attempts compressed — return last result anyway (better than nothing)
+        print(f"  ❌ All {MAX_ATTEMPTS} attempts had timestamp compression — using last result")
+        return last_result if last_result else (None, None)
+
+    async def _transcribe_audio_once(
+        self,
+        audio_path: str,
+        audio_url: str,
+        model: str = "gemini-2.5-flash"
+    ) -> tuple[Optional[str], Optional[str]]:
+        """Single transcription attempt (no retry). Original logic."""
+        if not self.ai_service.is_available():
             return None, None
 
         try:
@@ -426,24 +534,55 @@ class CallUpdater:
             audio_duration_minutes = audio_duration / 60 if audio_duration > 0 else 0
             audio_input_tokens = int(audio_duration_minutes * 150)
 
-            # Simple transcription prompt (Pro model handles audio well)
+            # Anti-hallucination transcription prompt with error markers
             prompt = """Transcribe this phone conversation in this EXACT format:
 Operator (00:10-00:12): message text
 Client (00:12-00:16): message text
 Operator (00:16-00:17): message text
 
-IMPORTANT:
+CRITICAL RULES:
 - Plain text with line breaks only
 - NO JSON, arrays, or dictionaries
-- Each line: Speaker (time): text
-- Example:
-  Operator (00:10-00:12): Assalomu alaykum
-  Client (00:13-00:15): Alaykum assalom
-"""
+- Each line: Speaker (MM:SS-MM:SS): text
+- Transcribe ONLY what is actually spoken in the audio
+- STOP when the audio ends - do not invent additional dialogue
+
+ANTI-REPETITION RULES (MANDATORY):
+1. Timestamps MUST be strictly monotonically increasing. Each new line's start time must be >= previous line's end time.
+2. Never repeat the same phrase from the same speaker unless it is genuinely repeated in the audio.
+3. The total transcription duration must not exceed the actual audio length.
+4. Before writing each new line, verify: (a) timestamp advances forward, (b) content is distinct from recent lines, (c) the speech actually exists at that timestamp.
+
+ERROR HANDLING (CRITICAL):
+If at any point you detect that you are about to hallucinate, repeat yourself, or cannot reliably continue transcribing (for example: you notice you just wrote the same line twice, timestamps stopped making sense, or you can no longer distinguish what is being said), you MUST abort the entire transcription.
+
+To abort, your response must consist of EXACTLY this single line and nothing else:
+[[TRANSCRIPTION_FAILED: HALLUCINATION_DETECTED]]
+
+Do NOT return a partial transcription together with the error marker. Either return a clean full transcription, OR return only the error marker. Never mix them.
+
+If the audio is unclear, too noisy, or empty, return:
+[[TRANSCRIPTION_FAILED: AUDIO_UNREADABLE]]
+
+Example of successful output:
+Operator (00:10-00:12): Assalomu alaykum
+Client (00:13-00:15): Valaykum assalom
+
+Example of failure output:
+[[TRANSCRIPTION_FAILED: HALLUCINATION_DETECTED]]"""
 
             client = get_gemini_client()
 
-            # Call API with audio (with thinking_budget for deep thinking)
+            # Build config — audio_timestamp only supported on Vertex AI, not Direct API
+            from backend.gemini_client import is_vertex_ai_mode
+            config_kwargs = {
+                'temperature': 0,
+                'max_output_tokens': 32768,  # Prevent silent 8K cutoff
+                'thinking_config': {'thinking_budget': 0},  # Disable thinking
+            }
+            if is_vertex_ai_mode():
+                config_kwargs['audio_timestamp'] = True
+
             response = await asyncio.to_thread(
                 client.models.generate_content,
                 model=model,
@@ -454,13 +593,23 @@ IMPORTANT:
                         mime_type="audio/mp3"
                     )
                 ],
-                config=genai_types.GenerateContentConfig(
-                    temperature=0,
-                    thinking_config={'thinking_budget': 400}  # Deep thinking for accurate transcription!
-                )
+                config=genai_types.GenerateContentConfig(**config_kwargs)
             )
 
             transcription = response.text.strip()
+
+            # Check for failure markers from new prompt
+            if transcription.startswith("[[TRANSCRIPTION_FAILED:"):
+                print(f"  ⚠️  Transcription aborted by model: {transcription}")
+                return None, None
+
+            # Check finish_reason - MAX_TOKENS means truncation
+            try:
+                finish_reason = response.candidates[0].finish_reason if response.candidates else None
+                if finish_reason and str(finish_reason).endswith("MAX_TOKENS"):
+                    print(f"  ⚠️  Transcription TRUNCATED at MAX_TOKENS — output too long")
+            except Exception:
+                pass
 
             # Get tokens from metadata (accurate!)
             usage = response.usage_metadata
@@ -524,25 +673,34 @@ IMPORTANT:
         try:
             import json
 
-            # Get active columns
-            with get_db() as conn:
-                cursor = conn.cursor()
-
-                # Get ALL active columns (for parsing later)
-                cursor.execute("""
-                    SELECT column_name, description, data_type, list_options, summary_en
-                    FROM dynamic_columns
-                    WHERE is_active = 1 AND user_id = ?
-                """, (self.user_id,))
-                columns_data = cursor.fetchall()
+            # Get active columns via async ORM
+            async with get_async_db() as session:
+                # Get ALL active columns
+                result = await session.execute(
+                    select(
+                        DynamicColumn.column_name, DynamicColumn.description,
+                        DynamicColumn.data_type, DynamicColumn.list_options,
+                        DynamicColumn.summary_en
+                    ).where(
+                        DynamicColumn.is_active == True,
+                        DynamicColumn.user_id == self.user_id
+                    )
+                )
+                columns_data = result.all()
 
                 # Get ONLY user columns for TASK 1 extraction (exclude system columns)
-                cursor.execute("""
-                    SELECT column_name, description, data_type, list_options, summary_en
-                    FROM dynamic_columns
-                    WHERE is_active = 1 AND is_system = 0 AND user_id = ?
-                """, (self.user_id,))
-                user_columns_data = cursor.fetchall()
+                result2 = await session.execute(
+                    select(
+                        DynamicColumn.column_name, DynamicColumn.description,
+                        DynamicColumn.data_type, DynamicColumn.list_options,
+                        DynamicColumn.summary_en
+                    ).where(
+                        DynamicColumn.is_active == True,
+                        DynamicColumn.is_system == False,
+                        DynamicColumn.user_id == self.user_id
+                    )
+                )
+                user_columns_data = result2.all()
 
             # Build field list for TASK 1 (ONLY user columns - optimization!)
             field_list = []
@@ -793,24 +951,41 @@ JSON format:
             audio_duration_minutes = audio_duration / 60 if audio_duration > 0 else 0
             audio_input_tokens = int(audio_duration_minutes * 150)  # Gemini: ~150 tokens/min for audio
 
-            prompt = """Транскрибируйте этот телефонный разговор СТРОГО в следующем формате:
-Оператор (00:10-00:12): текст сообщения
-Клиент (00:12-00:16): текст сообщения
-Оператор (00:16-00:17): текст сообщения
+            prompt = """Transcribe this phone conversation in this EXACT format:
+Operator (00:10-00:12): message text
+Client (00:12-00:16): message text
+Operator (00:16-00:17): message text
 
-ВАЖНО:
-- ТОЛЬКО обычный текст с новыми строками
-- НЕ используйте JSON, массивы или словари
-- Каждая строка должна быть: Спикер (время): текст
-- Пример:
-  Оператор (00:10-00:12): Ассалому алайкум
-  Клиент (00:13-00:15): Алайкум ассалом
-"""
+CRITICAL RULES:
+- Plain text with line breaks only
+- NO JSON, arrays, or dictionaries
+- Each line: Speaker (MM:SS-MM:SS): text
+- Transcribe ONLY what is actually spoken in the audio
+- STOP when the audio ends - do not invent additional dialogue
+
+ANTI-REPETITION RULES (MANDATORY):
+1. Timestamps MUST be strictly monotonically increasing.
+2. Never repeat the same phrase from the same speaker unless genuinely repeated.
+3. The total transcription duration must not exceed the actual audio length.
+4. Before writing each new line, verify content is distinct from recent lines.
+
+ERROR HANDLING:
+If you detect hallucination or cannot continue, abort with EXACTLY:
+[[TRANSCRIPTION_FAILED: HALLUCINATION_DETECTED]]
+If audio is unreadable:
+[[TRANSCRIPTION_FAILED: AUDIO_UNREADABLE]]"""
 
             client = get_gemini_client()
 
-            # Use inline audio with thinking_budget for deep analysis
-            # PARALLEL: Run in thread to enable parallel processing
+            from backend.gemini_client import is_vertex_ai_mode
+            config_kwargs = {
+                'temperature': 0,
+                'max_output_tokens': 32768,
+                'thinking_config': {'thinking_budget': 0},
+            }
+            if is_vertex_ai_mode():
+                config_kwargs['audio_timestamp'] = True
+
             response = await asyncio.to_thread(
                 client.models.generate_content,
                 model="gemini-2.5-flash",
@@ -821,13 +996,23 @@ JSON format:
                         mime_type="audio/mp3"
                     )
                 ],
-                config=genai_types.GenerateContentConfig(
-                    temperature=0,
-                    thinking_config={'thinking_budget': 400}  # Deep thinking for accurate transcription!
-                )
+                config=genai_types.GenerateContentConfig(**config_kwargs)
             )
 
             transcription = response.text.strip()
+
+            # Check for failure markers
+            if transcription.startswith("[[TRANSCRIPTION_FAILED:"):
+                print(f"  ⚠️  Transcription aborted: {transcription}")
+                return None, None
+
+            # Check finish_reason - MAX_TOKENS means truncation
+            try:
+                finish_reason = response.candidates[0].finish_reason if response.candidates else None
+                if finish_reason and str(finish_reason).endswith("MAX_TOKENS"):
+                    print(f"  ⚠️  Transcription TRUNCATED at MAX_TOKENS — output too long")
+            except Exception:
+                pass
 
             # Get tokens from metadata (accurate!)
             usage = response.usage_metadata
@@ -908,7 +1093,7 @@ JSON format:
 
         # 1. Check analysis rules - determine what analysis to run
         rules_matcher = get_rules_matcher(self.user_id)
-        analysis_config = rules_matcher.match_call(call_data)
+        analysis_config = await rules_matcher.match_call(call_data)
 
         if not analysis_config.should_analyze:
             print(f"  ⏭️  Skipping - no matching rules or all analysis disabled")
@@ -938,12 +1123,14 @@ JSON format:
             # 3. Run transcription + extraction based on rules
             if analysis_config.enable_transcription:
                 # Get column count to show in logs
-                with get_db() as conn:
-                    cursor = conn.cursor()
-                    cursor.execute("""
-                        SELECT COUNT(*) FROM dynamic_columns WHERE is_active = 1 AND user_id = ?
-                    """, (self.user_id,))
-                    column_count = cursor.fetchone()[0]
+                async with get_async_db() as session:
+                    result = await session.execute(
+                        select(func.count(DynamicColumn.id)).where(
+                            DynamicColumn.is_active == True,
+                            DynamicColumn.user_id == self.user_id
+                        )
+                    )
+                    column_count = result.scalar() or 0
 
                 # Log what we're doing
                 analysis_parts = ["transcription"]
@@ -966,145 +1153,141 @@ JSON format:
             else:
                 print(f"  ⏭️  Transcription disabled by rules")
 
-            # 3. Save to database
-            with get_db() as conn:
-                cursor = conn.cursor()
+            # 3. Save to database via async ORM
+            audio_url_str = str(call_data['audio_url']) if call_data.get('audio_url') else None
+            phone_str = str(call_data['phone']) if call_data.get('phone') else None
+            created_at_timestamp = int(call_data['created_at']) if call_data.get('created_at') else None
 
-                # Save call - ensure all values are proper types
-                audio_url_str = str(call_data['audio_url']) if call_data.get('audio_url') else None
-                phone_str = str(call_data['phone']) if call_data.get('phone') else None
+            transcription_str = None
+            if transcription:
+                transcription_str = str(transcription) if not isinstance(transcription, str) else transcription
 
-                created_at_timestamp = int(call_data['created_at']) if call_data.get('created_at') else None
+            responsible_user_id = call_data.get('responsible_user_id')
+            operator_name = None
+            if responsible_user_id:
+                operator_names = await asyncio.to_thread(self.amocrm.fetch_operator_names)
+                operator_name = operator_names.get(responsible_user_id, f"Operator {responsible_user_id}")
 
-                # Ensure transcription is string or None
-                transcription_str = None
-                if transcription:
-                    if isinstance(transcription, str):
-                        transcription_str = transcription
-                    else:
-                        # If it's dict or other type, convert to string
-                        transcription_str = str(transcription)
+            call_direction = 'incoming' if call_data.get('type') == 'call_in' else 'outgoing'
+            response_time = call_data.get('response_time')
 
-                # Get operator name from cache
-                responsible_user_id = call_data.get('responsible_user_id')
-                operator_name = None
-                if responsible_user_id:
-                    operator_names = self.amocrm.fetch_operator_names()
-                    operator_name = operator_names.get(responsible_user_id, f"Operator {responsible_user_id}")
+            async with get_async_db() as session:
+                # Look up operator_id by name (needed for training recommendations)
+                operator_id = None
+                if operator_name:
+                    op_result = await session.execute(
+                        select(Operator.id).where(
+                            Operator.user_id == self.user_id,
+                            Operator.name == operator_name,
+                        )
+                    )
+                    op_row = op_result.first()
+                    if op_row:
+                        operator_id = op_row[0]
 
-                # Determine call direction from note_type (stored as 'type' in call_data)
-                call_direction = 'incoming' if call_data.get('type') == 'call_in' else 'outgoing'
+                new_call = Call(
+                    amocrm_lead_id=str(call_data['entity_id']),
+                    note_id=str(call_data['note_id']),
+                    created_at=created_at_timestamp,
+                    call_created_at=created_at_timestamp,
+                    audio_url=audio_url_str,
+                    transcription=transcription_str,
+                    phone_number=phone_str,
+                    responsible_user_id=int(responsible_user_id) if responsible_user_id else None,
+                    operator_name=operator_name,
+                    operator_id=operator_id,
+                    token_count=token_count,
+                    user_id=int(self.user_id),
+                    call_direction=call_direction,
+                    response_time=response_time,
+                )
+                session.add(new_call)
+                await session.flush()
+                call_id = new_call.id
 
-                # Get response_time from call_data
-                response_time = call_data.get('response_time')
-
-                cursor.execute("""
-                    INSERT INTO calls (
-                        amocrm_lead_id, note_id, created_at, call_created_at, audio_url,
-                        transcription, phone_number, responsible_user_id, operator_name,
-                        token_count, user_id, call_direction, response_time
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, (
-                    str(call_data['entity_id']),
-                    str(call_data['note_id']),
-                    created_at_timestamp,
-                    created_at_timestamp,
-                    audio_url_str,
-                    transcription_str,
-                    phone_str,
-                    int(responsible_user_id) if responsible_user_id else None,
-                    operator_name,
-                    token_count,
-                    int(self.user_id),
-                    call_direction,
-                    response_time
-                ))
-
-                call_id = cursor.lastrowid
-                conn.commit()
-
+                log.info(f"[user:{self.user_id}] Call saved: id={call_id}, phone={phone_str}, dir={call_direction}, dur={call_data.get('duration',0)}s")
+                from backend.activity import log_activity
+                await log_activity(self.user_id, "CALL_PROCESS", "activityLog.callProcessing", {
+                    "call_id": call_id, "phone": phone_str, "duration": call_data.get('duration', 0)
+                })
                 print(f"  ✅ Saved to database: call_id={call_id}")
 
                 # Save column values (if any)
                 if column_values:
-                    # Get column IDs for this user
-                    cursor.execute("""
-                        SELECT id, column_name FROM dynamic_columns WHERE is_active = 1 AND user_id = ?
-                    """, (self.user_id,))
-                    column_id_map = {row[1]: row[0] for row in cursor.fetchall()}
+                    result = await session.execute(
+                        select(DynamicColumn.id, DynamicColumn.column_name).where(
+                            DynamicColumn.is_active == True,
+                            DynamicColumn.user_id == self.user_id
+                        )
+                    )
+                    column_id_map = {row[1]: row[0] for row in result.all()}
 
-                    # Save values
-                    for col_name, result in column_values.items():
+                    for col_name, col_result in column_values.items():
                         column_id = column_id_map.get(col_name)
                         if column_id:
-                            cursor.execute("""
-                                INSERT OR REPLACE INTO dynamic_column_values
-                                (call_id, column_id, value, confidence)
-                                VALUES (?, ?, ?, ?)
-                            """, (
-                                call_id,
-                                column_id,
-                                str(result.get('value')) if result.get('value') is not None else None,
-                                result.get('confidence', 0.0)
-                            ))
+                            val = DynamicColumnValue(
+                                call_id=call_id,
+                                column_id=column_id,
+                                value=str(col_result.get('value')) if col_result.get('value') is not None else None,
+                                confidence=col_result.get('confidence', 0.0)
+                            )
+                            session.add(val)
 
-                    conn.commit()
                     print(f"  ✅ Saved {len(column_values)} column values")
 
-                # Log transcription usage for billing (if transcription was done)
-                if analysis_config.enable_transcription and transcription_str and call_id:
-                    duration = call_data.get('duration', 0)
-                    usage_logger.log_transcription(call_id, duration, call_data.get('audio_url'), token_count)
-
-                # Save quality assessment (if enabled by rules and extracted)
-                if analysis_config.enable_quality_assessment and quality_assessment and call_id:
-                    try:
-                        from backend.quality_assessment import get_quality_service
-                        quality_service = get_quality_service()
-                        quality_service.save_assessment(call_id, quality_assessment)
-                        # Calculate total_score from 5 blocks
-                        opening_score = quality_assessment.get("opening", {}).get("score", 0)
-                        discovery_score = quality_assessment.get("discovery", {}).get("score", 0)
-                        presentation_score = quality_assessment.get("presentation", {}).get("score", 0)
-                        objection_score = quality_assessment.get("objection", {}).get("score", 0)
-                        closing_score = quality_assessment.get("closing", {}).get("score", 0)
-                        total_score = opening_score + discovery_score + presentation_score + objection_score + closing_score
-                        print(f"  ✅ Saved quality assessment (score: {total_score}/100)")
-
-                        # Log usage for billing
-                        usage_logger.log_quality_assessment(call_id, total_score)
-                    except Exception as e:
-                        print(f"  ⚠️  Failed to save quality assessment: {e}")
-                elif not analysis_config.enable_quality_assessment:
-                    print(f"  ⏭️  Quality assessment disabled by rules")
-
-                # Analyze for objections (if enabled by rules)
-                if analysis_config.enable_objection_analysis and transcription and call_id:
-                    try:
-                        from backend.objection_analyzer import get_objection_analyzer
-                        analyzer = get_objection_analyzer()
-                        if analyzer.is_available():
-                            objection_count = analyzer.analyze_call(
-                                db_path="main.db",
-                                user_id=self.user_id,
-                                call_id=call_id,
-                                transcription=transcription_str,
-                                operator_name=operator_name
-                            )
-                            if objection_count > 0:
-                                print(f"  ✅ Found {objection_count} objections")
-
-                            # Log usage for billing
-                            usage_logger.log_objection_analysis(call_id, objection_count)
-                    except Exception as e:
-                        print(f"  ⚠️  Objection analysis failed: {e}")
-                elif not analysis_config.enable_objection_analysis:
-                    print(f"  ⏭️  Objection analysis disabled by rules")
-
                 # Update rule stats
-                rules_matcher.update_rule_stats(analysis_config.matched_rules, analyzed=True)
+                await rules_matcher.update_rule_stats(analysis_config.matched_rules, analyzed=True)
 
-            # 4. Sync to AmoCRM
+            # Session committed here — call_id is now visible to other sessions
+
+            # Log transcription usage for billing
+            if analysis_config.enable_transcription and transcription_str and call_id:
+                duration = call_data.get('duration', 0)
+                usage_logger.log_transcription(call_id, duration, call_data.get('audio_url'), token_count)
+
+            # Save quality assessment AFTER commit (needs call_id visible)
+            if analysis_config.enable_quality_assessment and quality_assessment and call_id:
+                try:
+                    from backend.quality_assessment import get_quality_service
+                    quality_service = get_quality_service()
+                    quality_service.save_assessment(call_id, quality_assessment)
+                    opening_score = quality_assessment.get("opening", {}).get("score", 0)
+                    discovery_score = quality_assessment.get("discovery", {}).get("score", 0)
+                    presentation_score = quality_assessment.get("presentation", {}).get("score", 0)
+                    objection_score = quality_assessment.get("objection", {}).get("score", 0)
+                    closing_score = quality_assessment.get("closing", {}).get("score", 0)
+                    total_score = opening_score + discovery_score + presentation_score + objection_score + closing_score
+                    print(f"  ✅ Saved quality assessment (score: {total_score}/100)")
+                    usage_logger.log_quality_assessment(call_id, total_score)
+                    from backend.activity import log_activity
+                    await log_activity(self.user_id, "QUALITY", "activityLog.qualityDone", {"call_id": call_id, "score": total_score})
+                except Exception as e:
+                    print(f"  ⚠️  Failed to save quality assessment: {e}")
+
+            # 4. Analyze for objections AFTER commit (needs separate session)
+            if analysis_config.enable_objection_analysis and transcription_str and call_id:
+                try:
+                    from backend.objection_analyzer import get_objection_analyzer
+                    analyzer = get_objection_analyzer()
+                    if analyzer.is_available():
+                        objection_count = await analyzer.analyze_call(
+                            user_id=self.user_id,
+                            call_id=call_id,
+                            transcription=transcription_str,
+                            operator_name=operator_name
+                        )
+                        if objection_count > 0:
+                            print(f"  ✅ Found {objection_count} objections")
+                            from backend.activity import log_activity
+                            await log_activity(self.user_id, "OBJECTION", "activityLog.objectionFound", {"call_id": call_id, "count": objection_count})
+
+                        usage_logger.log_objection_analysis(call_id, objection_count)
+                except Exception as e:
+                    print(f"  ⚠️  Objection analysis failed: {e}")
+            elif not analysis_config.enable_objection_analysis:
+                print(f"  ⏭️  Objection analysis disabled by rules")
+
+            # 5. Sync to AmoCRM
             if transcription and column_values:
                 await self.sync_to_amocrm(call_id) # type: ignore
 
@@ -1129,24 +1312,25 @@ JSON format:
         import json
         import re
 
-        with get_db() as conn:
-            cursor = conn.cursor()
-
-            # Get user_id from call (needed for RAG document filtering)
-            cursor.execute("SELECT user_id FROM calls WHERE id = ?", (call_id,))
-            call_row = cursor.fetchone()
+        async with get_async_db() as session:
+            # Get user_id from call
+            result = await session.execute(
+                select(Call.user_id).where(Call.id == call_id)
+            )
+            call_row = result.first()
             if not call_row:
                 print(f"  ⚠️  Call {call_id} not found")
                 return
             user_id = call_row[0]
 
             # Get all active columns for this user
-            cursor.execute("""
-                SELECT * FROM dynamic_columns
-                WHERE is_active = 1 AND user_id = ?
-            """, (user_id,))
-
-            columns = cursor.fetchall()
+            result = await session.execute(
+                select(DynamicColumn).where(
+                    DynamicColumn.is_active == True,
+                    DynamicColumn.user_id == user_id
+                )
+            )
+            columns = result.scalars().all()
 
             if not columns:
                 print(f"  ℹ️  No active columns to analyze")
@@ -1154,78 +1338,60 @@ JSON format:
 
             print(f"  🔍 Auto-analyzing for {len(columns)} active columns (BATCH mode)...")
 
-            # Prepare columns for batch extraction
             columns_for_batch = []
-            column_id_map = {}  # Map column_name to column_id
+            column_id_map = {}
 
-            for column in columns:
-                col_dict = dict(column)
-
-                list_options = None
-                if col_dict.get('list_options'):
-                    list_options = json.loads(col_dict['list_options'])
-
+            for col in columns:
+                list_options = col.list_options  # JSONB — already parsed
                 columns_for_batch.append({
-                    'column_id': col_dict['id'],  # RAG: Include column_id for document lookup
-                    'column_name': col_dict['column_name'],
-                    'description': col_dict['description'],
-                    'data_type': col_dict['data_type'],
+                    'column_id': col.id,
+                    'column_name': col.column_name,
+                    'description': col.description,
+                    'data_type': col.data_type,
                     'list_options': list_options
                 })
+                column_id_map[col.column_name] = col.id
 
-                column_id_map[col_dict['column_name']] = col_dict['id']
-
-            # BATCH EXTRACTION - Single AI request for all columns (with RAG support)!
             try:
                 batch_results, extraction_stats = self.ai_service.extract_all_dynamic_fields(
                     transcription,
                     columns_for_batch,
-                    user_id  # RAG: Pass user_id for document filtering
+                    user_id
                 )
 
                 if batch_results:
-                    # Save all results
-                    for column_name, result in batch_results.items():
+                    for column_name, col_result in batch_results.items():
                         column_id = column_id_map.get(column_name)
                         if column_id:
-                            cursor.execute("""
-                                INSERT OR REPLACE INTO dynamic_column_values
-                                (call_id, column_id, value, confidence)
-                                VALUES (?, ?, ?, ?)
-                            """, (
-                                call_id,
-                                column_id,
-                                str(result.get('value')) if result.get('value') is not None else None,
-                                result.get('confidence', 0.0)
-                            ))
+                            val = DynamicColumnValue(
+                                call_id=call_id,
+                                column_id=column_id,
+                                value=str(col_result.get('value')) if col_result.get('value') is not None else None,
+                                confidence=col_result.get('confidence', 0.0)
+                            )
+                            session.add(val)
 
-                    conn.commit()
+                    await session.flush()
                     print(f"  ✅ Batch analyzed {len(batch_results)} columns successfully")
 
-                    # Update token_count to include extraction tokens
                     if initial_token_count and extraction_stats:
                         updated_token_count = self._calculate_total_tokens(
                             initial_token_count,
                             extraction_stats
                         )
-                        cursor.execute("""
-                            UPDATE calls
-                            SET token_count = ?
-                            WHERE id = ?
-                        """, (updated_token_count, call_id))
-                        conn.commit()
+                        await session.execute(
+                            sa_update(Call).where(Call.id == call_id)
+                            .values(token_count=updated_token_count)
+                        )
                         print(f"  📊 Updated total tokens: {updated_token_count}")
 
                 else:
-                    # Fallback to individual extraction if batch fails
                     print(f"  ⚠️  Batch extraction failed, falling back to individual...")
-                    await self._auto_analyze_individual(call_id, transcription, columns, cursor)
-                    conn.commit()
+                    await self._auto_analyze_individual_orm(call_id, transcription, columns, column_id_map, session)
 
             except Exception as e:
                 print(f"  ⚠️  Batch extraction error: {e}, falling back to individual...")
-                await self._auto_analyze_individual(call_id, transcription, columns, cursor)
-                conn.commit()
+                await self._auto_analyze_individual_orm(call_id, transcription, columns, column_id_map, session)
 
             # NOTE: Quality assessment removed - now included in batch extraction (quality columns)
             # Quality scores are extracted as regular columns during batch processing
@@ -1319,35 +1485,38 @@ JSON format:
         import json
         from backend.amocrm_sync import get_amocrm_sync
 
-        with get_db() as conn:
-            cursor = conn.cursor()
-
+        async with get_async_db() as session:
             # Get call's lead_id
-            cursor.execute("SELECT amocrm_lead_id FROM calls WHERE id = ?", (call_id,))
-            result = cursor.fetchone()
+            result = await session.execute(
+                select(Call.amocrm_lead_id).where(Call.id == call_id)
+            )
+            row = result.first()
 
-            if not result or not result[0]:
+            if not row or not row[0]:
                 print(f"  ⚠️  No lead_id for call {call_id}, skipping AmoCRM sync")
                 return
 
-            lead_id = result[0]
+            lead_id = row[0]
 
-            # Skip if lead_id is "0" (call not attached to lead)
             if lead_id == "0" or lead_id == 0:
                 print(f"  ⚠️  Call {call_id} not attached to lead (entity_id=0), skipping AmoCRM sync")
                 return
 
-            # Get all analyzed values for this call with data_type
-            cursor.execute("""
-                SELECT dc.amocrm_field_id, dcv.value, dc.data_type
-                FROM dynamic_column_values dcv
-                JOIN dynamic_columns dc ON dcv.column_id = dc.id
-                WHERE dcv.call_id = ?
-                AND dc.amocrm_field_id IS NOT NULL
-                AND dcv.value IS NOT NULL
-            """, (call_id,))
-
-            values = cursor.fetchall()
+            # Get all analyzed values with data_type via JOIN
+            result = await session.execute(
+                select(
+                    DynamicColumn.amocrm_field_id,
+                    DynamicColumnValue.value,
+                    DynamicColumn.data_type
+                )
+                .join(DynamicColumn, DynamicColumnValue.column_id == DynamicColumn.id)
+                .where(
+                    DynamicColumnValue.call_id == call_id,
+                    DynamicColumn.amocrm_field_id.isnot(None),
+                    DynamicColumnValue.value.isnot(None)
+                )
+            )
+            values = result.all()
 
             if not values:
                 print(f"  ℹ️  No values to sync for call {call_id}")
@@ -1390,141 +1559,129 @@ JSON format:
         """
         Retry transcription for calls that have audio_url but no transcription
         """
-        with get_db() as conn:
-            cursor = conn.cursor()
+        # Find calls with audio but no transcription via async ORM
+        async with get_async_db() as session:
+            result = await session.execute(
+                select(Call.id, Call.audio_url, Call.phone_number)
+                .where(
+                    Call.audio_url.isnot(None),
+                    Call.audio_url != '',
+                    (Call.transcription.is_(None)) | (Call.transcription == ''),
+                    Call.source_type == 'call'
+                )
+                .limit(10)
+            )
+            failed_calls = result.all()
 
-            # Find calls with audio but no transcription (only phone calls, not Instagram)
-            cursor.execute("""
-                SELECT id, audio_url, phone_number
-                FROM calls
-                WHERE audio_url IS NOT NULL
-                AND audio_url != ''
-                AND (transcription IS NULL OR transcription = '')
-                AND source_type = 'call'
-                LIMIT 10
-            """)
+        if not failed_calls:
+            return 0
 
-            failed_calls = cursor.fetchall()
+        print(f"\n🔄 Found {len(failed_calls)} calls with missing transcriptions, retrying...")
 
-            if not failed_calls:
-                return 0
+        retry_count = 0
+        for call in failed_calls:
+            call_id = call[0]
+            audio_url = call[1]
+            phone = call[2]
 
-            print(f"\n🔄 Found {len(failed_calls)} calls with missing transcriptions, retrying...")
+            print(f"\n  📞 Retrying call_id={call_id}, phone={phone}")
 
-            retry_count = 0
-            for call in failed_calls:
-                call_id = call[0]
-                audio_url = call[1]
-                phone = call[2]
+            print(f"    📥 Downloading audio...")
+            audio_path = await self.amocrm.download_audio(audio_url)
+            if not audio_path:
+                print(f"    ❌ Failed to download audio")
+                continue
 
-                print(f"\n  📞 Retrying call_id={call_id}, phone={phone}")
+            try:
+                print(f"    🎤 Transcribing + extracting columns + quality...")
+                transcription, column_values, token_count, quality_assessment = await self.transcribe_and_extract_audio(
+                    audio_path,
+                    audio_url
+                )
 
-                # Download audio (ASYNC)
-                print(f"    📥 Downloading audio...")
-                audio_path = await self.amocrm.download_audio(audio_url)
-                if not audio_path:
-                    print(f"    ❌ Failed to download audio")
-                    continue
-
-                try:
-                    # Transcribe + Extract + Quality in ONE request (OPTIMIZED!)
-                    print(f"    🎤 Transcribing + extracting columns + quality...")
-                    transcription, column_values, token_count, quality_assessment = await self.transcribe_and_extract_audio(
-                        audio_path,
-                        audio_url
-                    )
-
-                    if transcription:
-                        # Update database with transcription and token_count
-                        cursor.execute("""
-                            UPDATE calls
-                            SET transcription = ?, token_count = ?
-                            WHERE id = ?
-                        """, (transcription, token_count, call_id))
-                        conn.commit()
-
+                if transcription:
+                    async with get_async_db() as session:
+                        # Update call with transcription
+                        await session.execute(
+                            sa_update(Call).where(Call.id == call_id)
+                            .values(transcription=transcription, token_count=token_count)
+                        )
                         print(f"    ✅ Transcription saved")
 
-                        # Save column values (if any)
+                        # Save column values
                         if column_values:
-                            # Get column IDs for this user
-                            cursor.execute("""
-                                SELECT id, column_name FROM dynamic_columns WHERE is_active = 1 AND user_id = ?
-                            """, (self.user_id,))
-                            column_id_map = {row[1]: row[0] for row in cursor.fetchall()}
+                            col_result = await session.execute(
+                                select(DynamicColumn.id, DynamicColumn.column_name).where(
+                                    DynamicColumn.is_active == True,
+                                    DynamicColumn.user_id == self.user_id
+                                )
+                            )
+                            column_id_map = {row[1]: row[0] for row in col_result.all()}
 
-                            # Save values
-                            for col_name, result in column_values.items():
+                            for col_name, col_res in column_values.items():
                                 column_id = column_id_map.get(col_name)
                                 if column_id:
-                                    cursor.execute("""
-                                        INSERT OR REPLACE INTO dynamic_column_values
-                                        (call_id, column_id, value, confidence)
-                                        VALUES (?, ?, ?, ?)
-                                    """, (
-                                        call_id,
-                                        column_id,
-                                        str(result.get('value')) if result.get('value') is not None else None,
-                                        result.get('confidence', 0.0)
-                                    ))
-
-                            conn.commit()
+                                    val = DynamicColumnValue(
+                                        call_id=call_id,
+                                        column_id=column_id,
+                                        value=str(col_res.get('value')) if col_res.get('value') is not None else None,
+                                        confidence=col_res.get('confidence', 0.0)
+                                    )
+                                    session.add(val)
                             print(f"    ✅ Saved {len(column_values)} column values")
 
-                        # Save quality assessment
-                        if quality_assessment:
-                            try:
-                                from backend.quality_assessment import get_quality_service
-                                quality_service = get_quality_service()
-                                quality_service.save_assessment(call_id, quality_assessment)
-                                # Calculate total_score from 5 blocks
-                                opening_score = quality_assessment.get("opening", {}).get("score", 0)
-                                discovery_score = quality_assessment.get("discovery", {}).get("score", 0)
-                                presentation_score = quality_assessment.get("presentation", {}).get("score", 0)
-                                objection_score = quality_assessment.get("objection", {}).get("score", 0)
-                                closing_score = quality_assessment.get("closing", {}).get("score", 0)
-                                total_score = opening_score + discovery_score + presentation_score + objection_score + closing_score
-                                print(f"    ✅ Saved quality assessment (score: {total_score}/100)")
-                            except Exception as e:
-                                print(f"    ⚠️  Failed to save quality: {e}")
+                    # Save quality assessment
+                    if quality_assessment:
+                        try:
+                            from backend.quality_assessment import get_quality_service
+                            quality_service = get_quality_service()
+                            quality_service.save_assessment(call_id, quality_assessment)
+                            opening_score = quality_assessment.get("opening", {}).get("score", 0)
+                            discovery_score = quality_assessment.get("discovery", {}).get("score", 0)
+                            presentation_score = quality_assessment.get("presentation", {}).get("score", 0)
+                            objection_score = quality_assessment.get("objection", {}).get("score", 0)
+                            closing_score = quality_assessment.get("closing", {}).get("score", 0)
+                            total_score = opening_score + discovery_score + presentation_score + objection_score + closing_score
+                            print(f"    ✅ Saved quality assessment (score: {total_score}/100)")
+                        except Exception as e:
+                            print(f"    ⚠️  Failed to save quality: {e}")
 
-                        # Analyze for objections
-                        if transcription:
-                            try:
-                                from backend.objection_analyzer import get_objection_analyzer
-                                analyzer = get_objection_analyzer()
-                                if analyzer.is_available():
-                                    # Get operator name
-                                    cursor.execute("SELECT operator_name FROM calls WHERE id = ?", (call_id,))
-                                    op_row = cursor.fetchone()
-                                    op_name = op_row[0] if op_row else None
-
-                                    obj_count = analyzer.analyze_call(
-                                        db_path="main.db",
-                                        user_id=self.user_id,
-                                        call_id=call_id,
-                                        transcription=transcription,
-                                        operator_name=op_name
+                    # Analyze for objections
+                    if transcription:
+                        try:
+                            from backend.objection_analyzer import get_objection_analyzer
+                            analyzer = get_objection_analyzer()
+                            if analyzer.is_available():
+                                async with get_async_db() as session:
+                                    op_result = await session.execute(
+                                        select(Call.operator_name).where(Call.id == call_id)
                                     )
-                                    if obj_count > 0:
-                                        print(f"    ✅ Found {obj_count} objections")
-                            except Exception as e:
-                                print(f"    ⚠️  Objection analysis failed: {e}")
+                                    op_row = op_result.first()
+                                op_name = op_row[0] if op_row else None
 
-                        # Sync to AmoCRM
-                        if column_values:
-                            await self.sync_to_amocrm(call_id)
+                                obj_count = await analyzer.analyze_call(
+                                    user_id=self.user_id,
+                                    call_id=call_id,
+                                    transcription=transcription,
+                                    operator_name=op_name
+                                )
+                                if obj_count > 0:
+                                    print(f"    ✅ Found {obj_count} objections")
+                        except Exception as e:
+                            print(f"    ⚠️  Objection analysis failed: {e}")
 
-                        retry_count += 1
-                    else:
-                        print(f"    ⚠️  Transcription failed")
+                    if column_values:
+                        await self.sync_to_amocrm(call_id)
 
-                finally:
-                    # Cleanup temp file
-                    if audio_path and os.path.exists(audio_path):
-                        os.unlink(audio_path)
+                    retry_count += 1
+                else:
+                    print(f"    ⚠️  Transcription failed")
 
-            return retry_count
+            finally:
+                if audio_path and os.path.exists(audio_path):
+                    os.unlink(audio_path)
+
+        return retry_count
 
     async def check_and_process(self):
         """
@@ -1536,6 +1693,8 @@ JSON format:
             print(f"\n⏸️  Auto-analysis DISABLED (DISABLE_AUTO_ANALYSIS=true)")
             return
 
+        await self._ensure_init()
+
         current_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         print(f"\n{'='*60}")
         print(f"🔄 [{current_time}] Checking for new calls...")
@@ -1546,14 +1705,16 @@ JSON format:
         # if retried > 0:
         #     print(f"✅ Retried and fixed {retried} calls with missing transcriptions")
 
-        # 2. Fetch notes (with pagination for high-volume accounts)
-        # Increased to 30 pages to ensure all recent calls are captured
+        # 2. Fetch notes (run in thread to avoid blocking event loop)
+        from backend.activity import log_activity
+        await log_activity(self.user_id, "SYNC_START", "activityLog.syncStarted", {})
         print("📡 Fetching notes from AmoCRM...")
-        notes = self.amocrm.fetch_call_notes(limit=250, max_pages=30)  # Fetch up to 7,500 notes (stops early if no more)
+        notes = await asyncio.to_thread(self.amocrm.fetch_call_notes, 250, 30)
         print(f"✅ Fetched {len(notes)} total notes from AmoCRM")
 
         # 3. Filter new calls (1 day back for 15-min updates - unique check prevents duplicates)
-        new_calls = self.amocrm.filter_new_calls(notes, days_back=1)
+        new_calls = await self.amocrm.filter_new_calls(notes, days_back=1)
+        await log_activity(self.user_id, "CALL_FETCH", "activityLog.callsFetched", {"count": len(new_calls)})
         print(f"📋 Found {len(new_calls)} new calls to process")
 
         if not new_calls:
@@ -1578,8 +1739,8 @@ JSON format:
             """Process single call with semaphore"""
             async with semaphore:
                 try:
-                    # 15-min cycle uses gemini-2.5-pro (more accurate for real-time analysis)
-                    result = await self.process_new_call(call_data, call_num, len(new_calls), model="gemini-2.5-pro")
+                    # All cycles use gemini-2.5-flash (cost-effective, sufficient quality with new prompt)
+                    result = await self.process_new_call(call_data, call_num, len(new_calls), model="gemini-2.5-flash")
                     return result
                 except Exception as e:
                     print(f"  ⚠️  Call {call_num} error: {e}")
@@ -1604,10 +1765,11 @@ JSON format:
         print(f"📊 Total processed in this session: {self.total_processed}")
         print(f"{'='*60}")
 
-    async def fetch_last_week_calls(self):
+    async def fetch_last_week_calls(self, days_back: int = 30):
         """
-        Fetch and process last week's calls for new user
+        Fetch and process recent calls for new user
         Called once during registration
+        days_back: how many days to fetch (default 30 for first sync)
         """
         # Check if auto-analysis is disabled
         disable_auto_analysis = os.getenv("DISABLE_AUTO_ANALYSIS", "false").lower() == "true"
@@ -1615,13 +1777,14 @@ JSON format:
             print(f"\n⏸️  Initial sync SKIPPED (DISABLE_AUTO_ANALYSIS=true)")
             return
 
-        # ONLY allow initial sync for specific accounts ('jns' and 'ithouse')
-        import sqlite3
-        conn = sqlite3.connect("main.db")
-        cursor = conn.cursor()
-        cursor.execute("SELECT username FROM users WHERE id = ?", (self.user_id,))
-        user = cursor.fetchone()
-        conn.close()
+        await self._ensure_init()
+
+        # ONLY allow initial sync for specific accounts
+        async with get_async_db() as session:
+            result = await session.execute(
+                select(User.username).where(User.id == self.user_id)
+            )
+            user = result.first()
 
         # Skip disallowed usernames for initial sync (from .env)
         disallowed = os.getenv("DISALLOWED_USERNAMES", "").split(",")
@@ -1638,16 +1801,18 @@ JSON format:
         try:
             # Fetch more calls for initial sync (last week) with pagination
             print("📡 Fetching notes from AmoCRM (may take a moment for large accounts)...")
-            notes = self.amocrm.fetch_call_notes(limit=250, max_pages=100)  # 100 pages = 25,000 notes max (fetches all until empty)
+            notes = await asyncio.to_thread(self.amocrm.fetch_call_notes, 250, 100)
+            log.info(f"[user:{self.user_id}] Initial sync: fetched {len(notes)} notes from AmoCRM")
             print(f"✅ Fetched {len(notes)} total notes from AmoCRM")
 
-            # Filter new calls from last week (7 days back!)
             from datetime import timedelta
-            new_calls = self.amocrm.filter_new_calls(notes, days_back=7)
+            new_calls = await self.amocrm.filter_new_calls(notes, days_back=days_back)
 
-            print(f"📋 Found {len(new_calls)} new calls from last week")
+            log.info(f"[user:{self.user_id}] Initial sync: {len(new_calls)} valid calls to process (days_back={days_back})")
+            print(f"📋 Found {len(new_calls)} new calls from last {days_back} days")
 
             if not new_calls:
+                log.info(f"[user:{self.user_id}] Initial sync: no calls to process")
                 print("📭 No calls to process from last week")
                 return
 
@@ -1657,15 +1822,17 @@ JSON format:
 
             # TRUE PARALLEL with concurrency limit
             # Production: 50 concurrent for optimal performance
-            MAX_CONCURRENT = 5  # Process 5 calls at the same time (avoid rate limit)
+            MAX_CONCURRENT = 3  # Process 3 calls at the same time (leave DB pool headroom for user-facing API)
 
             # Get column count for display
-            with get_db() as conn:
-                cursor = conn.cursor()
-                cursor.execute("""
-                    SELECT COUNT(*) FROM dynamic_columns WHERE is_active = 1 AND user_id = ?
-                """, (self.user_id,))
-                column_count = cursor.fetchone()[0]
+            async with get_async_db() as session:
+                result = await session.execute(
+                    select(func.count(DynamicColumn.id)).where(
+                        DynamicColumn.is_active == True,
+                        DynamicColumn.user_id == self.user_id
+                    )
+                )
+                column_count = result.scalar() or 0
 
             print(f"\n{'='*70}")
             print(f"📊 INITIAL WEEK PROCESSING - PRODUCTION MODE")
@@ -1710,12 +1877,13 @@ JSON format:
             print(f"{'='*70}")
             print(f"Total processed: {processed}/{len(calls_to_process)} successful")
             if errors > 0:
-                print(f"Errors: {batch_errors}")
-            print(f"Parallel mode: {PARALLEL_BATCH} calls at once (Gemini Paid: 300 RPM)")
+                print(f"Errors: {errors}")
+            print(f"Parallel mode: {MAX_CONCURRENT} calls at once")
             print(f"Each request: transcription + {column_count} columns + quality assessment")
             print(f"{'='*70}\n")
 
         except Exception as e:
+            log.error(f"[user:{self.user_id}] Initial sync error: {e}", exc_info=True)
             print(f"❌ Error in initial sync: {e}")
             import traceback
             traceback.print_exc()
@@ -1776,19 +1944,19 @@ async def run_multi_user_updater():
 
     while running:
         try:
-            # Skip if disabled
+            # Re-check env each cycle (allows runtime toggle)
+            disable_auto_analysis = os.getenv("DISABLE_AUTO_ANALYSIS", "false").lower() == "true"
             if disable_auto_analysis:
                 print(f"⏸️  Auto-analysis DISABLED, skipping...")
                 await asyncio.sleep(UPDATE_INTERVAL)
                 continue
             # Get all active users (include token for demo check)
-            import sqlite3
-            conn = sqlite3.connect("main.db")
-            conn.row_factory = sqlite3.Row
-            cursor = conn.cursor()
-            cursor.execute("SELECT id, username, amocrm_token FROM users WHERE is_active = 1")
-            users = cursor.fetchall()
-            conn.close()
+            async with get_async_db() as session:
+                result = await session.execute(
+                    select(User.id, User.username, User.amocrm_token)
+                    .where(User.is_active == True)
+                )
+                users = result.all()
 
             if not users:
                 print("⚠️  No active users found")
@@ -1799,9 +1967,9 @@ async def run_multi_user_updater():
 
                 # Process each user
                 for user in users:
-                    user_id = user['id']
-                    username = user['username']
-                    amocrm_token = user['amocrm_token']
+                    user_id = user[0]
+                    username = user[1]
+                    amocrm_token = user[2]
 
                     # Skip disallowed usernames (from .env)
                     disallowed = os.getenv("DISALLOWED_USERNAMES", "").split(",")

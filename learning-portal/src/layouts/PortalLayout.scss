@@ -1,0 +1,292 @@
+@import '../styles/variables';
+
+.portal-layout {
+  min-height: 100vh;
+  background: $bg-body;
+  color: $text-primary;
+  transition: background 0.3s, color 0.3s;
+}
+
+// ============================================================================
+// Top Header
+// ============================================================================
+.top-header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: $bg-card;
+  border-bottom: 1px solid $border-color;
+  transition: background 0.3s, border-color 0.3s;
+}
+
+.top-header__inner {
+  max-width: $max-width;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: $header-height;
+  padding: 0 16px;
+
+  @media (min-width: 640px) { padding: 0 24px; }
+  @media (min-width: 1024px) { padding: 0 32px; }
+}
+
+// ── Logo ──
+.top-header__left {
+  display: flex;
+  align-items: center;
+}
+
+.top-header__logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+}
+
+.top-header__logo-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: $radius-sm;
+  background: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  transition: background 0.3s;
+}
+
+.top-header__logo-text {
+  font-size: 16px;
+  font-weight: 700;
+  color: $text-primary;
+  transition: color 0.3s;
+}
+
+.top-header__logo-dim {
+  color: $text-tertiary;
+  font-weight: 400;
+}
+
+// ── Navigation Tabs ──
+.top-header__nav {
+  display: none;
+  align-items: center;
+  background: $bg-elevated;
+  border-radius: $radius-sm;
+  padding: 3px;
+  transition: background 0.3s;
+
+  @media (min-width: 768px) { display: flex; }
+}
+
+.top-header__nav-tab {
+  padding: 6px 16px;
+  font-size: 13px;
+  font-weight: 500;
+  color: $text-muted;
+  border-radius: $radius-xs;
+  text-decoration: none;
+  transition: all 0.2s;
+  white-space: nowrap;
+
+  &:hover { color: $text-primary; }
+
+  &.active {
+    background: $bg-card;
+    color: $text-primary;
+    box-shadow: var(--shadow-sm);
+  }
+}
+
+// ── Right Section ──
+.top-header__right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+// ── Pill Buttons (language, theme, logout) ──
+.pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: $radius-full;
+  border: 1px solid $border-color;
+  background: $bg-card;
+  color: $text-secondary;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.2s;
+  white-space: nowrap;
+  letter-spacing: 0.3px;
+
+  &:hover {
+    border-color: $border-hover;
+    color: $text-primary;
+    background: $bg-elevated;
+  }
+
+  &:active {
+    transform: scale(0.95);
+  }
+
+  // Icon-only variant
+  &:not(:has(span)) {
+    padding: 0;
+    width: 32px;
+  }
+
+  &--ghost {
+    border-color: transparent;
+    background: transparent;
+
+    &:hover {
+      background: $bg-elevated;
+      border-color: transparent;
+    }
+  }
+
+  &--danger:hover {
+    color: $red;
+    background: var(--red-dim);
+    border-color: transparent;
+  }
+
+  @media (max-width: 767px) {
+    // Hide text on small screens, keep icon
+    span { display: none; }
+    padding: 0;
+    width: 32px;
+  }
+}
+
+// ── User ──
+.top-header__user {
+  display: none;
+  align-items: center;
+  gap: 10px;
+
+  @media (min-width: 1024px) { display: flex; }
+}
+
+.top-header__user-info {
+  text-align: right;
+}
+
+.top-header__user-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: $text-primary;
+}
+
+.top-header__user-role {
+  font-size: 11px;
+  color: $text-muted;
+  text-transform: capitalize;
+}
+
+.top-header__avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: $radius-full;
+  background: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  flex-shrink: 0;
+  transition: background 0.3s;
+}
+
+.top-header__hamburger {
+  display: flex;
+  padding: 6px;
+  background: transparent;
+  border: none;
+  color: $text-secondary;
+  cursor: pointer;
+  border-radius: $radius-sm;
+
+  &:hover { background: $bg-elevated; }
+
+  @media (min-width: 768px) { display: none; }
+}
+
+// ============================================================================
+// Mobile Menu
+// ============================================================================
+.mobile-menu {
+  border-top: 1px solid $border-color;
+  background: $bg-card;
+  transition: background 0.3s, border-color 0.3s;
+
+  @media (min-width: 768px) { display: none; }
+}
+
+.mobile-menu__nav {
+  padding: 8px 16px;
+}
+
+.mobile-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: $radius-sm;
+  text-decoration: none;
+  color: $text-secondary;
+  font-size: 14px;
+  font-weight: 500;
+  transition: all 0.15s;
+
+  &:hover { background: $bg-elevated; }
+  &.active { background: var(--accent-dim); color: var(--accent); }
+}
+
+.mobile-menu__footer {
+  border-top: 1px solid $border-color;
+  padding: 12px 16px;
+}
+
+.mobile-menu__user {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.mobile-menu__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  .pill-btn {
+    // On mobile menu, always show text
+    span { display: inline; }
+    padding: 0 10px;
+    width: auto;
+  }
+}
+
+// ============================================================================
+// Main Content
+// ============================================================================
+.main-content {
+  max-width: $max-width;
+  margin: 0 auto;
+  padding: 16px;
+  min-height: calc(100vh - #{$header-height});
+
+  @media (min-width: 640px) { padding: 24px; }
+  @media (min-width: 1024px) { padding: 32px; }
+}

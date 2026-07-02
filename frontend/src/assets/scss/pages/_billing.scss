@@ -1,0 +1,31 @@
+// Billing page styles
+// Override glassmorphism transparency for cards
+
+.billing-page {
+  padding-top: 12px;
+
+  .card {
+    background: rgba(26, 31, 44, 0.6) !important;
+    border: none !important;
+    border-radius: 12px !important;
+    box-shadow: none !important;
+  }
+
+  .card.card-body {
+    background: rgba(26, 31, 44, 0.6) !important;
+    border: none !important;
+  }
+
+  .card-header {
+    background: transparent !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05) !important;
+  }
+
+  .card-body {
+    background: transparent !important;
+  }
+
+  .card-title {
+    color: #f1f1f1 !important;
+  }
+}

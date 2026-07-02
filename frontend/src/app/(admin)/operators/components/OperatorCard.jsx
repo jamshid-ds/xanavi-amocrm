@@ -67,7 +67,7 @@ const OperatorCard = ({ operator, activeFilters, managedOperator, onEdit, onDele
                     background: 'transparent',
                     border: 'none',
                     color: 'rgba(255,255,255,0.5)',
-                    padding: '4px',
+                    padding: '3px',
                     cursor: 'pointer',
                   }}
                 >
@@ -79,7 +79,7 @@ const OperatorCard = ({ operator, activeFilters, managedOperator, onEdit, onDele
                     background: 'transparent',
                     border: 'none',
                     color: 'rgba(255,255,255,0.5)',
-                    padding: '4px',
+                    padding: '3px',
                     cursor: 'pointer',
                   }}
                 >

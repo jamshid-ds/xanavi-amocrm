@@ -1,0 +1,99 @@
+@import '../../styles/variables';
+
+.calls-page {
+  .page-title {
+    font-size: 26px;
+    font-weight: 700;
+    color: $text-primary;
+    letter-spacing: -0.5px;
+    margin-bottom: 24px;
+  }
+
+  .calls-count {
+    font-size: 14px;
+    font-weight: 600;
+    color: $text-tertiary;
+    margin-left: 4px;
+  }
+}
+
+.calls-table-wrap {
+  padding: 0;
+  overflow: hidden;
+
+  .table {
+    margin: 0;
+
+    thead th {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      font-weight: 600;
+      color: $text-secondary;
+      background: $bg-elevated;
+      padding: 13px 16px;
+    }
+
+    tbody td {
+      padding: 14px 16px;
+    }
+
+    tbody tr:hover td {
+      background: rgba(255, 255, 255, 0.02);
+    }
+  }
+}
+
+.cell-date {
+  font-size: 13px;
+  color: $text-secondary;
+  white-space: nowrap;
+}
+
+.cell-phone {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.score-inline {
+  font-weight: 800;
+  font-size: 15px;
+}
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 20px;
+
+  button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    background: $bg-card;
+    border: 1px solid $border-color;
+    border-radius: $radius-sm;
+    color: $text-secondary;
+    cursor: pointer;
+    transition: all 0.2s;
+
+    &:hover:not(:disabled) {
+      border-color: rgba(190, 255, 0, 0.3);
+      color: $accent;
+    }
+
+    &:disabled {
+      opacity: 0.2;
+      cursor: not-allowed;
+    }
+  }
+
+  span {
+    font-size: 13px;
+    font-weight: 600;
+    color: $text-secondary;
+  }
+}

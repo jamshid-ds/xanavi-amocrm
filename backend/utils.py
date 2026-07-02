@@ -167,18 +167,31 @@ def get_existing_icons(user_id: int) -> list:
     Returns:
         List of icon names
     """
-    from backend.database import get_db
+    from backend.db import get_async_db
+    from backend.db.models.dynamic_column import DynamicColumn
+    from sqlalchemy import select
+    import asyncio
 
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute("""
-            SELECT DISTINCT icon
-            FROM dynamic_columns
-            WHERE user_id = ? AND icon IS NOT NULL
-        """, (user_id,))
+    async def _fetch():
+        async with get_async_db() as session:
+            result = await session.execute(
+                select(DynamicColumn.icon).distinct()
+                .where(
+                    DynamicColumn.user_id == user_id,
+                    DynamicColumn.icon.isnot(None)
+                )
+            )
+            return [row[0] for row in result.all()]
 
-        icons = [row[0] for row in cursor.fetchall()]
-        return icons
+    try:
+        loop = asyncio.get_running_loop()
+        # If in async context, can't use asyncio.run — use sync fallback
+        if loop.is_running():
+            # Return empty — caller should use async version
+            return []
+    except RuntimeError:
+        pass
+    return asyncio.run(_fetch())
 
 
 async def generate_icon_with_gemini(column_name: str, column_type: str, description: str, existing_icons: list = None) -> str:

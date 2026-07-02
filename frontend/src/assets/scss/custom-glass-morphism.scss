@@ -49,6 +49,13 @@ body {
   background-color: transparent !important;
 }
 
+// Offset page content below the fixed topbar (desktop)
+@media (min-width: 577px) {
+  .page-content {
+    padding-top: 75px !important;
+  }
+}
+
 // Remove white background from all Cards
 .card,
 .card-header,
@@ -92,8 +99,8 @@ body {
 
 // Glassmorphism Sidebar Styles - Icon Only Mode
 .app-sidebar-icon-only {
-  width: 120px !important;
-  min-width: 120px !important;
+  width: 90px !important;
+  min-width: 90px !important;
 
   .logo-box {
     padding: 0 !important;
@@ -101,8 +108,8 @@ body {
 
     .logo-lg,
     .logo-sm {
-      height: 32px !important;
-      width: 32px !important;
+      height: 24px !important;
+      width: 24px !important;
     }
   }
 
@@ -114,8 +121,8 @@ body {
   .logo-pill-container {
     background: linear-gradient(180deg, rgba(40, 48, 68, 0.6) 0%, rgba(35, 42, 60, 0.5) 100%);
     border-radius: 50%;
-    width: 73px;
-    height: 73px;
+    width: 55px;
+    height: 55px;
     border: 1px solid rgba(255, 255, 255, 0.08);
     box-shadow: -1px 1px 2px 0 rgba(40, 48, 68, 0.3) inset,
                 0 4px 20px 0 rgba(0, 0, 0, 0.2);
@@ -130,8 +137,8 @@ body {
   .menu-pill-container {
     background: linear-gradient(180deg, rgba(40, 48, 68, 0.6) 0%, rgba(35, 42, 60, 0.5) 100%);
     border-radius: 50px;
-    padding: 20px 0;
-    width: 73px;
+    padding: 15px 0;
+    width: 55px;
     border: 1px solid rgba(255, 255, 255, 0.08);
     box-shadow: -1px 1px 2px 0 rgba(40, 48, 68, 0.3) inset,
                 0 4px 20px 0 rgba(0, 0, 0, 0.2);
@@ -144,7 +151,7 @@ body {
     padding: 0 !important;
 
     .nav-item {
-      padding: 8px 0 !important;
+      padding: 6px 0 !important;
       display: flex !important;
       justify-content: center !important;
 
@@ -158,8 +165,8 @@ body {
         background: transparent !important;
         border-radius: 50% !important;
         margin: 0 !important;
-        width: 48px !important;
-        height: 48px !important;
+        width: 36px !important;
+        height: 36px !important;
 
         .nav-text,
         .menu-arrow,
@@ -168,9 +175,14 @@ body {
         }
 
         .nav-icon {
-          font-size: 24px !important;
+          font-size: 18px !important;
           color: inherit !important;
           transition: color 0.3s ease !important;
+
+          svg {
+            width: 18px !important;
+            height: 18px !important;
+          }
         }
 
         &:hover,
@@ -220,7 +232,7 @@ body {
 // Original sidebar styles (with text)
 .app-sidebar:not(.app-sidebar-icon-only) {
   .navbar-nav {
-    margin: 0 12px !important;
+    margin: 0 9px !important;
 
     .nav-item {
       .nav-link {
@@ -280,21 +292,21 @@ body {
 // Adjust page layout for icon-only sidebar (DESKTOP ONLY)
 @media (min-width: 577px) {
   .app-sidebar-icon-only ~ .page-content {
-    margin-left: 130px !important;
+    margin-left: 98px !important;
   }
 
   .app-sidebar-icon-only ~ * .app-topbar {
-    margin-left: 130px !important;
+    margin-left: 98px !important;
   }
 
   // Fix wrapper adjustment
   .wrapper:has(.app-sidebar-icon-only) {
     .page-content {
-      margin-left: 130px !important;
+      margin-left: 98px !important;
     }
 
     .app-topbar {
-      margin-left: 130px !important;
+      margin-left: 98px !important;
     }
   }
 }
@@ -314,16 +326,16 @@ body {
 
   // Language toggle and notification buttons - glassmorphism circle
   .navbar-header > .d-flex.align-items-center.gap-2:last-child {
-    margin-top: 12px !important;
-    margin-right: 36px !important;
+    margin-top: 9px !important;
+    margin-right: 27px !important;
 
     button,
     a,
     .btn,
     .dropdown-toggle {
-      width: 65px !important;
-      height: 65px !important;
-      min-width: 65px !important;
+      width: 49px !important;
+      height: 49px !important;
+      min-width: 49px !important;
       border-radius: 50% !important;
       background: linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%) !important;
       box-shadow: -1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25) !important;
@@ -337,7 +349,7 @@ body {
       justify-content: center !important;
       transition: all 0.3s ease !important;
       font-weight: 600 !important;
-      font-size: 14px !important;
+      font-size: 11px !important;
 
 
       &:hover,
@@ -355,23 +367,23 @@ body {
       // Notification badge positioning
       .topbar-badge {
         position: absolute !important;
-        top: 8px !important;
-        right: 8px !important;
+        top: 6px !important;
+        right: 6px !important;
       }
 
       // Icon size for notification
       svg,
       .iconify {
-        font-size: 24px !important;
-        width: 24px !important;
-        height: 24px !important;
+        font-size: 18px !important;
+        width: 18px !important;
+        height: 18px !important;
       }
     }
 
     // Profile avatar image - glassmorphism circle
     img {
-      width: 65px !important;
-      height: 65px !important;
+      width: 49px !important;
+      height: 49px !important;
       border-radius: 50% !important;
       background: linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%) !important;
       box-shadow: -1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25) !important;
@@ -396,18 +408,18 @@ body {
   // Search container with icon
   .navbar-header .d-flex.align-items-center.gap-2 > div:has(.form-control[type="search"]) {
     position: relative;
-    width: 550px !important;
-    min-width: 550px !important;
+    width: 413px !important;
+    min-width: 413px !important;
     flex: none !important;
 
     svg {
       position: absolute;
-      left: 24px;
+      left: 18px;
       top: 50%;
       transform: translateY(-50%);
       z-index: 10;
-      width: 28px;
-      height: 28px;
+      width: 21px;
+      height: 21px;
       pointer-events: none;
     }
   }
@@ -421,9 +433,9 @@ body {
     -webkit-backdrop-filter: blur(7.5px) !important;
     border: 1px solid rgba(255, 255, 255, 0.08) !important;
     color: rgba(255, 255, 255, 0.8) !important;
-    padding: 8px 32px 8px 68px !important;
-    height: 50px !important;
-    font-size: 16px !important;
+    padding: 6px 24px 6px 51px !important;
+    height: 38px !important;
+    font-size: 12px !important;
     width: 100% !important;
 
     &::placeholder {
@@ -441,12 +453,12 @@ body {
   // Export button glassmorphism - positioned below avatar in header area
   .export-button-glassmorphism {
     position: fixed !important;
-    top: 110px !important; // Below avatar (73px topbar height + some gap + avatar height)
-    right: 26px !important; // Aligned with header right buttons
+    top: 83px !important;
+    right: 20px !important;
     z-index: 1000 !important;
-    width: 65px !important;
-    height: 65px !important;
-    min-width: 65px !important;
+    width: 49px !important;
+    height: 49px !important;
+    min-width: 49px !important;
     border-radius: 50% !important;
     background: linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%) !important;
     box-shadow: -1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25) !important;
@@ -463,9 +475,9 @@ body {
 
     svg,
     .iconify {
-      font-size: 24px !important;
-      width: 24px !important;
-      height: 24px !important;
+      font-size: 18px !important;
+      width: 18px !important;
+      height: 18px !important;
     }
 
     &:hover,
@@ -495,16 +507,16 @@ body {
     -webkit-backdrop-filter: blur(7.5px) !important;
     border: 1px solid rgba(255, 255, 255, 0.08) !important;
     color: #787B84 !important;
-    padding: 8px 32px !important;
-    height: 50px !important;
-    font-size: 16px !important;
+    padding: 6px 24px !important;
+    height: 38px !important;
+    font-size: 12px !important;
     transition: all 0.3s ease !important;
     white-space: nowrap !important;
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
-    gap: 10px !important;
-    min-width: 198px !important;
+    gap: 8px !important;
+    min-width: 149px !important;
 
     &:hover,
     &:focus {

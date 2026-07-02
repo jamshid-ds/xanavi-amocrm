@@ -8,6 +8,7 @@ import ChatModal from '@/components/chat/ChatModal';
 import MobileBottomNav from '@/components/layout/MobileBottomNav/MobileBottomNav';
 import { VoiceButton } from '@/components/VoiceChat';
 import ProcessingStatus from '@/components/ProcessingStatus';
+import ActivityLog from '@/components/ActivityLog';
 const TopNavigationBar = lazy(() => import('@/components/layout/TopNavigationBar/page'));
 const VerticalNavigationBar = lazy(() => import('@/components/layout/VerticalNavigationBar/page'));
 const AdminLayout = ({
@@ -39,6 +40,9 @@ const AdminLayout = ({
 
       {/* Live Processing Status */}
       <ProcessingStatus />
+
+      {/* Activity Log */}
+      <ActivityLog />
     </div>;
 };
 export default AdminLayout;

@@ -1,0 +1,243 @@
+@import '../../styles/variables';
+
+/* ── Page ── */
+.tp-page {
+  &__header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+    gap: 12px;
+
+    .page-title { margin-bottom: 0; }
+  }
+
+  &__legend {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  &__legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: $text-secondary;
+  }
+
+  &__legend-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+}
+
+/* ── Matrix Card ── */
+.tp-matrix {
+  background: $bg-card;
+  border: 1px solid $border-color;
+  border-radius: $radius;
+  overflow: hidden;
+
+  &__scroll {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Table */
+  &__table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    white-space: nowrap;
+
+    thead {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+
+      tr { background: $bg-elevated; }
+
+      th {
+        padding: 13px 16px;
+        font-size: 11px;
+        font-weight: 600;
+        color: $text-secondary;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        border-bottom: 1px solid $border-color;
+        text-align: center;
+      }
+    }
+
+    tbody tr {
+      transition: background 0.15s;
+
+      &:hover { background: $bg-elevated; }
+      &:not(:last-child) td { border-bottom: 1px solid $border-color; }
+    }
+
+    tfoot .tp-matrix__summary-row td {
+      border-top: 2px solid $border-color;
+      padding: 14px 16px;
+    }
+  }
+
+  /* Operator column header */
+  &__th-op {
+    text-align: left !important;
+    min-width: 180px;
+    position: sticky;
+    left: 0;
+    z-index: 3;
+    background: $bg-elevated !important;
+  }
+
+  /* Training column header */
+  &__th-tr {
+    min-width: 120px;
+    max-width: 160px;
+  }
+
+  &__tr-name {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Operator cell (sticky) */
+  &__td-op {
+    padding: 12px 16px;
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: $bg-card;
+  }
+
+  &__op-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  &__op-name {
+    font-weight: 600;
+    font-size: 13px;
+    color: $text-primary;
+  }
+
+  &__summary-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: $text-secondary;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  /* Matrix cells */
+  &__cell {
+    padding: 12px 16px;
+    text-align: center;
+    vertical-align: middle;
+  }
+
+  &__cell-inner {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    position: relative;
+    cursor: default;
+
+    /* Tooltip */
+    &[data-tooltip]::after {
+      content: attr(data-tooltip);
+      position: absolute;
+      bottom: calc(100% + 8px);
+      left: 50%;
+      transform: translateX(-50%);
+      background: $bg-card;
+      border: 1px solid $border-hover;
+      color: $text-primary;
+      padding: 8px 12px;
+      border-radius: $radius-sm;
+      font-size: 11px;
+      white-space: pre-line;
+      line-height: 1.6;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.15s;
+      z-index: 10;
+      min-width: 140px;
+      text-align: left;
+      box-shadow: $shadow-lg;
+    }
+
+    &:hover::after { opacity: 1; }
+  }
+
+  &__dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    display: inline-block;
+    transition: transform 0.15s;
+    box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.08);
+  }
+
+  &__cell-inner:hover &__dot {
+    transform: scale(1.3);
+  }
+
+  &__cell-score {
+    font-size: 10px;
+    font-weight: 600;
+    color: $text-tertiary;
+  }
+
+  /* Summary footer */
+  &__summary-cell {
+    text-align: center;
+  }
+
+  &__pct {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 700;
+    color: $text-secondary;
+    padding: 3px 10px;
+    border-radius: 20px;
+    background: $bg-elevated;
+
+    &.full {
+      color: $green-text;
+      background: $green-dim;
+    }
+  }
+}
+
+/* ── Responsive ── */
+@media (max-width: 768px) {
+  .tp-page__header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .tp-page__legend {
+    gap: 10px;
+    .tp-page__legend-item { font-size: 11px; }
+  }
+
+  .tp-matrix {
+    &__th-op,
+    &__td-op {
+      min-width: 140px;
+    }
+
+    &__op-name { font-size: 12px; }
+  }
+}

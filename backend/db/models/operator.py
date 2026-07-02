@@ -63,8 +63,14 @@ class Operator(Base):
 
     # Operator info
     name: Mapped[str] = mapped_column(String(255), nullable=False)
+    last_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     login: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
     password: Mapped[str] = mapped_column(String(255), nullable=False)
+    email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    phone: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+
+    # Role: admin / rop / operator
+    role: Mapped[str] = mapped_column(String(20), default='operator', nullable=False)
 
     # Status
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)

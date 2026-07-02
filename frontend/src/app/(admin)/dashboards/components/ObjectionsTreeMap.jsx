@@ -205,15 +205,15 @@ const ObjectionsTreeMap = ({ timeFilter, dateRange }) => {
 
     // Semi-transparent labels with percentage
     series.labels.template.setAll({
-      fontSize: 20,
+      fontSize: 15,
       fontWeight: "700",
       fontFamily: "Inter, system-ui, sans-serif",
       fill: am5.color(0x000000),
       fillOpacity: 0.2,
       text: "{category}\n{percent}%",
       textAlign: "center",
-      oversizedBehavior: "hide",
-      minScale: 0.4
+      oversizedBehavior: "fit",
+      minScale: 0.15
     });
 
 
@@ -234,8 +234,8 @@ const ObjectionsTreeMap = ({ timeFilter, dateRange }) => {
 
         const icon = am5.Picture.new(root, {
           src: ctx.iconUrl,
-          width: 55,
-          height: 55,
+          width: 41,
+          height: 41,
           x: am5.percent(50),
           y: am5.percent(50),
           centerX: am5.percent(50),
@@ -255,18 +255,18 @@ const ObjectionsTreeMap = ({ timeFilter, dateRange }) => {
 
   const containerStyle = {
     width: '100%',
-    padding: '20px',
-    borderRadius: '25px',
+    padding: '15px',
+    borderRadius: '19px',
     background: 'linear-gradient(180deg, rgba(26, 31, 44, 0.65) 3.33%, rgba(26, 31, 44, 0.53) 100%)',
     boxShadow: '-1px 1px 2px 0 #283044 inset, 0 4px 40px 0 rgba(0, 0, 0, 0.25)',
     backdropFilter: 'blur(7.5px)',
-    marginBottom: '20px'
+    marginBottom: '15px'
   };
 
   if (loading) {
     return (
       <div style={containerStyle}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '280px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '210px' }}>
           <div className="spinner-border spinner-border-sm text-primary" role="status" />
         </div>
       </div>
@@ -276,7 +276,7 @@ const ObjectionsTreeMap = ({ timeFilter, dateRange }) => {
   if (!categoryData?.categories?.length) {
     return (
       <div style={containerStyle}>
-        <div style={{ textAlign: 'center', padding: '40px', color: 'rgba(255,255,255,0.5)' }}>
+        <div style={{ textAlign: 'center', padding: '30px', color: 'rgba(255,255,255,0.5)' }}>
           Нет данных
         </div>
       </div>
@@ -290,34 +290,34 @@ const ObjectionsTreeMap = ({ timeFilter, dateRange }) => {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        marginBottom: '16px'
+        marginBottom: '12px'
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '9px' }}>
           {selectedCategory && (
             <button
               onClick={handleBack}
               style={{
                 background: 'rgba(255,255,255,0.08)',
                 border: '1px solid rgba(255,255,255,0.1)',
-                borderRadius: '10px',
-                width: '32px',
-                height: '32px',
+                borderRadius: '8px',
+                width: '24px',
+                height: '24px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 cursor: 'pointer',
                 color: '#fff',
-                fontSize: '16px'
+                fontSize: '12px'
               }}
             >
               ←
             </button>
           )}
-          <span style={{ fontSize: '16px', fontWeight: 500, color: '#FFFFFF' }}>
+          <span style={{ fontSize: '12px', fontWeight: 500, color: '#FFFFFF' }}>
             {selectedCategory ? `Операторы: ${selectedCategory}` : "Анализ возражений"}
           </span>
         </div>
-        <div style={{ display: 'flex', gap: '16px', fontSize: '13px', color: 'rgba(255,255,255,0.5)' }}>
+        <div style={{ display: 'flex', gap: '12px', fontSize: '10px', color: 'rgba(255,255,255,0.5)' }}>
           <span>Всего: <strong style={{ color: '#BEFF1D' }}>{categoryData.total_objections}</strong></span>
           <span>Звонков: <strong style={{ color: '#FFFFFF' }}>{categoryData.total_calls_with_objections}</strong></span>
         </div>
@@ -328,8 +328,8 @@ const ObjectionsTreeMap = ({ timeFilter, dateRange }) => {
         ref={chartRef}
         style={{
           width: '100%',
-          height: '280px',
-          borderRadius: '12px',
+          height: '210px',
+          borderRadius: '9px',
           overflow: 'hidden'
         }}
       />

@@ -1,0 +1,756 @@
+@import '../../styles/variables';
+
+// ============================================================================
+// Training Session — Scenario Page
+// ============================================================================
+
+$teal: #14b8a6;
+$teal-dim: #f0fdfa;
+$indigo: #6366f1;
+$indigo-dim: #eef2ff;
+
+.ts {
+  // Padding/max-width handled by .main-content in layout
+  padding-bottom: 24px;
+}
+
+// ── Breadcrumbs ─────────────────────────────────────────────────
+.ts__breadcrumbs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+
+.ts__crumb {
+  background: none;
+  border: none;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: $text-muted;
+  cursor: pointer;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: color 0.15s;
+
+  &:hover { color: $accent; }
+
+  &--active {
+    color: $text-primary;
+    font-weight: 600;
+    cursor: default;
+    &:hover { color: $text-primary; }
+  }
+}
+
+.ts__crumb-sep {
+  color: $text-tertiary;
+  flex-shrink: 0;
+}
+
+// ── Header ──────────────────────────────────────────────────────
+.ts__header {
+  background: $bg-card;
+  border: 1px solid $border-color;
+  border-radius: $radius;
+  padding: 24px;
+  margin-bottom: 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+
+  @media (max-width: 640px) {
+    flex-direction: column;
+    padding: 20px 16px;
+  }
+}
+
+.ts__header-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.ts__title {
+  font-size: 22px;
+  font-weight: 700;
+  color: $text-primary;
+  letter-spacing: -0.3px;
+  margin-bottom: 8px;
+  line-height: 1.3;
+
+  @media (min-width: 640px) { font-size: 24px; }
+}
+
+.ts__desc {
+  font-size: 14px;
+  color: $text-secondary;
+  line-height: 1.6;
+  margin-bottom: 14px;
+  max-width: 600px;
+}
+
+.ts__meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ts__meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  color: $text-muted;
+}
+
+.ts__header-actions {
+  flex-shrink: 0;
+}
+
+.ts__completed-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  background: $green-dim;
+  color: $green-text;
+  font-weight: 700;
+  font-size: 14px;
+  border-radius: $radius-sm;
+}
+
+// ── Layout (two-column) ─────────────────────────────────────────
+.ts__layout {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 24px;
+
+  @media (min-width: 1024px) {
+    grid-template-columns: 1fr 320px;
+  }
+}
+
+// ── Content (left column) ───────────────────────────────────────
+.ts__content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+// ── Block card ──────────────────────────────────────────────────
+.ts__block {
+  background: $bg-card;
+  border: 1px solid $border-color;
+  border-radius: $radius;
+  padding: 24px;
+  transition: border-color 0.2s, box-shadow 0.2s;
+
+  @media (max-width: 640px) { padding: 16px; }
+
+  &--active {
+    border-color: $accent;
+    box-shadow: 0 0 0 3px $accent-glow;
+  }
+}
+
+.ts__block-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.ts__block-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: $radius-sm;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+
+  &--blue   { background: $blue-dim;   color: $accent; }
+  &--purple { background: $purple-dim; color: $purple; }
+  &--amber  { background: $amber-dim;  color: $amber; }
+  &--teal   { background: $teal-dim;   color: $teal; }
+  &--green  { background: $green-dim;  color: $green; }
+  &--indigo { background: $indigo-dim; color: $indigo; }
+}
+
+.ts__block-head-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.ts__block-type {
+  display: block;
+  font-size: 11px;
+  text-transform: uppercase;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: $text-tertiary;
+  margin-bottom: 2px;
+}
+
+.ts__block-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: $text-primary;
+  line-height: 1.4;
+}
+
+.ts__block-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.ts__block-estimate {
+  font-size: 12px;
+  color: $text-tertiary;
+  font-weight: 500;
+}
+
+.ts__block-check {
+  color: $green;
+  display: flex;
+}
+
+// ── Video block ─────────────────────────────────────────────────
+.ts__video {
+  border-radius: $radius-sm;
+  overflow: hidden;
+}
+
+.ts__video-player {
+  width: 100%;
+  display: block;
+  border-radius: $radius-sm;
+  background: #000;
+  aspect-ratio: 16 / 9;
+}
+
+.ts__video-placeholder {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+  border-radius: $radius-sm;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ts__video-play {
+  width: 64px;
+  height: 64px;
+  border-radius: $radius-full;
+  background: rgba(255, 255, 255, 0.15);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  cursor: pointer;
+  transition: transform 0.2s, background 0.2s;
+
+  &:hover {
+    transform: scale(1.1);
+    background: rgba(255, 255, 255, 0.25);
+  }
+}
+
+.ts__video-duration {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  padding: 4px 10px;
+  background: rgba(0, 0, 0, 0.7);
+  border-radius: $radius-xs;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+// ── Audio block ─────────────────────────────────────────────────
+.ts__audio {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 20px;
+  background: $bg-elevated;
+  border-radius: $radius-sm;
+}
+
+.ts__audio-play {
+  width: 44px;
+  height: 44px;
+  border-radius: $radius-full;
+  background: $purple;
+  color: #fff;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.2s, transform 0.15s;
+
+  &:hover { background: #7c3aed; transform: scale(1.05); }
+  &:active { transform: scale(0.95); }
+}
+
+.ts__audio-track {
+  flex: 1;
+  min-width: 0;
+}
+
+.ts__audio-wave {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  margin-bottom: 6px;
+}
+
+.ts__audio-bar {
+  flex: 1;
+  background: $purple;
+  border-radius: 1px;
+  opacity: 0.35;
+  min-width: 2px;
+  transition: opacity 0.15s;
+}
+
+.ts__audio-native {
+  width: 100%;
+  height: 28px;
+  border-radius: 4px;
+}
+
+// ── Text block ──────────────────────────────────────────────────
+.ts__text-content {
+  font-size: 14px;
+  line-height: 1.85;
+  color: $text-secondary;
+
+  p {
+    margin-bottom: 14px;
+    &:last-child { margin-bottom: 0; }
+  }
+
+  ul, ol {
+    padding-left: 20px;
+    margin-bottom: 14px;
+  }
+
+  li {
+    margin-bottom: 6px;
+  }
+}
+
+// ── Infographic block ───────────────────────────────────────────
+.ts__infographic {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+
+  @media (min-width: 640px) {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  @media (min-width: 1200px) {
+    grid-template-columns: repeat(5, 1fr);
+  }
+}
+
+.ts__step-card {
+  background: $bg-elevated;
+  border: 1px solid $border-color;
+  border-radius: $radius-sm;
+  padding: 16px;
+  text-align: center;
+  transition: transform 0.15s, box-shadow 0.15s;
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: $shadow-sm;
+  }
+}
+
+.ts__step-num {
+  width: 32px;
+  height: 32px;
+  border-radius: $radius-full;
+  background: $accent-dim;
+  color: $accent;
+  font-weight: 700;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 10px;
+}
+
+.ts__step-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: $text-primary;
+  margin-bottom: 6px;
+  line-height: 1.3;
+}
+
+.ts__step-desc {
+  font-size: 12px;
+  color: $text-muted;
+  line-height: 1.5;
+}
+
+// ── Checklist block ─────────────────────────────────────────────
+.ts__checklist {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ts__check-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: $radius-sm;
+  cursor: pointer;
+  transition: background 0.15s;
+
+  &:hover { background: $bg-elevated; }
+
+  &--done {
+    background: $green-dim;
+    &:hover { background: #dcfce7; }
+
+    .ts__check-box {
+      background: $green;
+      border-color: $green;
+      color: #fff;
+    }
+
+    .ts__check-label {
+      text-decoration: line-through;
+      color: $text-muted;
+    }
+  }
+}
+
+.ts__check-box {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 2px solid $border-color;
+  background: $bg-card;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: all 0.15s;
+  margin-top: 1px;
+}
+
+.ts__check-label {
+  font-size: 14px;
+  color: $text-primary;
+  line-height: 1.5;
+  transition: color 0.15s;
+}
+
+// ── Phrases block ───────────────────────────────────────────────
+.ts__phrases {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ts__phrase {
+  padding: 16px 18px;
+  border-radius: $radius-sm;
+  border-left: 4px solid;
+
+  &--blue {
+    background: $blue-dim;
+    border-left-color: $accent;
+  }
+  &--green {
+    background: $green-dim;
+    border-left-color: $green;
+  }
+  &--purple {
+    background: $purple-dim;
+    border-left-color: $purple;
+  }
+}
+
+.ts__phrase-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: $text-tertiary;
+  margin-bottom: 6px;
+}
+
+.ts__phrase-text {
+  font-size: 14px;
+  color: $text-primary;
+  line-height: 1.65;
+}
+
+// ── Bottom navigation ───────────────────────────────────────────
+.ts__bottom-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 0;
+  border-top: 1px solid $border-color;
+  margin-top: 8px;
+}
+
+.ts__bottom-nav-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: $text-muted;
+}
+
+// ============================================================================
+// Sidebar (right column)
+// ============================================================================
+.ts__sidebar {
+  @media (max-width: 1023px) {
+    order: -1;
+  }
+}
+
+.ts__sidebar-inner {
+  position: sticky;
+  top: calc(#{$header-height} + 16px);
+  background: $bg-card;
+  border: 1px solid $border-color;
+  border-radius: $radius;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+
+  @media (max-width: 1023px) {
+    position: static;
+  }
+}
+
+.ts__sidebar-section {
+  &:not(:last-child) {
+    padding-bottom: 16px;
+    border-bottom: 1px solid $border-color;
+  }
+}
+
+.ts__sidebar-title {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: $text-tertiary;
+  margin-bottom: 12px;
+}
+
+// ── Progress ──
+.ts__progress-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.ts__progress-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: $text-primary;
+}
+
+.ts__progress-pct {
+  font-size: 14px;
+  font-weight: 700;
+  color: $accent;
+}
+
+.ts__progress-bar {
+  height: 8px;
+  background: $bg-elevated;
+  border-radius: $radius-full;
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+
+.ts__progress-fill {
+  height: 100%;
+  background: $accent;
+  border-radius: $radius-full;
+  transition: width 0.5s ease;
+  min-width: 0;
+}
+
+.ts__progress-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: $text-tertiary;
+}
+
+// ── Navigation list ──
+.ts__nav-list {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ts__nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: $radius-sm;
+  cursor: pointer;
+  transition: background 0.15s;
+
+  &:hover { background: $bg-elevated; }
+
+  &--active {
+    background: $accent-dim;
+    .ts__nav-label { color: $accent; font-weight: 600; }
+  }
+
+  &--done {
+    .ts__nav-label { color: $text-muted; }
+  }
+}
+
+.ts__nav-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: $radius-xs;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+
+  &--blue   { background: $blue-dim;   color: $accent; }
+  &--purple { background: $purple-dim; color: $purple; }
+  &--amber  { background: $amber-dim;  color: $amber; }
+  &--teal   { background: $teal-dim;   color: $teal; }
+  &--green  { background: $green-dim;  color: $green; }
+  &--indigo { background: $indigo-dim; color: $indigo; }
+}
+
+.ts__nav-label {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: $text-secondary;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ts__nav-status {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.ts__nav-check {
+  color: $green;
+}
+
+.ts__nav-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: $radius-full;
+  background: $bg-elevated;
+  border: 1.5px solid $border-color;
+}
+
+// ── Sidebar actions ──
+.ts__sidebar-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ts__sidebar-btn {
+  width: 100%;
+  justify-content: center;
+
+  &--practice {
+    background: linear-gradient(135deg, $accent 0%, #7c3aed 100%);
+    &:hover:not(:disabled) {
+      background: linear-gradient(135deg, $accent-hover 0%, #6d28d9 100%);
+    }
+  }
+}
+
+.ts__sidebar-ghost-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+
+  .btn {
+    flex: 1;
+    justify-content: center;
+  }
+}
+
+// ============================================================================
+// Responsive
+// ============================================================================
+@media (max-width: 640px) {
+  .ts__header {
+    padding: 16px;
+  }
+
+  .ts__title {
+    font-size: 18px;
+  }
+
+  .ts__block {
+    padding: 16px;
+  }
+
+  .ts__infographic {
+    grid-template-columns: 1fr;
+  }
+
+  .ts__audio {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+
+    .ts__audio-play {
+      align-self: center;
+    }
+  }
+
+  .ts__bottom-nav {
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+  }
+}

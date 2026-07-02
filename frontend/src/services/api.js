@@ -110,8 +110,20 @@ export const deleteOperator = async (id) => {
   return await httpClient.delete(`/operators/${id}`);
 };
 
+export const getOperatorsStats = async () => {
+  return await httpClient.get('/operators/stats');
+};
+
+export const toggleOperatorStatus = async (id) => {
+  return await httpClient.patch(`/operators/${id}/toggle-status`);
+};
+
 export const getRecordingsStatus = async () => {
   return await httpClient.get('/operators/recordings/status');
+};
+
+export const getActivityLog = async (limit = 50) => {
+  return await httpClient.get('/activity-log', { params: { limit } });
 };
 
 // Documents
@@ -313,8 +325,7 @@ export const getOperatorDashboard = async () => {
 export const completeOperatorTraining = async (assignmentId, score) => {
   return await httpClient.post(
     `/training/operator/training/${assignmentId}/complete`,
-    null,
-    { params: { score } }
+    { score }
   );
 };
 
@@ -355,6 +366,106 @@ export const getGenerationTaskStatus = async (taskId) => {
 
 export const deleteGenerationTask = async (taskId) => {
   return await httpClient.delete(`/notebooklm/tasks/${taskId}`);
+};
+
+// ============================================================================
+// Training ROP (Team Management)
+// ============================================================================
+
+export const getRopTeamDashboard = async (teamId) => {
+  return await httpClient.get(`/training/rop/dashboard/${teamId}`);
+};
+
+export const getRopTeamOperators = async (teamId) => {
+  return await httpClient.get(`/training/rop/operators/${teamId}`);
+};
+
+export const createRopOperator = async (teamId, data) => {
+  return await httpClient.post(`/training/rop/operators/${teamId}`, data);
+};
+
+export const updateRopOperator = async (teamId, opId, data) => {
+  return await httpClient.patch(`/training/rop/operators/${teamId}/${opId}`, data);
+};
+
+export const exportRopTeamCSV = async (teamId) => {
+  return await httpClient.get(`/training/rop/export-csv/${teamId}`, { responseType: 'blob' });
+};
+
+export const getRopTrainingTypes = async () => {
+  return await httpClient.get('/training/rop/training-types');
+};
+
+export const getRopTeamTrainings = async (teamId) => {
+  return await httpClient.get(`/training/rop/trainings/${teamId}`);
+};
+
+export const assignRopTraining = async (teamId, data) => {
+  return await httpClient.post(`/training/rop/trainings/${teamId}/assign`, data);
+};
+
+export const getRopTeamProgress = async (teamId) => {
+  return await httpClient.get(`/training/rop/progress/${teamId}`);
+};
+
+export const getRopRecommendations = async (teamId, days = 90, minCalls = 3) => {
+  return await httpClient.get(`/training/rop/recommendations/${teamId}`, {
+    params: { days, min_calls: minCalls }
+  });
+};
+
+export const approveRopRecommendation = async (teamId, data) => {
+  return await httpClient.post(`/training/rop/recommendations/${teamId}/approve`, data);
+};
+
+export const getRopRecommendationTaskStatus = async (taskId) => {
+  return await httpClient.get(`/training/rop/recommendations/tasks/${taskId}`);
+};
+
+export const getActiveRecommendationTasks = async () => {
+  return await httpClient.get('/training/rop/recommendations/tasks/active');
+};
+
+// Onboarding
+export const testCRMConnection = async (data) => {
+  return await httpClient.post('/onboarding/test-connection', data);
+};
+
+export const completeOnboarding = async (data) => {
+  return await httpClient.post('/onboarding/complete', data);
+};
+
+// Monitoring
+export const getMonitoringQueue = async (params = {}) => {
+  return await httpClient.get('/monitoring/queue', { params });
+};
+
+export const getMonitoringStats = async () => {
+  return await httpClient.get('/monitoring/stats');
+};
+
+export const getMonitoringErrors = async (params = {}) => {
+  return await httpClient.get('/monitoring/errors', { params });
+};
+
+export const retryMonitoringError = async (errorId) => {
+  return await httpClient.post(`/monitoring/errors/${errorId}/retry`);
+};
+
+export const retryMonitoringErrors = async (errorIds) => {
+  return await httpClient.post('/monitoring/errors/retry-bulk', { error_ids: errorIds });
+};
+
+export const pauseAnalysis = async () => {
+  return await httpClient.post('/monitoring/pause');
+};
+
+export const resumeAnalysis = async () => {
+  return await httpClient.post('/monitoring/resume');
+};
+
+export const getMonitoringStatus = async () => {
+  return await httpClient.get('/monitoring/status');
 };
 
 export default httpClient;

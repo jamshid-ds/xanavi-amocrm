@@ -233,7 +233,7 @@ const CallsFilters = () => {
           value={searchQuery}
           onChange={(e) => handleSearch(e.target.value)}
           size="sm"
-          style={{ fontSize: '15px' }}
+          style={{ fontSize: '11px' }}
         />
       </div>
 
@@ -252,10 +252,10 @@ const CallsFilters = () => {
             viewBox="0 0 31 16"
             fill="none"
             style={{
-              width: '24px',
-              height: '14px',
-              minWidth: '24px',
-              minHeight: '14px',
+              width: '18px',
+              height: '10px',
+              minWidth: '18px',
+              minHeight: '10px',
               position: 'static',
               transform: 'none',
               flexShrink: 0
@@ -268,17 +268,17 @@ const CallsFilters = () => {
               fill="#787B84"
             />
           </svg>
-          <span style={{ fontSize: '15px' }}>{t("common.filter") || "ФИЛЬТР"}</span>
+          <span style={{ fontSize: '11px' }}>{t("common.filter") || "ФИЛЬТР"}</span>
           <svg
             width="12"
             height="8"
             viewBox="0 0 12 8"
             fill="none"
             style={{
-              width: '12px',
-              height: '8px',
-              minWidth: '12px',
-              minHeight: '8px',
+              width: '9px',
+              height: '6px',
+              minWidth: '9px',
+              minHeight: '6px',
               position: 'static',
               transform: 'none',
               flexShrink: 0

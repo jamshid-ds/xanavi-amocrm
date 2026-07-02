@@ -24,7 +24,7 @@ const Chart = () => {
 
   const salesChart = useMemo(() => ({
     chart: {
-      height: 330,
+      height: 248,
       type: 'line',
       toolbar: {
         show: false

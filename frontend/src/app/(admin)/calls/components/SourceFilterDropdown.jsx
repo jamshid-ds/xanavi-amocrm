@@ -8,7 +8,7 @@ const IncomingCallIcon = () => (
   <img
     src="/incoming-call-icon.png"
     alt="Incoming Call"
-    style={{ width: '18px', height: '18px' }}
+    style={{ width: '14px', height: '14px' }}
   />
 );
 
@@ -16,7 +16,7 @@ const OutgoingCallIcon = () => (
   <img
     src="/outgoing-call-icon.png"
     alt="Outgoing Call"
-    style={{ width: '18px', height: '18px' }}
+    style={{ width: '14px', height: '14px' }}
   />
 );
 
@@ -166,14 +166,14 @@ const SourceFilterDropdown = ({ show, onClose, anchorEl, onApplyFilter, initialS
         top: position.top,
         left: position.left,
         zIndex: 9999,
-        minWidth: '280px'
+        minWidth: '210px'
       }}
     >
       <div className="filter-dropdown-header" style={{
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'center',
-        padding: '16px'
+        padding: '12px'
       }}>
         <h6 className="mb-0" style={{ color: 'rgba(255,255,255,0.6)', fontSize: 'var(--font-size-base)' }}>
           {t('filters.sourceType')}
@@ -202,21 +202,21 @@ const SourceFilterDropdown = ({ show, onClose, anchorEl, onApplyFilter, initialS
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '12px',
-                  padding: '12px',
+                  gap: '9px',
+                  padding: '9px',
                   cursor: 'pointer',
-                  borderRadius: '8px',
+                  borderRadius: '6px',
                   transition: 'background-color 0.2s',
-                  marginBottom: '8px'
+                  marginBottom: '6px'
                 }}
               >
                 {/* Custom Checkbox */}
                 <div
                   className={`custom-checkbox ${isChecked ? 'checked' : ''}`}
                   style={{
-                    width: '36px',
-                    height: '36px',
-                    borderRadius: '8px',
+                    width: '27px',
+                    height: '27px',
+                    borderRadius: '6px',
                     border: isChecked ? 'none' : '2px solid rgba(255,255,255,0.2)',
                     background: isChecked ? '#BEFF1D' : 'transparent',
                     display: 'flex',
@@ -251,17 +251,17 @@ const SourceFilterDropdown = ({ show, onClose, anchorEl, onApplyFilter, initialS
         </div>
       </div>
 
-      <div className="filter-dropdown-footer" style={{ padding: '16px', paddingTop: '12px' }}>
+      <div className="filter-dropdown-footer" style={{ padding: '12px', paddingTop: '9px' }}>
         <div className="d-flex gap-2">
           <button
             className="btn flex-grow-1"
             onClick={cancelChanges}
             style={{
-              padding: '12px',
+              padding: '9px',
               background: '#1e2330',
               border: 'none',
               color: 'var(--bs-body-color)',
-              borderRadius: '8px',
+              borderRadius: '6px',
               fontSize: 'var(--font-size-base)',
               fontWeight: '500'
             }}
@@ -272,9 +272,9 @@ const SourceFilterDropdown = ({ show, onClose, anchorEl, onApplyFilter, initialS
             className="btn btn-success flex-grow-1"
             onClick={applyFilters}
             style={{
-              padding: '12px',
+              padding: '9px',
               border: 'none',
-              borderRadius: '8px',
+              borderRadius: '6px',
               fontSize: 'var(--font-size-base)',
               fontWeight: '500'
             }}

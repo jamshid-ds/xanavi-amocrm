@@ -227,12 +227,11 @@ const OperatorDashboard = () => {
 
   // Calculate comparison with team
   const teamComparison = data?.categories?.length > 0
-    ? data.categories.reduce((sum, c) => {
-        if (c.team_avg_score && c.my_avg_score) {
-          return sum + (c.my_avg_score - c.team_avg_score);
-        }
-        return sum;
-      }, 0) / data.categories.filter(c => c.team_avg_score).length
+    ? (() => {
+        const filtered = data.categories.filter(c => c.team_avg_score != null && c.my_avg_score != null);
+        const filteredCount = filtered.length;
+        return filtered.reduce((sum, c) => sum + (c.my_avg_score - c.team_avg_score), 0) / (filteredCount || 1);
+      })()
     : 0;
 
   return (

@@ -8,6 +8,10 @@ Single-user version (multi-user qo'shiladi keyinchalik)
 from dotenv import load_dotenv
 from pathlib import Path
 
+# Initialize structured logging FIRST
+from backend.logger import setup_logging
+setup_logging()
+
 # Load .env from project root (parent of backend/)
 env_path = Path(__file__).parent.parent / '.env'
 if env_path.exists():
@@ -42,8 +46,8 @@ from backend.schemas import (
     ChatRequest, ChatResponse, ChatFilters,
     TranscriptionChatRequest, TranscriptionChatResponse, TranscriptionChatMessage
 )
-from backend.database import get_db
 from backend.db.session import get_db_session
+from backend.db import get_async_db
 from backend.db.models import DynamicColumn, DynamicColumnValue, AnalysisTask, Call
 from backend.db.models.objection import ObjectionInstance
 from backend.db.models.user import User
@@ -125,7 +129,7 @@ app.add_middleware(
 )
 
 # P2.1: Include routers (modular structure)
-from backend.routers import auth, documents, objections, rules, billing, dify_api, chat_ai, bots, execute, instagram_runner, telegram_runner, instagram_graph, usage, payments, lms, agents, operators as operators_router, training, notebooklm
+from backend.routers import auth, documents, objections, rules, billing, dify_api, chat_ai, bots, execute, instagram_runner, telegram_runner, instagram_graph, usage, payments, lms, agents, operators as operators_router, training, training_rop, notebooklm, learning_portal
 app.include_router(auth.router)
 app.include_router(documents.router)
 app.include_router(objections.router)
@@ -144,7 +148,18 @@ app.include_router(payments.router)
 app.include_router(lms.router)  # LMS - Course generation from objections
 app.include_router(operators_router.router)  # Operator CRUD + mobile app endpoints
 app.include_router(training.router)  # Team-based training system
+app.include_router(training_rop.router)  # Training ROP (team management for main system)
 app.include_router(notebooklm.router)  # NotebookLM training content generation
+app.include_router(learning_portal.router)  # Learning Portal for operators & ROPs
+
+from backend.routers import activity as activity_router
+app.include_router(activity_router.router)  # Activity log for dashboard widget
+
+from backend.routers import onboarding as onboarding_router
+app.include_router(onboarding_router.router)  # Onboarding wizard API
+
+from backend.routers import monitoring as monitoring_router
+app.include_router(monitoring_router.router)  # Real-time monitoring API
 
 
 # Thread pool for blocking operations
@@ -3383,23 +3398,27 @@ def fetch_dataframes_for_chat(user_id: int, data_requirements: dict) -> dict:
     """
     dataframes = {}
 
-    with get_db() as conn:
+    conn = get_sync_postgres_connection()
+    if conn is None:
+        print("❌ PostgreSQL connection failed for data export")
+        return dataframes
+
+    try:
         # Fetch calls DataFrame
         if "calls" in data_requirements:
             req = data_requirements["calls"]
             filters = req.get("filters", {})
 
-            query = "SELECT * FROM calls WHERE user_id = ? AND (is_conversational IS NULL OR is_conversational = 1)"
+            query = "SELECT * FROM calls WHERE user_id = %s AND (is_conversational IS NULL OR is_conversational = true)"
             params = [user_id]
 
-            # Add filters
             if "time_range" in filters:
                 days_map = {"today": 1, "this_week": 7, "this_month": 30}
                 days = days_map.get(filters["time_range"], 7)
-                query += f" AND created_at >= datetime('now', '-{days} days')"
+                query += f" AND created_at >= EXTRACT(EPOCH FROM NOW() - INTERVAL '{days} days')"
 
             if "operator_id" in filters:
-                query += " AND responsible_user_id = ?"
+                query += " AND responsible_user_id = %s"
                 params.append(filters["operator_id"])
 
             dataframes["calls"] = pd.read_sql_query(query, conn, params=params)
@@ -3415,20 +3434,22 @@ def fetch_dataframes_for_chat(user_id: int, data_requirements: dict) -> dict:
                 FROM dynamic_column_values cv
                 JOIN calls c ON cv.call_id = c.id
                 JOIN dynamic_columns dc ON cv.column_id = dc.id
-                WHERE c.user_id = ? AND (c.is_conversational IS NULL OR c.is_conversational = 1)
+                WHERE c.user_id = %s AND (c.is_conversational IS NULL OR c.is_conversational = true)
             """
             params = [user_id]
 
             if "column_name" in filters:
-                query += " AND dc.column_name = ?"
+                query += " AND dc.column_name = %s"
                 params.append(filters["column_name"])
 
             if "time_range" in filters:
                 days_map = {"today": 1, "this_week": 7, "this_month": 30}
                 days = days_map.get(filters["time_range"], 7)
-                query += f" AND c.created_at >= datetime('now', '-{days} days')"
+                query += f" AND c.created_at >= EXTRACT(EPOCH FROM NOW() - INTERVAL '{days} days')"
 
             dataframes["column_values"] = pd.read_sql_query(query, conn, params=params)
+    finally:
+        conn.close()
 
         # Fetch columns metadata
         if "columns_meta" in data_requirements:
@@ -3952,23 +3973,14 @@ def execute_dynamic_sql_queries(sql_queries: List[dict], user_id: int) -> dict:
     Execute AI-generated SQL queries and return DataFrames.
     Supports both PostgreSQL (production) and SQLite (development).
     """
-    from backend.db.base import USE_POSTGRES
-
     dataframes = {}
 
-    # Use PostgreSQL sync connection if available, otherwise SQLite
-    if USE_POSTGRES:
-        conn = get_sync_postgres_connection()
-        if conn is None:
-            print("⚠️ PostgreSQL connection failed, falling back to SQLite")
-            conn = get_db().__enter__()
-            use_context = True
-        else:
-            use_context = False
-            print("✅ Using sync PostgreSQL connection for pandas")
-    else:
-        conn = get_db().__enter__()
-        use_context = True
+    conn = get_sync_postgres_connection()
+    if conn is None:
+        print("❌ PostgreSQL connection failed")
+        return dataframes
+
+    print("✅ Using sync PostgreSQL connection for pandas")
 
     try:
         for query_info in sql_queries:
@@ -3978,20 +3990,14 @@ def execute_dynamic_sql_queries(sql_queries: List[dict], user_id: int) -> dict:
             print(f"📊 Executing SQL query '{name}': {sql[:100]}...")
 
             try:
-                # Execute SQL and convert to DataFrame
                 df = pd.read_sql_query(sql, conn)
                 dataframes[name] = df
                 print(f"✅ Fetched {len(df)} rows for '{name}'")
             except Exception as e:
                 print(f"❌ SQL query '{name}' failed: {e}")
-                # Return empty DataFrame
                 dataframes[name] = pd.DataFrame()
     finally:
-        # Close connection
-        if USE_POSTGRES and not use_context:
-            conn.close()
-        elif use_context:
-            conn.close()
+        conn.close()
 
     return dataframes
 
@@ -5761,7 +5767,7 @@ async def run_full_analysis(task_id: str, column_id: int, time_range: str):
 # STARTUP
 # ============================================================================
 
-def sync_columns_to_amocrm():
+async def sync_columns_to_amocrm():
     """
     Auto-sync all columns without amocrm_field_id to AmoCRM
     Runs on startup to ensure DB and AmoCRM are in sync
@@ -5769,87 +5775,66 @@ def sync_columns_to_amocrm():
     """
     import json
     from backend.amocrm_sync import get_amocrm_sync
+    from sqlalchemy import update as sa_update
 
-    with get_db() as conn:
-        cursor = conn.cursor()
-
-        # Get distinct users who have columns without amocrm_field_id
-        cursor.execute("""
-            SELECT DISTINCT user_id
-            FROM dynamic_columns
-            WHERE amocrm_field_id IS NULL
-        """)
-
-        user_ids = [row[0] for row in cursor.fetchall()]
+    async with get_async_db() as session:
+        result = await session.execute(
+            select(DynamicColumn.user_id).distinct()
+            .where(DynamicColumn.amocrm_field_id.is_(None))
+        )
+        user_ids = [row[0] for row in result.all()]
 
         if not user_ids:
             print("✅ All columns already synced with AmoCRM")
             return
 
         print(f"🔄 Syncing columns for {len(user_ids)} users...")
-
         total_synced = 0
 
-        for user_id in user_ids:
-            # Get columns for this user
-            cursor.execute("""
-                SELECT * FROM dynamic_columns
-                WHERE amocrm_field_id IS NULL AND user_id = ?
-            """, (user_id,))
-
-            columns_to_sync = cursor.fetchall()
+        for uid in user_ids:
+            result = await session.execute(
+                select(DynamicColumn)
+                .where(DynamicColumn.amocrm_field_id.is_(None), DynamicColumn.user_id == uid)
+            )
+            columns_to_sync = result.scalars().all()
 
             if not columns_to_sync:
                 continue
 
-            print(f"  User {user_id}: {len(columns_to_sync)} columns to sync")
+            print(f"  User {uid}: {len(columns_to_sync)} columns to sync")
 
             try:
-                # Get user-specific AmoCRM sync service
-                amocrm_sync = get_amocrm_sync(user_id=user_id)
+                amocrm_sync = get_amocrm_sync(user_id=uid)
             except Exception as e:
-                print(f"  ❌ Failed to get AmoCRM sync for user {user_id}: {e}")
+                print(f"  ❌ Failed to get AmoCRM sync for user {uid}: {e}")
                 continue
 
             synced_count = 0
+            for col in columns_to_sync:
+                list_options = col.list_options
 
-            for column in columns_to_sync:
-                col_dict = dict(column)
-
-                # Parse list_options
-                list_options = None
-                if col_dict.get('list_options'):
-                    try:
-                        list_options = json.loads(col_dict['list_options'])
-                    except:
-                        pass
-
-                # Create in AmoCRM
                 amocrm_field_id = amocrm_sync.create_custom_field(
-                    column_name=col_dict['column_name'],
-                    title=col_dict['title'],
-                    data_type=col_dict['data_type'],
+                    column_name=col.column_name,
+                    title=col.title,
+                    data_type=col.data_type,
                     list_options=list_options
                 )
 
                 if amocrm_field_id:
-                    # Update database
-                    cursor.execute("""
-                        UPDATE dynamic_columns
-                        SET amocrm_field_id = ?
-                        WHERE id = ?
-                    """, (amocrm_field_id, col_dict['id']))
-
+                    await session.execute(
+                        sa_update(DynamicColumn)
+                        .where(DynamicColumn.id == col.id)
+                        .values(amocrm_field_id=amocrm_field_id)
+                    )
                     synced_count += 1
-                    print(f"    ✅ {col_dict['title']} → AmoCRM field #{amocrm_field_id}")
+                    print(f"    ✅ {col.title} → AmoCRM field #{amocrm_field_id}")
                 else:
-                    print(f"    ❌ Failed to sync: {col_dict['title']}")
+                    print(f"    ❌ Failed to sync: {col.title}")
 
-            print(f"  User {user_id}: Synced {synced_count}/{len(columns_to_sync)} columns")
+            print(f"  User {uid}: Synced {synced_count}/{len(columns_to_sync)} columns")
             total_synced += synced_count
 
-        conn.commit()
-        print(f"✅ Synced {synced_count}/{len(columns_to_sync)} columns to AmoCRM")
+        print(f"✅ Synced {total_synced} columns to AmoCRM")
 
 
 async def sync_calls_to_vector_db_startup():
@@ -5924,7 +5909,6 @@ async def sync_calls_to_vector_db_startup():
 @app.on_event("startup")
 async def startup_event():
     """Initialize database and start multi-user call updater"""
-    from backend.database import init_database, migrate_old_data
     from backend.call_updater import run_multi_user_updater
     import asyncio
 
@@ -5932,10 +5916,7 @@ async def startup_event():
     print("🚀 Starting Call Analysis API - Multi-User")
     print("=" * 60)
 
-    init_database()
-    # migrate_old_data()  # Disabled: using new main.db
-
-    # Initialize ORM tables in cloud PostgreSQL (operators, mobile_recordings, etc.)
+    # Initialize ORM tables in PostgreSQL
     try:
         from backend.db.base import init_db
         await init_db()
@@ -5949,43 +5930,35 @@ async def startup_event():
     print("✅ Backend ready!")
     print("=" * 60)
 
-    # Start memory cleanup scheduler for bot_memory table
-    try:
-        from backend.routers.execute import cleanup_old_memory
-        asyncio.create_task(cleanup_old_memory())
-        print("🗑️  Memory cleanup scheduled (30-day TTL)")
-    except Exception as e:
-        print(f"⚠️  Memory cleanup scheduler error: {e}")
+    # Memory cleanup — disabled for stability
+    print("ℹ️  Memory cleanup: disabled (stability)")
 
-    # Start multi-user call updater in SEPARATE THREAD
+    # Start multi-user call updater as asyncio task (same event loop, shared DB pool)
     try:
-        def run_updater():
-            asyncio.run(run_multi_user_updater())
-
-        updater_thread = threading.Thread(target=run_updater, daemon=True)
-        updater_thread.start()
-        print("🤖 Multi-user call updater started in background (thread)")
+        async def safe_call_updater():
+            await asyncio.sleep(10)  # Wait for startup to complete
+            try:
+                await run_multi_user_updater()
+            except Exception as e:
+                print(f"❌ Call updater crashed: {e}")
+        if os.getenv("XANAVI_RUN_BACKGROUND", "1") == "1":
+            asyncio.create_task(safe_call_updater())
+            print("🤖 Multi-user call updater started in background (task)")
+        else:
+            print("⏸️  Call updater skipped (API process, XANAVI_RUN_BACKGROUND=0)")
     except Exception as e:
         print(f"❌ Failed to start call updater: {e}")
-        import traceback
-        traceback.print_exc()
 
-    # Start mobile call updater as asyncio task (same event loop as FastAPI)
-    try:
-        from backend.mobile_updater import run_mobile_updater
-        asyncio.create_task(run_mobile_updater())
-        print("📱 Mobile call updater started in background (task)")
-    except Exception as e:
-        print(f"❌ Failed to start mobile updater: {e}")
-        import traceback
-        traceback.print_exc()
+    # Mobile updater — disabled for stability
+    print("ℹ️  Mobile updater: disabled (stability)")
 
     # Start Instagram daily sync scheduler
     # Check if auto-analysis is disabled
     disable_auto_analysis = os.getenv("DISABLE_AUTO_ANALYSIS", "false").lower() == "true"
+    run_background = os.getenv("XANAVI_RUN_BACKGROUND", "1") == "1"
 
-    if disable_auto_analysis:
-        print("⏸️  Instagram scheduler DISABLED (DISABLE_AUTO_ANALYSIS=true)")
+    if disable_auto_analysis or not run_background:
+        print("⏸️  Instagram scheduler DISABLED (auto-analysis off or API process)")
     else:
         try:
             # Wrapper to run async job from sync scheduler in thread
@@ -6007,34 +5980,17 @@ async def startup_event():
             scheduler.start()
             print("✅ Instagram scheduler started (daily at 00:00)")
 
-            # Run once immediately on startup for testing (in thread)
-            def initial_instagram_sync():
-                """Run Instagram sync once on startup in thread"""
-                import time
-                time.sleep(3)  # Wait 3 seconds after startup
-                try:
-                    asyncio.run(run_instagram_sync_job())
-                except Exception as e:
-                    print(f"❌ Initial Instagram sync failed: {e}")
-
-            sync_thread = threading.Thread(target=initial_instagram_sync, daemon=True)
-            sync_thread.start()
+            # Instagram sync runs daily at 00:00, not on startup
+            print("ℹ️  Instagram sync: daily at 00:00 (not on startup)")
 
         except Exception as e:
             print(f"❌ Failed to start Instagram scheduler: {e}")
             import traceback
             traceback.print_exc()
 
-    # Auto-sync calls to Vector DB in background (don't block startup)
-    async def background_vector_sync():
-        """Sync vector DB in background after startup"""
-        await asyncio.sleep(5)  # Wait 5 seconds after startup
-        try:
-            await sync_calls_to_vector_db_startup()
-        except Exception as e:
-            print(f"❌ Vector DB sync failed: {e}")
-
-    asyncio.create_task(background_vector_sync())
+    # Vector DB sync moved to on-demand (was blocking startup)
+    # To sync manually: call sync_calls_to_vector_db_startup() from admin endpoint
+    print("ℹ️  Vector DB sync: on-demand (not blocking startup)")
 
 
 @app.on_event("shutdown")

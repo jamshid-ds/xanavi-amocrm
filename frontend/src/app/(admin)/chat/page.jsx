@@ -579,6 +579,8 @@ const styles = `
     display: flex;
     align-items: center;
     justify-content: center;
+    padding: 0;
+    line-height: 1;
     cursor: pointer;
     transition: all 0.25s ease;
     box-shadow: 0 4px 15px rgba(190, 255, 29, 0.25);
@@ -1110,7 +1112,7 @@ const Chat = () => {
                   onClick={() => sendMessage(input)}
                   disabled={!input.trim() || isLoading}
                 >
-                  <IconifyIcon icon="solar:arrow-up-bold" height={22} style={{ color: '#1A1F2C' }} />
+                  <IconifyIcon icon="solar:arrow-up-bold" width={22} height={22} style={{ color: '#1A1F2C', display: 'block', position: 'relative', zIndex: 1 }} />
                 </button>
               </div>
             </div>

@@ -4,7 +4,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   grid-auto-flow: dense;
-  gap: 16px;
+  gap: 12px;
   width: 100%;
 }
 
@@ -23,13 +23,13 @@
 
 /* Number cards - proper height for title + subtitle + value */
 .dashboard-card--number > div {
-  min-height: 210px !important;
+  min-height: 158px !important;
 }
 
 /* Boolean cards - medium height */
 .dashboard-card--boolean > div {
   height: auto !important;
-  min-height: 100px !important;
+  min-height: 75px !important;
 }
 
 /* Chart cards (list/text) - span 2 columns and maintain aspect ratio */
@@ -39,7 +39,7 @@
 
 .dashboard-card--chart > div {
   height: auto !important;
-  min-height: 200px !important;
+  min-height: 150px !important;
 }
 
 /* Responsive breakpoints */
